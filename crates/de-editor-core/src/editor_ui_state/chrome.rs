@@ -49,7 +49,7 @@ impl EmbedHost {
 /// File-menu actions the host runner has to handle (rfd dialogs +
 /// serde live host-side, not here). `ExportImage` opens the picker;
 /// `ExportImageConfirm` commits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileAction {
     /// Show the drafting-table Home surface over the current document.
     Home,
@@ -112,7 +112,9 @@ pub enum FileAction {
     /// node's `src` (relative to the document path when possible,
     /// TS `toStoredAssetPath`).
     RelinkImage,
-    OpenRecent(usize),
+    /// Open this recent file. Carries the path, not a list index, so a
+    /// rescan between the click and the action cannot open a neighbour.
+    OpenRecent(String),
     ClearRecent,
 }
 

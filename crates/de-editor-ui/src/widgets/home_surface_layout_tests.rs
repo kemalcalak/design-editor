@@ -25,8 +25,8 @@ fn input(w: f32, recent: usize, view: RecentView) -> HomeLayoutInput<'static> {
         size: HomeSize::Desktop1440,
         model_label: "gpt-5 · Gateway",
         usable_agent: true,
-        recent_count: recent.min(RECENT_MAX),
-        recent_pages: recent.div_ceil(RECENT_MAX).max(1),
+        recent_count: recent.min(de_editor_core::HOME_RECENT_MAX),
+        recent_pages: recent.div_ceil(de_editor_core::HOME_RECENT_MAX).max(1),
         recent_view: view,
     }
 }
@@ -149,7 +149,7 @@ fn list_view_stacks_one_row_per_file_inside_its_frame() {
 #[test]
 fn recent_lists_at_most_eight_files() {
     let l = home_layout(input(1440.0, 20, RecentView::Grid));
-    assert_eq!(l.recent_items.len(), RECENT_MAX);
+    assert_eq!(l.recent_items.len(), de_editor_core::HOME_RECENT_MAX);
 }
 
 #[test]

@@ -19,8 +19,6 @@ pub const RAIL_W: f32 = 64.0;
 /// Home's own top bar; the column scrolls under it.
 pub const HOME_TOPBAR_H: f32 = 60.0;
 pub use crate::widgets::window_strip::WINDOW_STRIP_H;
-/// Most files the Recent section lists (two grid rows of four).
-pub const RECENT_MAX: usize = de_editor_core::HOME_RECENT_MAX;
 
 /// Width of the pager's "2 / 5" label.
 const PAGE_LABEL_W: f32 = 56.0;
@@ -410,7 +408,7 @@ pub fn home_layout(input: HomeLayoutInput<'_>, labels: &mut LabelWidths<'_>) -> 
         (Rect::ZERO, Rect::ZERO, Rect::ZERO)
     };
     y += RECENT_HEADER_H + 20.0;
-    let count = input.recent_count.min(RECENT_MAX);
+    let count = input.recent_count.min(de_editor_core::HOME_RECENT_MAX);
     let mut recent_items = Vec::with_capacity(count);
     let recent_frame;
     if !has_files {

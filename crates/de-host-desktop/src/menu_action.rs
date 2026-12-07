@@ -42,32 +42,45 @@ impl DesktopApp {
         let Some(menu) = self.app_menu.as_ref() else {
             return;
         };
-        let recent: Vec<&de_editor_core::RecentFile> = self
-            .host
-            .editor_state()
-            .editor_ui
-            .visible_recent_files()
-            .into_iter()
-            .take(de_editor_core::editor_ui_state::MENU_RECENT_MAX)
-            .collect();
-        // Allocation-free change check first — this runs on EVERY loop
-        // iteration, and building the label strings each time (path
-        // parsing + per-entry allocations) showed up in gesture-time
-        // profiles. Labels are derived only when the paths changed.
-        if recent.len() == self.recent_menu_paths.len()
-            && recent
-                .iter()
-                .zip(self.recent_menu_paths.iter())
-                .all(|(r, cached)| r.path == *cached)
+        let recent = || {
+            self.host
+                .editor_state()
+                .editor_ui
+                .visible_recent()
+                .take(de_editor_core::editor_ui_state::MENU_RECENT_MAX)
+        };
+        // Allocation-free change check first (an iterator comparison): this
+        // runs on EVERY loop iteration, and building the label strings each
+        // time (path parsing + per-entry allocations) showed up in
+        // gesture-time profiles. Labels are derived only when the paths
+        // changed.
+        if recent()
+            .map(|r| r.path.as_str())
+            .eq(self.recent_menu_paths.iter().map(String::as_str))
         {
             return;
         }
-        let labels: Vec<String> = recent.iter().map(|r| recent_menu_label(&r.path)).collect();
-        self.recent_menu_paths = recent.iter().map(|r| r.path.clone()).collect();
+        let labels: Vec<String> = recent().map(|r| recent_menu_label(&r.path)).collect();
+        let paths: Vec<String> = recent().map(|r| r.path.clone()).collect();
+        self.recent_menu_paths = paths;
         if labels != self.recent_menu_labels {
             menu.set_recent_files(&labels);
             self.recent_menu_labels = labels;
         }
+    }
+
+    /// Open one recent file by its path. `true` when a document opened.
+    pub(crate) fn open_recent_path(&mut self, path: String) -> bool {
+        let opened = persistence::run_action(
+            de_editor_core::editor_ui_state::FileAction::OpenRecent(path),
+            &mut self.host,
+            &mut self.current_path,
+            self.window.as_ref(),
+        ) == de_host_services::doc_io::ActionOutcome::Saved;
+        if opened {
+            self.mark_document_saved();
+        }
+        opened
     }
 
     /// Dispatch a native-menu selection onto the matching host action —
@@ -130,18 +143,12 @@ impl DesktopApp {
                 }
                 ok
             }
-            A::OpenRecent(i) => {
-                let opened = persistence::run_action(
-                    de_editor_core::editor_ui_state::FileAction::OpenRecent(i),
-                    &mut self.host,
-                    &mut self.current_path,
-                    self.window.as_ref(),
-                ) == de_host_services::doc_io::ActionOutcome::Saved;
-                if opened {
-                    self.mark_document_saved();
-                }
-                opened
-            }
+            // The submenu was built from `recent_menu_paths`, so the index
+            // names the entry the user saw even if the list moved since.
+            A::OpenRecent(i) => match self.recent_menu_paths.get(i).cloned() {
+                Some(path) => self.open_recent_path(path),
+                None => false,
+            },
             A::Save => {
                 self.host.commit_variable_row_focus_if_any_pub();
                 self.request_background_save()

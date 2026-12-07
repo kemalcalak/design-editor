@@ -63,20 +63,21 @@ impl EditorUiState {
     }
 
     /// The recent files a surface lists: the stored order, minus the ones
-    /// whose file was not found.
-    pub fn visible_recent_files(&self) -> Vec<&RecentFile> {
+    /// whose file was not found. Allocation-free.
+    pub fn visible_recent(&self) -> impl Iterator<Item = &RecentFile> {
         self.recent_files
             .iter()
             .filter(|recent| !self.missing_recent.contains(&recent.path))
-            .collect()
+    }
+
+    /// [`Self::visible_recent`] as a list, for page slicing and counts.
+    pub fn visible_recent_files(&self) -> Vec<&RecentFile> {
+        self.visible_recent().collect()
     }
 
     /// The `index`-th visible recent file.
-    pub fn visible_recent(&self, index: usize) -> Option<&RecentFile> {
-        self.recent_files
-            .iter()
-            .filter(|recent| !self.missing_recent.contains(&recent.path))
-            .nth(index)
+    pub fn visible_recent_at(&self, index: usize) -> Option<&RecentFile> {
+        self.visible_recent().nth(index)
     }
 
     /// Replace the set of paths the host could not find (only entries of

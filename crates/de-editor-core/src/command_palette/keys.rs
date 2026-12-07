@@ -162,7 +162,10 @@ impl EditorState {
         self.close_command_palette();
         match item {
             PaletteItem::Command(command) => PaletteOutcome::Command(command),
-            PaletteItem::RecentFile(index) => PaletteOutcome::OpenRecent(index),
+            PaletteItem::RecentFile(index) => match self.editor_ui.visible_recent_at(index) {
+                Some(recent) => PaletteOutcome::OpenRecent(recent.path.clone()),
+                None => PaletteOutcome::Nothing,
+            },
             PaletteItem::Variable(_) => PaletteOutcome::OpenVariables,
             PaletteItem::Page(page) => {
                 if page != self.ui.active_page_index && self.set_active_page(page) {

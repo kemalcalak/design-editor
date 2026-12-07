@@ -223,7 +223,12 @@ impl WidgetHostNative {
                     FileMenuChoice::ExportAllFrames => FileAction::ExportAllFrames,
                     FileMenuChoice::ExportSlideshowHtml => FileAction::ExportSlideshowHtml,
                     FileMenuChoice::ExportPptx => FileAction::ExportPptx,
-                    FileMenuChoice::OpenRecent(i) => FileAction::OpenRecent(i),
+                    FileMenuChoice::OpenRecent(i) => {
+                        match self.editor_state.editor_ui.visible_recent_at(i) {
+                            Some(recent) => FileAction::OpenRecent(recent.path.clone()),
+                            None => return,
+                        }
+                    }
                     FileMenuChoice::ClearRecent => FileAction::ClearRecent,
                     // Handled above — they open a panel or act on the app
                     // rather than queuing a file action.

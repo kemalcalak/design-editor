@@ -604,8 +604,15 @@ pub fn run_action(
             crate::persistence_export_pptx::handle_export_pptx(host);
             ActionOutcome::Noop
         }
-        FileAction::OpenRecent(i) => {
-            let Some(entry) = host.editor_state().editor_ui.visible_recent(i).cloned() else {
+        FileAction::OpenRecent(path) => {
+            let Some(entry) = host
+                .editor_state()
+                .editor_ui
+                .recent_files
+                .iter()
+                .find(|recent| recent.path == path)
+                .cloned()
+            else {
                 return ActionOutcome::Noop;
             };
             let path = std::path::PathBuf::from(&entry.path);
@@ -629,7 +636,9 @@ pub fn run_action(
             }
         }
         FileAction::ClearRecent => {
-            host.editor_state_mut().editor_ui.recent_files.clear();
+            let ui = &mut host.editor_state_mut().editor_ui;
+            ui.recent_files.clear();
+            ui.missing_recent.clear();
             host.mark_editor_state_dirty();
             ActionOutcome::Noop
         }

@@ -480,10 +480,10 @@ fn missing_recent_files_are_hidden_and_return_with_the_file() {
     assert_eq!(visible, ["/d/a.de", "/d/c.de"]);
     // Indices count visible entries.
     assert_eq!(
-        ui.visible_recent(1).map(|r| r.path.as_str()),
+        ui.visible_recent_at(1).map(|r| r.path.as_str()),
         Some("/d/c.de")
     );
-    assert!(ui.visible_recent(2).is_none());
+    assert!(ui.visible_recent_at(2).is_none());
     assert!(!ui.set_missing_recent(missing(&["/d/b.de"])));
 
     // The file is back.

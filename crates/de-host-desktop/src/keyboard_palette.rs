@@ -103,7 +103,7 @@ impl DesktopApp {
             return false;
         };
         let action = match request {
-            PaletteRunnerRequest::OpenRecent(index) => MenuAction::OpenRecent(index),
+            PaletteRunnerRequest::OpenRecent(path) => return self.open_recent_path(path),
             PaletteRunnerRequest::Command(command) => match command {
                 PaletteCommand::NewChat => {
                     self.new_chat_tab();

@@ -85,7 +85,8 @@ impl DesktopApp {
         de_host_services::settings_io::load(host.editor_state_mut());
         // Recents saved before the `.de` rename move to their `.de` sibling
         // when it exists; nothing is dropped for a missing file (#487): such
-        // entries are hidden at display time and come back with the file.
+        // entries are hidden at display time (checked off the UI thread by
+        // `HomePreviews::poll_missing`) and come back with the file.
         // Saved at once, because `save_if_changed` only diffs against later
         // events.
         let recents_changed = host
@@ -95,7 +96,6 @@ impl DesktopApp {
         if recents_changed && !cfg!(test) {
             de_host_services::settings_io::save(host.editor_state());
         }
-        crate::home_previews::refresh_missing_recent(&mut host.editor_state_mut().editor_ui);
         let entry_surface = host.editor_state().editor_ui.entry_surface;
         // Keep unit-test fixtures deterministic and canvas-first; production
         // startup alone applies the persisted Home preference, while the

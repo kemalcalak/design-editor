@@ -56,3 +56,19 @@ fn a_bare_file_name_resolves_against_the_working_directory() {
     let folder = document_folder_of(std::path::Path::new("design.de")).expect("a folder");
     assert!(std::path::Path::new(&folder).is_absolute(), "{folder}");
 }
+
+#[test]
+fn preserved_preferences_keep_the_hidden_missing_recents() {
+    let mut previous = de_editor_core::EditorState::default();
+    previous.editor_ui.recent_files = vec![de_editor_core::RecentFile {
+        path: "/gone/a.de".into(),
+        modified_at: 1,
+    }];
+    previous.editor_ui.mark_recent_missing("/gone/a.de");
+    let mut next = de_editor_core::EditorState::default();
+
+    super::preserve_app_preferences(&previous, &mut next);
+
+    assert_eq!(next.editor_ui.recent_files.len(), 1);
+    assert!(next.editor_ui.visible_recent_files().is_empty());
+}

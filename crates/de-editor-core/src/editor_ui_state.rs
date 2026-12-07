@@ -5,11 +5,8 @@
 //! actions. Painting and hit-testing stay in the UI layer. Its plain-data
 //! types keep `de-editor-core` wasm32-clean.
 //!
-//! This public spine contains [`EditorUiState`] and shared re-exports;
-//! implementations live in sibling modules without changing import paths:
-//!
-//! Public submodules group chrome, picker, Git, panel and slide data; private
-//! `defaults`, `methods`, `recent_files` and `tests` hold the implementations.
+//! The spine holds [`EditorUiState`] and the re-exports; sibling modules
+//! hold its data types and implementations (import paths unchanged).
 
 pub mod chrome;
 mod defaults;
@@ -787,9 +784,11 @@ pub struct EditorUiState {
     pub component_browser_kit_id: Option<String>,
     /// Whether the kit-filter dropdown popover is open.
     pub component_browser_kit_picker_open: bool,
-    /// Imported-kit id awaiting delete confirmation (Trash arms it). Transient.
+    /// Imported-kit id awaiting delete confirmation — the TS panel's `confirmDeleteKitId`
+    /// (Trash press arms it; Delete / Cancel resolve it). Transient: never serialized.
     pub component_browser_confirm_delete_kit: Option<String>,
-    /// A queued kit Import / Export request, drained by the desktop host. Transient.
+    /// A queued kit Import / Export request — set by a header-button press, drained by the
+    /// desktop host (which owns the native file dialogs). Transient: never serialized.
     pub component_browser_kit_request: Option<crate::uikit_io::KitIoRequest>,
     /// Persistence-dirty flag: raised by `import_kit` / `remove_kit`, drained by the desktop
     /// host into `uikits.json` (the TS `uikit-store.persist()` counterpart).

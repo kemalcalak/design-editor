@@ -38,7 +38,7 @@ pub use model::{
 pub(crate) mod layout;
 pub use layout::{
     home_layout, home_max_scroll, HomeLayout, HomeLayoutInput, HOME_TOPBAR_H, RAIL_BREAK_W,
-    RECENT_MAX, WINDOW_STRIP_H,
+    WINDOW_STRIP_H,
 };
 
 #[path = "home_surface_mcp_popover.rs"]

@@ -52,7 +52,7 @@ impl WidgetHostNative {
     /// PageUp / PageDown). Returns whether the page changed.
     pub fn step_home_recent_page(&mut self, delta: isize) -> bool {
         let ui = &mut self.editor_state.editor_ui;
-        let total = ui.visible_recent_files().len();
+        let total = ui.visible_recent().count();
         let changed = ui.home.step_recent_page(delta, total);
         if changed {
             ui.home.hover = None;
@@ -113,8 +113,8 @@ impl WidgetHostNative {
             HomeHit::ImportWeb => ui.pending_file_action = Some(FileAction::ImportHtml),
             HomeHit::ImportPenDev => ui.pending_file_action = Some(FileAction::ImportPenDev),
             HomeHit::Recent(index) => {
-                if ui.visible_recent(index).is_some() {
-                    ui.pending_file_action = Some(FileAction::OpenRecent(index));
+                if let Some(recent) = ui.visible_recent_at(index) {
+                    ui.pending_file_action = Some(FileAction::OpenRecent(recent.path.clone()));
                 }
             }
             HomeHit::RecentPagePrev => {
