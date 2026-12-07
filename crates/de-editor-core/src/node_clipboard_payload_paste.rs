@@ -121,8 +121,10 @@ impl EditorState {
         if variables.is_empty() {
             return Ok(());
         }
-        let used = used_theme_names(&variables);
         let document_variables = self.doc.variables.get_or_insert_with(Default::default);
+        // Only the variables actually added bring their theme axes; a
+        // variable kept local keeps the document's own themes.
+        let mut added = std::collections::BTreeMap::new();
         for (name, definition) in variables {
             match document_variables.get(&name) {
                 Some(local) => {
@@ -131,10 +133,12 @@ impl EditorState {
                     }
                 }
                 None => {
+                    added.insert(name.clone(), definition.clone());
                     document_variables.insert(name, definition);
                 }
             }
         }
+        let used = used_theme_names(&added);
         if !used.is_empty() {
             let document_themes = self.doc.themes.get_or_insert_with(Default::default);
             for (axis, names) in used {
@@ -180,7 +184,7 @@ impl EditorState {
         let mut renames = HashMap::new();
         for (_, master) in ordered {
             let root = NodeId::new(master.id_str());
-            if self.components.find_by_id(&root).is_some() || merged_original.contains(&root) {
+            if self.is_same_master(&master) || merged_original.contains(&root) {
                 continue;
             }
             let ids = subtree_ids(&master);
@@ -197,6 +201,34 @@ impl EditorState {
         }
         Ok((merge, renames))
     }
+
+    /// Whether the document already holds `master` itself: a registered
+    /// component under its id with the same structure (compared without the
+    /// root's position, which differs from page to page). Ids alone are not
+    /// enough: sequential ids repeat across processes for unrelated nodes.
+    fn is_same_master(&self, master: &PenNode) -> bool {
+        let root = NodeId::new(master.id_str());
+        if self.components.find_by_id(&root).is_none() {
+            return false;
+        }
+        let Some(local) = crate::ref_resolve::find_component_node(&self.doc, master.id_str())
+        else {
+            return false;
+        };
+        match (comparable(&local), comparable(master)) {
+            (Some(local), Some(master)) => local == master,
+            _ => false,
+        }
+    }
+}
+
+/// A node as JSON without its root position.
+fn comparable(node: &PenNode) -> Option<Value> {
+    let mut value = serde_json::to_value(node).ok()?;
+    let map = value.as_object_mut()?;
+    map.remove("x");
+    map.remove("y");
+    Some(value)
 }
 
 fn subtree_ids(node: &PenNode) -> HashSet<NodeId> {

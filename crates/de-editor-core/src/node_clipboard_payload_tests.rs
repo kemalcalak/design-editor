@@ -211,8 +211,9 @@ fn a_master_id_held_by_a_plain_node_is_reminted_and_the_pasted_refs_follow() {
 fn a_registered_master_with_the_same_id_is_the_documents_own() {
     let mut dst = state_from(
         r##"{"version":"1.0.0","children":[
-          {"type":"frame","id":"card","name":"Mine","reusable":true,"x":0,"y":0,
-           "width":5,"height":5,"children":[]}]}"##,
+          {"type":"frame","id":"card","name":"Card","reusable":true,"x":50,"y":60,
+           "width":200,"height":100,
+           "children":[{"type":"text","id":"title","content":"Hello"}]}]}"##,
     );
     let mut next_id = 1;
     let ids = dst
@@ -226,6 +227,69 @@ fn a_registered_master_with_the_same_id_is_the_documents_own() {
         "no copy merged"
     );
     assert_no_duplicate_ids(&dst);
+}
+
+#[test]
+fn an_unrelated_component_with_the_same_id_does_not_capture_the_instance() {
+    // Sequential ids repeat across processes: this `card` is another
+    // component entirely.
+    let mut dst = state_from(
+        r##"{"version":"1.0.0","children":[
+          {"type":"frame","id":"card","name":"Mine","reusable":true,"x":0,"y":0,
+           "width":5,"height":5,"children":[]}]}"##,
+    );
+    let mut next_id = 1;
+    let ids = dst
+        .paste_node_payload(instance_payload(), &mut next_id, 10.0)
+        .unwrap()
+        .ids;
+
+    let target = pasted_instance(&dst, &ids).target;
+    assert_ne!(target, "card", "binds to the re-minted payload master");
+    let master = dst.components_page_master(&target).expect("merged");
+    assert_eq!(master.base().name.as_deref(), Some("Card"));
+    let local = walkers::find_node(dst.active_children(), &NodeId::new("card")).unwrap();
+    assert_eq!(local.base().name.as_deref(), Some("Mine"));
+    assert_no_duplicate_ids(&dst);
+}
+
+#[test]
+fn a_failed_cut_restores_the_clipboard_and_its_generation() {
+    let mut state = state_from(
+        r##"{"version":"1.0.0","children":[
+          {"type":"rectangle","id":"a","x":0,"y":0,"width":4,"height":4},
+          {"type":"rectangle","id":"locked","locked":true,"x":9,"y":0,"width":4,"height":4}]}"##,
+    );
+    state.selection.set = vec![NodeId::new("a")];
+    assert!(state.copy_selected());
+    let generation = state.clipboard_generation;
+    state.selection.set = vec![NodeId::new("locked")];
+
+    assert!(!state.cut_selected(), "a locked node cannot be cut");
+
+    assert_eq!(state.clipboard.len(), 1);
+    assert_eq!(state.clipboard[0].id_str(), "a");
+    assert_eq!(state.clipboard_generation, generation);
+}
+
+#[test]
+fn themes_of_a_variable_kept_local_are_not_merged() {
+    let mut src = state_from(
+        r##"{"version":"1.0.0","themes":{"Mode":["light","dark"]},
+          "variables":{"bg":{"type":"color","value":[
+            {"value":"#fff","theme":{"Mode":"light"}},{"value":"#000","theme":{"Mode":"dark"}}]}},
+          "children":[{"type":"rectangle","id":"r","x":0,"y":0,"width":4,"height":4,
+            "fill":[{"type":"solid","color":"$bg"}]}]}"##,
+    );
+    let html = copy(&mut src, &["r"]);
+    let payload = NodeClipboardPayload::from_html(&html).unwrap().unwrap();
+    let mut dst = state_from(
+        r##"{"version":"1.0.0","variables":{"bg":{"type":"color","value":"#123456"}},
+          "children":[]}"##,
+    );
+    let mut next_id = 1;
+    dst.paste_node_payload(payload, &mut next_id, 10.0).unwrap();
+    assert!(dst.doc.themes.as_ref().is_none_or(|t| t.is_empty()));
 }
 
 #[test]
