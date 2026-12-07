@@ -148,13 +148,44 @@ fn recent_items_open_and_the_toggle_switches_views() {
     press(&mut host, l.recent_items[1]);
     assert_eq!(
         host.editor_state_mut().editor_ui.pending_file_action.take(),
-        Some(FileAction::OpenRecent(1))
+        Some(FileAction::OpenRecent("/Users/me/designs/deck.de".into()))
     );
     press(&mut host, l.view_list);
     assert_eq!(
         host.editor_state().editor_ui.home.recent_view,
         RecentView::List
     );
+}
+
+#[test]
+fn the_pager_and_page_keys_turn_recent_pages_and_open_the_visible_index() {
+    let mut host = host_with_home();
+    let total = de_editor_core::HOME_RECENT_MAX + 3;
+    host.editor_state_mut().editor_ui.recent_files = (0..total)
+        .map(|i| RecentFile {
+            path: format!("/Users/me/designs/file-{i}.de"),
+            modified_at: i as u64,
+        })
+        .collect();
+    let l = layout(&host);
+    press(&mut host, l.page_next);
+    assert_eq!(host.editor_state().editor_ui.home.recent_page, 1);
+    let l = layout(&host);
+    assert_eq!(l.recent_items.len(), 3);
+    // Past the last page nothing moves.
+    press(&mut host, l.page_next);
+    assert_eq!(host.editor_state().editor_ui.home.recent_page, 1);
+    press(&mut host, l.recent_items[0]);
+    assert_eq!(
+        host.editor_state_mut().editor_ui.pending_file_action.take(),
+        Some(FileAction::OpenRecent(format!(
+            "/Users/me/designs/file-{}.de",
+            de_editor_core::HOME_RECENT_MAX
+        )))
+    );
+    assert!(host.step_home_recent_page(-1));
+    assert_eq!(host.editor_state().editor_ui.home.recent_page, 0);
+    assert!(!host.step_home_recent_page(-1));
 }
 
 #[test]

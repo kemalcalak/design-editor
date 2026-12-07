@@ -123,9 +123,9 @@ impl WidgetHostNative {
             PaletteOutcome::Command(command) => {
                 self.run_palette_command(command);
             }
-            PaletteOutcome::OpenRecent(index) => {
+            PaletteOutcome::OpenRecent(path) => {
                 self.editor_state.editor_ui.palette_runner_request =
-                    Some(PaletteRunnerRequest::OpenRecent(index));
+                    Some(PaletteRunnerRequest::OpenRecent(path));
             }
             PaletteOutcome::Frame(ids) => {
                 self.mark_dirty();

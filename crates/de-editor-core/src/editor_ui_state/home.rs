@@ -280,8 +280,24 @@ impl TaskDraft {
     }
 }
 
-/// Most files Home's Recent section lists (two grid rows of four).
+/// Files Home's Recent section lists per page (two grid rows of four).
 pub const HOME_RECENT_MAX: usize = 8;
+
+/// Pages the Recent section needs for `total` visible files (at least one).
+pub fn recent_page_count(total: usize) -> usize {
+    total.div_ceil(HOME_RECENT_MAX).max(1)
+}
+
+/// `page` pulled back into the pages `total` files fill.
+pub fn clamp_recent_page(page: usize, total: usize) -> usize {
+    page.min(recent_page_count(total) - 1)
+}
+
+/// The visible-file indices page `page` lists, clamped to what exists.
+pub fn recent_page_range(page: usize, total: usize) -> std::ops::Range<usize> {
+    let start = (clamp_recent_page(page, total) * HOME_RECENT_MAX).min(total);
+    start..(start + HOME_RECENT_MAX).min(total)
+}
 
 /// A copy button on Home, for the short "Copied" acknowledgement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -320,8 +336,11 @@ pub enum HomeHit {
     ImportWeb,
     ImportScreenshot,
     ImportPenDev,
-    /// A Recent card or row.
+    /// A Recent card or row, by its index among the visible recent files.
     Recent(usize),
+    /// The Recent pager's previous / next page.
+    RecentPagePrev,
+    RecentPageNext,
     /// One half of the grid / list toggle.
     RecentView(RecentView),
     NavRecents,
@@ -386,6 +405,8 @@ pub struct HomeState {
     /// The copy button that last fired and when, for "Copied".
     pub copied: Option<(HomeCopyTarget, u64)>,
     pub recent_view: RecentView,
+    /// The Recent page shown (0-based; clamped when read, never saved).
+    pub recent_page: usize,
     /// The last MCP client that sent `initialize`, as it named itself.
     pub mcp_client: Option<String>,
     /// A sidebar template waiting for the fresh document it asked for.
@@ -413,6 +434,7 @@ impl Default for HomeState {
             mcp_agent_menu_open: false,
             copied: None,
             recent_view: RecentView::Grid,
+            recent_page: 0,
             mcp_client: None,
             pending_template: None,
             preview_stamps: std::collections::BTreeMap::new(),
@@ -421,6 +443,17 @@ impl Default for HomeState {
 }
 
 impl HomeState {
+    /// Move the Recent pager by `delta` pages over `total` visible files.
+    /// Returns whether the page changed.
+    pub fn step_recent_page(&mut self, delta: isize, total: usize) -> bool {
+        let current = clamp_recent_page(self.recent_page, total);
+        let last = recent_page_count(total) - 1;
+        let next = current.saturating_add_signed(delta).min(last);
+        let changed = next != self.recent_page;
+        self.recent_page = next;
+        changed
+    }
+
     /// Show Home. `over_document` marks it as opened from the canvas, so
     /// Escape may return there.
     pub fn show(&mut self, over_document: bool) {

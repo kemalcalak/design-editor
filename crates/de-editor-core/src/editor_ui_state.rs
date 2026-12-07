@@ -5,12 +5,8 @@
 //! actions. Painting and hit-testing stay in the UI layer. Its plain-data
 //! types keep `de-editor-core` wasm32-clean.
 //!
-//! This public spine contains [`EditorUiState`] and shared re-exports;
-//! implementations live in sibling modules without changing import paths:
-//!
-//! Public submodules group chrome, picker, Git, panel, and slide-navigation
-//! data. Private `defaults`, `methods`, and `tests` modules hold the struct's
-//! implementations and regression coverage.
+//! The spine holds [`EditorUiState`] and the re-exports; sibling modules
+//! hold its data types and implementations (import paths unchanged).
 
 pub mod chrome;
 mod defaults;
@@ -23,6 +19,7 @@ mod methods;
 mod modal_pointer;
 pub mod panel_motion;
 pub mod pickers;
+mod recent_files;
 pub mod slides_panel_state;
 #[cfg(test)]
 mod tests;
@@ -105,8 +102,10 @@ pub struct EditorUiState {
     pub export_quick_menu_hover: Option<crate::export_quick_menu_state::ExportQuickRow>,
     /// Pending file-menu action for the host runner to handle.
     pub pending_file_action: Option<FileAction>,
-    /// Recent files (head = newest, cap 10).
+    /// Recent files (head = newest, cap `RECENT_FILE_CAP`); never pruned on launch (#487).
     pub recent_files: Vec<RecentFile>,
+    /// Recent paths whose file was not found; hidden, never saved (#487).
+    pub missing_recent: std::collections::BTreeSet<String>,
     /// File pill display name; `None` = "Untitled".
     pub file_name_display: Option<String>,
     /// Absolute folder document-relative browser pages (`./page.html`,

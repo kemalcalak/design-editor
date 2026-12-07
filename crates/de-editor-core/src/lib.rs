@@ -410,7 +410,9 @@ pub use compositing::{fill_blend_mode_at, node_blend_mode, node_mask_type};
 pub use design_md::{extract_design_md_from_document, generate_design_md, parse_design_md};
 pub use design_md_button_state::DesignMdButton;
 pub use document_install::{DocumentInstallError, PreparedDocument};
-pub use editor_ui_state::home::{HOME_COPIED_MS, HOME_RECENT_MAX};
+pub use editor_ui_state::home::{
+    clamp_recent_page, recent_page_count, recent_page_range, HOME_COPIED_MS, HOME_RECENT_MAX,
+};
 pub use editor_ui_state::workspace::{
     WorkspaceHit, WorkspacePhase, WorkspaceState, WorkspaceView, WORKSPACE_DECK_STRIP_H,
     WORKSPACE_ENTER_MS, WORKSPACE_HEADER_H, WORKSPACE_TOOLBAR_H,

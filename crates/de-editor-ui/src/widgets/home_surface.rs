@@ -12,7 +12,8 @@ use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect, RenderBackend};
 use de_editor_core::agent_settings::McpCli;
 use de_editor_core::{
-    EditorState, EditorUiState, HomeFamily, HomeHit, HomeState, Locale, RecentView,
+    clamp_recent_page, recent_page_count, recent_page_range, EditorState, EditorUiState,
+    HomeFamily, HomeHit, HomeState, Locale, RecentView,
 };
 
 #[path = "home_surface_palette.rs"]
@@ -37,7 +38,7 @@ pub use model::{
 pub(crate) mod layout;
 pub use layout::{
     home_layout, home_max_scroll, HomeLayout, HomeLayoutInput, HOME_TOPBAR_H, RAIL_BREAK_W,
-    RECENT_MAX, WINDOW_STRIP_H,
+    WINDOW_STRIP_H,
 };
 
 #[path = "home_surface_mcp_popover.rs"]
@@ -107,7 +108,13 @@ pub struct HomeSurface<'a> {
     /// Names of the chat composer's staged attachments (the shared
     /// `chat.pending_attachments` list is the single source of truth).
     pub attachment_names: Vec<String>,
+    /// The Recent page shown.
     pub recent: Vec<HomeRecent>,
+    /// Visible index of `recent[0]`; a `HomeHit::Recent` index adds it.
+    pub recent_offset: usize,
+    /// Visible recent files in all, and the page shown (clamped).
+    pub recent_total: usize,
+    pub recent_page: usize,
     pub mcp: HomeMcpView,
 }
 
@@ -119,6 +126,8 @@ impl<'a> HomeSurface<'a> {
     pub fn for_editor_at(state: &'a EditorState, now_ms: u64) -> Option<Self> {
         let ui = &state.editor_ui;
         let home = &ui.home;
+        let visible = ui.visible_recent_files();
+        let range = recent_page_range(home.recent_page, visible.len());
         home.visible.then(|| Self {
             id: WidgetId::new(7600),
             palette: HomePalette::for_mode(ui.effective_theme_mode()),
@@ -135,15 +144,18 @@ impl<'a> HomeSurface<'a> {
                 .iter()
                 .map(|attachment| attachment.name.clone())
                 .collect(),
-            recent: ui
-                .recent_files
+            recent: visible
+                .get(range.clone())
+                .unwrap_or_default()
                 .iter()
-                .take(RECENT_MAX)
                 .map(|file| {
                     let stamp = home.preview_stamps.get(&file.path).copied();
                     recent_entry(&file.path, file.modified_at, stamp)
                 })
                 .collect(),
+            recent_offset: range.start,
+            recent_total: visible.len(),
+            recent_page: clamp_recent_page(home.recent_page, visible.len()),
             mcp: HomeMcpView {
                 running: ui.agent_settings.mcp_server.running,
                 port: ui.agent_settings.mcp_server.port,
@@ -172,6 +184,7 @@ impl<'a> HomeSurface<'a> {
             model_label: &self.chip_label,
             usable_agent: self.usable_agent,
             recent_count: self.recent.len(),
+            recent_pages: recent_page_count(self.recent_total),
             recent_view: self.state.recent_view,
         }
     }
@@ -354,11 +367,17 @@ impl<'a> HomeSurface<'a> {
         if layout.view_list.contains(point) {
             return Some(HomeHit::RecentView(RecentView::List));
         }
+        if layout.page_prev.contains(point) {
+            return Some(HomeHit::RecentPagePrev);
+        }
+        if layout.page_next.contains(point) {
+            return Some(HomeHit::RecentPageNext);
+        }
         layout
             .recent_items
             .iter()
             .position(|rect| rect.contains(point))
-            .map(HomeHit::Recent)
+            .map(|index| HomeHit::Recent(self.recent_offset + index))
     }
 
     /// A press in the window's title strip that hits no Home control
@@ -446,6 +465,10 @@ impl Widget for HomeSurface<'_> {
         node
     }
 }
+
+#[cfg(test)]
+#[path = "home_surface_recent_page_tests.rs"]
+mod recent_page_tests;
 
 #[cfg(test)]
 #[path = "home_surface_tests.rs"]

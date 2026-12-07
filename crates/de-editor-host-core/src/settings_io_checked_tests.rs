@@ -594,3 +594,42 @@ fn checked_settings_load_allows_a_missing_file() {
 
     load_checked_from_path(&mut state, &path).expect("missing settings is a first-run state");
 }
+
+#[test]
+fn checked_settings_load_accepts_a_full_recent_list() {
+    let root = checked_settings_test_path("recent-full");
+    let path = root.join("settings.json");
+    std::fs::create_dir_all(&root).expect("create settings test directory");
+    let full = (0..RECENT_FILE_CAP)
+        .map(|index| serde_json::json!({"path":format!("/tmp/{index}.de"),"modified_at":index}))
+        .collect::<Vec<_>>();
+    std::fs::write(
+        &path,
+        serde_json::to_vec(&serde_json::json!({"version":1,"recent_files":full})).unwrap(),
+    )
+    .expect("write settings");
+    let mut state = EditorState::new();
+
+    load_checked_from_path(&mut state, &path).expect("a list at the cap is lossless");
+
+    assert_eq!(state.editor_ui.recent_files.len(), RECENT_FILE_CAP);
+    assert_eq!(state.editor_ui.recent_files[0].path, "/tmp/0.de");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn settings_path_is_stable_across_calls_and_names_the_settings_file() {
+    // No workspace code installs an explicit config root any more, so the
+    // path is the platform config dir's `design-editor/settings.json` (a
+    // per-process sandbox under `cargo test`); it must not wander between
+    // calls or launches.
+    let first = settings_path().expect("a usable config base");
+    assert_eq!(Some(first.clone()), settings_path());
+    assert_eq!(first.file_name().and_then(|n| n.to_str()), Some(FILE_NAME));
+    assert!(de_config_store::configured_user_root().is_none());
+    assert_eq!(
+        de_config_store::APP_DIR,
+        "design-editor",
+        "the folder name settings.json lives under is part of the data contract"
+    );
+}

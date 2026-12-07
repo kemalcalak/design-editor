@@ -229,6 +229,8 @@ pub fn preserve_app_preferences(previous: &EditorState, next: &mut EditorState) 
     next.editor_ui.locale = previous.editor_ui.locale;
     next.editor_ui.entry_surface = previous.editor_ui.entry_surface;
     next.editor_ui.recent_files = previous.editor_ui.recent_files.clone();
+    // Hidden missing files stay hidden after a load (#487).
+    next.editor_ui.missing_recent = previous.editor_ui.missing_recent.clone();
     // View toggles (#399) are app preferences, not document state.
     next.editor_ui.canvas_view.pixel_grid_hidden = previous.editor_ui.canvas_view.pixel_grid_hidden;
     next.ui.pixel_grid_snap_off = previous.ui.pixel_grid_snap_off;

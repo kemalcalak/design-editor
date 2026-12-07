@@ -36,6 +36,7 @@ impl Default for EditorUiState {
             export_quick_menu_hover: None,
             pending_file_action: None,
             recent_files: Vec::new(),
+            missing_recent: Default::default(),
             file_name_display: None,
             document_folder: None,
             document_dirty: false,

@@ -5,11 +5,8 @@
 //! Split out of the `editor_ui_state` spine (800-line file ceiling).
 
 use super::{
-    EditorUiState, FontPickerPurpose, Locale, MissingFontSurface, RecentFile, SceneTemplateFocus,
-    ThemeMode, RECENT_FILE_CAP,
+    EditorUiState, FontPickerPurpose, Locale, MissingFontSurface, SceneTemplateFocus, ThemeMode,
 };
-use de_util::document_file::{is_document_path, is_pen_dev_path, is_pptx_path, EXTENSION};
-use std::path::Path;
 
 impl EditorUiState {
     /// A fresh UI state — sidebar open, dark theme, no menus open.
@@ -94,45 +91,6 @@ impl EditorUiState {
     /// needed to stop one.
     pub fn clear_chat_style_chip_hover(&mut self) -> bool {
         self.chat_style_chip_hover_since_ms.take().is_some()
-    }
-
-    pub fn touch_recent_file(&mut self, path: String, modified_at: u64) {
-        self.recent_files.retain(|recent| recent.path != path);
-        self.recent_files
-            .insert(0, RecentFile { path, modified_at });
-        self.recent_files.truncate(RECENT_FILE_CAP);
-    }
-
-    pub fn remove_recent_file(&mut self, path: &str) -> bool {
-        let before = self.recent_files.len();
-        self.recent_files.retain(|recent| recent.path != path);
-        self.recent_files.len() != before
-    }
-
-    /// Drop recent files that can no longer open, called once after the
-    /// settings load. An entry with an extension that does not open (`.op`
-    /// from before the `.de` rename) moves to its `.de` sibling, an entry
-    /// whose file is gone is dropped, and a duplicate keeps the newest one.
-    /// `exists` is the host's file check. Returns whether the list changed.
-    pub fn reconcile_recent_files(&mut self, exists: impl Fn(&Path) -> bool) -> bool {
-        let before = std::mem::take(&mut self.recent_files);
-        for recent in &before {
-            let path = Path::new(&recent.path);
-            let target = if is_document_path(path) || is_pen_dev_path(path) || is_pptx_path(path) {
-                path.to_path_buf()
-            } else {
-                path.with_extension(EXTENSION)
-            };
-            let target_s = target.to_string_lossy().into_owned();
-            if self.recent_files.iter().any(|kept| kept.path == target_s) || !exists(&target) {
-                continue;
-            }
-            self.recent_files.push(RecentFile {
-                path: target_s,
-                modified_at: recent.modified_at,
-            });
-        }
-        self.recent_files != before
     }
 
     /// Enter canvas Preview (Play) mode. The host follows up by

@@ -146,10 +146,10 @@ impl CommandPaletteState {
 }
 
 /// Work a widget host hands to the desktop runner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaletteRunnerRequest {
     Command(PaletteCommand),
-    OpenRecent(usize),
+    OpenRecent(String),
 }
 
 /// What the host does after an activation.
@@ -157,8 +157,8 @@ pub enum PaletteRunnerRequest {
 pub enum PaletteOutcome {
     /// Run a command (the palette is closed).
     Command(PaletteCommand),
-    /// Open the recent file at this index (desktop runner).
-    OpenRecent(usize),
+    /// Open this recent file (desktop runner).
+    OpenRecent(String),
     /// The selection changed (maybe on another page): frame these nodes.
     Frame(Vec<NodeId>),
     /// Another page is now active: fit its content.

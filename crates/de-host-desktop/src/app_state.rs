@@ -83,10 +83,12 @@ impl DesktopApp {
         let had_settings = de_host_services::settings_io::settings_file_exists();
         // Best-effort prefs restore onto the host's `EditorState`.
         de_host_services::settings_io::load(host.editor_state_mut());
-        // Recents saved before the `.de` rename, or pointing at files since
-        // deleted, would only open into an error dialog. A path the check
-        // cannot answer for (permissions) stays. Saved at once, because
-        // `save_if_changed` only diffs against later events.
+        // Recents saved before the `.de` rename move to their `.de` sibling
+        // when it exists; nothing is dropped for a missing file (#487): such
+        // entries are hidden at display time (checked off the UI thread by
+        // `HomePreviews::poll_missing`) and come back with the file.
+        // Saved at once, because `save_if_changed` only diffs against later
+        // events.
         let recents_changed = host
             .editor_state_mut()
             .editor_ui

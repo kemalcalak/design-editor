@@ -6,12 +6,13 @@
 //! the image cache under its stamp (`HomeState::preview_stamps`).
 //! (`de_editor_core::home_thumbnail` names the files and cache ids.)
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant, SystemTime};
 
 use de_editor_core::home_thumbnail::home_thumbnail_image_id;
-use de_editor_core::{EditorState, HOME_RECENT_MAX};
+use de_editor_core::{recent_page_range, EditorState};
 use de_editor_ui::widgets::canvas_viewport_image::{
     has_cached_image_bytes, store_remote_image_bytes,
 };
@@ -32,6 +33,19 @@ pub(crate) const RESCAN: Duration = Duration::from_secs(2);
 /// up by the next scan after this.
 const SETTLED: Duration = Duration::from_secs(3);
 
+/// The paths among `paths` the file check answers "gone" for. A path it
+/// cannot answer for (permissions) counts as present.
+pub(crate) fn missing_paths(paths: &[String]) -> BTreeSet<String> {
+    paths
+        .iter()
+        .filter(|path| matches!(Path::new(path).try_exists(), Ok(false)))
+        .cloned()
+        .collect()
+}
+
+/// How often the missing-file check repeats while Home is hidden.
+const MISSING_RECHECK_HIDDEN: Duration = Duration::from_secs(30);
+
 /// Queue the preview of the document a UI save just wrote. It is rendered
 /// from the saved file on the preview worker, so a save never waits on it.
 pub(crate) fn queue_after_save(doc_path: &Path) {
@@ -49,6 +63,11 @@ pub(crate) struct HomePreviews {
     /// The document version last queued per path, so a file that fails to
     /// render is not queued again until it changes.
     requested: HashMap<String, SystemTime>,
+    /// The running missing-file check (#487) and when the last one started.
+    /// The stats run on a thread of their own: a hung volume must not stall
+    /// a frame.
+    missing_job: Option<Receiver<BTreeSet<String>>>,
+    last_missing_check: Option<Instant>,
     /// The preview folder, resolved on first use (`Some(None)`: none).
     dir: Option<Option<PathBuf>>,
 }
@@ -60,16 +79,61 @@ impl HomePreviews {
         self.poll_at(state, Instant::now(), SystemTime::now())
     }
 
+    /// Install a finished missing-file check and start the next when due
+    /// (every [`RESCAN`] while Home is up, else every 30 s). Returns
+    /// whether the hidden set changed.
+    fn poll_missing(&mut self, state: &mut EditorState, now: Instant) -> bool {
+        let mut changed = false;
+        if let Some(job) = &self.missing_job {
+            match job.try_recv() {
+                Ok(missing) => {
+                    self.missing_job = None;
+                    changed = state.editor_ui.set_missing_recent(missing);
+                }
+                Err(TryRecvError::Empty) => return false,
+                Err(TryRecvError::Disconnected) => self.missing_job = None,
+            }
+        }
+        let period = if state.editor_ui.home.visible {
+            RESCAN
+        } else {
+            MISSING_RECHECK_HIDDEN
+        };
+        let due = self.last_missing_check.is_none_or(|at| now - at >= period);
+        if due && self.missing_job.is_none() && !state.editor_ui.recent_files.is_empty() {
+            let paths: Vec<String> = state
+                .editor_ui
+                .recent_files
+                .iter()
+                .map(|recent| recent.path.clone())
+                .collect();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let spawned = std::thread::Builder::new()
+                .name("recent-missing-check".into())
+                .spawn(move || {
+                    let _ = tx.send(missing_paths(&paths));
+                });
+            if spawned.is_ok() {
+                self.missing_job = Some(rx);
+            }
+            self.last_missing_check = Some(now);
+        }
+        changed
+    }
+
     fn poll_at(&mut self, state: &mut EditorState, now: Instant, wall: SystemTime) -> bool {
+        let missing_changed = self.poll_missing(state, now);
         let visible = state.editor_ui.home.visible;
         if visible && !self.home_was_visible {
             self.last_scan = None;
         }
         self.home_was_visible = visible;
         if !visible {
-            return false;
+            return missing_changed;
         }
-        let recent = state.editor_ui.recent_files.iter().take(HOME_RECENT_MAX);
+        let visible = state.editor_ui.visible_recent_files();
+        let page = recent_page_range(state.editor_ui.home.recent_page, visible.len());
+        let recent = visible[page].iter().copied();
         let written = written_count();
         if let Some((at, last_paths, last_written)) = &self.last_scan {
             let same_paths = last_paths
@@ -77,7 +141,7 @@ impl HomePreviews {
                 .map(String::as_str)
                 .eq(recent.clone().map(|file| file.path.as_str()));
             if same_paths && *last_written == written && now - *at < RESCAN {
-                return false;
+                return missing_changed;
             }
         }
         let paths: Vec<String> = recent.map(|file| file.path.clone()).collect();
@@ -90,9 +154,9 @@ impl HomePreviews {
             })
             .clone()
         else {
-            return false;
+            return missing_changed;
         };
-        let mut installed = false;
+        let mut installed = missing_changed;
         for path in paths {
             let doc = Path::new(&path);
             let preview = preview_path(&dir, doc);
@@ -267,6 +331,36 @@ mod tests {
         assert!(de_host_services::home_preview::wait_idle(
             Duration::from_secs(30)
         ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_missing_file_is_hidden_from_home_and_returns_with_the_file() {
+        let dir = std::env::temp_dir().join(format!("de-home-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let doc = dir.join("later.de");
+        let mut state = home_listing(&doc);
+        let mut previews = HomePreviews::default();
+        let wait = |previews: &mut HomePreviews, state: &mut EditorState| {
+            let job = previews.missing_job.take().expect("a check is running");
+            let missing = job
+                .recv_timeout(Duration::from_secs(10))
+                .expect("check finishes");
+            state.editor_ui.set_missing_recent(missing)
+        };
+
+        // The first poll only starts the check; nothing blocks on a stat.
+        assert!(!previews.poll_missing(&mut state, Instant::now()));
+        assert!(wait(&mut previews, &mut state));
+        assert!(state.editor_ui.visible_recent_files().is_empty());
+        // Hidden, not dropped: the stored list still holds it.
+        assert_eq!(state.editor_ui.recent_files.len(), 1);
+
+        std::fs::write(&doc, DOC).expect("doc");
+        previews.last_missing_check = None;
+        previews.poll_missing(&mut state, Instant::now());
+        assert!(wait(&mut previews, &mut state));
+        assert_eq!(state.editor_ui.visible_recent_files().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
