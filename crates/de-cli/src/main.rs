@@ -29,7 +29,6 @@ mod agent_task;
 mod agent_tasks;
 #[cfg(feature = "agent")]
 mod agent_tasks_error;
-#[cfg(feature = "agent")]
 mod app_control_cli;
 mod cli_conversion;
 mod cli_error;
