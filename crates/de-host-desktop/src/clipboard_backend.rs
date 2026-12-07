@@ -214,10 +214,14 @@ pub(crate) fn set_png_image(
     clipboard.set_image(image)
 }
 
-/// Put the node-copy marker on the clipboard (#436): HTML only, so no
+/// Put the node-copy marker (`html`: the `v1` marker or a `v2` marker that
+/// carries the nodes, #436 / #445) on the clipboard: HTML only, so no
 /// plain-text flavour exists for a text field, editor or terminal to paste
 /// (Windows stores an empty text alongside), and kept out of
 /// clipboard-history tools, since it means nothing outside this editor.
-pub(crate) fn set_node_marker(clipboard: &mut impl ClipboardBackend) -> Result<(), Error> {
-    clipboard.set_private_html(de_editor_core::node_clipboard_marker::NODE_CLIPBOARD_MARKER_HTML)
+pub(crate) fn set_node_marker(
+    clipboard: &mut impl ClipboardBackend,
+    html: &str,
+) -> Result<(), Error> {
+    clipboard.set_private_html(html)
 }

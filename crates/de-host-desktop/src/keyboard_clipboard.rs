@@ -5,6 +5,7 @@
 use crate::keyboard_clipboard_payload::ClipboardPayload;
 use crate::{html_import_session, DesktopApp};
 use base64::Engine as _;
+use de_editor_core::node_clipboard_payload::NodeClipboardPayload;
 
 impl DesktopApp {
     /// Cmd+C dispatch. The chat input copies its whole buffer (its own
@@ -112,7 +113,7 @@ impl DesktopApp {
             return true;
         }
         if payload.holds_node_marker() {
-            return self.host.apply_paste();
+            return self.paste_node_marker(payload.html.as_deref());
         }
         if let Some(html) = payload.html.take() {
             if let Some(result) = self.try_figma_clipboard_paste(html.clone()) {
@@ -131,6 +132,22 @@ impl DesktopApp {
             .filter(|t| crate::clipboard::looks_like_svg(t))
         {
             return self.paste_svg_text_to_canvas(svg);
+        }
+        self.host.apply_paste()
+    }
+
+    /// Paste after the node-copy marker (#436). A `nodes/v2` marker carries
+    /// the nodes, so another window or process pastes them (#445); a `v1`
+    /// marker, or a payload that cannot be used, pastes the in-process node
+    /// clipboard as before.
+    fn paste_node_marker(&mut self, html: Option<&str>) -> bool {
+        let payload = html
+            .and_then(|html| NodeClipboardPayload::from_html(html).ok())
+            .flatten();
+        if let Some(payload) = payload {
+            if let Some(pasted) = self.host.apply_paste_node_payload(payload) {
+                return pasted;
+            }
         }
         self.host.apply_paste()
     }

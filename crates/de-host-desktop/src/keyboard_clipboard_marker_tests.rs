@@ -31,6 +31,16 @@ fn marker_on_clipboard() -> ClipboardPayload {
     }
 }
 
+/// The HTML of the one node write recorded last, wrapped as macOS hands it
+/// back.
+fn written_node_html(recorder: &RecordingClipboard) -> String {
+    let writes = recorder.writes.borrow();
+    let Some(ClipboardWrite::NodePayload(html)) = writes.last() else {
+        panic!("a node copy writes the v2 payload, got {:?}", writes.last());
+    };
+    format!("<html><head><meta charset=utf-8></head><body>{html}</body></html>")
+}
+
 /// An app whose clipboard writes are recorded instead of reaching the OS.
 fn recording_app() -> (DesktopApp, RecordingClipboard) {
     let mut app = DesktopApp::new(None);
@@ -46,12 +56,12 @@ fn cmd_c_on_node(app: &mut DesktopApp, recorder: &RecordingClipboard) -> Clipboa
         .editor_state_mut()
         .set_single_selection(NodeId::new("n10"));
     assert!(app.handle_cmd_copy());
-    assert_eq!(
-        recorder.writes.borrow().last(),
-        Some(&ClipboardWrite::NodeMarker)
-    );
+    let html = written_node_html(recorder);
     app.host.editor_state_mut().clear_selection();
-    marker_on_clipboard()
+    ClipboardPayload {
+        html: Some(html),
+        ..ClipboardPayload::default()
+    }
 }
 
 fn pasted_one_copy_of_the_node(app: &DesktopApp) {
@@ -73,10 +83,12 @@ fn cmd_c_and_cmd_x_on_nodes_write_only_the_marker() {
 
     assert!(app.handle_cmd_cut());
 
-    assert_eq!(
-        *recorder.writes.borrow(),
-        vec![ClipboardWrite::NodeMarker, ClipboardWrite::NodeMarker]
-    );
+    assert!(recorder
+        .writes
+        .borrow()
+        .iter()
+        .all(|write| matches!(write, ClipboardWrite::NodePayload(_))));
+    assert_eq!(recorder.writes.borrow().len(), 2);
     let state = app.host.editor_state();
     assert!(!state.editor_ui.canvas_view.pending_node_clipboard_marker);
     assert!(state.chat.pending_copy_text.is_none());
@@ -135,10 +147,13 @@ fn node_cut_then_paste_restores_the_node() {
         .editor_state_mut()
         .set_single_selection(NodeId::new("n10"));
     assert!(app.handle_cmd_cut());
-    assert_eq!(*recorder.writes.borrow(), vec![ClipboardWrite::NodeMarker]);
+    let html = written_node_html(&recorder);
     assert!(app.host.editor_state().active_children().is_empty());
 
-    assert!(app.handle_paste_payload(marker_on_clipboard()));
+    assert!(app.handle_paste_payload(ClipboardPayload {
+        html: Some(html),
+        ..ClipboardPayload::default()
+    }));
 
     assert_eq!(app.host.editor_state().active_children().len(), 1);
 }
@@ -221,4 +236,66 @@ fn text_inputs_paste_text_as_before_while_the_marker_is_on_the_clipboard() {
 
     assert!(app.handle_paste_payload(text("hello")));
     assert_eq!(app.host.editor_state().chat.input.text(), "hello");
+}
+
+#[test]
+fn a_node_copy_pastes_into_another_editor_process() {
+    let (mut source, recorder) = recording_app();
+    let clipboard = cmd_c_on_node(&mut source, &recorder);
+
+    // A second editor: its own empty state and an empty node clipboard.
+    let mut other = DesktopApp::new(None);
+    other.host.editor_state_mut().clipboard.clear();
+    other.host.editor_state_mut().clear_selection();
+    other.host.editor_state_mut().doc.children.clear();
+    assert!(other.host.editor_state().clipboard.is_empty());
+
+    assert!(other.handle_paste_payload(clipboard));
+
+    let state = other.host.editor_state();
+    assert_eq!(state.active_children().len(), 1);
+    assert!(matches!(state.selected_node(), Some(PenNode::Frame(_))));
+    assert_ne!(state.selection.anchor, NodeId::new("n10"));
+}
+
+#[test]
+fn a_v1_marker_still_pastes_the_in_process_clipboard() {
+    let (mut app, recorder) = recording_app();
+    cmd_c_on_node(&mut app, &recorder);
+
+    assert!(app.handle_paste_payload(marker_on_clipboard()));
+
+    pasted_one_copy_of_the_node(&app);
+}
+
+#[test]
+fn a_damaged_payload_falls_back_to_the_in_process_clipboard() {
+    let (mut app, recorder) = recording_app();
+    cmd_c_on_node(&mut app, &recorder);
+
+    assert!(app.handle_paste_payload(ClipboardPayload {
+        html: Some(r#"<span data-design-editor="nodes/v2" data-nodes="!!"></span>"#.to_string()),
+        ..ClipboardPayload::default()
+    }));
+
+    pasted_one_copy_of_the_node(&app);
+}
+
+#[test]
+fn a_copy_over_the_payload_cap_writes_the_v1_marker_and_pastes_in_process() {
+    let (mut app, recorder) = recording_app();
+    let huge = "x".repeat(de_editor_core::node_clipboard_payload::MAX_NODE_PAYLOAD_BYTES);
+    let state = app.host.editor_state_mut();
+    state.set_single_selection(NodeId::new("n10"));
+    assert!(state.rename_node(&NodeId::new("n10"), huge));
+
+    assert!(app.handle_cmd_copy());
+
+    assert_eq!(
+        recorder.writes.borrow().last(),
+        Some(&ClipboardWrite::NodeMarker)
+    );
+    app.host.editor_state_mut().clear_selection();
+    assert!(app.handle_paste_payload(marker_on_clipboard()));
+    assert_eq!(app.host.editor_state().active_children().len(), 2);
 }
