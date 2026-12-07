@@ -356,3 +356,91 @@ fn add_node_effect_accepts_inner_shadow() {
         other => panic!("expected InvalidArgument, got {other:?}"),
     }
 }
+
+/// #389: `set_node_stroke_style` takes `width_profile` as a preset name or
+/// as width points (parsed from the JSON-RPC line like a client sends
+/// them), applies it as one command, and a
+/// uniform write removes it again.
+#[test]
+fn set_node_stroke_style_width_profile_round_trips_through_the_parser() {
+    use jian_ops_schema::style::StrokeWidthPreset;
+    let tool = set_node_stroke_style_snapshot();
+    let mut s = state_with_rect_node();
+    assert!(s.apply(EditorCommand::SetNodeStrokeWidth {
+        node_id: NodeId::new(RECT_ID),
+        width: 2.0,
+    }));
+    let call = |arguments: &str| {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"set_node_stroke_style","arguments":{arguments}}}}}"#
+        );
+        super::parse_tool_call(&line).expect("the array argument parses")
+    };
+    let apply = |s: &mut EditorState, arguments: &str| match tool.call(&call(arguments).arguments) {
+        ToolOutcome::OkWithCommand(_, command) => assert!(s.apply(command)),
+        other => panic!("{arguments}: expected a command, got {other:?}"),
+    };
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":"taper_both"}}"#),
+    );
+    let profile = rect_stroke_style(&s).width_profile.expect("preset written");
+    assert_eq!(profile.preset, StrokeWidthPreset::TaperBoth);
+    assert_eq!(profile.points, None);
+
+    apply(
+        &mut s,
+        &format!(
+            r#"{{"node_id":"{RECT_ID}","width_profile":[{{"t":1,"width":0.5}},{{"t":0,"width":2}}]}}"#
+        ),
+    );
+    let profile = rect_stroke_style(&s).width_profile.expect("points written");
+    assert_eq!(profile.preset, StrokeWidthPreset::Custom);
+    let points = profile.points.expect("points");
+    assert_eq!(points.len(), 2);
+    assert_eq!((points[0].t, points[0].width), (0.0, 2.0), "sorted by t");
+    assert_eq!((points[1].t, points[1].width), (1.0, 0.5));
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":[[0,0.25],[1,1]]}}"#),
+    );
+    assert_eq!(
+        rect_stroke_style(&s).width_profile.unwrap().points.unwrap()[0].width,
+        0.25,
+        "the pair spelling works"
+    );
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":"uniform"}}"#),
+    );
+    assert_eq!(rect_stroke_style(&s).width_profile, None);
+}
+
+#[test]
+fn set_node_stroke_style_refuses_bad_width_profiles() {
+    let tool = set_node_stroke_style_snapshot();
+    for value in [
+        "\"zigzag\"",
+        "[]",
+        "[[0, 1]",
+        "[{\"t\":2,\"width\":1}]",
+        "[{\"t\":0,\"width\":-1}]",
+        "[[0, 1, 2]]",
+        "{\"points\":3}",
+    ] {
+        let mut args = stroke_style_args(&[]);
+        args.insert("width_profile".into(), value.trim_matches('"').into());
+        if value.starts_with('"') {
+            args.insert("width_profile".into(), "zigzag".into());
+        }
+        match tool.call(&args) {
+            ToolOutcome::Err(code, _) => {
+                assert_eq!(code, ToolErrorCode::InvalidArgument, "{value}")
+            }
+            other => panic!("{value}: expected InvalidArgument, got {other:?}"),
+        }
+    }
+}

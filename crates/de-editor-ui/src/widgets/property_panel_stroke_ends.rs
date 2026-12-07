@@ -19,7 +19,7 @@ use crate::widgets::property_panel_inputs::{
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
-use de_editor_core::fills::StrokeStyleEdit;
+use de_editor_core::fills::{StrokeStyleEdit, WidthProfileChoice};
 use de_editor_core::interaction_edit::InteractionMenuTarget;
 use de_editor_core::PropertyFocus;
 use jian_ops_schema::style::StrokeEndCap;
@@ -61,6 +61,83 @@ pub(crate) const END_CAP_KEYS: [(&str, &str); 8] = [
 pub(crate) fn end_cap_name(labels: &PropertyLabels, cap: StrokeEndCap) -> &'static str {
     let index = END_CAPS.iter().position(|c| *c == cap).unwrap_or(0);
     labels.stroke_end_names[index]
+}
+
+/// The width profiles in dropdown order: the pickable presets, then
+/// Custom (shown for a profile with its own points, never picked).
+pub(crate) const PROFILE_CHOICES: [WidthProfileChoice; 5] = [
+    WidthProfileChoice::Uniform,
+    WidthProfileChoice::TaperStart,
+    WidthProfileChoice::TaperEnd,
+    WidthProfileChoice::TaperBoth,
+    WidthProfileChoice::Custom,
+];
+
+/// Locale key and English fallback of each [`PROFILE_CHOICES`] entry.
+pub(crate) const PROFILE_KEYS: [(&str, &str); 5] = [
+    ("stroke.profileUniform", "Uniform"),
+    ("stroke.profileTaperStart", "Taper start"),
+    ("stroke.profileTaperEnd", "Taper end"),
+    ("stroke.profileTaperBoth", "Taper both"),
+    ("stroke.profileCustom", "Custom"),
+];
+
+/// The localized name of `choice`.
+pub(crate) fn profile_name(labels: &PropertyLabels, choice: WidthProfileChoice) -> &'static str {
+    let index = PROFILE_CHOICES
+        .iter()
+        .position(|c| *c == choice)
+        .unwrap_or(0);
+    labels.stroke_profile_names[index]
+}
+
+/// The popover rows of the Width dropdown: the presets a click can write.
+pub(crate) fn profile_menu_rows(labels: &PropertyLabels) -> Vec<(PropertyPanelAction, String)> {
+    WidthProfileChoice::PICKABLE
+        .iter()
+        .map(|choice| {
+            (
+                PropertyPanelAction::SetStrokeStyle(StrokeStyleEdit::WidthProfile(
+                    choice.profile(),
+                )),
+                profile_name(labels, *choice).to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Click target of the Width dropdown.
+pub(crate) fn push_profile_action_rect(out: &mut Vec<(PropertyPanelAction, Rect)>, row: Rect) {
+    out.push((
+        PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::StrokeProfile),
+        field_rect(row),
+    ));
+}
+
+/// Paint the Width row: label + the profile dropdown.
+pub(crate) fn paint_profile_row(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    labels: &PropertyLabels,
+    snapshot: &NodeSnapshot,
+    row: Rect,
+) {
+    let Some(style) = snapshot.stroke_style.as_ref() else {
+        return;
+    };
+    super::property_panel_stroke_style::paint_row_label(
+        cx,
+        theme,
+        labels.stroke_profile,
+        row,
+        LABEL_W,
+    );
+    crate::widgets::property_panel_compositing::paint_trigger(
+        cx,
+        theme,
+        field_rect(row),
+        profile_name(labels, style.profile),
+    );
 }
 
 /// The control part of a labelled row (right of its label).
@@ -200,13 +277,22 @@ pub fn cut_end_labels(
     let name_size = crate::widgets::property_panel_compositing::TRIGGER_FONT_SIZE;
     let mut cut = Vec::new();
     // `paint_row_label` fits a label into `LABEL_W - 6`.
-    for label in [labels.stroke_start, labels.stroke_end, labels.stroke_miter] {
+    for label in [
+        labels.stroke_start,
+        labels.stroke_end,
+        labels.stroke_miter,
+        labels.stroke_profile,
+    ] {
         if fit_chrome(backend, label, LABEL_W - 6.0, label_size) != label {
             cut.push(label);
         }
     }
     // `paint_trigger` fits an end name into the dropdown.
-    for name in labels.stroke_end_names {
+    for name in labels
+        .stroke_end_names
+        .into_iter()
+        .chain(labels.stroke_profile_names)
+    {
         if fit_select_trigger_label(backend, name, field_rect(row), name_size) != name {
             cut.push(name);
         }

@@ -120,6 +120,8 @@ fn cap_join_and_dash_write_and_read_back() {
             end: StrokeEndCap::None,
             miter_limit: 4.0,
             open: false,
+            profile: de_editor_core::fills::WidthProfileChoice::Uniform,
+            profile_applies: false,
         })
     );
     for edit in [
@@ -143,6 +145,8 @@ fn cap_join_and_dash_write_and_read_back() {
             end: StrokeEndCap::Square,
             miter_limit: 4.0,
             open: false,
+            profile: de_editor_core::fills::WidthProfileChoice::Uniform,
+            profile_applies: false,
         })
     );
 }

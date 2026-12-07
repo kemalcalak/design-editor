@@ -54,6 +54,67 @@ fn parse_end(
         })
 }
 
+/// What `width_profile` writes (#389): `None` leaves the profile alone,
+/// `Some(None)` makes the stroke uniform again, `Some(Some(_))` sets it.
+/// Takes a preset name (`uniform`, `taper_start`, `taper_end`,
+/// `taper_both`; `none` / `null` / `""` read as uniform), or custom width
+/// points as `[{"t": 0, "width": 0}, {"t": 1, "width": 1}]` or
+/// `[[0, 0], [1, 1]]` (position `0..=1` along the path, width as a
+/// multiple of the stroke width), or `{"points": [...]}`.
+#[allow(clippy::result_large_err)]
+fn parse_width_profile(
+    args: &BTreeMap<String, String>,
+) -> Result<Option<Option<jian_ops_schema::style::StrokeWidthProfile>>, ToolOutcome> {
+    use de_editor_core::fills::{custom_width_profile, WidthProfileChoice};
+    let Some(raw) = args.get("width_profile") else {
+        return Ok(None);
+    };
+    let text = raw.trim();
+    if !text.starts_with(['[', '{']) {
+        let wanted = text.to_ascii_lowercase().replace(['-', ' '], "_");
+        let choice = match wanted.as_str() {
+            "" | "null" | "none" | "uniform" | "auto" => WidthProfileChoice::Uniform,
+            "taper_start" => WidthProfileChoice::TaperStart,
+            "taper_end" => WidthProfileChoice::TaperEnd,
+            "taper_both" => WidthProfileChoice::TaperBoth,
+            _ => {
+                return Err(invalid(format!(
+                    "width_profile must be uniform / taper_start / taper_end / taper_both or a list of points, got {raw:?}"
+                )))
+            }
+        };
+        return Ok(Some(choice.profile()));
+    }
+    let bad = || {
+        invalid(format!(
+            "width_profile points must be [{{\"t\": 0..1, \"width\": 0..16}}, ...] or [[t, width], ...], got {raw:?}"
+        ))
+    };
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| bad())?;
+    let list = match &value {
+        serde_json::Value::Object(map) => map.get("points").and_then(|p| p.as_array()),
+        other => other.as_array(),
+    }
+    .ok_or_else(bad)?;
+    let point = |item: &serde_json::Value| -> Option<(f32, f32)> {
+        let (t, width) = match item {
+            serde_json::Value::Array(pair) if pair.len() == 2 => {
+                (pair[0].as_f64()?, pair[1].as_f64()?)
+            }
+            serde_json::Value::Object(map) => {
+                (map.get("t")?.as_f64()?, map.get("width")?.as_f64()?)
+            }
+            _ => return None,
+        };
+        (t.is_finite() && width.is_finite() && (0.0..=1.0).contains(&t) && width >= 0.0)
+            .then_some((t as f32, width as f32))
+    };
+    let points: Option<Vec<(f32, f32)>> = list.iter().map(point).collect();
+    let points = points.filter(|p| !p.is_empty()).ok_or_else(bad)?;
+    // All-one points are a uniform stroke: the stroke loses its profile.
+    Ok(Some(custom_width_profile(&points)))
+}
+
 fn invalid(message: String) -> ToolOutcome {
     ToolOutcome::Err(ToolErrorCode::InvalidArgument, message)
 }
@@ -103,6 +164,7 @@ pub(crate) fn parse_stroke_style_args(
             }
         }
     }
+    style.width_profile = parse_width_profile(args)?;
     style.stroke_start = parse_end(args, "stroke_start")?;
     style.stroke_end = parse_end(args, "stroke_end")?;
     if let Some(raw) = args.get("miter_limit") {
@@ -120,7 +182,7 @@ pub(crate) fn parse_stroke_style_args(
     if style.is_empty() {
         return Err(ToolOutcome::Err(
             ToolErrorCode::MissingArgument,
-            "set at least one of cap / join / dash_pattern / dash_offset / stroke_start / stroke_end / miter_limit".into(),
+            "set at least one of cap / join / dash_pattern / dash_offset / stroke_start / stroke_end / miter_limit / width_profile".into(),
         ));
     }
     if !style.is_valid() {

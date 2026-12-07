@@ -487,6 +487,13 @@ pub struct UiDraftState {
     /// (#88). `Some` from press to release; the release fits them into a
     /// path node. Never part of the document while the drag runs.
     pub pencil_stroke: Option<Vec<Point2D>>,
+    /// Pointer pressure (`0..=1`) at each sample of `pencil_stroke`, one
+    /// per sample; `1` where the pointer reports none (a mouse). The
+    /// release turns it into a width profile (#389).
+    pub pencil_pressure: Vec<f32>,
+    /// The pressure the host last read from the pointer (a pen or touch
+    /// with force); `None` for a mouse and between strokes.
+    pub pointer_pressure: Option<f32>,
     /// Open right-click menu on a path anchor; `None` when closed.
     pub path_anchor_menu: Option<PathAnchorMenuState>,
     /// Vector edit mode on a path (#387); `None` outside the mode.

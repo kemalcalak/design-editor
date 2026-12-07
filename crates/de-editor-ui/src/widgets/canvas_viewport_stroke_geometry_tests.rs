@@ -271,3 +271,26 @@ fn empty_parts_are_skipped() {
         .count();
     assert_eq!(paths, 1);
 }
+
+/// #389: a variable-width outline is a fill only: the painter fills it
+/// nonzero in the stroke paint and never strokes the centre line, so a
+/// dashed or joined style of the node cannot thicken it.
+#[test]
+fn a_variable_width_outline_is_filled_and_never_stroked() {
+    let geometry = SceneStrokeGeometry {
+        stroke_d: String::new(),
+        fill_d: "M 0 -5 L 100 0 L 0 5 Z".into(),
+        arms_d: String::new(),
+        head_hits: Vec::new(),
+    };
+    let ops = paint(&line(Some(geometry)), 1.0);
+    assert!(
+        !ops.iter()
+            .any(|op| matches!(op, Op::StrokePath(..) | Op::Line(..))),
+        "{ops:?}"
+    );
+    assert!(ops
+        .iter()
+        .any(|op| matches!(op, Op::FillPath(d, ..) if d == "M 0 -5 L 100 0 L 0 5 Z")));
+    assert!(ops.contains(&Op::FillRule(false)));
+}

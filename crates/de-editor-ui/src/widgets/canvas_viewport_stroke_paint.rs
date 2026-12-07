@@ -67,10 +67,13 @@ pub(crate) fn with_stroke_paint_or(
     // Miter joins and square caps of open paths can reach past the band;
     // the layer bounds only limit the offscreen allocation.
     let mut reach = stroke.width * zoom * 2.0 + 2.0;
-    if node.stroke_geometry.is_some() {
-        // Arrowheads and end dots reach past the band (#389).
+    if let Some(geometry) = node.stroke_geometry.as_deref() {
+        // Arrowheads, end dots and the wide parts of a variable-width
+        // stroke reach past the band (#389).
         reach +=
-            de_editor_core::stroke_geometry::head_length(f64::from(stroke.width)) as f32 * zoom;
+            (de_editor_core::stroke_geometry::head_length(f64::from(stroke.width)) as f32).max(
+                crate::scene_bounds::stroke_geometry_reach(geometry, stroke.width),
+            ) * zoom;
     }
     let layer_rect = inflate(paint_rect, reach);
     cx.backend

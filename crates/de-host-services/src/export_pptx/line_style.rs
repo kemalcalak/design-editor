@@ -8,6 +8,23 @@
 
 use de_editor_ui::layout_scene::{StrokeCap, StrokeEnd, StrokeJoin, StrokeStyle};
 
+/// The width a variable-width stroke (#389) is written at: DrawingML has
+/// one line width, so a line whose scene geometry is a width profile's
+/// outline (a filled outline, no centre line to stroke) gets the
+/// outline's average width. `None` for every other node; a path is
+/// rastered by the exporter anyway, through the painter, which draws the
+/// outline itself.
+pub fn variable_width_average(node: &de_editor_ui::layout_scene::SceneNode) -> Option<f32> {
+    use de_editor_ui::layout_scene::NodeKind;
+    let geometry = node.stroke_geometry.as_deref()?;
+    node.stroke?;
+    if node.kind != NodeKind::Line || !geometry.stroke_d.is_empty() || geometry.fill_d.is_empty() {
+        return None;
+    }
+    de_editor_core::stroke_geometry::average_outline_width(&geometry.fill_d)
+        .map(|width| (width as f32).max(0.1))
+}
+
 /// The `cap` attribute value for `style`.
 pub fn cap_attr(style: &StrokeStyle) -> &'static str {
     match plain_cap(style) {

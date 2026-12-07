@@ -6,7 +6,9 @@
 //! and each returns whether the document changed.
 
 use super::*;
-use jian_ops_schema::style::{StrokeAlign, StrokeCap, StrokeEndCap, StrokeJoin};
+use jian_ops_schema::style::{
+    StrokeAlign, StrokeCap, StrokeEndCap, StrokeJoin, StrokeWidthProfile,
+};
 
 /// The node's stroke alignment, `None` when it has no stroke. An absent
 /// `align` field reads as `Center`, which is how every renderer treats it.
@@ -92,6 +94,8 @@ pub struct StrokeStyleFields {
     pub stroke_start: Option<StrokeEndCap>,
     pub stroke_end: Option<StrokeEndCap>,
     pub miter_limit: Option<f32>,
+    /// Width profile of a line or path stroke (#389).
+    pub width_profile: Option<StrokeWidthProfile>,
 }
 
 pub fn node_stroke_style(node: &PenNode) -> Option<StrokeStyleFields> {
@@ -103,6 +107,7 @@ pub fn node_stroke_style(node: &PenNode) -> Option<StrokeStyleFields> {
         stroke_start: stroke.stroke_start,
         stroke_end: stroke.stroke_end,
         miter_limit: stroke.miter_limit,
+        width_profile: stroke.width_profile.as_deref().cloned(),
     })
 }
 
@@ -206,6 +211,8 @@ pub struct StrokeStyleWrite {
     /// Miter limit, a multiple of the stroke width (`>= 1`; 4 is the SVG
     /// default and is written as absent).
     pub miter_limit: Option<f32>,
+    /// Width profile (#389): `Some(None)` makes the stroke uniform again.
+    pub width_profile: Option<Option<StrokeWidthProfile>>,
 }
 
 /// The miter limit SVG and Skia use when none is set.
@@ -222,6 +229,7 @@ impl StrokeStyleWrite {
             && self.stroke_start.is_none()
             && self.stroke_end.is_none()
             && self.miter_limit.is_none()
+            && self.width_profile.is_none()
     }
 
     /// Reject what no renderer can draw: a negative or non-finite dash
@@ -254,6 +262,7 @@ pub fn set_stroke_style(node: &mut PenNode, write: &StrokeStyleWrite) -> bool {
         stroke.dash_pattern.clone(),
         stroke.dash_offset,
         (stroke.stroke_start, stroke.stroke_end, stroke.miter_limit),
+        stroke.width_profile.clone(),
     );
     if let Some(cap) = &write.cap {
         stroke.cap = Some(cap.clone());
@@ -280,6 +289,12 @@ pub fn set_stroke_style(node: &mut PenNode, write: &StrokeStyleWrite) -> bool {
     if let Some(limit) = write.miter_limit {
         stroke.miter_limit = ((limit - DEFAULT_MITER_LIMIT).abs() > f32::EPSILON).then_some(limit);
     }
+    if let Some(profile) = &write.width_profile {
+        stroke.width_profile = profile
+            .clone()
+            .and_then(canonical_width_profile)
+            .map(Box::new);
+    }
     before
         != (
             stroke.cap.clone(),
@@ -287,6 +302,7 @@ pub fn set_stroke_style(node: &mut PenNode, write: &StrokeStyleWrite) -> bool {
             stroke.dash_pattern.clone(),
             stroke.dash_offset,
             (stroke.stroke_start, stroke.stroke_end, stroke.miter_limit),
+            stroke.width_profile.clone(),
         )
 }
 
@@ -320,6 +336,8 @@ pub enum StrokeStyleEdit {
     SwapEnds,
     /// Miter limit (`1..=100`).
     MiterLimit(f32),
+    /// Width profile of a line or path stroke (#389); `None` is uniform.
+    WidthProfile(Option<StrokeWidthProfile>),
 }
 
 /// Apply one Stroke-section click. Dots are zero-length dashes that only
@@ -362,6 +380,13 @@ pub fn apply_stroke_style_edit(node: &mut PenNode, edit: &StrokeStyleEdit) -> bo
             },
         ),
         StrokeStyleEdit::SwapEnds => swap_stroke_ends(node),
+        StrokeStyleEdit::WidthProfile(profile) => set_stroke_style(
+            node,
+            &StrokeStyleWrite {
+                width_profile: Some(profile.clone()),
+                ..StrokeStyleWrite::default()
+            },
+        ),
         StrokeStyleEdit::MiterLimit(limit) => set_stroke_style(
             node,
             &StrokeStyleWrite {

@@ -68,15 +68,23 @@ fn labelled_rows(rows: StrokeStyleRows) -> usize {
     if !rows.styled {
         return 0;
     }
-    STYLE_ROWS.len() + if rows.ends { 2 } else { 0 } + usize::from(rows.miter)
+    STYLE_ROWS.len()
+        + if rows.ends { 2 } else { 0 }
+        + usize::from(rows.profile)
+        + usize::from(rows.miter)
 }
 
 /// Row index of the Start row (End follows it), after Cap / Join / Dash.
 const START_ROW: usize = 1 + STYLE_ROWS.len();
 
-/// Row index of the Miter row, under the end rows when they show.
-fn miter_row(rows: StrokeStyleRows) -> usize {
+/// Row index of the Width profile row, under the end rows when they show.
+fn profile_row(rows: StrokeStyleRows) -> usize {
     START_ROW + if rows.ends { 2 } else { 0 }
+}
+
+/// Row index of the Miter row, under the Width profile row when it shows.
+fn miter_row(rows: StrokeStyleRows) -> usize {
+    profile_row(rows) + usize::from(rows.profile)
 }
 
 /// Row `index` (0 = alignment), given the y where the style rows start.
@@ -135,6 +143,9 @@ pub(crate) fn push_stroke_style_action_rects(
             row_rect(x, top, width, START_ROW),
             row_rect(x, top, width, START_ROW + 1),
         );
+    }
+    if rows.profile {
+        ends::push_profile_action_rect(out, row_rect(x, top, width, profile_row(rows)));
     }
 }
 
@@ -251,6 +262,15 @@ pub(crate) fn paint_stroke_style_rows(
             snapshot,
             row_rect(x, top, width, START_ROW),
             row_rect(x, top, width, START_ROW + 1),
+        );
+    }
+    if rows.profile {
+        ends::paint_profile_row(
+            cx,
+            theme,
+            labels,
+            snapshot,
+            row_rect(x, top, width, profile_row(rows)),
         );
     }
     if rows.miter {

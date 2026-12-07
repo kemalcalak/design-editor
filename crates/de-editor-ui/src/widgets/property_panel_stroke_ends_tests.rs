@@ -160,6 +160,7 @@ fn only_open_strokes_show_the_end_rows() {
         StrokeStyleRows {
             styled: true,
             ends: false,
+            profile: false,
             miter: true,
         }
     );
@@ -390,4 +391,86 @@ fn the_join_row_toggles_the_miter_field() {
         &PropertyPanelAction::SetStrokeStyle(StrokeStyleEdit::Join(StrokeJoin::Miter)),
     );
     assert!(visible_for(&panel(&state)).stroke_style_rows.miter);
+}
+
+fn profile_toggle() -> PropertyPanelAction {
+    PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::StrokeProfile)
+}
+
+#[test]
+fn the_width_row_shows_on_lines_and_paths_but_not_on_boxes() {
+    for state in [
+        line(""),
+        path("M0 0 L100 100"),
+        path("M0 0 L100 0 L100 100 Z"),
+    ] {
+        let panel = panel(&state);
+        assert!(visible_for(&panel).stroke_style_rows.profile);
+        reachable(&state, &profile_toggle());
+        assert_eq!(
+            panel.snapshot.stroke_style.as_ref().unwrap().profile,
+            de_editor_core::fills::WidthProfileChoice::Uniform
+        );
+    }
+    let rect = panel(&state(&format!(
+        r##"{{"type":"rectangle","id":"n","x":0,"y":0,"width":10,"height":10,"stroke":{{{STROKE}}}}}"##
+    )));
+    assert!(!visible_for(&rect).stroke_style_rows.profile);
+}
+
+#[test]
+fn a_width_pick_writes_the_profile_as_one_undo_step() {
+    use de_editor_core::fills::WidthProfileChoice;
+    let mut state = line("");
+    let trigger = reachable(&state, &profile_toggle());
+    dispatch(&mut state, &profile_toggle());
+    let open = panel(&state);
+    assert_eq!(
+        open.interaction_menu_anchor_rect(panel_rect()),
+        Some(trigger),
+        "the popover drops from the Width trigger"
+    );
+    let rows = crate::widgets::property_panel_stroke_ends::profile_menu_rows(&open.labels);
+    assert_eq!(rows.len(), 4, "the presets, not Custom");
+    let taper = rows
+        .iter()
+        .find(|(_, name)| *name == open.labels.stroke_profile_names[2])
+        .map(|(action, _)| action.clone())
+        .expect("a taper end row");
+    dispatch(&mut state, &taper);
+    assert!(!state.editor_ui.interaction_menu_open);
+    let style = node_stroke_style(node(&state)).unwrap();
+    assert_eq!(
+        style.width_profile.as_ref().map(|p| p.preset),
+        Some(jian_ops_schema::style::StrokeWidthPreset::TaperEnd)
+    );
+    assert_eq!(
+        panel(&state).snapshot.stroke_style.unwrap().profile,
+        WidthProfileChoice::TaperEnd
+    );
+    assert!(state.undo());
+    assert_eq!(node_stroke_style(node(&state)).unwrap().width_profile, None);
+    // Uniform clears it again.
+    dispatch(
+        &mut state,
+        &PropertyPanelAction::SetStrokeStyle(StrokeStyleEdit::WidthProfile(
+            WidthProfileChoice::TaperBoth.profile(),
+        )),
+    );
+    dispatch(
+        &mut state,
+        &PropertyPanelAction::SetStrokeStyle(StrokeStyleEdit::WidthProfile(None)),
+    );
+    assert_eq!(node_stroke_style(node(&state)).unwrap().width_profile, None);
+}
+
+#[test]
+fn a_custom_profile_reads_as_custom_in_the_dropdown() {
+    let state = line(
+        r#","widthProfile":{"preset":"custom","points":[{"t":0,"width":0.5},{"t":1,"width":2}]}"#,
+    );
+    assert_eq!(
+        panel(&state).snapshot.stroke_style.unwrap().profile,
+        de_editor_core::fills::WidthProfileChoice::Custom
+    );
 }

@@ -10,11 +10,13 @@
 
 mod heads;
 mod measure;
+mod variable_width;
 
 use crate::vector_edit::{segment_controls, segment_count, Pt, Subpath};
 use jian_ops_schema::style::{StrokeCap, StrokeEndCap};
 
 pub use heads::head_length;
+pub use variable_width::{average_outline_width, variable_width_geometry};
 
 /// What each end of an open stroke draws, after `cap` fallback, and the
 /// cap itself (which the inner ends of a multi-subpath stroke and the
@@ -58,6 +60,24 @@ impl StrokeEnds {
             return None;
         }
         Some(ends)
+    }
+}
+
+impl StrokeEnds {
+    /// The ends of a stroke that draws its caps itself (a variable-width
+    /// outline): an unset end falls back to `cap`, an absent `cap` is
+    /// round, and nothing is ever "plain".
+    pub fn resolved(
+        start: Option<StrokeEndCap>,
+        end: Option<StrokeEndCap>,
+        cap: Option<&StrokeCap>,
+    ) -> Self {
+        let cap = cap.map_or(StrokeEndCap::Round, cap_end);
+        Self {
+            start: start.unwrap_or(cap),
+            end: end.unwrap_or(cap),
+            cap,
+        }
     }
 }
 
