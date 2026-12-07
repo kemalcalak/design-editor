@@ -265,4 +265,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: EmbarkStudios/cargo-deny-action@v2 # auto-updates within v2.x; runner cargo at this stage carries cargo-deny 0.18+ which handles modern transitive manifests (Phase 1 Task 1.8 finding)
         with:
+          # The action runs in its own container, which honours
+          # rust-toolchain.toml; without this it fails on the pinned
+          # channel not being installed there.
+          rust-version: "1.94"
           command: check
