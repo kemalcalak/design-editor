@@ -133,6 +133,39 @@ impl WidgetHostNative {
         pasted
     }
 
+    /// Cmd-V with a `nodes/v2` payload on the system clipboard (#445): paste
+    /// the copied nodes, their component masters and variables, as the
+    /// in-process clipboard would. `None` when the payload cannot be used
+    /// (it names a master whose ids clash with the document), so the caller
+    /// falls back to the in-process clipboard; nothing has changed then.
+    pub fn apply_paste_node_payload(
+        &mut self,
+        payload: de_editor_core::node_clipboard_payload::NodeClipboardPayload,
+    ) -> Option<bool> {
+        if self.input_active() {
+            return Some(false);
+        }
+        // This process wrote the payload and this window's own buffer is at
+        // least as new (an MCP copy after Cmd+C): paste the buffer as before.
+        if self.editor_state.prefers_in_process_clipboard(&payload) {
+            return None;
+        }
+        let outcome = self
+            .editor_state
+            .paste_node_payload(payload, &mut self.next_node_id, 10.0)
+            .ok()?;
+        for name in &outcome.variable_conflicts {
+            eprintln!(
+                "paste kept the local variable `{name}`: the copy used it under another type"
+            );
+        }
+        let pasted = !outcome.ids.is_empty();
+        if pasted {
+            self.mark_dirty();
+        }
+        Some(pasted)
+    }
+
     /// Cmd-A — select every top-level node on the active page.
     pub fn apply_select_all(&mut self) -> bool {
         // The font picker owns the keyboard while its search field is open.

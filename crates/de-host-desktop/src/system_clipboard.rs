@@ -19,8 +19,12 @@ pub(crate) enum ClipboardWrite {
     Text(String),
     /// A PNG, put on the clipboard as an image (Copy as PNG).
     PngImage(Vec<u8>),
-    /// The node-copy marker (#436, `de_editor_core::node_clipboard_marker`).
+    /// The `v1` node-copy marker (#436, `de_editor_core::node_clipboard_marker`):
+    /// the nodes stay in this process.
     NodeMarker,
+    /// The `v2` marker HTML carrying the copied nodes (#445), so another
+    /// window or process can paste them.
+    NodePayload(String),
 }
 
 /// The system clipboard as the desktop uses it.
@@ -87,7 +91,11 @@ impl<B: ClipboardBackend> SystemClipboard for OsClipboard<B> {
         let result = match write {
             ClipboardWrite::Text(text) => clipboard_backend::set_text(handle, &text),
             ClipboardWrite::PngImage(png) => clipboard_backend::set_png_image(handle, &png),
-            ClipboardWrite::NodeMarker => clipboard_backend::set_node_marker(handle),
+            ClipboardWrite::NodeMarker => clipboard_backend::set_node_marker(
+                handle,
+                de_editor_core::node_clipboard_marker::NODE_CLIPBOARD_MARKER_HTML,
+            ),
+            ClipboardWrite::NodePayload(html) => clipboard_backend::set_node_marker(handle, &html),
         };
         if let Err(error) = result {
             if clipboard_backend::breaks_handle(&error) {
@@ -145,7 +153,13 @@ impl DesktopApp {
             self.write_clipboard_text(text);
         }
         if marker {
-            self.clipboard.write(ClipboardWrite::NodeMarker);
+            // The nodes ride along unless they are too large (or cannot be
+            // written): then only the in-process marker goes out.
+            let write = match self.host.editor_state().node_clipboard_html() {
+                Ok(html) => ClipboardWrite::NodePayload(html),
+                Err(_) => ClipboardWrite::NodeMarker,
+            };
+            self.clipboard.write(write);
         }
     }
 }

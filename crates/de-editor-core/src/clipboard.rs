@@ -29,6 +29,7 @@ impl EditorState {
             return false;
         }
         self.clipboard = buf;
+        self.clipboard_generation = crate::node_clipboard_payload::next_clipboard_generation();
         true
     }
 
@@ -36,6 +37,7 @@ impl EditorState {
     /// failed delete restores the prior clipboard.
     pub fn cut_selected(&mut self) -> bool {
         let saved = std::mem::take(&mut self.clipboard);
+        let saved_generation = self.clipboard_generation;
         if !self.copy_selected() {
             self.clipboard = saved;
             return false;
@@ -44,6 +46,7 @@ impl EditorState {
             return true;
         }
         self.clipboard = saved;
+        self.clipboard_generation = saved_generation;
         false
     }
 

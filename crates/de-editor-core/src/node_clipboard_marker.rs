@@ -16,14 +16,43 @@
 //!   before.
 //!
 //! The payload is an empty element whose `data-design-editor` attribute
-//! names the content and its version. The node clipboard is per editor
-//! process, so today the marker only says "the editor's node clipboard is
-//! current"; the attribute is where serialized nodes would go for pasting
-//! across processes. MCP `copy_selected` does not write it — an agent must
-//! not overwrite the user's system clipboard.
+//! names the content and its version:
+//!
+//! - `nodes/v1` is empty: "the editor's node clipboard is current". The
+//!   node clipboard is per editor process, so it only works in-process.
+//! - `nodes/v2` (#445) also carries the copied nodes in `data-nodes`
+//!   (base64 JSON, see `crate::node_clipboard_payload`), so a paste in
+//!   another window or editor process lands the same nodes. A copy too
+//!   large for the payload cap writes `v1` and stays in-process.
+//!
+//! MCP `copy_selected` does not write it — an agent must not overwrite the
+//! user's system clipboard.
 
 /// The HTML the current editor writes.
 pub const NODE_CLIPBOARD_MARKER_HTML: &str = r#"<span data-design-editor="nodes/v1"></span>"#;
+
+/// The version tag of the marker that carries nodes.
+const V2_ATTRIBUTE: &str = r#"data-design-editor="nodes/v2""#;
+
+/// The attribute holding the base64 payload of a `v2` marker.
+const PAYLOAD_ATTRIBUTE: &str = r#"data-nodes=""#;
+
+/// The `v2` marker HTML around an already base64-encoded payload.
+pub fn node_clipboard_payload_html(base64_payload: &str) -> String {
+    format!(r#"<span {V2_ATTRIBUTE} data-nodes="{base64_payload}"></span>"#)
+}
+
+/// The base64 payload of a `v2` marker in system-clipboard `html`, if it
+/// holds one. `None` for `v1`, for other HTML and for a `v2` marker whose
+/// attribute is missing or unterminated.
+pub fn node_clipboard_payload_base64(html: &str) -> Option<&str> {
+    let tag_start = html.find(V2_ATTRIBUTE)?;
+    let rest = &html[tag_start..];
+    let value_start = rest.find(PAYLOAD_ATTRIBUTE)? + PAYLOAD_ATTRIBUTE.len();
+    let value = &rest[value_start..];
+    let value_end = value.find('"')?;
+    Some(&value[..value_end])
+}
 
 /// The part every version of the marker carries. Matched as a substring:
 /// platforms wrap clipboard HTML (macOS and Windows add a document or
@@ -64,6 +93,32 @@ mod tests {
         assert!(is_node_clipboard_marker(
             r#"<span data-design-editor="nodes/v2" data-nodes="e30="></span>"#
         ));
+    }
+
+    #[test]
+    fn a_v2_payload_is_extracted_from_the_marker_and_from_wrappers() {
+        let html = node_clipboard_payload_html("e30=");
+        assert!(is_node_clipboard_marker(&html));
+        assert_eq!(node_clipboard_payload_base64(&html), Some("e30="));
+        let wrapped = format!("<html><body>{html}</body></html>");
+        assert_eq!(node_clipboard_payload_base64(&wrapped), Some("e30="));
+    }
+
+    #[test]
+    fn v1_and_broken_v2_markers_carry_no_payload() {
+        assert_eq!(
+            node_clipboard_payload_base64(NODE_CLIPBOARD_MARKER_HTML),
+            None
+        );
+        assert_eq!(node_clipboard_payload_base64("<p>x</p>"), None);
+        assert_eq!(
+            node_clipboard_payload_base64(r#"<span data-design-editor="nodes/v2"></span>"#),
+            None
+        );
+        assert_eq!(
+            node_clipboard_payload_base64(r#"<span data-design-editor="nodes/v2" data-nodes="abc"#),
+            None
+        );
     }
 
     #[test]

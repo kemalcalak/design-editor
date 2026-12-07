@@ -81,14 +81,14 @@ pub struct EditorState {
     /// (open / revert / sync replace), so `(generation, revision)` uniquely
     /// names a state; a save-ack from a previous generation must be dropped.
     pub(crate) document_generation: u64,
-    /// Monotonic count of snapshots pushed onto `history.past`.
-    /// Instance-write scopes use the delta to identify newly pushed
-    /// snapshots even when the 100-entry deque evicts from the front.
+    /// Snapshots ever pushed onto `history.past`; instance-write scopes read the
+    /// delta, which stays right when the 100-entry deque evicts from the front.
     pub(crate) history_push_count: u64,
-    /// Cross-action clipboard buffer. Copy / cut fill it; paste
-    /// drains it (clones, so repeated paste works). Not part of the
-    /// `.de` file — transient editor state.
+    /// Cross-action clipboard: copy / cut fill it, paste clones from it (so
+    /// repeated paste works). Transient, not part of the `.de` file.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
+    /// Process-wide number of the copy that filled `clipboard` (0 = none; #445).
+    pub(crate) clipboard_generation: u64,
     /// Transient UI state — draft buffers, focus, active page index,
     /// rebuilt-on-load variable/theme caches.
     pub ui: UiDraftState,
@@ -167,6 +167,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             clipboard: Vec::new(),
+            clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
             chat: ChatSessions::default(),
@@ -199,6 +200,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             clipboard: Vec::new(),
+            clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
             chat: ChatSessions::default(),
