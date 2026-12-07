@@ -109,7 +109,11 @@ fn box_shaped_scene_data(node: &jian_ops_schema::node::PenNode) -> bool {
                 .is_some()
             });
             let reversed = line.x2.is_some_and(|x| x < 0.0) || line.y2.is_some_and(|y| y < 0.0);
-            ends || reversed
+            // A width profile is baked into the outline from the box too.
+            let profiled = de_editor_core::fills::node_stroke_style(node)
+                .and_then(|style| style.width_profile)
+                .is_some_and(|profile| !profile.stops().is_empty());
+            ends || reversed || profiled
         }
         _ => false,
     }

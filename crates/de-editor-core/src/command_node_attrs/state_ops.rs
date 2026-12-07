@@ -371,6 +371,11 @@ impl EditorState {
         if crate::fills::node_stroke_style(node).is_none() {
             return false;
         }
+        // The same rule the MCP tool checks first, again against the
+        // document the write really lands on (#389).
+        if crate::fills::check_profile_write(crate::fills::ProfileFacts::of(node), style).is_err() {
+            return false;
+        }
         crate::fills::set_stroke_style(node, style);
         true
     }

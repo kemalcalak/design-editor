@@ -38,7 +38,9 @@
 
 use de_editor_core::preview_slideshow::active_page_boards;
 use de_editor_core::EditorState;
-use de_editor_ui::layout_scene::{NodeKind, SceneFillType, SceneImageFit, SceneNode, ScenePage};
+use de_editor_ui::layout_scene::{
+    NodeKind, SceneFillType, SceneImageFit, SceneNode, ScenePage, SceneStroke,
+};
 use de_editor_ui::{ImageAdjustments, ImageBlendMode, Point2D, Rect};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -70,12 +72,16 @@ mod tests;
 #[path = "export_pptx/stroke_ends_export_tests.rs"]
 mod stroke_ends_export_tests;
 
+#[cfg(test)]
+#[path = "export_pptx/variable_width_export_tests.rs"]
+mod variable_width_export_tests;
+
 /// What one export produced.
 ///
 /// The fallback count is not decoration: a deck that came out mostly
 /// rastered opens fine but is no longer editable, and that is worth
 /// being able to see without unzipping the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeckPptxExport {
     /// Slides written — what the host reports back to the user.
     pub slides: usize,
@@ -83,6 +89,9 @@ pub struct DeckPptxExport {
     pub structured_nodes: usize,
     /// Nodes that had to be embedded as a picture instead.
     pub raster_fallbacks: usize,
+    /// Fidelity notes: what the deck could not carry as it is on the
+    /// canvas (a variable-width stroke is written at its average width).
+    pub warnings: Vec<String>,
 }
 
 /// Export the active page's boards as a PowerPoint deck at `target`.
@@ -113,6 +122,7 @@ fn build_deck_pptx_in_scope(state: &EditorState) -> Result<(Vec<u8>, DeckPptxExp
     let mut slides: Vec<SlidePart> = Vec::new();
     let mut slide_px: Option<(f32, f32)> = None;
     let mut summary = DeckPptxExport::default();
+    let profile_widths = line_style::profile_widths(state);
 
     for board_id in active_page_boards(state) {
         let Some(node) = page.find(&board_id) else {
@@ -131,9 +141,20 @@ fn build_deck_pptx_in_scope(state: &EditorState) -> Result<(Vec<u8>, DeckPptxExp
         let own = de_editor_ui::scene_bounds::normalize_rect(node.aggregate_bounds()).size;
         let deck_px = *slide_px.get_or_insert((own.x, own.y));
         let slide_motion = board_motion(state, &board_id);
-        let board = board_slide(page, &board_id, &mut library, &slide_motion, deck_px)?;
+        let board = board_slide(
+            page,
+            &board_id,
+            &mut library,
+            &slide_motion,
+            (deck_px, &profile_widths),
+        )?;
         summary.structured_nodes += board.structured_nodes;
         summary.raster_fallbacks += board.fallback_reasons.len();
+        for warning in board.warnings {
+            if !summary.warnings.contains(&warning) {
+                summary.warnings.push(warning);
+            }
+        }
         slides.push(SlidePart {
             name: board_name(state, &board_id),
             shapes: board.shapes,
@@ -158,6 +179,7 @@ struct BoardShapes {
     media: Vec<usize>,
     structured_nodes: usize,
     fallback_reasons: Vec<&'static str>,
+    warnings: Vec<String>,
     /// The slide's `<p:timing>` (#245), empty without entrances.
     timing: String,
 }
@@ -172,7 +194,7 @@ fn board_slide(
     board_id: &str,
     library: &mut MediaLibrary,
     slide_motion: &BoardMotion,
-    deck_px: (f32, f32),
+    (deck_px, profile_widths): ((f32, f32), &BTreeMap<String, f32>),
 ) -> Result<BoardShapes, ExportError> {
     let board = page
         .find(board_id)
@@ -217,6 +239,8 @@ fn board_slide(
         origin: bounds.origin,
         structured_nodes: 0,
         fallback_reasons: Vec::new(),
+        warnings: Vec::new(),
+        profile_widths,
     };
     emitter.emit(board, 1.0, true)?;
     // Effects start with the slide in delay order, as the deck staggers.
@@ -229,6 +253,7 @@ fn board_slide(
         media: emitter.media,
         structured_nodes: emitter.structured_nodes,
         fallback_reasons: emitter.fallback_reasons,
+        warnings: emitter.warnings,
         timing: motion::timing_xml(&emitter.effects),
     })
 }
@@ -247,6 +272,9 @@ struct Emitter<'a> {
     origin: Point2D,
     structured_nodes: usize,
     fallback_reasons: Vec<&'static str>,
+    warnings: Vec<String>,
+    /// Mean stroke width of the lines with a width profile, by id.
+    profile_widths: &'a BTreeMap<String, f32>,
     /// Entrances by scene id (#245).
     entrances: &'a BTreeMap<String, Vec<motion::Entrance>>,
     /// Shape ids already animated by a nested animated node: the
@@ -306,6 +334,26 @@ impl Emitter<'_> {
         if node.hidden || de_editor_ui::canvas_only::is_canvas_only(node) {
             return Ok(());
         }
+        // DrawingML has one line width: a variable-width stroke (#389) is
+        // written at its average, and the deck says so.
+        let narrowed;
+        let node = match line_style::variable_width_average(node, self.profile_widths) {
+            Some(average) => {
+                self.warnings.push(format!(
+                    "variable-width stroke on \"{}\" is written at its average width ({average:.1} px)",
+                    node.id
+                ));
+                narrowed = SceneNode {
+                    stroke: node.stroke.map(|stroke| SceneStroke {
+                        width: average,
+                        ..stroke
+                    }),
+                    ..node.clone()
+                };
+                &narrowed
+            }
+            None => node,
+        };
         if let Some(reason) = unexpressible(node, is_board) {
             return self.raster(node, reason);
         }

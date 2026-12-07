@@ -116,6 +116,10 @@ pub struct PropertyLabels {
     pub stroke_miter: &'static str,
     pub stroke_swap_ends: &'static str,
     pub stroke_end_names: [&'static str; 8],
+    /// The Width profile row (#389); the names follow
+    /// `property_panel_stroke_ends::PROFILE_KEYS`.
+    pub stroke_profile: &'static str,
+    pub stroke_profile_names: [&'static str; 5],
     pub effects: &'static str,
     pub fill_rule_nonzero: &'static str,
     pub fill_rule_evenodd: &'static str,
@@ -201,6 +205,9 @@ impl PropertyLabels {
             stroke_miter: pick("stroke.miter", "Miter"),
             stroke_swap_ends: pick("stroke.swapEnds", "Swap ends"),
             stroke_end_names: crate::widgets::property_panel_stroke_ends::END_CAP_KEYS
+                .map(|(key, fallback)| pick(key, fallback)),
+            stroke_profile: pick("stroke.profile", "Width"),
+            stroke_profile_names: crate::widgets::property_panel_stroke_ends::PROFILE_KEYS
                 .map(|(key, fallback)| pick(key, fallback)),
             effects: pick("effects.title", "Effects"),
             fill_rule_nonzero: pick("fill.ruleNonzero", "Nonzero"),

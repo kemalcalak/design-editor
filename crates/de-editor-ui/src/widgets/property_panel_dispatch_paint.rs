@@ -36,7 +36,7 @@ pub(crate) fn apply_paint_option_action(state: &mut EditorState, action: &Proper
         A::SetStrokeStyle(edit) => {
             use de_editor_core::fills::StrokeStyleEdit as E;
             // A Start / End pick comes from the shared popover (#389).
-            if matches!(edit, E::Start(_) | E::End(_)) {
+            if matches!(edit, E::Start(_) | E::End(_) | E::WidthProfile(_)) {
                 state.editor_ui.close_interaction_menu();
             }
             let _ = state.set_selected_stroke_style(edit);

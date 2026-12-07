@@ -387,6 +387,23 @@ impl DesktopApp {
         }
     }
 
+    /// Latch the pressure a touch or pen reports for the Pencil (#389):
+    /// the readings between a press and its release become the stroke's
+    /// width profile. The position keeps arriving through the pointer
+    /// events; only the force is read here. A device that reports none
+    /// (and the mouse) leaves the stroke uniform. macOS delivers no
+    /// tablet force through winit, so a Wacom pen there draws uniform.
+    pub(super) fn on_touch_pressure(&mut self, touch: &winit::event::Touch) {
+        use winit::event::TouchPhase;
+        let pressure = match touch.phase {
+            TouchPhase::Started | TouchPhase::Moved => {
+                touch.force.map(|force| force.normalized() as f32)
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => None,
+        };
+        self.host.set_pointer_pressure(pressure);
+    }
+
     pub(super) fn on_pinch_gesture(&mut self, delta: f64) {
         let consumed = self.host.apply_pinch_gesture(
             self.cursor_x,

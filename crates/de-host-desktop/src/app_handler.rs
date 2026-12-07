@@ -600,6 +600,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
             }
             WindowEvent::MouseWheel { delta, .. } => self.on_mouse_wheel(delta),
             WindowEvent::PinchGesture { delta, .. } => self.on_pinch_gesture(delta),
+            // A pen or touch with force: the Pencil's width profile (#389).
+            WindowEvent::Touch(touch) => self.on_touch_pressure(&touch),
             // CJK composition: preedit updates paint through the
             // shared overlay (host.apply_ime_preedit) and the OS
             // candidate window anchors to the focused input via

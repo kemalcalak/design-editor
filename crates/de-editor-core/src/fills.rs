@@ -29,6 +29,7 @@ pub mod primary;
 pub mod stroke_style;
 #[cfg(test)]
 mod tests;
+pub mod width_profile;
 
 pub use access::*;
 pub use edits::*;
@@ -36,6 +37,7 @@ pub use image::*;
 pub use kinds::*;
 pub use primary::*;
 pub use stroke_style::*;
+pub use width_profile::*;
 
 use crate::editor_ui_state::{FillType, ImageAdjustmentField, ImageFillMode};
 use crate::PenNodeExt;

@@ -32,6 +32,8 @@ pub struct StrokeStyleRows {
     pub styled: bool,
     /// Start / End (#389): a stroked line or a path with an open subpath.
     pub ends: bool,
+    /// The Width profile dropdown (#389): a stroked line or path.
+    pub profile: bool,
     /// The Miter field (#389): while the effective join is Miter.
     pub miter: bool,
 }
@@ -41,6 +43,7 @@ impl StrokeStyleRows {
     pub const STYLED: Self = Self {
         styled: true,
         ends: false,
+        profile: false,
         miter: false,
     };
 
@@ -51,6 +54,7 @@ impl StrokeStyleRows {
         Self {
             styled: snapshot.stroke.is_some(),
             ends: style.is_some_and(|s| s.open),
+            profile: style.is_some_and(|s| s.profile_applies),
             miter: style.is_some_and(|s| s.join == jian_ops_schema::style::StrokeJoin::Miter),
         }
     }

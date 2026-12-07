@@ -271,3 +271,64 @@ fn empty_parts_are_skipped() {
         .count();
     assert_eq!(paths, 1);
 }
+
+/// #389: a variable-width outline is a fill only: the painter fills it
+/// nonzero in the stroke paint and never strokes the centre line, so a
+/// dashed or joined style of the node cannot thicken it.
+#[test]
+fn a_variable_width_outline_is_filled_and_never_stroked() {
+    let geometry = SceneStrokeGeometry {
+        stroke_d: String::new(),
+        fill_d: "M 0 -5 L 100 0 L 0 5 Z".into(),
+        arms_d: String::new(),
+        head_hits: Vec::new(),
+    };
+    let ops = paint(&line(Some(geometry)), 1.0);
+    assert!(
+        !ops.iter()
+            .any(|op| matches!(op, Op::StrokePath(..) | Op::Line(..))),
+        "{ops:?}"
+    );
+    assert!(ops
+        .iter()
+        .any(|op| matches!(op, Op::FillPath(d, ..) if d == "M 0 -5 L 100 0 L 0 5 Z")));
+    assert!(ops.contains(&Op::FillRule(false)));
+}
+
+/// #389: a long outline is filled in short pieces, so the native backend
+/// never sends it through its path raster cache (which would stretch a
+/// 1x bitmap at a 4x export and roughen the edge).
+#[test]
+fn a_long_outline_is_filled_in_vector_sized_pieces() {
+    use de_editor_core::stroke_geometry::VECTOR_PATH_MAX_CHARS;
+    let fill_d: String = (0..1200)
+        .map(|i| format!("M {i} 0 L {} 5 L {i} 10 Z", i + 1))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(fill_d.len() > VECTOR_PATH_MAX_CHARS * 3);
+    let geometry = SceneStrokeGeometry {
+        stroke_d: String::new(),
+        fill_d: fill_d.clone(),
+        arms_d: String::new(),
+        head_hits: Vec::new(),
+    };
+    let ops = paint(&line(Some(geometry)), 1.0);
+    let fills: Vec<&String> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::FillPath(d, ..) => Some(d),
+            _ => None,
+        })
+        .collect();
+    assert!(fills.len() > 3, "{}", fills.len());
+    assert!(fills.iter().all(|d| d.len() <= VECTOR_PATH_MAX_CHARS));
+    assert_eq!(
+        fills
+            .iter()
+            .map(|d| d.as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
+        fill_d,
+        "every piece is painted, in order"
+    );
+}

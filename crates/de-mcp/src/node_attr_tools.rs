@@ -302,7 +302,12 @@ pub fn set_node_stroke_side_width_snapshot() -> SetNodeStrokeSideWidth {
 /// dash, the per-end caps / arrowheads and the miter limit on a node's
 /// existing stroke. Every field is optional (at least
 /// one is required); omitted fields are left untouched.
-pub struct SetNodeStrokeStyle;
+#[derive(Default)]
+pub struct SetNodeStrokeStyle {
+    /// What the width-profile check needs of each node on the active page,
+    /// by id (empty: no node-level check, the command still refuses).
+    targets: Option<BTreeMap<String, de_editor_core::fills::ProfileFacts>>,
+}
 
 impl McpTool for SetNodeStrokeStyle {
     fn name(&self) -> &str {
@@ -317,6 +322,15 @@ impl McpTool for SetNodeStrokeStyle {
             Ok(style) => style,
             Err(e) => return e,
         };
+        if let Some(targets) = &self.targets {
+            if let Err(message) = super::node_attr_stroke_style::check_stroke_target(
+                targets,
+                node_id.as_str(),
+                &style,
+            ) {
+                return ToolOutcome::Err(ToolErrorCode::InvalidArgument, message);
+            }
+        }
         let mut out = BTreeMap::new();
         out.insert("wrote".into(), "true".into());
         ToolOutcome::OkWithCommand(out, EditorCommand::SetNodeStrokeStyle { node_id, style })
@@ -324,7 +338,16 @@ impl McpTool for SetNodeStrokeStyle {
 }
 
 pub fn set_node_stroke_style_snapshot() -> SetNodeStrokeStyle {
-    SetNodeStrokeStyle
+    SetNodeStrokeStyle::default()
+}
+
+/// The tool for the live registry: it knows each node's kind, dash and
+/// profile, so a width profile on a box or next to a dash is refused with
+/// the reason before anything is written.
+pub fn set_node_stroke_style_for(state: &de_editor_core::EditorState) -> SetNodeStrokeStyle {
+    SetNodeStrokeStyle {
+        targets: Some(super::node_attr_stroke_style::collect_stroke_targets(state)),
+    }
 }
 
 /// First-party `set_node_fill_hex` tool — set the fill color.

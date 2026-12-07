@@ -94,8 +94,8 @@ pub fn own_paint_corners(n: &SceneNode, rules: PaintCornerRules) -> Option<Vec<g
     let stroke_pad = n
         .stroke
         .map(|s| {
-            if n.stroke_geometry.is_some() {
-                stroke_end_reach(s.width)
+            if let Some(geometry) = n.stroke_geometry.as_deref() {
+                stroke_geometry_reach(geometry, s.width)
             } else {
                 s.width * 0.5
             }
@@ -210,6 +210,21 @@ pub fn own_paint_corners(n: &SceneNode, rules: PaintCornerRules) -> Option<Vec<g
         glam::Vec2::new(x1 + stroke_pad, y1 + stroke_pad),
         glam::Vec2::new(x0 - stroke_pad, y1 + stroke_pad),
     ])
+}
+
+/// How far a node's precomputed stroke geometry reaches past its box
+/// (#389): the end shapes ([`stroke_end_reach`]), or a variable-width
+/// stroke's widest part (its hit discs say how wide it gets).
+pub fn stroke_geometry_reach(
+    geometry: &crate::layout_scene::SceneStrokeGeometry,
+    width: f32,
+) -> f32 {
+    let wide = geometry
+        .head_hits
+        .iter()
+        .map(|head| head.radius)
+        .fold(0.0_f32, f32::max);
+    stroke_end_reach(width).max(wide + width * 0.5)
 }
 
 /// How far past a line's end points its end shapes reach (#389): half a

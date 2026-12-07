@@ -554,6 +554,7 @@ pub fn structured_arg_allowed(tool: &str, key: &str) -> bool {
             | ("enrich_images", "root_ids")
             | ("capture_preview", "actions")
             | ("set_interaction", "actions")
+            | ("set_node_stroke_style", "width_profile")
             | ("browser", "params")
             | ("set_slide_transition", "nodeIds")
             | ("scale_nodes", "nodeIds")

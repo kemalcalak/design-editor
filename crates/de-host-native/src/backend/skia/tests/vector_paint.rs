@@ -395,3 +395,34 @@ fn flat_svg_paths_fit_their_zero_height_or_width_box() {
     assert!((b.top() - 6.0).abs() < 1e-3, "{b:?}");
     assert!((b.bottom() - 26.0).abs() < 1e-3, "{b:?}");
 }
+
+/// #389: variable-width outlines are filled in pieces of at most
+/// `VECTOR_PATH_MAX_CHARS`; every such piece must stay under the
+/// raster-cache threshold, or a 4x export would stretch a 1x bitmap.
+#[test]
+fn a_variable_width_outline_piece_never_hits_the_raster_cache() {
+    use de_editor_core::stroke_geometry::{split_outline, VECTOR_PATH_MAX_CHARS};
+    const { assert!(VECTOR_PATH_MAX_CHARS < super::super::path::SVG_RASTER_COMPLEXITY_MIN) };
+    let rings: String = (0..300)
+        .map(|i| format!("M {i} 0 L {} 5 L {i} 10 Z", i + 1))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(rings.len() > 4096, "one string would be rastered");
+    let mut be = NativeBackend::with_dpi(1.0);
+    let mut surface = skia_safe::surfaces::raster_n32_premul((128, 128)).unwrap();
+    let canvas = surface.canvas();
+    for piece in split_outline(&rings, VECTOR_PATH_MAX_CHARS) {
+        be.fill_svg_path_with_fill_rule(
+            canvas,
+            piece,
+            Point2D::ZERO,
+            1.0,
+            1.0,
+            Color::BLACK,
+            false,
+        );
+    }
+    assert_eq!(be.svg_raster_cache_len(), 0);
+    be.fill_svg_path_with_fill_rule(canvas, &rings, Point2D::ZERO, 1.0, 1.0, Color::BLACK, false);
+    assert_eq!(be.svg_raster_cache_len(), 1, "the whole string is rastered");
+}

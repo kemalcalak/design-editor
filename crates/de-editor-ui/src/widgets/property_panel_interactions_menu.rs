@@ -183,9 +183,9 @@ pub fn interaction_menu_rows(
         }
         // Served by the panel itself from its variant rows (#368) and its
         // Stroke end rows (#389).
-        InteractionMenuTarget::VariantAxis(_) | InteractionMenuTarget::StrokeEnd { .. } => {
-            Vec::new()
-        }
+        InteractionMenuTarget::VariantAxis(_)
+        | InteractionMenuTarget::StrokeEnd { .. }
+        | InteractionMenuTarget::StrokeProfile => Vec::new(),
         InteractionMenuTarget::OverlayTarget { trigger, swap } => {
             crate::widgets::property_panel_interactions_overlay::overlay_target_menu_rows(
                 summary, trigger, swap,
