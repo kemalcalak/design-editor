@@ -40,6 +40,39 @@ const SEAM_OVERLAP: f64 = 0.25;
 /// Most hit discs one run adds.
 const MAX_HIT_DISCS: usize = 600;
 
+/// Longest path string one fill of an outline may be. The native backend
+/// rasterises a longer path once into a bitmap at the zoom it was first
+/// drawn at (and stretches it when the canvas scales, as a 4x export
+/// does), which roughens a curved outline; a shorter one is always drawn
+/// as vectors. `de-host-native` keeps a test that this stays under its
+/// raster threshold.
+pub const VECTOR_PATH_MAX_CHARS: usize = 3500;
+
+/// `d` cut into pieces of at most `max` characters between its closed
+/// pieces (`… Z M …`). Filled one after the other with the same paint
+/// they cover what the whole path does, since the outline's pieces
+/// overlap and a nonzero fill never cancels. A single piece longer than
+/// `max` stays whole.
+pub fn split_outline(d: &str, max: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut last_cut = None;
+    for (i, _) in d.match_indices(" M ") {
+        if i - start > max {
+            if let Some(cut) = last_cut.take() {
+                out.push(&d[start..cut]);
+                start = cut + 1;
+            }
+        }
+        last_cut = Some(i);
+    }
+    if !d[start..].is_empty() {
+        let rest = &d[start..];
+        out.push(rest);
+    }
+    out
+}
+
 /// The outline of `subs` stroked `width` wide with the profile `stops`
 /// (sorted by `t`, never empty), the arrowheads in `ends` included, or
 /// `None` when there is nothing to draw (degenerate width, no stops, no

@@ -200,13 +200,15 @@ pub(crate) fn paint_stroke_geometry(
                 .stroke_svg_path(&geometry.stroke_d, origin, path_size, color, width);
         }
         if !geometry.fill_d.is_empty() {
-            cx.backend.fill_svg_path_with_fill_rule(
+            let reach =
+                crate::scene_bounds::stroke_geometry_reach(geometry, stroke.width) * zoom + 2.0;
+            fill_outline(
+                cx,
                 &geometry.fill_d,
                 origin,
                 zoom,
-                1.0,
                 color,
-                false,
+                inflate(world_rect, reach),
             );
         }
         if !geometry.arms_d.is_empty() {
@@ -220,6 +222,40 @@ pub(crate) fn paint_stroke_geometry(
         }
         cx.backend.set_stroke_style(own);
     });
+}
+
+/// Fill the end shapes / variable-width outline `d` (node-local doc px,
+/// nonzero) in pieces short enough that the backend always draws them as
+/// vectors, never through its path raster cache (see
+/// [`de_editor_core::stroke_geometry::VECTOR_PATH_MAX_CHARS`]), so the
+/// edge stays sharp at any canvas or export scale. A translucent colour
+/// is painted opaque into a layer of `bounds` and composited once with its
+/// alpha, so pieces that overlap never darken each other.
+fn fill_outline(
+    cx: &mut PaintCx<'_>,
+    d: &str,
+    origin: Point2D,
+    zoom: f32,
+    color: Color,
+    bounds: Rect,
+) {
+    use de_editor_core::stroke_geometry::{split_outline, VECTOR_PATH_MAX_CHARS};
+    let pieces = split_outline(d, VECTOR_PATH_MAX_CHARS);
+    let layered = pieces.len() > 1 && color.a < 0.999;
+    let ink = if layered {
+        cx.backend
+            .push_composite_layer(bounds, color.a, ImageBlendMode::Normal);
+        Color { a: 1.0, ..color }
+    } else {
+        color
+    };
+    for piece in pieces {
+        cx.backend
+            .fill_svg_path_with_fill_rule(piece, origin, zoom, 1.0, ink, false);
+    }
+    if layered {
+        cx.backend.restore();
+    }
 }
 
 /// A pen path's stroke along its flattened doc-space polyline `points`.

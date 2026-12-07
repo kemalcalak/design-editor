@@ -96,6 +96,85 @@ pub fn mean_width_factor(profile: &StrokeWidthProfile) -> f32 {
     sum / SAMPLES as f32
 }
 
+/// Why a stroke write mixing a width profile with the node's stroke is
+/// refused (#389).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileWriteError {
+    /// Only lines and paths take a width profile.
+    NotLineOrPath { kind: &'static str },
+    /// A profile paints as a filled outline, which cannot be dashed.
+    Dashed,
+}
+
+impl std::fmt::Display for ProfileWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotLineOrPath { kind } => write!(
+                f,
+                "width_profile applies to lines and paths only; this node is a {kind}"
+            ),
+            Self::Dashed => f.write_str(
+                "a width profile paints as a filled outline, which cannot be dashed: set \
+                 dash_pattern to \"none\" (in the same call to change both) or drop the \
+                 width_profile (\"uniform\")",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ProfileWriteError {}
+
+/// What the profile check reads of a node: cheap to keep per node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProfileFacts {
+    pub kind: &'static str,
+    pub line_or_path: bool,
+    pub dashed: bool,
+    pub profiled: bool,
+}
+
+impl ProfileFacts {
+    pub fn of(node: &jian_ops_schema::node::PenNode) -> Self {
+        use jian_ops_schema::node::PenNode;
+        let fields = super::node_stroke_style(node);
+        Self {
+            kind: node.type_tag(),
+            line_or_path: matches!(node, PenNode::Line(_) | PenNode::Path(_)),
+            dashed: fields
+                .as_ref()
+                .and_then(|f| f.dash_pattern.as_deref())
+                .is_some_and(|p| !p.is_empty()),
+            profiled: fields
+                .and_then(|f| f.width_profile)
+                .is_some_and(|p| !p.stops().is_empty()),
+        }
+    }
+}
+
+/// Check `write` against the node's `facts` before anything is written: a
+/// profile the node cannot show, and a profile together with a dash (the
+/// node's own, or one the write sets). Writes that touch neither are never
+/// refused.
+pub fn check_profile_write(
+    facts: ProfileFacts,
+    write: &super::StrokeStyleWrite,
+) -> Result<(), ProfileWriteError> {
+    let sets_profile = matches!(&write.width_profile, Some(Some(_)));
+    let keeps_profile = facts.profiled && write.width_profile.is_none();
+    let writes_dash = matches!(&write.dash_pattern, Some(p) if !p.is_empty());
+    let dash_after = match &write.dash_pattern {
+        Some(p) => !p.is_empty(),
+        None => facts.dashed,
+    };
+    if sets_profile && !facts.line_or_path {
+        return Err(ProfileWriteError::NotLineOrPath { kind: facts.kind });
+    }
+    if (sets_profile && dash_after) || (keeps_profile && writes_dash) {
+        return Err(ProfileWriteError::Dashed);
+    }
+    Ok(())
+}
+
 /// A custom profile through `points` (position `0..=1`, width as a
 /// multiple of the stroke thickness).
 pub fn custom_width_profile(points: &[(f32, f32)]) -> Option<StrokeWidthProfile> {
@@ -123,6 +202,55 @@ mod tests {
         // Held flat past the stops: 2 until 0.5, falling to 0 at 1.
         let held = custom_width_profile(&[(0.5, 2.0), (1.0, 0.0)]).unwrap();
         assert!((mean_width_factor(&held) - 1.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_command_refuses_what_the_tool_refuses() {
+        use crate::fills::StrokeStyleWrite;
+        let facts = |kind, line_or_path, dashed, profiled| ProfileFacts {
+            kind,
+            line_or_path,
+            dashed,
+            profiled,
+        };
+        let profile = |p: Option<StrokeWidthProfile>| StrokeStyleWrite {
+            width_profile: Some(p),
+            ..StrokeStyleWrite::default()
+        };
+        let taper = WidthProfileChoice::TaperEnd.profile();
+        assert_eq!(
+            check_profile_write(
+                facts("rectangle", false, false, false),
+                &profile(taper.clone())
+            ),
+            Err(ProfileWriteError::NotLineOrPath { kind: "rectangle" })
+        );
+        assert_eq!(
+            check_profile_write(facts("line", true, true, false), &profile(taper.clone())),
+            Err(ProfileWriteError::Dashed)
+        );
+        let dash = StrokeStyleWrite {
+            dash_pattern: Some(vec![4.0, 2.0]),
+            ..StrokeStyleWrite::default()
+        };
+        assert_eq!(
+            check_profile_write(facts("line", true, false, true), &dash),
+            Err(ProfileWriteError::Dashed)
+        );
+        // Uniform is always fine, and so is a profile that clears the dash.
+        assert_eq!(
+            check_profile_write(facts("rectangle", false, true, false), &profile(None)),
+            Ok(())
+        );
+        let both = StrokeStyleWrite {
+            width_profile: Some(taper),
+            dash_pattern: Some(Vec::new()),
+            ..StrokeStyleWrite::default()
+        };
+        assert_eq!(
+            check_profile_write(facts("line", true, true, false), &both),
+            Ok(())
+        );
     }
 
     #[test]

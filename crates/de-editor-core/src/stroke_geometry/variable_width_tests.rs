@@ -361,3 +361,31 @@ fn curves_flatten_within_the_tolerance() {
     let straight = [(0.0, 0.0), (10.0, 0.0), (20.0, 0.0), (30.0, 0.0)];
     assert_eq!(flatten_steps(&straight), FLATTEN_MIN_STEPS);
 }
+
+#[test]
+fn an_outline_is_cut_between_closed_pieces_and_loses_nothing() {
+    let g = variable_width_geometry(
+        &[Subpath::polyline(&[
+            (0.0, 0.0),
+            (600.0, 40.0),
+            (900.0, 0.0),
+        ])],
+        10.0,
+        &[stop(0.0, 0.5), stop(0.5, 2.0), stop(1.0, 0.5)],
+        ends(StrokeEndCap::Round, StrokeEndCap::Round),
+    )
+    .expect("outline");
+    assert!(
+        g.fill_d.len() > VECTOR_PATH_MAX_CHARS * 2,
+        "{}",
+        g.fill_d.len()
+    );
+    let pieces = split_outline(&g.fill_d, VECTOR_PATH_MAX_CHARS);
+    assert!(pieces.len() > 2);
+    assert!(pieces.iter().all(|p| p.len() <= VECTOR_PATH_MAX_CHARS));
+    assert!(pieces
+        .iter()
+        .all(|p| p.starts_with('M') && p.ends_with('Z')));
+    assert_eq!(pieces.join(" "), g.fill_d);
+    assert_eq!(split_outline("M 0 0 L 1 1 Z", 3500), vec!["M 0 0 L 1 1 Z"]);
+}

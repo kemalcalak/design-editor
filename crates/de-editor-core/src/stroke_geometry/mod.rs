@@ -16,7 +16,7 @@ use crate::vector_edit::{segment_controls, segment_count, Pt, Subpath};
 use jian_ops_schema::style::{StrokeCap, StrokeEndCap};
 
 pub use heads::head_length;
-pub use variable_width::variable_width_geometry;
+pub use variable_width::{split_outline, variable_width_geometry, VECTOR_PATH_MAX_CHARS};
 
 /// What each end of an open stroke draws, after `cap` fallback, and the
 /// cap itself (which the inner ends of a multi-subpath stroke and the

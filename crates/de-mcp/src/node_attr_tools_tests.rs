@@ -482,6 +482,8 @@ fn set_node_stroke_style_refuses_a_profile_a_node_cannot_show_or_with_a_dash() {
         }
         other => panic!("expected a refusal, got {other:?}"),
     };
+    let message = refused(call("gone", &[("cap", "round")]));
+    assert!(message.contains("not on the active page"), "{message}");
     let message = refused(call(RECT_ID, &[("width_profile", "taper_end")]));
     assert!(
         message.contains("lines and paths") && message.contains("rectangle"),

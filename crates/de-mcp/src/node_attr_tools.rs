@@ -306,7 +306,7 @@ pub fn set_node_stroke_side_width_snapshot() -> SetNodeStrokeSideWidth {
 pub struct SetNodeStrokeStyle {
     /// What the width-profile check needs of each node on the active page,
     /// by id (empty: no node-level check, the command still refuses).
-    targets: BTreeMap<String, super::node_attr_stroke_style::StrokeTarget>,
+    targets: Option<BTreeMap<String, de_editor_core::fills::ProfileFacts>>,
 }
 
 impl McpTool for SetNodeStrokeStyle {
@@ -322,9 +322,14 @@ impl McpTool for SetNodeStrokeStyle {
             Ok(style) => style,
             Err(e) => return e,
         };
-        let target = self.targets.get(node_id.as_str()).copied();
-        if let Err(message) = super::node_attr_stroke_style::check_profile_write(target, &style) {
-            return ToolOutcome::Err(ToolErrorCode::InvalidArgument, message);
+        if let Some(targets) = &self.targets {
+            if let Err(message) = super::node_attr_stroke_style::check_stroke_target(
+                targets,
+                node_id.as_str(),
+                &style,
+            ) {
+                return ToolOutcome::Err(ToolErrorCode::InvalidArgument, message);
+            }
         }
         let mut out = BTreeMap::new();
         out.insert("wrote".into(), "true".into());
@@ -341,7 +346,7 @@ pub fn set_node_stroke_style_snapshot() -> SetNodeStrokeStyle {
 /// the reason before anything is written.
 pub fn set_node_stroke_style_for(state: &de_editor_core::EditorState) -> SetNodeStrokeStyle {
     SetNodeStrokeStyle {
-        targets: super::node_attr_stroke_style::collect_stroke_targets(state),
+        targets: Some(super::node_attr_stroke_style::collect_stroke_targets(state)),
     }
 }
 
