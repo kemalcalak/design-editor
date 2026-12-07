@@ -8,49 +8,88 @@
 //! - `masters`: the component masters their `ref` instances name
 //!   (transitively; a master's own instances count);
 //! - `variables`: the design variables their `$name` values reference;
+//! - `themes`: the full theme axes those variables' themed values use;
 //! - images need nothing extra: in memory every image is an inline `data:`
 //!   URL on the node that uses it (`op-image:` table references exist only
 //!   in saved files), so the nodes already hold their pixels.
 //!
-//! Paste prefers the payload: it validates, then in one undo step merges
-//! the masters (onto the `Components` page) and variables the document
-//! lacks (an id or name the document already has is never overwritten),
-//! replaces the in-process node clipboard with the payload's nodes and
-//! runs the ordinary paste, which re-mints every node id. A copy larger
-//! than [`MAX_NODE_PAYLOAD_BYTES`] writes only the `v1` marker and stays
+//! The paste side (merge rules, rollback, id re-minting) is in
+//! `crate::node_clipboard_payload_paste`.
+//!
+//! The payload names its source ([`PayloadSource`]: a per-process random
+//! token plus the process-wide copy sequence number of the copy). A paste in
+//! the same process whose own buffer is at least as new as the payload (an
+//! MCP `copy_selected` after Cmd+C) pastes the buffer, exactly as before; an
+//! empty or older buffer (another window of this process copied since) and
+//! any other process paste the payload. A copy whose payload would exceed
+//! [`MAX_NODE_PAYLOAD_BYTES`] writes only the `v1` marker and stays
 //! in-process.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{BuildHasher, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use jian_ops_schema::node::PenNode;
-use jian_ops_schema::variable::VariableDefinition;
-use serde::Deserialize;
+use jian_ops_schema::variable::{VariableDefinition, VariableValue};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::components::ComponentLibrary;
-use crate::id_allocator::SequentialIdAllocator;
 use crate::node_clipboard_marker::{node_clipboard_payload_base64, node_clipboard_payload_html};
 pub use crate::node_clipboard_payload_error::NodePayloadError;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers;
 
 /// Largest base64 payload written to the system clipboard (12 MiB). Past
 /// it the copy stays in-process: serializing and handing the OS a huge
 /// string on every Cmd+C costs more than a cross-window paste is worth.
 pub const MAX_NODE_PAYLOAD_BYTES: usize = 12 * 1024 * 1024;
 
+/// Process-wide copy sequence; 0 means "never copied".
+static COPY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// The next copy sequence number (every in-process node copy takes one).
+pub(crate) fn next_clipboard_generation() -> u64 {
+    COPY_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// A random token naming this process. A pid would do on native but
+/// `std::process::id` is unsupported on wasm32, which this crate must keep
+/// building for; `RandomState` is seeded randomly per process everywhere.
+pub(crate) fn process_token() -> u64 {
+    static TOKEN: OnceLock<u64> = OnceLock::new();
+    *TOKEN.get_or_init(|| {
+        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+        hasher.write_u64(0x445);
+        // Never 0: that is what a payload without a source decodes to.
+        hasher.finish() | 1
+    })
+}
+
+/// Which process and which copy wrote a payload.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PayloadSource {
+    #[serde(rename = "p")]
+    pub(crate) process: u64,
+    #[serde(rename = "g")]
+    pub(crate) generation: u64,
+}
+
 /// A decoded `nodes/v2` payload.
 #[derive(Debug, Deserialize)]
 pub struct NodeClipboardPayload {
-    nodes: Vec<PenNode>,
+    pub(crate) nodes: Vec<PenNode>,
     #[serde(default)]
-    masters: Vec<PenNode>,
+    pub(crate) masters: Vec<PenNode>,
     #[serde(default)]
-    variables: BTreeMap<String, VariableDefinition>,
+    pub(crate) variables: BTreeMap<String, VariableDefinition>,
+    #[serde(default)]
+    pub(crate) themes: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub(crate) source: PayloadSource,
 }
 
 impl NodeClipboardPayload {
@@ -78,19 +117,54 @@ impl NodeClipboardPayload {
     }
 }
 
+/// What a payload paste did.
+#[derive(Debug, Default)]
+pub struct NodePasteOutcome {
+    /// The new node ids (empty when nothing could be pasted; the document
+    /// is then unchanged).
+    pub ids: Vec<NodeId>,
+    /// Variables the document already had under another type: the local
+    /// one was kept, so pasted nodes bound to it may look different.
+    pub variable_conflicts: Vec<String>,
+}
+
 impl EditorState {
     /// The `nodes/v2` marker HTML for the current node clipboard, or why
     /// there is none (the caller then writes the `v1` marker).
     pub fn node_clipboard_html(&self) -> Result<String, NodePayloadError> {
-        self.node_clipboard_html_capped(MAX_NODE_PAYLOAD_BYTES)
+        self.node_clipboard_html_with(MAX_NODE_PAYLOAD_BYTES, self.clipboard_source())
     }
 
-    pub(crate) fn node_clipboard_html_capped(
+    /// Whether a paste of `payload` should use this state's own node
+    /// clipboard instead: the payload was written by this process and this
+    /// state's buffer is at least as new as it (e.g. an MCP `copy_selected`
+    /// after the Cmd+C that wrote it).
+    pub fn prefers_in_process_clipboard(&self, payload: &NodeClipboardPayload) -> bool {
+        payload.source.process == process_token()
+            && !self.clipboard.is_empty()
+            && self.clipboard_generation >= payload.source.generation
+    }
+
+    pub(crate) fn clipboard_source(&self) -> PayloadSource {
+        PayloadSource {
+            process: process_token(),
+            generation: self.clipboard_generation,
+        }
+    }
+
+    pub(crate) fn node_clipboard_html_with(
         &self,
         cap: usize,
+        source: PayloadSource,
     ) -> Result<String, NodePayloadError> {
         if self.clipboard.is_empty() {
             return Err(NodePayloadError::NothingCopied);
+        }
+        // Bail before serializing anything when the nodes alone are clearly
+        // over the cap.
+        let floor = size_floor(&self.clipboard).div_ceil(3) * 4;
+        if floor > cap {
+            return Err(NodePayloadError::TooLarge { bytes: floor, cap });
         }
         let nodes = self
             .clipboard
@@ -99,15 +173,29 @@ impl EditorState {
             .collect::<Result<Vec<_>, _>>()
             .map_err(NodePayloadError::Encode)?;
         let masters = self.referenced_masters(&nodes)?;
-        let variables = self.referenced_variables(nodes.iter().chain(masters.iter()))?;
+        let variables = self.referenced_variables(nodes.iter().chain(masters.iter()));
+        let themes = self.referenced_themes(&variables);
         let mut document = Map::new();
         document.insert("nodes".into(), Value::Array(nodes));
         if !masters.is_empty() {
             document.insert("masters".into(), Value::Array(masters));
         }
         if !variables.is_empty() {
-            document.insert("variables".into(), Value::Object(variables));
+            document.insert(
+                "variables".into(),
+                serde_json::to_value(&variables).map_err(NodePayloadError::Encode)?,
+            );
         }
+        if !themes.is_empty() {
+            document.insert(
+                "themes".into(),
+                serde_json::to_value(&themes).map_err(NodePayloadError::Encode)?,
+            );
+        }
+        document.insert(
+            "source".into(),
+            serde_json::to_value(source).map_err(NodePayloadError::Encode)?,
+        );
         let json =
             serde_json::to_vec(&Value::Object(document)).map_err(NodePayloadError::Encode)?;
         let encoded_len = json.len().div_ceil(3) * 4;
@@ -148,96 +236,68 @@ impl EditorState {
     fn referenced_variables<'a>(
         &self,
         roots: impl Iterator<Item = &'a Value>,
-    ) -> Result<Map<String, Value>, NodePayloadError> {
-        let mut out = Map::new();
+    ) -> BTreeMap<String, VariableDefinition> {
         let Some(variables) = self.doc.variables.as_ref().filter(|v| !v.is_empty()) else {
-            return Ok(out);
+            return BTreeMap::new();
         };
         let mut names = BTreeSet::new();
         for root in roots {
             collect_variable_names(root, variables, &mut names);
         }
-        for name in names {
-            if let Some(definition) = variables.get(&name) {
-                let value = serde_json::to_value(definition).map_err(NodePayloadError::Encode)?;
-                out.insert(name, value);
-            }
-        }
-        Ok(out)
-    }
-
-    /// Paste a `nodes/v2` payload at `offset_doc_px`: one undo step that
-    /// merges the masters and variables the document lacks, then pastes the
-    /// payload's nodes like the in-process clipboard (fresh ids, anchored
-    /// to the selection). Validated before anything changes, so an error
-    /// leaves the document untouched and the caller can fall back to the
-    /// in-process clipboard.
-    pub fn paste_node_payload(
-        &mut self,
-        payload: NodeClipboardPayload,
-        next_id: &mut u64,
-        offset_doc_px: f64,
-    ) -> Result<Vec<NodeId>, NodePayloadError> {
-        let NodeClipboardPayload {
-            nodes,
-            masters,
-            variables,
-        } = payload;
-        let new_masters = self.masters_to_merge(masters)?;
-        let mut allocator = SequentialIdAllocator::for_document(&self.doc, *next_id)?;
-        self.commit_history();
-        if !new_masters.is_empty()
-            && self.append_components_page_masters_with_allocator(new_masters, &mut allocator)? > 0
-        {
-            self.components = ComponentLibrary::from_document(&self.doc);
-        }
-        if !variables.is_empty() {
-            let document_variables = self.doc.variables.get_or_insert_with(Default::default);
-            for (name, definition) in variables {
-                document_variables.entry(name).or_insert(definition);
-            }
-        }
-        self.clipboard = nodes;
-        let ids = self.paste_clipboard_with_allocator(&mut allocator, offset_doc_px)?;
-        *next_id = allocator.next_counter();
-        Ok(ids)
-    }
-
-    /// The payload masters the document does not hold yet. A master whose
-    /// root id exists is the document's own (never overwritten); one that
-    /// is new but whose subtree reuses an id of the document is refused.
-    fn masters_to_merge(&self, masters: Vec<PenNode>) -> Result<Vec<PenNode>, NodePayloadError> {
-        let mut taken: HashSet<NodeId> = self.collect_node_ids();
-        let mut ordered: Vec<(usize, PenNode)> = masters
+        names
             .into_iter()
-            .map(|master| (subtree_size(&master), master))
-            .collect();
-        // A component set before its variants, so a variant listed on its
-        // own is recognised as already merged.
-        ordered.sort_by_key(|(size, _)| std::cmp::Reverse(*size));
-        let mut merge = Vec::new();
-        for (_, master) in ordered {
-            if taken.contains(&NodeId::new(master.id_str())) {
-                continue;
-            }
-            let mut ids = HashSet::new();
-            walkers::collect_ids(std::slice::from_ref(&master), &mut ids);
-            if let Some(id) = ids.iter().find(|id| taken.contains(*id)) {
-                return Err(NodePayloadError::IdCollision {
-                    id: id.as_str().to_string(),
-                });
-            }
-            taken.extend(ids);
-            merge.push(master);
-        }
-        Ok(merge)
+            .filter_map(|name| variables.get(&name).map(|d| (name, d.clone())))
+            .collect()
+    }
+
+    /// The full theme axes (in document order) the themed values of
+    /// `variables` use.
+    fn referenced_themes(
+        &self,
+        variables: &BTreeMap<String, VariableDefinition>,
+    ) -> BTreeMap<String, Vec<String>> {
+        let Some(themes) = self.doc.themes.as_ref() else {
+            return BTreeMap::new();
+        };
+        used_theme_names(variables)
+            .into_keys()
+            .filter_map(|axis| themes.get(&axis).map(|names| (axis, names.clone())))
+            .collect()
     }
 }
 
-fn subtree_size(node: &PenNode) -> usize {
-    let mut ids = HashSet::new();
-    walkers::collect_ids(std::slice::from_ref(node), &mut ids);
-    ids.len()
+/// `axis -> theme names` that the themed values of `variables` select.
+pub(crate) fn used_theme_names(
+    variables: &BTreeMap<String, VariableDefinition>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut used: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for definition in variables.values() {
+        if let VariableValue::Themed(values) = &definition.value {
+            for theme in values.iter().filter_map(|v| v.theme.as_ref()) {
+                for (axis, name) in theme {
+                    used.entry(axis.clone()).or_default().insert(name.clone());
+                }
+            }
+        }
+    }
+    used
+}
+
+/// A cheap lower bound of the serialized size of `nodes`: a few bytes per
+/// node plus the length of every image source. No serialization.
+fn size_floor(nodes: &[PenNode]) -> usize {
+    nodes
+        .iter()
+        .map(|node| {
+            let own = match node {
+                PenNode::Image(image) => image.src.len(),
+                _ => 0,
+            };
+            // `{"type":"x","id":"y"}` is the smallest node.
+            let children = node.children().map_or(0, |c| size_floor(c));
+            own + 24 + children
+        })
+        .sum()
 }
 
 /// Every `ref` instance target in a serialized node (instances nested in

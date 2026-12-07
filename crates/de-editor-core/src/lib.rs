@@ -166,6 +166,7 @@ pub mod mutators;
 pub mod node_clipboard_marker;
 pub mod node_clipboard_payload;
 mod node_clipboard_payload_error;
+mod node_clipboard_payload_paste;
 pub mod node_defaults;
 pub mod node_id;
 pub mod node_scale;

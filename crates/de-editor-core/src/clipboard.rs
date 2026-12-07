@@ -29,6 +29,7 @@ impl EditorState {
             return false;
         }
         self.clipboard = buf;
+        self.clipboard_generation = crate::node_clipboard_payload::next_clipboard_generation();
         true
     }
 

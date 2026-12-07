@@ -89,6 +89,10 @@ pub struct EditorState {
     /// drains it (clones, so repeated paste works). Not part of the
     /// `.de` file — transient editor state.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
+    /// Process-wide sequence number of the copy that filled `clipboard`
+    /// (0 = none): lets a paste tell this state's own newer copy from a
+    /// `nodes/v2` payload another window of the process wrote (#445).
+    pub(crate) clipboard_generation: u64,
     /// Transient UI state — draft buffers, focus, active page index,
     /// rebuilt-on-load variable/theme caches.
     pub ui: UiDraftState,
@@ -161,6 +165,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             clipboard: Vec::new(),
+            clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
             chat: ChatSessions::default(),
@@ -192,6 +197,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             clipboard: Vec::new(),
+            clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
             chat: ChatSessions::default(),

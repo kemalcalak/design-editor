@@ -18,9 +18,6 @@ pub enum NodePayloadError {
     Base64(base64::DecodeError),
     /// The base64 payload is not a node clipboard document.
     Decode(serde_json::Error),
-    /// A component master the nodes need uses an id the document already
-    /// holds for something else; pasting it would duplicate ids.
-    IdCollision { id: String },
     /// Minting ids for the paste failed.
     IdAlloc(IdAllocError),
 }
@@ -38,12 +35,6 @@ impl fmt::Display for NodePayloadError {
             Self::Encode(error) => write!(f, "node payload could not be serialized: {error}"),
             Self::Base64(error) => write!(f, "node payload is not valid base64: {error}"),
             Self::Decode(error) => write!(f, "node payload is not a node document: {error}"),
-            Self::IdCollision { id } => {
-                write!(
-                    f,
-                    "component master id `{id}` is already used by another node"
-                )
-            }
             Self::IdAlloc(error) => write!(f, "node ids could not be minted: {error:?}"),
         }
     }

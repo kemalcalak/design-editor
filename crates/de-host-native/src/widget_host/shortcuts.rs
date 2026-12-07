@@ -145,11 +145,21 @@ impl WidgetHostNative {
         if self.input_active() {
             return Some(false);
         }
-        let pasted = self
+        // This process wrote the payload and this window's own buffer is at
+        // least as new (an MCP copy after Cmd+C): paste the buffer as before.
+        if self.editor_state.prefers_in_process_clipboard(&payload) {
+            return None;
+        }
+        let outcome = self
             .editor_state
             .paste_node_payload(payload, &mut self.next_node_id, 10.0)
             .ok()?;
-        let pasted = !pasted.is_empty();
+        for name in &outcome.variable_conflicts {
+            eprintln!(
+                "paste kept the local variable `{name}`: the copy used it under another type"
+            );
+        }
+        let pasted = !outcome.ids.is_empty();
         if pasted {
             self.mark_dirty();
         }

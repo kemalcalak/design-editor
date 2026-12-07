@@ -259,6 +259,30 @@ fn a_node_copy_pastes_into_another_editor_process() {
 }
 
 #[test]
+fn cmd_c_then_an_mcp_copy_then_cmd_v_pastes_the_mcp_copy() {
+    let (mut app, recorder) = recording_app();
+    let clipboard = cmd_c_on_node(&mut app, &recorder);
+
+    // `copy_selected` is what MCP `copy_selected` runs; it writes no
+    // system clipboard, so the Cmd+C payload is still what the OS holds.
+    let state = app.host.editor_state_mut();
+    state.set_single_selection(NodeId::new("n10"));
+    assert!(state.rename_node(&NodeId::new("n10"), "Changed"));
+    assert!(state.copy_selected());
+
+    assert!(app.handle_paste_payload(clipboard));
+
+    // The MCP copy (named "Changed") pasted, not the Cmd+C payload.
+    let pasted = app.host.editor_state().selected_node().unwrap();
+    assert_eq!(
+        de_editor_core::pen_node_ext::PenNodeExt::base(pasted)
+            .name
+            .as_deref(),
+        Some("Changed")
+    );
+}
+
+#[test]
 fn a_v1_marker_still_pastes_the_in_process_clipboard() {
     let (mut app, recorder) = recording_app();
     cmd_c_on_node(&mut app, &recorder);
