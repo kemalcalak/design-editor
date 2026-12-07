@@ -364,12 +364,12 @@ fn curves_flatten_within_the_tolerance() {
 
 #[test]
 fn an_outline_is_cut_between_closed_pieces_and_loses_nothing() {
+    // A zigzag with many bends, so the outline is several times the limit.
+    let points: Vec<(f64, f64)> = (0..60)
+        .map(|i| (i as f64 * 30.0, if i % 2 == 0 { 0.0 } else { 40.0 }))
+        .collect();
     let g = variable_width_geometry(
-        &[Subpath::polyline(&[
-            (0.0, 0.0),
-            (600.0, 40.0),
-            (900.0, 0.0),
-        ])],
+        &[Subpath::polyline(&points)],
         10.0,
         &[stop(0.0, 0.5), stop(0.5, 2.0), stop(1.0, 0.5)],
         ends(StrokeEndCap::Round, StrokeEndCap::Round),
