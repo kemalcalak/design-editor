@@ -8,9 +8,8 @@
 //! This public spine contains [`EditorUiState`] and shared re-exports;
 //! implementations live in sibling modules without changing import paths:
 //!
-//! Public submodules group chrome, picker, Git, panel, and slide-navigation
-//! data. Private `defaults`, `methods`, and `tests` modules hold the struct's
-//! implementations and regression coverage.
+//! Public submodules group chrome, picker, Git, panel and slide data; private
+//! `defaults`, `methods`, `recent_files` and `tests` hold the implementations.
 
 pub mod chrome;
 mod defaults;
@@ -23,6 +22,7 @@ mod methods;
 mod modal_pointer;
 pub mod panel_motion;
 pub mod pickers;
+mod recent_files;
 pub mod slides_panel_state;
 #[cfg(test)]
 mod tests;
@@ -105,8 +105,10 @@ pub struct EditorUiState {
     pub export_quick_menu_hover: Option<crate::export_quick_menu_state::ExportQuickRow>,
     /// Pending file-menu action for the host runner to handle.
     pub pending_file_action: Option<FileAction>,
-    /// Recent files (head = newest, cap 10).
+    /// Recent files (head = newest, cap `RECENT_FILE_CAP`); never pruned on launch (#487).
     pub recent_files: Vec<RecentFile>,
+    /// Recent paths whose file was not found; hidden, never saved (#487).
+    pub missing_recent: std::collections::BTreeSet<String>,
     /// File pill display name; `None` = "Untitled".
     pub file_name_display: Option<String>,
     /// Absolute folder document-relative browser pages (`./page.html`,
@@ -785,11 +787,9 @@ pub struct EditorUiState {
     pub component_browser_kit_id: Option<String>,
     /// Whether the kit-filter dropdown popover is open.
     pub component_browser_kit_picker_open: bool,
-    /// Imported-kit id awaiting delete confirmation — the TS panel's `confirmDeleteKitId`
-    /// (Trash press arms it; Delete / Cancel resolve it). Transient: never serialized.
+    /// Imported-kit id awaiting delete confirmation (Trash arms it). Transient.
     pub component_browser_confirm_delete_kit: Option<String>,
-    /// A queued kit Import / Export request — set by a header-button press, drained by the
-    /// desktop host (which owns the native file dialogs). Transient: never serialized.
+    /// A queued kit Import / Export request, drained by the desktop host. Transient.
     pub component_browser_kit_request: Option<crate::uikit_io::KitIoRequest>,
     /// Persistence-dirty flag: raised by `import_kit` / `remove_kit`, drained by the desktop
     /// host into `uikits.json` (the TS `uikit-store.persist()` counterpart).

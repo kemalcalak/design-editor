@@ -412,7 +412,7 @@ fn recent_paths(ui: &EditorUiState) -> Vec<&str> {
 }
 
 #[test]
-fn reconcile_recent_files_drops_missing_and_moves_op_to_de_sibling() {
+fn reconcile_recent_files_moves_op_to_its_de_sibling_and_keeps_the_rest() {
     let on_disk = ["/d/a.de", "/d/b.de", "/d/c.pen", "/d/old.op"];
     let mut ui = EditorUiState {
         recent_files: recents(&[
@@ -429,10 +429,86 @@ fn reconcile_recent_files_drops_missing_and_moves_op_to_de_sibling() {
     let changed = ui.reconcile_recent_files(|p| on_disk.contains(&p.to_string_lossy().as_ref()));
 
     assert!(changed);
-    // `b.op` follows its `.de` sibling; `old.op` exists but cannot open and
-    // has no sibling; `gone.de` and the scratch `.op` are gone.
-    assert_eq!(recent_paths(&ui), ["/d/a.de", "/d/b.de", "/d/c.pen"]);
-    assert_eq!(ui.recent_files[1].modified_at, 2);
+    // `b.op` follows its existing `.de` sibling; `old.op` has none and stays
+    // as it is, and `gone.de` and the scratch `.op` are kept too (#487).
+    assert_eq!(
+        recent_paths(&ui),
+        [
+            "/d/a.de",
+            "/d/gone.de",
+            "/d/b.de",
+            "/d/old.op",
+            "/d/c.pen",
+            "/tmp/scratch/pricing.op"
+        ]
+    );
+    assert_eq!(ui.recent_files[2].modified_at, 2);
+}
+
+#[test]
+fn reconcile_recent_files_with_every_path_missing_keeps_the_list() {
+    let mut ui = EditorUiState {
+        recent_files: recents(&["/tmp/a.de", "/gone/b.de", "/gone/c.pen"]),
+        ..Default::default()
+    };
+
+    assert!(!ui.reconcile_recent_files(|_| false));
+
+    assert_eq!(
+        recent_paths(&ui),
+        ["/tmp/a.de", "/gone/b.de", "/gone/c.pen"]
+    );
+}
+
+#[test]
+fn missing_recent_files_are_hidden_and_return_with_the_file() {
+    let mut ui = EditorUiState {
+        recent_files: recents(&["/d/a.de", "/d/b.de", "/d/c.de"]),
+        ..Default::default()
+    };
+    let missing = |paths: &[&str]| paths.iter().map(|p| p.to_string()).collect();
+
+    assert!(ui.set_missing_recent(missing(&["/d/b.de", "/not/listed.de"])));
+    // Only listed entries count; the stored list is untouched.
+    assert_eq!(ui.missing_recent.len(), 1);
+    assert_eq!(ui.recent_files.len(), 3);
+    let visible: Vec<&str> = ui
+        .visible_recent_files()
+        .iter()
+        .map(|r| r.path.as_str())
+        .collect();
+    assert_eq!(visible, ["/d/a.de", "/d/c.de"]);
+    // Indices count visible entries.
+    assert_eq!(
+        ui.visible_recent(1).map(|r| r.path.as_str()),
+        Some("/d/c.de")
+    );
+    assert!(ui.visible_recent(2).is_none());
+    assert!(!ui.set_missing_recent(missing(&["/d/b.de"])));
+
+    // The file is back.
+    assert!(ui.set_missing_recent(missing(&[])));
+    assert_eq!(ui.visible_recent_files().len(), 3);
+
+    // Touching an entry (open, save) shows it at once.
+    ui.mark_recent_missing("/d/a.de");
+    ui.touch_recent_file("/d/a.de".into(), 9);
+    assert!(ui.missing_recent.is_empty());
+}
+
+#[test]
+fn recent_list_keeps_two_hundred_and_drops_the_oldest_past_that() {
+    assert_eq!(RECENT_FILE_CAP, 200);
+    let mut ui = EditorUiState::default();
+    for i in 0..RECENT_FILE_CAP + 5 {
+        ui.touch_recent_file(format!("/d/{i}.de"), i as u64);
+    }
+    assert_eq!(ui.recent_files.len(), RECENT_FILE_CAP);
+    assert_eq!(
+        ui.recent_files[0].path,
+        format!("/d/{}.de", RECENT_FILE_CAP + 4)
+    );
+    assert_eq!(ui.recent_files[RECENT_FILE_CAP - 1].path, "/d/5.de");
 }
 
 #[test]
@@ -457,4 +533,38 @@ fn reconcile_recent_files_reports_no_change_when_all_open() {
 
     assert!(!ui.reconcile_recent_files(|_| true));
     assert_eq!(recent_paths(&ui), ["/d/a.de", "/d/b.pen"]);
+}
+
+#[test]
+fn recent_paging_math_covers_empty_exact_and_partial_pages() {
+    use super::home::{clamp_recent_page, recent_page_count, recent_page_range, HOME_RECENT_MAX};
+    let n = HOME_RECENT_MAX;
+    assert_eq!(recent_page_count(0), 1);
+    assert_eq!(recent_page_count(n), 1);
+    assert_eq!(recent_page_count(n + 1), 2);
+    assert_eq!(recent_page_count(3 * n), 3);
+    assert_eq!(recent_page_range(0, 0), 0..0);
+    assert_eq!(recent_page_range(0, 3), 0..3);
+    assert_eq!(recent_page_range(1, n + 3), n..n + 3);
+    // A page past the end (files went missing) falls back to the last one.
+    assert_eq!(clamp_recent_page(9, n + 3), 1);
+    assert_eq!(recent_page_range(9, n + 3), n..n + 3);
+    assert_eq!(recent_page_range(2, 2 * n), n..2 * n);
+}
+
+#[test]
+fn recent_pager_steps_and_stops_at_both_ends() {
+    use super::home::{HomeState, HOME_RECENT_MAX};
+    let total = 2 * HOME_RECENT_MAX + 1;
+    let mut home = HomeState::default();
+    assert!(!home.step_recent_page(-1, total));
+    assert!(home.step_recent_page(1, total));
+    assert!(home.step_recent_page(1, total));
+    assert_eq!(home.recent_page, 2);
+    assert!(!home.step_recent_page(1, total));
+    assert!(home.step_recent_page(-1, total));
+    assert_eq!(home.recent_page, 1);
+    // Files vanished: the stale page is pulled back before stepping.
+    assert!(home.step_recent_page(-1, 3));
+    assert_eq!(home.recent_page, 0);
 }

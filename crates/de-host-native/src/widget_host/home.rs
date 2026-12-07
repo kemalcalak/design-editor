@@ -48,6 +48,19 @@ impl WidgetHostNative {
         Some(true)
     }
 
+    /// Move Home's Recent pager by `delta` pages (the pager buttons and
+    /// PageUp / PageDown). Returns whether the page changed.
+    pub fn step_home_recent_page(&mut self, delta: isize) -> bool {
+        let ui = &mut self.editor_state.editor_ui;
+        let total = ui.visible_recent_files().len();
+        let changed = ui.home.step_recent_page(delta, total);
+        if changed {
+            ui.home.hover = None;
+            self.mark_dirty();
+        }
+        changed
+    }
+
     /// Run the editor action behind one Home target.
     fn apply_home_hit(&mut self, hit: HomeHit) {
         let now_ms = self.now_ms;
@@ -100,9 +113,15 @@ impl WidgetHostNative {
             HomeHit::ImportWeb => ui.pending_file_action = Some(FileAction::ImportHtml),
             HomeHit::ImportPenDev => ui.pending_file_action = Some(FileAction::ImportPenDev),
             HomeHit::Recent(index) => {
-                if index < ui.recent_files.len() {
+                if ui.visible_recent(index).is_some() {
                     ui.pending_file_action = Some(FileAction::OpenRecent(index));
                 }
+            }
+            HomeHit::RecentPagePrev => {
+                self.step_home_recent_page(-1);
+            }
+            HomeHit::RecentPageNext => {
+                self.step_home_recent_page(1);
             }
             HomeHit::RecentView(view) => ui.home.recent_view = view,
             HomeHit::NavRecents => ui.home.scroll_y = 0.0,

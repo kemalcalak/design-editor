@@ -605,7 +605,7 @@ pub fn run_action(
             ActionOutcome::Noop
         }
         FileAction::OpenRecent(i) => {
-            let Some(entry) = host.editor_state().editor_ui.recent_files.get(i).cloned() else {
+            let Some(entry) = host.editor_state().editor_ui.visible_recent(i).cloned() else {
                 return ActionOutcome::Noop;
             };
             let path = std::path::PathBuf::from(&entry.path);
@@ -617,13 +617,12 @@ pub fn run_action(
                 Ok(None) => ActionOutcome::Noop,
                 Err(e) => {
                     // File missing / parse failure → tell the user and
-                    // drop the stale entry from recents.
-                    eprintln!("[open-recent] {e}; pruning {}", entry.path);
+                    // hide the entry; it stays in the saved list (#487).
+                    eprintln!("[open-recent] {e}; hiding {}", entry.path);
                     show_error_dialog(host, ErrorKind::Open, Some(&path), &e.to_string());
                     host.editor_state_mut()
                         .editor_ui
-                        .recent_files
-                        .retain(|r| r.path != entry.path);
+                        .mark_recent_missing(&entry.path);
                     host.mark_editor_state_dirty();
                     ActionOutcome::Noop
                 }

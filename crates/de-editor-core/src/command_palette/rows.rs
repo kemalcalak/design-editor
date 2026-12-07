@@ -108,7 +108,12 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
             }
         }
     }
-    for (index, recent) in state.editor_ui.recent_files.iter().enumerate() {
+    for (index, recent) in state
+        .editor_ui
+        .visible_recent_files()
+        .into_iter()
+        .enumerate()
+    {
         let (name, folder) = file_name_and_folder(&recent.path);
         if let Some(score) = fuzzy_score(&query, &name) {
             rows.push(PaletteRow {

@@ -5,7 +5,7 @@ pub use super::panel_motion::{PanelMotion, PANEL_MOTION_MS};
 
 pub use super::chrome::{
     DesignMdRequest, EmbedHost, FileAction, PencilCursorStyle, PencilSmoothing, RecentFile,
-    ThemeMode, ThemePresetIo, UpdateStatus, RECENT_FILE_CAP,
+    ThemeMode, ThemePresetIo, UpdateStatus, MENU_RECENT_MAX, RECENT_FILE_CAP,
 };
 pub use super::git_panel::{
     CloneField, CloneFormState, CommitDiffPatch, CommitDiffSummary, CommitDiffView,

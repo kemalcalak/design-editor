@@ -10,7 +10,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::text_metrics::fit_in_family;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
-use de_editor_core::{HomeHit, RecentView};
+use de_editor_core::{recent_page_count, HomeHit, RecentView};
 
 /// List column widths after the flexible name column.
 const EDITED_W: f32 = 140.0;
@@ -29,12 +29,13 @@ pub(super) fn paint_recent(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layo
         return;
     }
     paint_view_toggle(surface, cx, layout);
+    paint_pager(surface, cx, layout);
     match surface.state.recent_view {
         RecentView::Grid => {
             for (index, (rect, entry)) in
                 layout.recent_items.iter().zip(&surface.recent).enumerate()
             {
-                paint_card(surface, cx, *rect, entry, index);
+                paint_card(surface, cx, *rect, entry, surface.recent_offset + index);
             }
         }
         RecentView::List => paint_list(surface, cx, layout),
@@ -72,6 +73,56 @@ fn paint_view_toggle(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &H
             1.7,
         );
     }
+}
+
+/// The pager left of the view toggle: previous, "2 / 5", next. An end of
+/// the range paints dim and does nothing.
+fn paint_pager(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
+    if layout.page_label.size.x <= 0.0 {
+        return;
+    }
+    let p = surface.palette;
+    let pages = recent_page_count(surface.recent_total);
+    for (rect, icon, hit, enabled) in [
+        (
+            layout.page_prev,
+            Icon::ChevronLeft,
+            HomeHit::RecentPagePrev,
+            surface.recent_page > 0,
+        ),
+        (
+            layout.page_next,
+            Icon::ChevronRight,
+            HomeHit::RecentPageNext,
+            surface.recent_page + 1 < pages,
+        ),
+    ] {
+        if enabled && surface.state.hover == Some(hit) {
+            cx.backend.fill_round_rect(rect, 5.0, p.subtle);
+        }
+        draw_icon(
+            cx.backend,
+            icon,
+            Point2D::new(rect.origin.x + 5.0, rect.origin.y + 5.0),
+            13.0,
+            if enabled { p.text } else { p.text_3 },
+            1.7,
+        );
+    }
+    let label = format!("{} / {}", surface.recent_page + 1, pages);
+    let width = cx.backend.measure_text_family(&label, 12.0, SANS);
+    let rect = layout.page_label;
+    draw_text(
+        cx,
+        &label,
+        SANS,
+        12.0,
+        p.text_2,
+        Point2D::new(
+            rect.origin.x + (rect.size.x - width) / 2.0,
+            baseline(rect, 12.0),
+        ),
+    );
 }
 
 fn age(surface: &HomeSurface<'_>, entry: &HomeRecent) -> String {
@@ -229,7 +280,7 @@ fn paint_list(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayo
             ),
             p.border,
         );
-        let hovered = surface.state.hover == Some(HomeHit::Recent(index));
+        let hovered = surface.state.hover == Some(HomeHit::Recent(surface.recent_offset + index));
         if hovered {
             let last = index + 1 == layout.recent_items.len();
             let wash = Rect::xywh(

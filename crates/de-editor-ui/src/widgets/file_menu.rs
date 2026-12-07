@@ -173,8 +173,9 @@ impl<'a> FileMenu<'a> {
     /// dispatch both reach this entry point.
     pub fn from_editor_ui(ui: &'a EditorUiState, now_secs: u64) -> Self {
         let recent = ui
-            .recent_files
-            .iter()
+            .visible_recent_files()
+            .into_iter()
+            .take(de_editor_core::editor_ui_state::MENU_RECENT_MAX)
             .map(|r| RecentEntry {
                 name: file_name(&r.path),
                 age: format_age(ui, now_secs.saturating_sub(r.modified_at)),

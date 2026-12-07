@@ -42,7 +42,14 @@ impl DesktopApp {
         let Some(menu) = self.app_menu.as_ref() else {
             return;
         };
-        let recent = &self.host.editor_state().editor_ui.recent_files;
+        let recent: Vec<&de_editor_core::RecentFile> = self
+            .host
+            .editor_state()
+            .editor_ui
+            .visible_recent_files()
+            .into_iter()
+            .take(de_editor_core::editor_ui_state::MENU_RECENT_MAX)
+            .collect();
         // Allocation-free change check first — this runs on EVERY loop
         // iteration, and building the label strings each time (path
         // parsing + per-entry allocations) showed up in gesture-time

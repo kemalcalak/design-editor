@@ -173,8 +173,13 @@ pub struct RecentFile {
     pub modified_at: u64,
 }
 
-/// Maximum number of recent files shown in the File menu.
-pub const RECENT_FILE_CAP: usize = 10;
+/// Most recent files kept in the stored list (#487). Home pages through
+/// them; a file that cannot be found is hidden, never dropped, so the cap
+/// is generous.
+pub const RECENT_FILE_CAP: usize = 200;
+
+/// Most recent files the File menus list (the newest visible ones).
+pub const MENU_RECENT_MAX: usize = 10;
 
 /// Pencil-cursor silhouette variants (Settings > System > Pencil cursor).
 /// `Rounded` is the shipped default (user-picked, 2026-07-12).

@@ -25,7 +25,8 @@ fn input(w: f32, recent: usize, view: RecentView) -> HomeLayoutInput<'static> {
         size: HomeSize::Desktop1440,
         model_label: "gpt-5 · Gateway",
         usable_agent: true,
-        recent_count: recent,
+        recent_count: recent.min(RECENT_MAX),
+        recent_pages: recent.div_ceil(RECENT_MAX).max(1),
         recent_view: view,
     }
 }

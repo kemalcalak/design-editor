@@ -22,6 +22,8 @@ pub use crate::widgets::window_strip::WINDOW_STRIP_H;
 /// Most files the Recent section lists (two grid rows of four).
 pub const RECENT_MAX: usize = de_editor_core::HOME_RECENT_MAX;
 
+/// Width of the pager's "2 / 5" label.
+const PAGE_LABEL_W: f32 = 56.0;
 const COLUMN_MAX_W: f32 = 1000.0;
 const GUTTER: f32 = 32.0;
 const GUTTER_NARROW: f32 = 20.0;
@@ -96,7 +98,10 @@ pub struct HomeLayoutInput<'a> {
     /// (the "Add a model provider →" link takes the slot).
     pub model_label: &'a str,
     pub usable_agent: bool,
+    /// Files on the Recent page shown.
     pub recent_count: usize,
+    /// Pages the visible recent files fill; the pager shows past one.
+    pub recent_pages: usize,
     pub recent_view: RecentView,
 }
 
@@ -137,6 +142,10 @@ pub struct HomeLayout {
     pub recent_header: Rect,
     pub view_grid: Rect,
     pub view_list: Rect,
+    /// The Recent pager (previous, "2 / 5", next); zero with one page.
+    pub page_prev: Rect,
+    pub page_label: Rect,
+    pub page_next: Rect,
     /// The list's frame, or the empty-state panel.
     pub recent_frame: Rect,
     /// One rect per listed file: grid cards or list rows.
@@ -387,6 +396,19 @@ pub fn home_layout(input: HomeLayoutInput<'_>, labels: &mut LabelWidths<'_>) -> 
     } else {
         (Rect::ZERO, Rect::ZERO)
     };
+    let (page_prev, page_label, page_next) = if has_files && input.recent_pages > 1 {
+        let next = Rect::xywh(toggle_x - 10.0 - 23.0, y + 2.0, 23.0, 23.0);
+        let label = Rect::xywh(
+            next.origin.x - 4.0 - PAGE_LABEL_W,
+            y + 2.0,
+            PAGE_LABEL_W,
+            23.0,
+        );
+        let prev = Rect::xywh(label.origin.x - 4.0 - 23.0, y + 2.0, 23.0, 23.0);
+        (prev, label, next)
+    } else {
+        (Rect::ZERO, Rect::ZERO, Rect::ZERO)
+    };
     y += RECENT_HEADER_H + 20.0;
     let count = input.recent_count.min(RECENT_MAX);
     let mut recent_items = Vec::with_capacity(count);
@@ -458,6 +480,9 @@ pub fn home_layout(input: HomeLayoutInput<'_>, labels: &mut LabelWidths<'_>) -> 
         recent_header,
         view_grid,
         view_list,
+        page_prev,
+        page_label,
+        page_next,
         recent_frame,
         recent_items,
         content_h,

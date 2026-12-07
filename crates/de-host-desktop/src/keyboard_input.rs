@@ -104,6 +104,19 @@ impl DesktopApp {
             Key::Named(NamedKey::ArrowRight) if home_visible && !self.zoom_modifier => {
                 consumed = self.host.apply_home_caret(true, self.shift_modifier);
             }
+            // Home's Recent pager (#487): PageUp / PageDown turn the page.
+            Key::Named(NamedKey::PageUp | NamedKey::PageDown)
+                if home_visible && !self.zoom_modifier =>
+            {
+                self.host.step_home_recent_page(
+                    if matches!(logical_key, Key::Named(NamedKey::PageUp)) {
+                        -1
+                    } else {
+                        1
+                    },
+                );
+                consumed = true;
+            }
             Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if home_visible => {
                 consumed = true;
             }

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use de_editor_core::home_thumbnail::home_thumbnail_image_id;
-use de_editor_core::{EditorState, HOME_RECENT_MAX};
+use de_editor_core::{recent_page_range, EditorState, EditorUiState};
 use de_editor_ui::widgets::canvas_viewport_image::{
     has_cached_image_bytes, store_remote_image_bytes,
 };
@@ -31,6 +31,21 @@ pub(crate) const RESCAN: Duration = Duration::from_secs(2);
 /// that exits before its render lands (`--mcp` ending a session) is caught
 /// up by the next scan after this.
 const SETTLED: Duration = Duration::from_secs(3);
+
+/// Re-check which recent files are on disk: a path the check can answer
+/// "gone" for is hidden from Home and the File menu but stays in the saved
+/// list, so it reappears once the file is back (#487). A path the check
+/// cannot answer for (permissions) counts as present. Returns whether the
+/// hidden set changed.
+pub(crate) fn refresh_missing_recent(ui: &mut EditorUiState) -> bool {
+    let missing = ui
+        .recent_files
+        .iter()
+        .filter(|recent| matches!(Path::new(&recent.path).try_exists(), Ok(false)))
+        .map(|recent| recent.path.clone())
+        .collect();
+    ui.set_missing_recent(missing)
+}
 
 /// Queue the preview of the document a UI save just wrote. It is rendered
 /// from the saved file on the preview worker, so a save never waits on it.
@@ -69,7 +84,16 @@ impl HomePreviews {
         if !visible {
             return false;
         }
-        let recent = state.editor_ui.recent_files.iter().take(HOME_RECENT_MAX);
+        // Files that went missing (or came back) hide (or show) their card
+        // (#487); checked when a scan is due, not every frame.
+        let due = self
+            .last_scan
+            .as_ref()
+            .is_none_or(|(at, _, _)| now - *at >= RESCAN);
+        let missing_changed = due && refresh_missing_recent(&mut state.editor_ui);
+        let visible = state.editor_ui.visible_recent_files();
+        let page = recent_page_range(state.editor_ui.home.recent_page, visible.len());
+        let recent = visible[page].iter().copied();
         let written = written_count();
         if let Some((at, last_paths, last_written)) = &self.last_scan {
             let same_paths = last_paths
@@ -77,7 +101,7 @@ impl HomePreviews {
                 .map(String::as_str)
                 .eq(recent.clone().map(|file| file.path.as_str()));
             if same_paths && *last_written == written && now - *at < RESCAN {
-                return false;
+                return missing_changed;
             }
         }
         let paths: Vec<String> = recent.map(|file| file.path.clone()).collect();
@@ -90,9 +114,9 @@ impl HomePreviews {
             })
             .clone()
         else {
-            return false;
+            return missing_changed;
         };
-        let mut installed = false;
+        let mut installed = missing_changed;
         for path in paths {
             let doc = Path::new(&path);
             let preview = preview_path(&dir, doc);
@@ -267,6 +291,25 @@ mod tests {
         assert!(de_host_services::home_preview::wait_idle(
             Duration::from_secs(30)
         ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_missing_file_is_hidden_from_home_and_returns_with_the_file() {
+        let dir = std::env::temp_dir().join(format!("de-home-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let doc = dir.join("later.de");
+        let mut state = home_listing(&doc);
+
+        assert!(refresh_missing_recent(&mut state.editor_ui));
+        assert!(state.editor_ui.visible_recent_files().is_empty());
+        // Hidden, not dropped: the stored list still holds it.
+        assert_eq!(state.editor_ui.recent_files.len(), 1);
+        assert!(!refresh_missing_recent(&mut state.editor_ui));
+
+        std::fs::write(&doc, DOC).expect("doc");
+        assert!(refresh_missing_recent(&mut state.editor_ui));
+        assert_eq!(state.editor_ui.visible_recent_files().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
