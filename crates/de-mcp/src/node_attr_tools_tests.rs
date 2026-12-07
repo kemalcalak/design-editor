@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 const TEXT_ID: &str = "n101";
 const RECT_ID: &str = "n202";
+const LINE_ID: &str = "n303";
 
 fn state_with_text_node() -> EditorState {
     state_with(vec![text(TEXT_ID, "label", 0.0, 0.0, 100.0, 24.0, "Hello")])
@@ -252,8 +253,12 @@ fn stroke_style_args(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 fn rect_stroke_style(s: &EditorState) -> de_editor_core::fills::StrokeStyleFields {
-    let node = de_editor_core::walkers::find_node(s.active_children(), &NodeId::new(RECT_ID))
-        .expect("rect");
+    stroke_style_of(s, RECT_ID)
+}
+
+fn stroke_style_of(s: &EditorState, id: &str) -> de_editor_core::fills::StrokeStyleFields {
+    let node =
+        de_editor_core::walkers::find_node(s.active_children(), &NodeId::new(id)).expect("node");
     de_editor_core::fills::node_stroke_style(node).expect("stroke")
 }
 
@@ -365,11 +370,12 @@ fn add_node_effect_accepts_inner_shadow() {
 fn set_node_stroke_style_width_profile_round_trips_through_the_parser() {
     use jian_ops_schema::style::StrokeWidthPreset;
     let tool = set_node_stroke_style_snapshot();
-    let mut s = state_with_rect_node();
-    assert!(s.apply(EditorCommand::SetNodeStrokeWidth {
-        node_id: NodeId::new(RECT_ID),
-        width: 2.0,
-    }));
+    // A profile shows on lines and paths only, so the round trip runs on a line.
+    let line: jian_ops_schema::node::PenNode = serde_json::from_str(&format!(
+        r#"{{"type":"line","id":"{LINE_ID}","x":0,"y":0,"x2":100,"y2":0,"stroke":{{"thickness":2}}}}"#
+    ))
+    .expect("line");
+    let mut s = state_with(vec![line]);
     let call = |arguments: &str| {
         let line = format!(
             r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"set_node_stroke_style","arguments":{arguments}}}}}"#
@@ -383,19 +389,23 @@ fn set_node_stroke_style_width_profile_round_trips_through_the_parser() {
 
     apply(
         &mut s,
-        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":"taper_both"}}"#),
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":"taper_both"}}"#),
     );
-    let profile = rect_stroke_style(&s).width_profile.expect("preset written");
+    let profile = stroke_style_of(&s, LINE_ID)
+        .width_profile
+        .expect("preset written");
     assert_eq!(profile.preset, StrokeWidthPreset::TaperBoth);
     assert_eq!(profile.points, None);
 
     apply(
         &mut s,
         &format!(
-            r#"{{"node_id":"{RECT_ID}","width_profile":[{{"t":1,"width":0.5}},{{"t":0,"width":2}}]}}"#
+            r#"{{"node_id":"{LINE_ID}","width_profile":[{{"t":1,"width":0.5}},{{"t":0,"width":2}}]}}"#
         ),
     );
-    let profile = rect_stroke_style(&s).width_profile.expect("points written");
+    let profile = stroke_style_of(&s, LINE_ID)
+        .width_profile
+        .expect("points written");
     assert_eq!(profile.preset, StrokeWidthPreset::Custom);
     let points = profile.points.expect("points");
     assert_eq!(points.len(), 2);
@@ -404,19 +414,24 @@ fn set_node_stroke_style_width_profile_round_trips_through_the_parser() {
 
     apply(
         &mut s,
-        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":[[0,0.25],[1,1]]}}"#),
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":[[0,0.25],[1,1]]}}"#),
     );
     assert_eq!(
-        rect_stroke_style(&s).width_profile.unwrap().points.unwrap()[0].width,
+        stroke_style_of(&s, LINE_ID)
+            .width_profile
+            .unwrap()
+            .points
+            .unwrap()[0]
+            .width,
         0.25,
         "the pair spelling works"
     );
 
     apply(
         &mut s,
-        &format!(r#"{{"node_id":"{RECT_ID}","width_profile":"uniform"}}"#),
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":"uniform"}}"#),
     );
-    assert_eq!(rect_stroke_style(&s).width_profile, None);
+    assert_eq!(stroke_style_of(&s, LINE_ID).width_profile, None);
 }
 
 #[test]
