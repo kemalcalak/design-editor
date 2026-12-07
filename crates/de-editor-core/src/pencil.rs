@@ -31,6 +31,18 @@ impl EditorState {
     /// stroke left over from a lost release.
     pub fn begin_pencil_stroke(&mut self, doc: Point2D) {
         self.ui.pencil_stroke = Some(vec![doc]);
+        self.ui.pencil_pressure = vec![self.ui.pointer_pressure.unwrap_or(1.0)];
+    }
+
+    /// Record the pressure the pointer reports now (`None` for a mouse or
+    /// when the pen lifts); samples recorded from here on carry it. A
+    /// value outside `0..=1` is clamped, a non-finite one ignored.
+    pub fn set_pointer_pressure(&mut self, pressure: Option<f32>) {
+        self.ui.pointer_pressure = match pressure {
+            Some(p) if p.is_finite() => Some(p.clamp(0.0, 1.0)),
+            Some(_) => return,
+            None => None,
+        };
     }
 
     /// True between a Pencil press and its release.
@@ -52,12 +64,16 @@ impl EditorState {
             }
         }
         points.push(doc);
+        self.ui
+            .pencil_pressure
+            .push(self.ui.pointer_pressure.unwrap_or(1.0));
         true
     }
 
     /// Drop the in-flight stroke without touching the document (tool
     /// switch, undo / redo mid-drag). True when one was active.
     pub fn cancel_pencil_stroke(&mut self) -> bool {
+        self.ui.pencil_pressure.clear();
         self.ui.pencil_stroke.take().is_some()
     }
 
@@ -93,12 +109,14 @@ impl EditorState {
         let Some(points) = self.ui.pencil_stroke.take() else {
             return Ok(None);
         };
+        let pressure = std::mem::take(&mut self.ui.pencil_pressure);
         let tolerance = self.editor_ui.pencil_smoothing.tolerance_screen_px()
             / f64::from(self.viewport.zoom.max(0.0001));
         let samples: Vec<(f64, f64)> = points
             .iter()
             .map(|p| (f64::from(p.x), f64::from(p.y)))
             .collect();
+        let profile = crate::pencil_pressure::profile_from_pressure(&samples, &pressure);
         let anchors = crate::pencil_fit::fit_freehand_path(&samples, tolerance);
         if anchors.len() < 2 {
             return Ok(None);
@@ -121,6 +139,9 @@ impl EditorState {
                 stroke.thickness = StrokeThickness::Uniform(PENCIL_STROKE_WIDTH);
                 stroke.cap = Some(StrokeCap::Round);
                 stroke.join = Some(StrokeJoin::Round);
+                // A pen's pressure becomes the stroke's width profile (#389);
+                // a mouse draws every sample at 1, which stays uniform.
+                stroke.width_profile = profile.map(Box::new);
             }
         }
         refit_path_bounds(&mut node);

@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 const TEXT_ID: &str = "n101";
 const RECT_ID: &str = "n202";
+const LINE_ID: &str = "n303";
 
 fn state_with_text_node() -> EditorState {
     state_with(vec![text(TEXT_ID, "label", 0.0, 0.0, 100.0, 24.0, "Hello")])
@@ -252,8 +253,12 @@ fn stroke_style_args(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 fn rect_stroke_style(s: &EditorState) -> de_editor_core::fills::StrokeStyleFields {
-    let node = de_editor_core::walkers::find_node(s.active_children(), &NodeId::new(RECT_ID))
-        .expect("rect");
+    stroke_style_of(s, RECT_ID)
+}
+
+fn stroke_style_of(s: &EditorState, id: &str) -> de_editor_core::fills::StrokeStyleFields {
+    let node =
+        de_editor_core::walkers::find_node(s.active_children(), &NodeId::new(id)).expect("node");
     de_editor_core::fills::node_stroke_style(node).expect("stroke")
 }
 
@@ -354,5 +359,169 @@ fn add_node_effect_accepts_inner_shadow() {
             assert!(message.contains("inner_shadow"), "{message}");
         }
         other => panic!("expected InvalidArgument, got {other:?}"),
+    }
+}
+
+/// #389: `set_node_stroke_style` takes `width_profile` as a preset name or
+/// as width points (parsed from the JSON-RPC line like a client sends
+/// them), applies it as one command, and a
+/// uniform write removes it again.
+#[test]
+fn set_node_stroke_style_width_profile_round_trips_through_the_parser() {
+    use jian_ops_schema::style::StrokeWidthPreset;
+    let tool = set_node_stroke_style_snapshot();
+    // A profile shows on lines and paths only, so the round trip runs on a line.
+    let line: jian_ops_schema::node::PenNode = serde_json::from_str(&format!(
+        r#"{{"type":"line","id":"{LINE_ID}","x":0,"y":0,"x2":100,"y2":0,"stroke":{{"thickness":2}}}}"#
+    ))
+    .expect("line");
+    let mut s = state_with(vec![line]);
+    let call = |arguments: &str| {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"set_node_stroke_style","arguments":{arguments}}}}}"#
+        );
+        super::parse_tool_call(&line).expect("the array argument parses")
+    };
+    let apply = |s: &mut EditorState, arguments: &str| match tool.call(&call(arguments).arguments) {
+        ToolOutcome::OkWithCommand(_, command) => assert!(s.apply(command)),
+        other => panic!("{arguments}: expected a command, got {other:?}"),
+    };
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":"taper_both"}}"#),
+    );
+    let profile = stroke_style_of(&s, LINE_ID)
+        .width_profile
+        .expect("preset written");
+    assert_eq!(profile.preset, StrokeWidthPreset::TaperBoth);
+    assert_eq!(profile.points, None);
+
+    apply(
+        &mut s,
+        &format!(
+            r#"{{"node_id":"{LINE_ID}","width_profile":[{{"t":1,"width":0.5}},{{"t":0,"width":2}}]}}"#
+        ),
+    );
+    let profile = stroke_style_of(&s, LINE_ID)
+        .width_profile
+        .expect("points written");
+    assert_eq!(profile.preset, StrokeWidthPreset::Custom);
+    let points = profile.points.expect("points");
+    assert_eq!(points.len(), 2);
+    assert_eq!((points[0].t, points[0].width), (0.0, 2.0), "sorted by t");
+    assert_eq!((points[1].t, points[1].width), (1.0, 0.5));
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":[[0,0.25],[1,1]]}}"#),
+    );
+    assert_eq!(
+        stroke_style_of(&s, LINE_ID)
+            .width_profile
+            .unwrap()
+            .points
+            .unwrap()[0]
+            .width,
+        0.25,
+        "the pair spelling works"
+    );
+
+    apply(
+        &mut s,
+        &format!(r#"{{"node_id":"{LINE_ID}","width_profile":"uniform"}}"#),
+    );
+    assert_eq!(stroke_style_of(&s, LINE_ID).width_profile, None);
+}
+
+#[test]
+fn set_node_stroke_style_refuses_bad_width_profiles() {
+    let tool = set_node_stroke_style_snapshot();
+    for value in [
+        "\"zigzag\"",
+        "[]",
+        "[[0, 1]",
+        "[{\"t\":2,\"width\":1}]",
+        "[{\"t\":0,\"width\":-1}]",
+        "[[0, 1, 2]]",
+        "{\"points\":3}",
+    ] {
+        let mut args = stroke_style_args(&[]);
+        args.insert("width_profile".into(), value.trim_matches('"').into());
+        if value.starts_with('"') {
+            args.insert("width_profile".into(), "zigzag".into());
+        }
+        match tool.call(&args) {
+            ToolOutcome::Err(code, _) => {
+                assert_eq!(code, ToolErrorCode::InvalidArgument, "{value}")
+            }
+            other => panic!("{value}: expected InvalidArgument, got {other:?}"),
+        }
+    }
+}
+
+/// #389: a width profile on a node that cannot show it, or together with a
+/// dash, is refused with the reason before anything is written.
+#[test]
+fn set_node_stroke_style_refuses_a_profile_a_node_cannot_show_or_with_a_dash() {
+    let line: jian_ops_schema::node::PenNode = serde_json::from_str(
+        r#"{"type":"line","id":"ln","x":0,"y":0,"x2":100,"y2":0,"stroke":{"thickness":4,"dashPattern":[4,2]}}"#,
+    )
+    .expect("line");
+    let profiled: jian_ops_schema::node::PenNode = serde_json::from_str(
+        r#"{"type":"line","id":"pl","x":0,"y":0,"x2":100,"y2":0,"stroke":{"thickness":4,"widthProfile":{"preset":"taper_end"}}}"#,
+    )
+    .expect("line");
+    let mut s = state_with(vec![
+        rect(RECT_ID, "box", 0.0, 0.0, 50.0, 50.0),
+        line,
+        profiled,
+    ]);
+    assert!(s.apply(EditorCommand::SetNodeStrokeWidth {
+        node_id: NodeId::new(RECT_ID),
+        width: 2.0,
+    }));
+    let tool = set_node_stroke_style_for(&s);
+    let call = |id: &str, pairs: &[(&str, &str)]| {
+        let mut args = BTreeMap::new();
+        args.insert("node_id".to_owned(), id.to_owned());
+        for (k, v) in pairs {
+            args.insert((*k).to_owned(), (*v).to_owned());
+        }
+        tool.call(&args)
+    };
+    let refused = |outcome: ToolOutcome| match outcome {
+        ToolOutcome::Err(code, message) => {
+            assert_eq!(code, ToolErrorCode::InvalidArgument);
+            message
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    let message = refused(call("gone", &[("cap", "round")]));
+    assert!(message.contains("not on the active page"), "{message}");
+    let message = refused(call(RECT_ID, &[("width_profile", "taper_end")]));
+    assert!(
+        message.contains("lines and paths") && message.contains("rectangle"),
+        "{message}"
+    );
+    let message = refused(call("ln", &[("width_profile", "taper_both")]));
+    assert!(message.contains("dash"), "{message}");
+    let message = refused(call("pl", &[("dash_pattern", "4 2")]));
+    assert!(message.contains("dash"), "{message}");
+    // Clearing the dash in the same call, or no dash at all, is fine; so is
+    // making a box uniform, and unrelated writes next to a profile.
+    for (id, pairs) in [
+        (
+            "ln",
+            vec![("width_profile", "taper_both"), ("dash_pattern", "none")],
+        ),
+        ("pl", vec![("cap", "round")]),
+        (RECT_ID, vec![("width_profile", "uniform")]),
+        ("pl", vec![("dash_pattern", "none")]),
+    ] {
+        assert!(
+            matches!(call(id, &pairs), ToolOutcome::OkWithCommand(..)),
+            "{id}: {pairs:?}"
+        );
     }
 }

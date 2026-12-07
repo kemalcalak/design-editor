@@ -227,8 +227,8 @@ fn stroke_visual_bounds(node: &SceneNode, bounds: Rect) -> Result<Rect, ()> {
         SceneStrokeAlign::Center => width * 0.5,
         SceneStrokeAlign::Outside => width,
     };
-    let outset = if node.stroke_geometry.is_some() {
-        outset.max(crate::scene_bounds::stroke_end_reach(width))
+    let outset = if let Some(geometry) = node.stroke_geometry.as_deref() {
+        outset.max(crate::scene_bounds::stroke_geometry_reach(geometry, width))
     } else {
         outset
     };

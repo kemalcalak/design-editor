@@ -716,6 +716,59 @@ One modal, two modes. State and every transition live in `de-editor-core/src/com
   (`"auto"` / null unsets an end, so it falls back to `cap`),
   `miter_limit`.
 
+## Variable-width strokes (#389)
+
+- **Schema** (jian `PenStroke.widthProfile`, `Option<Box<StrokeWidthProfile>>`):
+  a preset (`uniform` · `taper_start` · `taper_end` · `taper_both`) or
+  `custom` points (`t` along the path `0..=1`, `width` a multiple of the
+  stroke thickness, clamped to 16×). `StrokeWidthProfile::stops()` is the
+  one place the limits apply (32-stop resample); an empty stop list is a
+  uniform stroke. A profile applies to lines and paths (open or closed),
+  per subpath from its first point to its last; `align` and dashes do not
+  apply to it.
+- **Geometry** (`de_editor_core::stroke_geometry::variable_width`, in
+  `de-editor-core` beside the arrowhead geometry so the loader, canvas
+  and exports share one build; no backend or jian change):
+  `variable_width_geometry` flattens the centre line, inserts vertices at
+  the stops and 48 even splits, offsets by half the local width along
+  mitre normals, and writes one strip polygon per smooth stretch, a disc
+  at each turn over 35° (round join) and at round caps (square caps are a
+  strip; head ends draw their own shape through `stroke_end_geometry`,
+  whose trimmed centre line the profile runs along). Closed paths without
+  sharp turns are an annulus (two opposite rings). Every shape winds
+  clockwise on screen, so the nonzero fill never cancels. The result is a
+  fill only (`SceneStrokeGeometry { stroke_d: "", fill_d: outline,
+  arms_d }`; `head_hits` carry discs over the parts wider than the base
+  stroke for hit-testing, and `scene_bounds::stroke_geometry_reach`
+  widens layer / export bounds by them), built once per scene by
+  `de-pen-loader/src/layout_scene/stroke_geometry.rs`. The canvas,
+  PNG / PDF (same painter), SVG (`<path fill>` outline) and the HTML
+  export (inline SVG) therefore need no new code. A live bounds patch of
+  a line with a profile rebuilds the scene.
+- **Editing**: `StrokeStyleWrite.width_profile` / `StrokeStyleEdit::
+  WidthProfile` (`fills/stroke_style.rs`; `fills/width_profile.rs` holds
+  the dropdown's `WidthProfileChoice` and `canonical_width_profile`, which
+  stores a preset without points, a custom profile as its canonical stops
+  and an all-one profile as none). The Stroke section's Width row
+  (`property_panel_stroke_ends.rs`, `InteractionMenuTarget::StrokeProfile`
+  on the shared popover) shows on lines and paths; a pick is one
+  `set_selected_stroke_style` step. MCP `set_node_stroke_style
+  width_profile` takes a preset name or points (`[{"t","width"}]`,
+  `[[t, w]]` or `{"points": …}`, listed in `structured_arg_allowed`).
+  Width handles along the path in vector edit mode are not built yet.
+- **Pencil pressure**: the desktop host latches the force of a winit
+  `Touch` (a pen or touch with force; none of it on macOS, where winit
+  forwards no tablet force and a mouse or trackpad stays uniform) with
+  `EditorState::set_pointer_pressure`; the Pencil records it per sample
+  (`ui.pencil_pressure`) and `pencil_pressure::profile_from_pressure`
+  turns it into a custom profile on release (smoothed, ≤ 12 stops,
+  factor `0.25 + 3·pressure`); readings that never vary write none.
+- **PPTX**: DrawingML has one line width, so a line is written at the
+  outline's average width (`export_pptx/line_style.rs`
+  `variable_width_average`, `average_outline_width`) and the deck's
+  `DeckPptxExport::warnings` (also `export_deck`'s `warnings`) says so; a
+  path is rastered through the painter, which draws the outline.
+
 ## Corner smoothing, rounded vertices and drawing constraints (#389)
 
 - **Schema** (kemalcalak/jian#30): `cornerSmoothing` (`0..=1`, Figma's

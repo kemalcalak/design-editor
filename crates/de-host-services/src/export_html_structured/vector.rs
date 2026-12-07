@@ -395,8 +395,12 @@ fn emit_stroke_geometry(out: &mut String, n: &SceneNode, origin: Point2D) -> boo
         return false;
     };
     let rect = normalize(n.bounds);
-    let reach =
-        stroke.width + de_editor_core::stroke_geometry::head_length(f64::from(stroke.width)) as f32;
+    let reach = (stroke.width
+        + de_editor_core::stroke_geometry::head_length(f64::from(stroke.width)) as f32)
+        .max(de_editor_ui::scene_bounds::stroke_geometry_reach(
+            geometry,
+            stroke.width,
+        ));
     open_svg(out, padded_box(rect, reach), origin);
     let (sx, tx) = if n.flip_x {
         (-1.0, rect.origin.x + rect.size.x)

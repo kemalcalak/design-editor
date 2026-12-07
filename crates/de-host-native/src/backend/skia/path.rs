@@ -16,7 +16,7 @@ const SVG_RASTER_CACHE_CAP: usize = 256;
 /// Raster bytes the SVG raster cache may hold (#456). A raster is at most
 /// `SVG_RASTER_MAX_PIXELS` (8 MB), so the count cap alone allowed ~2 GB.
 pub(super) const SVG_RASTER_CACHE_BYTE_BUDGET: usize = 128 * 1024 * 1024;
-const SVG_RASTER_COMPLEXITY_MIN: usize = 4096;
+pub(crate) const SVG_RASTER_COMPLEXITY_MIN: usize = 4096;
 const SVG_RASTER_MAX_PIXELS: i32 = 2_000_000;
 const SVG_RASTER_PAD: f32 = 2.0;
 

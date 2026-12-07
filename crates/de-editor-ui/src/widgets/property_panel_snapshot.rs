@@ -108,6 +108,10 @@ pub struct StrokeStyleSummary {
     /// The stroke has ends to style: a line, or a path with an open
     /// subpath. Only then does the panel show the Start / End rows.
     pub open: bool,
+    /// The stroke's width profile as the dropdown shows it (#389).
+    pub profile: de_editor_core::fills::WidthProfileChoice,
+    /// A line or path: the strokes a width profile applies to.
+    pub profile_applies: bool,
 }
 
 pub(crate) fn stroke_style_summary(node: &PenNode) -> Option<StrokeStyleSummary> {
@@ -143,6 +147,8 @@ pub(crate) fn stroke_style_summary(node: &PenNode) -> Option<StrokeStyleSummary>
             .miter_limit
             .unwrap_or(de_editor_core::fills::DEFAULT_MITER_LIMIT),
         open: has_open_stroke(node),
+        profile: de_editor_core::fills::WidthProfileChoice::of(fields.width_profile.as_ref()),
+        profile_applies: matches!(node, PenNode::Line(_) | PenNode::Path(_)),
     })
 }
 

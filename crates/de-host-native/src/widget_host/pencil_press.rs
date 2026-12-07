@@ -8,6 +8,12 @@ use de_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use de_editor_ui::Point2D;
 
 impl WidgetHostNative {
+    /// The pressure a pen or touch reports now (`None` for a mouse or
+    /// when it lifts): the Pencil records it with each sample (#389).
+    pub fn set_pointer_pressure(&mut self, pressure: Option<f32>) {
+        self.editor_state.set_pointer_pressure(pressure);
+    }
+
     /// Canvas press with the Pencil active — always consumes.
     pub(in crate::widget_host) fn apply_pencil_press(&mut self, doc_point: Point2D) -> bool {
         self.editor_state.begin_pencil_stroke(doc_point);

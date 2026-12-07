@@ -73,15 +73,18 @@ impl McpTool for ExportDeck {
 
         match format {
             "pptx" => match export_deck_pptx(&self.state, &output_path) {
-                Ok(summary) => ToolOutcome::OkJson(
-                    deck_result(
+                Ok(summary) => {
+                    let mut result = deck_result(
                         "pptx",
                         &output_path,
                         summary.slides,
                         Some((summary.structured_nodes, summary.raster_fallbacks)),
-                    )
-                    .to_string(),
-                ),
+                    );
+                    if !summary.warnings.is_empty() {
+                        result["warnings"] = summary.warnings.into();
+                    }
+                    ToolOutcome::OkJson(result.to_string())
+                }
                 Err(error) => export_failed(error),
             },
             "html" => match export_deck_html(&self.state, &output_path) {

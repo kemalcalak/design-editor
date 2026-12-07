@@ -102,6 +102,9 @@ impl PropertyPanel {
                     index,
                 );
             }
+            T::StrokeProfile => {
+                return crate::widgets::property_panel_stroke_ends::profile_menu_rows(&self.labels);
+            }
             T::StrokeEnd { end } => {
                 return crate::widgets::property_panel_stroke_ends::end_menu_rows(
                     &self.labels,

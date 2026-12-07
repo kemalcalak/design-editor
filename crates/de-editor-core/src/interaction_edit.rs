@@ -137,6 +137,9 @@ pub enum InteractionMenuTarget {
     /// The end shapes of the Stroke section's Start (`end: false`) or End
     /// (`end: true`) dropdown on an open stroke (#389).
     StrokeEnd { end: bool },
+    /// The width profiles of the Stroke section's Width dropdown on a line
+    /// or path (#389).
+    StrokeProfile,
 }
 
 /// The action an Interactions edit writes.
