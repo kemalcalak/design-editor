@@ -115,6 +115,7 @@ pub fn build_deck_pptx(state: &EditorState) -> Result<(Vec<u8>, DeckPptxExport),
     let mut slides: Vec<SlidePart> = Vec::new();
     let mut slide_px: Option<(f32, f32)> = None;
     let mut summary = DeckPptxExport::default();
+    let profile_widths = line_style::profile_widths(state);
 
     for board_id in active_page_boards(state) {
         let Some(node) = page.find(&board_id) else {
@@ -133,7 +134,13 @@ pub fn build_deck_pptx(state: &EditorState) -> Result<(Vec<u8>, DeckPptxExport),
         let own = de_editor_ui::scene_bounds::normalize_rect(node.aggregate_bounds()).size;
         let deck_px = *slide_px.get_or_insert((own.x, own.y));
         let slide_motion = board_motion(state, &board_id);
-        let board = board_slide(page, &board_id, &mut library, &slide_motion, deck_px)?;
+        let board = board_slide(
+            page,
+            &board_id,
+            &mut library,
+            &slide_motion,
+            (deck_px, &profile_widths),
+        )?;
         summary.structured_nodes += board.structured_nodes;
         summary.raster_fallbacks += board.fallback_reasons.len();
         for warning in board.warnings {
@@ -180,7 +187,7 @@ fn board_slide(
     board_id: &str,
     library: &mut MediaLibrary,
     slide_motion: &BoardMotion,
-    deck_px: (f32, f32),
+    (deck_px, profile_widths): ((f32, f32), &BTreeMap<String, f32>),
 ) -> Result<BoardShapes, ExportError> {
     let board = page
         .find(board_id)
@@ -226,6 +233,7 @@ fn board_slide(
         structured_nodes: 0,
         fallback_reasons: Vec::new(),
         warnings: Vec::new(),
+        profile_widths,
     };
     emitter.emit(board, 1.0, true)?;
     // Effects start with the slide in delay order, as the deck staggers.
@@ -258,6 +266,8 @@ struct Emitter<'a> {
     structured_nodes: usize,
     fallback_reasons: Vec<&'static str>,
     warnings: Vec<String>,
+    /// Mean stroke width of the lines with a width profile, by id.
+    profile_widths: &'a BTreeMap<String, f32>,
     /// Entrances by scene id (#245).
     entrances: &'a BTreeMap<String, Vec<motion::Entrance>>,
     /// Shape ids already animated by a nested animated node: the
@@ -320,7 +330,7 @@ impl Emitter<'_> {
         // DrawingML has one line width: a variable-width stroke (#389) is
         // written at its average, and the deck says so.
         let narrowed;
-        let node = match line_style::variable_width_average(node) {
+        let node = match line_style::variable_width_average(node, self.profile_widths) {
             Some(average) => {
                 self.warnings.push(format!(
                     "variable-width stroke on \"{}\" is written at its average width ({average:.1} px)",

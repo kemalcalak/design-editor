@@ -444,3 +444,67 @@ fn set_node_stroke_style_refuses_bad_width_profiles() {
         }
     }
 }
+
+/// #389: a width profile on a node that cannot show it, or together with a
+/// dash, is refused with the reason before anything is written.
+#[test]
+fn set_node_stroke_style_refuses_a_profile_a_node_cannot_show_or_with_a_dash() {
+    let line: jian_ops_schema::node::PenNode = serde_json::from_str(
+        r#"{"type":"line","id":"ln","x":0,"y":0,"x2":100,"y2":0,"stroke":{"thickness":4,"dashPattern":[4,2]}}"#,
+    )
+    .expect("line");
+    let profiled: jian_ops_schema::node::PenNode = serde_json::from_str(
+        r#"{"type":"line","id":"pl","x":0,"y":0,"x2":100,"y2":0,"stroke":{"thickness":4,"widthProfile":{"preset":"taper_end"}}}"#,
+    )
+    .expect("line");
+    let mut s = state_with(vec![
+        rect(RECT_ID, "box", 0.0, 0.0, 50.0, 50.0),
+        line,
+        profiled,
+    ]);
+    assert!(s.apply(EditorCommand::SetNodeStrokeWidth {
+        node_id: NodeId::new(RECT_ID),
+        width: 2.0,
+    }));
+    let tool = set_node_stroke_style_for(&s);
+    let call = |id: &str, pairs: &[(&str, &str)]| {
+        let mut args = BTreeMap::new();
+        args.insert("node_id".to_owned(), id.to_owned());
+        for (k, v) in pairs {
+            args.insert((*k).to_owned(), (*v).to_owned());
+        }
+        tool.call(&args)
+    };
+    let refused = |outcome: ToolOutcome| match outcome {
+        ToolOutcome::Err(code, message) => {
+            assert_eq!(code, ToolErrorCode::InvalidArgument);
+            message
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    let message = refused(call(RECT_ID, &[("width_profile", "taper_end")]));
+    assert!(
+        message.contains("lines and paths") && message.contains("rectangle"),
+        "{message}"
+    );
+    let message = refused(call("ln", &[("width_profile", "taper_both")]));
+    assert!(message.contains("dash"), "{message}");
+    let message = refused(call("pl", &[("dash_pattern", "4 2")]));
+    assert!(message.contains("dash"), "{message}");
+    // Clearing the dash in the same call, or no dash at all, is fine; so is
+    // making a box uniform, and unrelated writes next to a profile.
+    for (id, pairs) in [
+        (
+            "ln",
+            vec![("width_profile", "taper_both"), ("dash_pattern", "none")],
+        ),
+        ("pl", vec![("cap", "round")]),
+        (RECT_ID, vec![("width_profile", "uniform")]),
+        ("pl", vec![("dash_pattern", "none")]),
+    ] {
+        assert!(
+            matches!(call(id, &pairs), ToolOutcome::OkWithCommand(..)),
+            "{id}: {pairs:?}"
+        );
+    }
+}

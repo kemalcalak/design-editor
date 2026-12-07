@@ -1,9 +1,14 @@
 //! Variable-width strokes (#389): a width profile turned into the filled
-//! outline around the centre line. The centre line is flattened, offset
-//! along its normals by half the local width, and written as strips
-//! (one polygon per smooth stretch) plus a disc at every sharp turn (the
-//! round join) and at every round cap. Every shape winds clockwise on
-//! screen, so the nonzero fill never cancels where two overlap.
+//! outline around the centre line. The centre line is flattened, and each
+//! of its segments becomes one quad offset by the local half width on both
+//! sides; a wedge fills the outer gap at every smooth bend and a disc is
+//! the round join at every sharp turn and the round cap at an end.
+//!
+//! Every piece is a separate closed polygon wound clockwise on screen
+//! (turned around when it is not), and the result is filled nonzero: the
+//! union can never cancel itself, so a bend tighter than the half width
+//! (where one continuous offset curve would fold into a swallowtail and
+//! punch a hole) still paints solid.
 //!
 //! Arrowheads and arms come from [`super::stroke_end_geometry`]: the
 //! profile runs along the centre line it leaves, trimmed under the heads.
@@ -15,16 +20,25 @@ use crate::vector_edit::{parse_path_data, segment_controls, segment_count, Pt, S
 use jian_ops_schema::style::{width_at, StrokeEndCap, StrokeWidthPoint};
 use std::fmt::Write;
 
-/// A vertex turning more than this gets a round join instead of a mitre.
+/// A vertex turning more than this gets a round join instead of a wedge.
 const SHARP_TURN_COS: f64 = 0.819_152; // cos 35 degrees
 /// Extra evenly spaced vertices per subpath so a profile's slope shows
 /// along a straight run.
 const EVEN_SPLITS: usize = 48;
-/// Flattening: a curve gets one vertex per this many px of control polygon.
-const FLATTEN_STEP: f64 = 3.0;
+/// Flattening: the largest distance, in doc px, between a curve and its
+/// polyline (the scene is built once, so the outline stays smooth when
+/// the canvas zooms in).
+const FLATTEN_TOLERANCE: f64 = 0.01;
+/// Fewest and most vertices one cubic is flattened into.
+const FLATTEN_MIN_STEPS: usize = 4;
+const FLATTEN_MAX_STEPS: usize = 256;
 /// Inserted vertices closer than this to an existing one are skipped: a
 /// sliver edge has a noisy direction and wobbles the outline.
 const MIN_GAP: f64 = 0.4;
+/// How far, in doc px, the quads of two neighbouring segments overlap.
+const SEAM_OVERLAP: f64 = 0.25;
+/// Most hit discs one run adds.
+const MAX_HIT_DISCS: usize = 600;
 
 /// The outline of `subs` stroked `width` wide with the profile `stops`
 /// (sorted by `t`, never empty), the arrowheads in `ends` included, or
@@ -46,9 +60,12 @@ pub fn variable_width_geometry(
         cap: StrokeEndCap::None,
     };
     let mut runs: Vec<Subpath> = subs.to_vec();
+    // The arrowheads are written after the band, so the band's polygons
+    // come first in `fill_d` (exporters that average the band read them).
+    let mut heads_fill = String::new();
     if arrows.start != StrokeEndCap::None || arrows.end != StrokeEndCap::None {
         if let Some(heads) = stroke_end_geometry(subs, width, arrows, CentreLine::Solid) {
-            out.fill_d = heads.fill_d;
+            heads_fill = heads.fill_d;
             out.arms_d = heads.arms_d;
             out.heads = heads.heads;
             runs = parse_path_data(&heads.stroke_d).unwrap_or_else(|| subs.to_vec());
@@ -67,6 +84,12 @@ pub fn variable_width_geometry(
             end: if Some(i) == last { ends.end } else { ends.cap },
         };
         drawn |= outline_run(&mut out, sub, width, stops, caps);
+    }
+    if !heads_fill.is_empty() {
+        if !out.fill_d.is_empty() {
+            out.fill_d.push(' ');
+        }
+        out.fill_d.push_str(&heads_fill);
     }
     drawn.then_some(out)
 }
@@ -105,7 +128,7 @@ fn outline_run(
     stops: &[StrokeWidthPoint],
     caps: Caps,
 ) -> bool {
-    let Some(mut points) = flatten(sub) else {
+    let Some(points) = flatten(sub) else {
         return false;
     };
     let closed = sub.closed && points.len() >= 3;
@@ -114,27 +137,22 @@ fn outline_run(
     if total <= f64::EPSILON {
         return false;
     }
-    let (points_dense, arc_dense) = densify(&points, &arc, total, closed, stops);
-    points = points_dense;
-    let mut verts: Vec<Vertex> = points
+    let (points, arc) = densify(&points, &arc, total, closed, stops);
+    let verts: Vec<Vertex> = points
         .iter()
-        .zip(&arc_dense)
+        .zip(&arc)
         .map(|(p, s)| Vertex {
             p: *p,
             half: (width * f64::from(width_at(stops, (s / total) as f32)).max(0.0)) / 2.0,
         })
         .collect();
-    if closed {
-        if signed_area(&points) < 0.0 {
-            // Counter-clockwise on screen: turn it, so the band winds like
-            // every other shape.
-            verts.reverse();
-        }
-        outline_closed(out, &verts);
-    } else {
-        outline_open(out, &verts, caps);
+    outline_pieces(out, &verts, closed);
+    if !closed {
+        let n = verts.len();
+        cap_at(out, verts[0], verts[1].p, caps.start);
+        cap_at(out, verts[n - 1], verts[n - 2].p, caps.end);
     }
-    push_hit_discs(out, &verts, width / 2.0);
+    push_hit_discs(out, &verts, closed, width / 2.0);
     true
 }
 
@@ -156,12 +174,7 @@ fn flatten(sub: &Subpath) -> Option<Vec<Pt>> {
             push(c[0]);
         }
         let straight = c[1] == c[0] && c[2] == c[3];
-        let steps = if straight {
-            1
-        } else {
-            let poly = dist(c[0], c[1]) + dist(c[1], c[2]) + dist(c[2], c[3]);
-            ((poly / FLATTEN_STEP).ceil() as usize).clamp(6, 96)
-        };
+        let steps = if straight { 1 } else { flatten_steps(&c) };
         for k in 1..=steps {
             push(if k == steps {
                 c[3]
@@ -177,6 +190,20 @@ fn flatten(sub: &Subpath) -> Option<Vec<Pt>> {
         }
     }
     (points.len() >= 2).then_some(points)
+}
+
+/// How many pieces a cubic needs for its polyline to stay within
+/// [`FLATTEN_TOLERANCE`]: the error of `n` equal parameter steps is at
+/// most `0.75 · max(|P0 − 2·P1 + P2|, |P1 − 2·P2 + P3|) / n²`.
+fn flatten_steps(c: &[Pt; 4]) -> usize {
+    let second = |a: Pt, b: Pt, d: Pt| (a.0 - 2.0 * b.0 + d.0).hypot(a.1 - 2.0 * b.1 + d.1);
+    let bend = second(c[0], c[1], c[2]).max(second(c[1], c[2], c[3]));
+    let steps = (0.75 * bend / FLATTEN_TOLERANCE).sqrt().ceil();
+    if steps.is_finite() {
+        (steps as usize).clamp(FLATTEN_MIN_STEPS, FLATTEN_MAX_STEPS)
+    } else {
+        FLATTEN_MAX_STEPS
+    }
 }
 
 fn cubic(c: &[Pt; 4], t: f64) -> Pt {
@@ -256,17 +283,6 @@ fn densify(
     (out_points, out_arc)
 }
 
-fn signed_area(points: &[Pt]) -> f64 {
-    let n = points.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            a.0 * b.1 - b.0 * a.1
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
 /// Unit direction of the edge `a -> b`; `None` for a zero-length edge.
 fn direction(a: Pt, b: Pt) -> Option<Pt> {
     let len = dist(a, b);
@@ -278,132 +294,95 @@ fn normal(d: Pt) -> Pt {
     (d.1, -d.0)
 }
 
-/// Strips and joins of an open run: every smooth stretch between two
-/// sharp vertices is one polygon, a sharp vertex is a disc, the two ends
-/// get their caps.
-fn outline_open(out: &mut StrokeGeometry, verts: &[Vertex], caps: Caps) {
-    let n = verts.len();
-    if n < 2 {
-        return;
-    }
-    let sharp = sharp_flags(verts, false);
-    strips(out, verts, &sharp);
-    cap_at(out, verts[0], verts[1].p, caps.start);
-    cap_at(out, verts[n - 1], verts[n - 2].p, caps.end);
+fn offset(v: Vertex, n: Pt, side: f64) -> Pt {
+    (v.p.0 + side * n.0 * v.half, v.p.1 + side * n.1 * v.half)
 }
 
-/// A closed run: one annulus when nothing turns sharply, else strips
-/// starting at a sharp vertex.
-fn outline_closed(out: &mut StrokeGeometry, verts: &[Vertex]) {
-    let sharp = sharp_flags(verts, true);
-    let Some(start) = sharp.iter().position(|s| *s) else {
-        let n = verts.len();
-        let side = |sign: f64| -> Vec<Pt> {
-            (0..n)
-                .map(|k| {
-                    let (off, _) = offset_at(verts, k, true);
-                    let v = verts[k];
-                    (v.p.0 + sign * off.0 * v.half, v.p.1 + sign * off.1 * v.half)
-                })
-                .collect()
+/// The quad of every segment, a wedge on the outer side of every smooth
+/// bend and a disc at every sharp one.
+fn outline_pieces(out: &mut StrokeGeometry, verts: &[Vertex], closed: bool) {
+    let n = verts.len();
+    let edges = if closed { n } else { n - 1 };
+    let dirs: Vec<Option<Pt>> = (0..edges)
+        .map(|i| direction(verts[i].p, verts[(i + 1) % n].p))
+        .collect();
+    for (i, dir) in dirs.iter().enumerate() {
+        let Some(d) = dir else {
+            continue;
         };
-        let outer = side(1.0);
-        let mut inner = side(-1.0);
-        inner.reverse();
-        ring(&mut out.fill_d, &outer);
-        ring(&mut out.fill_d, &inner);
-        return;
-    };
-    // Rotate to begin at a sharp vertex, and close the loop on a copy of
-    // it, so the strips run between sharp vertices.
-    let n = verts.len();
-    let mut rotated: Vec<Vertex> = (0..=n).map(|k| verts[(start + k) % n]).collect();
-    let mut flags: Vec<bool> = (0..=n).map(|k| sharp[(start + k) % n]).collect();
-    flags[n] = true;
-    rotated[n] = verts[start];
-    strips(out, &rotated, &flags);
-    disc(&mut out.fill_d, rotated[0].p, rotated[0].half);
-}
-
-/// Which vertices turn too sharply for a mitre. The ends of an open run
-/// are never flagged (their caps are separate).
-fn sharp_flags(verts: &[Vertex], closed: bool) -> Vec<bool> {
-    let n = verts.len();
-    (0..n)
-        .map(|k| {
-            if !closed && (k == 0 || k == n - 1) {
-                return false;
-            }
-            let prev = verts[(k + n - 1) % n].p;
-            let next = verts[(k + 1) % n].p;
-            match (direction(prev, verts[k].p), direction(verts[k].p, next)) {
-                (Some(a), Some(b)) => a.0 * b.0 + a.1 * b.1 < SHARP_TURN_COS,
-                _ => false,
-            }
-        })
-        .collect()
-}
-
-/// The offset direction at vertex `k` and the cosine of its turn: the
-/// edge's own normal at an end, the mitre normal inside a smooth stretch.
-fn offset_at(verts: &[Vertex], k: usize, closed: bool) -> (Pt, f64) {
-    let n = verts.len();
-    let before = (closed || k > 0)
-        .then(|| direction(verts[(k + n - 1) % n].p, verts[k].p))
-        .flatten();
-    let after = (closed || k + 1 < n)
-        .then(|| direction(verts[k].p, verts[(k + 1) % n].p))
-        .flatten();
-    match (before, after) {
-        (Some(a), Some(b)) => {
-            let (na, nb) = (normal(a), normal(b));
-            let dot = na.0 * nb.0 + na.1 * nb.1;
-            let k = 1.0 / (1.0 + dot).max(0.3);
-            ((k * (na.0 + nb.0), k * (na.1 + nb.1)), dot)
-        }
-        (Some(d), None) | (None, Some(d)) => (normal(d), 1.0),
-        (None, None) => ((0.0, -1.0), 1.0),
+        let (a, b, nm) = (verts[i], verts[(i + 1) % n], normal(*d));
+        // Quads that meet at a vertex overlap a little: the shared edge of
+        // two exactly adjacent polygons shows as a faint seam when the
+        // rasteriser anti-aliases each edge alone. A run's own ends stay put.
+        let reach = |at_end: bool, joined: bool| if joined && at_end { SEAM_OVERLAP } else { 0.0 };
+        let (back, ahead) = (
+            reach(true, closed || i > 0),
+            reach(true, closed || i + 1 < edges),
+        );
+        let a = Vertex {
+            p: (a.p.0 - d.0 * back, a.p.1 - d.1 * back),
+            ..a
+        };
+        let b = Vertex {
+            p: (b.p.0 + d.0 * ahead, b.p.1 + d.1 * ahead),
+            ..b
+        };
+        ring_cw(
+            &mut out.fill_d,
+            &[
+                offset(a, nm, 1.0),
+                offset(b, nm, 1.0),
+                offset(b, nm, -1.0),
+                offset(a, nm, -1.0),
+            ],
+        );
     }
-}
-
-/// One polygon per smooth stretch of `verts`, broken at `sharp`
-/// vertices; every sharp vertex inside the run also gets a disc (the
-/// round join).
-fn strips(out: &mut StrokeGeometry, verts: &[Vertex], sharp: &[bool]) {
-    let n = verts.len();
-    let mut from = 0;
-    for k in 1..n {
-        if !(sharp[k] || k == n - 1) {
+    let joins = if closed { 0..n } else { 1..n - 1 };
+    for k in joins {
+        let (before, after) = (dirs[(k + edges - 1) % edges], dirs[k % edges]);
+        let (Some(d0), Some(d1)) = (before, after) else {
+            continue;
+        };
+        let v = verts[k];
+        if d0.0 * d1.0 + d0.1 * d1.1 < SHARP_TURN_COS {
+            disc(&mut out.fill_d, v.p, v.half);
             continue;
         }
-        strip(&mut out.fill_d, &verts[from..=k]);
-        if sharp[k] && k < n - 1 {
-            disc(&mut out.fill_d, verts[k].p, verts[k].half);
+        let cross = d0.0 * d1.1 - d0.1 * d1.0;
+        if cross.abs() * v.half < 1e-4 {
+            continue;
         }
-        from = k;
+        let side = if cross > 0.0 { 1.0 } else { -1.0 };
+        ring_cw(
+            &mut out.fill_d,
+            &[
+                v.p,
+                offset(v, normal(d0), side),
+                offset(v, normal(d1), side),
+            ],
+        );
     }
 }
 
-/// The polygon around one smooth stretch: its two offset sides.
-fn strip(d: &mut String, run: &[Vertex]) {
-    if run.len() < 2 {
+/// `M p0 L p1 … Z`, turned around when it winds counter-clockwise on
+/// screen, so every piece of one outline winds the same way.
+fn ring_cw(d: &mut String, points: &[Pt]) {
+    let n = points.len();
+    let area: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum();
+    if area.abs() < 1e-9 {
         return;
     }
-    let mut left = Vec::with_capacity(run.len());
-    let mut right = Vec::with_capacity(run.len());
-    for (k, v) in run.iter().enumerate() {
-        let (off, _) = offset_at(run, k, false);
-        left.push((v.p.0 + off.0 * v.half, v.p.1 + off.1 * v.half));
-        right.push((v.p.0 - off.0 * v.half, v.p.1 - off.1 * v.half));
-    }
-    right.reverse();
-    left.extend(right);
-    ring(d, &left);
-}
-
-/// `M p0 L p1 … Z`.
-fn ring(d: &mut String, points: &[Pt]) {
-    for (i, p) in points.iter().enumerate() {
+    let order: Vec<Pt> = if area > 0.0 {
+        points.to_vec()
+    } else {
+        points.iter().rev().copied().collect()
+    };
+    for (i, p) in order.iter().enumerate() {
         super::push_cmd(d, if i == 0 { 'M' } else { 'L' }, &[*p]);
     }
     d.push_str(" Z");
@@ -439,81 +418,58 @@ fn cap_at(out: &mut StrokeGeometry, at: Vertex, inner: Pt, cap: StrokeEndCap) {
             let Some(d) = direction(inner, at.p) else {
                 return;
             };
+            let nm = normal(d);
             let back = Vertex {
                 p: (at.p.0 + d.0 * at.half, at.p.1 + d.1 * at.half),
                 half: at.half,
             };
-            strip(&mut out.fill_d, &[at, back]);
+            ring_cw(
+                &mut out.fill_d,
+                &[
+                    offset(at, nm, 1.0),
+                    offset(back, nm, 1.0),
+                    offset(back, nm, -1.0),
+                    offset(at, nm, -1.0),
+                ],
+            );
         }
         // Heads draw themselves; `none` is a butt end.
         _ => {}
     }
 }
 
-/// Discs covering the wide parts, for hit-testing: the plain band is the
-/// line / path hit-test's own business, so only parts wider than the base
-/// stroke add one (a few per run, not one per vertex).
-fn push_hit_discs(out: &mut StrokeGeometry, verts: &[Vertex], base_half: f64) {
-    for v in verts.iter().step_by(4) {
-        if v.half > base_half + 0.5 {
-            out.heads.push(HeadCover {
-                center: v.p,
-                radius: v.half,
-            });
+/// Discs covering the parts wider than the base stroke, for hit-testing
+/// (the plain band is the line / path hit-test's own business). They sit
+/// along every segment, a half radius apart, with the width there as
+/// radius, so a wide part is hit between vertices as well as at them.
+fn push_hit_discs(out: &mut StrokeGeometry, verts: &[Vertex], closed: bool, base_half: f64) {
+    let n = verts.len();
+    let edges = if closed { n } else { n - 1 };
+    let wide = base_half + 0.5;
+    let mut added = 0;
+    for i in 0..edges {
+        let (a, b) = (verts[i], verts[(i + 1) % n]);
+        if a.half <= wide && b.half <= wide {
+            continue;
+        }
+        let length = dist(a.p, b.p);
+        let mut at = 0.0;
+        while at <= length {
+            let f = if length > 0.0 { at / length } else { 0.0 };
+            let radius = a.half + (b.half - a.half) * f;
+            if radius > wide {
+                out.heads.push(HeadCover {
+                    center: (a.p.0 + (b.p.0 - a.p.0) * f, a.p.1 + (b.p.1 - a.p.1) * f),
+                    radius,
+                });
+                added += 1;
+                if added >= MAX_HIT_DISCS {
+                    return;
+                }
+            }
+            at += (radius * 0.5).max(0.5);
         }
     }
-}
-
-/// The mean width of an outline written by [`variable_width_geometry`]:
-/// twice its net polygon area over its perimeter (the strips are a band
-/// of width `w` and length `L`, area `w·L`, perimeter about `2·L`), for
-/// exporters whose stroke has one width (PPTX). Discs (round joins and
-/// caps) are left out. `None` when the outline has no polygon.
-pub fn average_outline_width(fill_d: &str) -> Option<f64> {
-    let mut area = 0.0;
-    let mut perimeter = 0.0;
-    let mut ring: Vec<Pt> = Vec::new();
-    let mut has_arc = false;
-    let mut flush = |ring: &mut Vec<Pt>, has_arc: &mut bool| {
-        if !*has_arc && ring.len() >= 3 {
-            let n = ring.len();
-            for i in 0..n {
-                let (a, b) = (ring[i], ring[(i + 1) % n]);
-                area += (a.0 * b.1 - b.0 * a.1) / 2.0;
-                perimeter += dist(a, b);
-            }
-        }
-        ring.clear();
-        *has_arc = false;
-    };
-    let tokens: Vec<&str> = fill_d.split_whitespace().collect();
-    let mut i = 0;
-    while i < tokens.len() {
-        match tokens[i] {
-            "M" => {
-                flush(&mut ring, &mut has_arc);
-                ring.push((
-                    tokens.get(i + 1)?.parse().ok()?,
-                    tokens.get(i + 2)?.parse().ok()?,
-                ));
-                i += 3;
-            }
-            "L" => {
-                ring.push((
-                    tokens.get(i + 1)?.parse().ok()?,
-                    tokens.get(i + 2)?.parse().ok()?,
-                ));
-                i += 3;
-            }
-            "A" => {
-                has_arc = true;
-                i += 8;
-            }
-            _ => i += 1,
-        }
-    }
-    flush(&mut ring, &mut has_arc);
-    (perimeter > 0.0).then(|| 2.0 * area.abs() / perimeter)
 }
 
 #[cfg(test)]

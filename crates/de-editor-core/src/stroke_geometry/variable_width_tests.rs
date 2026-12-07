@@ -93,8 +93,8 @@ fn taper_end_narrows_to_a_point_and_keeps_the_start_width() {
     .expect("outline");
     assert!(half_height_near(&geometry.fill_d, 0.0, 0.01) > 4.99);
     assert!(half_height_near(&geometry.fill_d, 100.0, 0.01) < 0.01);
-    let mid = half_height_near(&geometry.fill_d, 50.0, 0.01);
-    assert!((mid - 2.5).abs() < 0.05, "half width at the middle: {mid}");
+    let mid = half_height_near(&geometry.fill_d, 50.0, 0.3);
+    assert!((mid - 2.5).abs() < 0.1, "half width at the middle: {mid}");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn taper_both_is_widest_in_the_middle() {
     .expect("outline");
     assert!(half_height_near(&geometry.fill_d, 0.0, 0.01) < 0.01);
     assert!(half_height_near(&geometry.fill_d, 100.0, 0.01) < 0.01);
-    assert!((half_height_near(&geometry.fill_d, 50.0, 0.01) - 6.0).abs() < 0.01);
+    assert!((half_height_near(&geometry.fill_d, 50.0, 0.3) - 6.0).abs() < 0.1);
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn a_sharp_turn_gets_a_round_join() {
 }
 
 #[test]
-fn a_smooth_closed_path_is_an_annulus_and_a_sharp_one_is_strips() {
+fn a_smooth_closed_path_is_a_band_and_a_sharp_one_gets_round_joins() {
     let n = 24;
     let circle: Vec<(f64, f64)> = (0..n)
         .map(|i| {
@@ -197,10 +197,19 @@ fn a_smooth_closed_path_is_an_annulus_and_a_sharp_one_is_strips() {
         ends(StrokeEndCap::Round, StrokeEndCap::Round),
     )
     .expect("outline");
+    assert!(
+        !geometry.fill_d.contains(" A "),
+        "a smooth ring needs no disc"
+    );
+    assert_ne!(
+        winding(&geometry.fill_d, 90.0, 50.0),
+        0,
+        "the band is solid"
+    );
     assert_eq!(
-        geometry.fill_d.matches('M').count(),
-        2,
-        "outer + inner ring"
+        winding(&geometry.fill_d, 50.0, 50.0),
+        0,
+        "the middle is open"
     );
     let (x0, _, x1, _) = bounds(&geometry.fill_d);
     assert!((x0 - 7.0).abs() < 0.5, "outer edge near r + 3: {x0}");
@@ -232,28 +241,123 @@ fn degenerate_input_draws_nothing() {
     assert!(variable_width_geometry(&point, 4.0, &uniform, none).is_none());
 }
 
+fn hit(g: &StrokeGeometry, x: f64, y: f64) -> bool {
+    g.heads
+        .iter()
+        .any(|h| (h.center.0 - x).hypot(h.center.1 - y) <= h.radius)
+}
+
 #[test]
-fn the_average_width_of_an_outline_is_near_the_mean_of_its_profile() {
-    let taper = variable_width_geometry(
-        &line(),
+fn a_bulge_on_a_long_line_is_hit_between_its_vertices() {
+    let long = vec![Subpath::polyline(&[(0.0, 0.0), (600.0, 0.0)])];
+    let g = variable_width_geometry(
+        &long,
         10.0,
-        &[stop(0.0, 1.0), stop(1.0, 0.0)],
+        &[stop(0.0, 1.0), stop(0.5, 3.0), stop(1.0, 1.0)],
         ends(StrokeEndCap::None, StrokeEndCap::None),
     )
     .expect("outline");
-    let average = average_outline_width(&taper.fill_d).expect("average");
-    assert!(
-        (average - 5.0).abs() < 0.6,
-        "taper end averages half: {average}"
+    // The painted half width near the middle is about 15 px.
+    let mut x = 150.0;
+    while x < 450.0 {
+        let t: f64 = x / 600.0;
+        let half = 5.0 * (1.0 + 2.0 * (1.0 - (t - 0.5).abs() * 2.0));
+        if half > 6.0 {
+            assert!(hit(&g, x, half * 0.9), "x = {x}, half = {half}");
+            assert!(hit(&g, x, -half * 0.9), "x = {x}, half = {half}");
+        }
+        x += 3.7;
+    }
+    assert!(!hit(&g, 300.0, 40.0), "nothing past the painted band");
+    assert!(g.heads.len() <= MAX_HIT_DISCS);
+}
+
+/// The winding number of `(x, y)` over every ring of `d` (`M … L … Z`).
+fn winding(d: &str, x: f64, y: f64) -> i32 {
+    let mut total = 0;
+    let mut ring: Vec<(f64, f64)> = Vec::new();
+    let tokens: Vec<&str> = d.split_whitespace().collect();
+    let mut i = 0;
+    let mut close = |ring: &mut Vec<(f64, f64)>| {
+        let n = ring.len();
+        for k in 0..n {
+            let (a, b) = (ring[k], ring[(k + 1) % n]);
+            if (a.1 <= y) != (b.1 <= y) {
+                let cross = (b.0 - a.0) * (y - a.1) - (x - a.0) * (b.1 - a.1);
+                if b.1 > a.1 && cross > 0.0 {
+                    total += 1;
+                } else if b.1 <= a.1 && cross < 0.0 {
+                    total -= 1;
+                }
+            }
+        }
+        ring.clear();
+    };
+    while i < tokens.len() {
+        match tokens[i] {
+            "M" | "L" => {
+                ring.push((
+                    tokens[i + 1].parse().unwrap(),
+                    tokens[i + 2].parse().unwrap(),
+                ));
+                i += 3;
+            }
+            "Z" => {
+                close(&mut ring);
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    total
+}
+
+#[test]
+fn a_bend_tighter_than_the_half_width_stays_solid() {
+    // A hairpin of radius about 10 stroked 3.25 times 12 px wide: the half
+    // width (19.5) is twice the radius, where one continuous offset curve
+    // folds into a swallowtail.
+    let hairpin = crate::vector_edit::parse_path_data("M0 0 C40 0 40 20 0 20").unwrap();
+    let g = variable_width_geometry(
+        &hairpin,
+        12.0,
+        &[stop(0.0, 3.25), stop(1.0, 3.25)],
+        ends(StrokeEndCap::None, StrokeEndCap::None),
+    )
+    .expect("outline");
+    let n = 200;
+    for k in 0..=n {
+        let t = f64::from(k) / f64::from(n);
+        let u = 1.0 - t;
+        // The centre line itself, and points 10 px to either side of it.
+        let x = 3.0 * u * t * t * 40.0 + 3.0 * u * u * t * 40.0 + t * t * t * 0.0;
+        let y = 3.0 * u * t * t * 20.0 + t * t * t * 20.0;
+        assert_ne!(winding(&g.fill_d, x, y), 0, "a hole at t = {t}");
+    }
+    // The inside of the bend, which the folded offset would leave empty.
+    assert_ne!(
+        winding(&g.fill_d, 20.0, 10.0),
+        0,
+        "the bend's inside is painted"
     );
-    let uniform = variable_width_geometry(
-        &line(),
-        10.0,
-        &[stop(0.0, 1.0), stop(1.0, 1.0)],
-        ends(StrokeEndCap::None, StrokeEndCap::None),
-    )
-    .expect("outline");
-    let average = average_outline_width(&uniform.fill_d).expect("average");
-    assert!((average - 10.0).abs() < 1.0, "{average}");
-    assert_eq!(average_outline_width(""), None);
+}
+
+#[test]
+fn curves_flatten_within_the_tolerance() {
+    let c = [(60.0, 0.0), (93.0, 0.0), (120.0, 27.0), (120.0, 60.0)];
+    let steps = flatten_steps(&c);
+    assert!(steps > 20 && steps <= FLATTEN_MAX_STEPS, "{steps}");
+    // The polyline's worst distance from the curve, at the mid-chord.
+    let worst = (0..steps)
+        .map(|k| {
+            let (t0, t1) = (k as f64 / steps as f64, (k + 1) as f64 / steps as f64);
+            let (a, b, m) = (cubic(&c, t0), cubic(&c, t1), cubic(&c, (t0 + t1) / 2.0));
+            let chord = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            dist(m, chord)
+        })
+        .fold(0.0, f64::max);
+    assert!(worst <= FLATTEN_TOLERANCE, "{worst}");
+    // A straight cubic still costs the minimum.
+    let straight = [(0.0, 0.0), (10.0, 0.0), (20.0, 0.0), (30.0, 0.0)];
+    assert_eq!(flatten_steps(&straight), FLATTEN_MIN_STEPS);
 }

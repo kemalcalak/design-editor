@@ -79,6 +79,23 @@ pub fn canonical_width_profile(profile: StrokeWidthProfile) -> Option<StrokeWidt
     }
 }
 
+/// The mean width factor of a profile along the whole stroke (`1` =
+/// the stroke thickness): the integral of the piecewise-linear profile
+/// over `t = 0..=1`, held flat beyond the first and last stop. Uniform
+/// reads `1`. Exporters whose stroke has one width use it.
+pub fn mean_width_factor(profile: &StrokeWidthProfile) -> f32 {
+    use jian_ops_schema::style::width_at;
+    let stops = profile.stops();
+    if stops.is_empty() {
+        return 1.0;
+    }
+    const SAMPLES: usize = 512;
+    let sum: f32 = (0..SAMPLES)
+        .map(|i| width_at(&stops, (i as f32 + 0.5) / SAMPLES as f32))
+        .sum();
+    sum / SAMPLES as f32
+}
+
 /// A custom profile through `points` (position `0..=1`, width as a
 /// multiple of the stroke thickness).
 pub fn custom_width_profile(points: &[(f32, f32)]) -> Option<StrokeWidthProfile> {
@@ -96,6 +113,17 @@ pub fn custom_width_profile(points: &[(f32, f32)]) -> Option<StrokeWidthProfile>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mean_factor_integrates_the_profile() {
+        let mean = |choice: WidthProfileChoice| mean_width_factor(&choice.profile().unwrap());
+        assert!((mean(WidthProfileChoice::TaperEnd) - 0.5).abs() < 0.01);
+        assert!((mean(WidthProfileChoice::TaperStart) - 0.5).abs() < 0.01);
+        assert!((mean(WidthProfileChoice::TaperBoth) - 0.5).abs() < 0.01);
+        // Held flat past the stops: 2 until 0.5, falling to 0 at 1.
+        let held = custom_width_profile(&[(0.5, 2.0), (1.0, 0.0)]).unwrap();
+        assert!((mean_width_factor(&held) - 1.5).abs() < 0.01);
+    }
 
     #[test]
     fn presets_round_trip_through_their_choice() {

@@ -113,12 +113,34 @@ fn pptx_writes_the_average_width_and_lists_a_warning() {
 }
 
 #[test]
-fn the_average_width_of_a_taper_is_about_half_the_base() {
-    let scene = scene();
-    let average = super::line_style::variable_width_average(node(&scene, "taper")).expect("avg");
-    assert!((average - 5.0).abs() < 0.8, "{average}");
+fn the_pptx_width_is_the_profile_mean_and_heads_do_not_count() {
+    use de_editor_ui::layout_scene::NodeKind;
+    let doc: jian_ops_schema::PenDocument = serde_json::from_value(serde_json::json!({
+        "version": "1.0",
+        "children": [{
+            "type": "frame", "id": "board", "x": 0, "y": 0, "width": 400, "height": 300,
+            "layout": "none",
+            "children": [{ "type": "line", "id": "arrow", "x": 20, "y": 40, "x2": 300, "y2": 0,
+              "stroke": { "thickness": 10, "strokeEnd": "triangle_arrow",
+                          "widthProfile": { "preset": "taper_end" },
+                          "fill": [{ "type": "solid", "color": "#112233" }] } }],
+        }],
+    }))
+    .expect("doc");
+    let state = EditorState::from_document(doc);
+    let widths = super::line_style::profile_widths(&state);
+    assert!((widths["arrow"] - 5.0).abs() < 0.05, "{widths:?}");
+    let scene = de_pen_loader::editor_state_to_layout_scene(&state);
+    let arrow = node(&scene, "arrow");
+    assert_eq!(arrow.kind, NodeKind::Line);
     assert_eq!(
-        super::line_style::variable_width_average(node(&scene, "plain")),
+        super::line_style::variable_width_average(arrow, &widths),
+        Some(widths["arrow"])
+    );
+    let full = self::scene();
+    let plain = node(&full, "plain");
+    assert_eq!(
+        super::line_style::variable_width_average(plain, &widths),
         None
     );
 }

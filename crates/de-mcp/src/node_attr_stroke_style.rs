@@ -115,6 +115,87 @@ fn parse_width_profile(
     Ok(Some(custom_width_profile(&points)))
 }
 
+/// What the width-profile check reads of a node.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StrokeTarget {
+    kind: &'static str,
+    line_or_path: bool,
+    dashed: bool,
+    profiled: bool,
+}
+
+impl StrokeTarget {
+    fn of(node: &jian_ops_schema::node::PenNode) -> Self {
+        use jian_ops_schema::node::PenNode;
+        let fields = de_editor_core::fills::node_stroke_style(node);
+        Self {
+            kind: node.type_tag(),
+            line_or_path: matches!(node, PenNode::Line(_) | PenNode::Path(_)),
+            dashed: fields
+                .as_ref()
+                .and_then(|f| f.dash_pattern.as_deref())
+                .is_some_and(|p| !p.is_empty()),
+            profiled: fields
+                .and_then(|f| f.width_profile)
+                .is_some_and(|p| !p.stops().is_empty()),
+        }
+    }
+}
+
+/// Every node of the active page by id, the first in depth-first order
+/// winning like `walkers::find_node`.
+pub(crate) fn collect_stroke_targets(
+    state: &de_editor_core::EditorState,
+) -> BTreeMap<String, StrokeTarget> {
+    fn walk(nodes: &[jian_ops_schema::node::PenNode], out: &mut BTreeMap<String, StrokeTarget>) {
+        use de_editor_core::PenNodeExt;
+        for node in nodes {
+            out.entry(node.id_str().to_owned())
+                .or_insert_with(|| StrokeTarget::of(node));
+            if let Some(children) = node.children() {
+                walk(children, out);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(state.active_children(), &mut out);
+    out
+}
+
+/// Refuse, before anything is written, a width profile the node cannot
+/// show (only lines and paths take one) and a profile together with a
+/// dash (the profile paints as a filled outline, which has no dashes).
+pub(crate) fn check_profile_write(
+    target: Option<StrokeTarget>,
+    style: &de_editor_core::fills::StrokeStyleWrite,
+) -> Result<(), String> {
+    let Some(target) = target else {
+        return Ok(());
+    };
+    let sets_profile = matches!(&style.width_profile, Some(Some(_)));
+    let keeps_profile = target.profiled && style.width_profile.is_none();
+    let dash_after = match &style.dash_pattern {
+        Some(pattern) => !pattern.is_empty(),
+        None => target.dashed,
+    };
+    if sets_profile && !target.line_or_path {
+        return Err(format!(
+            "width_profile applies to lines and paths only; this node is a {}",
+            target.kind
+        ));
+    }
+    let writes_dash = matches!(&style.dash_pattern, Some(pattern) if !pattern.is_empty());
+    if (sets_profile && dash_after) || (keeps_profile && writes_dash) {
+        return Err(
+            "a width profile paints as a filled outline, which cannot be dashed: set \
+             dash_pattern to \"none\" (in the same call to change both) or drop the \
+             width_profile (\"uniform\")"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 fn invalid(message: String) -> ToolOutcome {
     ToolOutcome::Err(ToolErrorCode::InvalidArgument, message)
 }

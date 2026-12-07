@@ -7,22 +7,54 @@
 //! ([`unsupported_line_ends`]).
 
 use de_editor_ui::layout_scene::{StrokeCap, StrokeEnd, StrokeJoin, StrokeStyle};
+use std::collections::BTreeMap;
+
+/// The mean stroke width of every line with a width profile in the active
+/// page, by node id: the profile's own mean times the thickness (#389).
+pub fn profile_widths(state: &de_editor_core::EditorState) -> BTreeMap<String, f32> {
+    use de_editor_core::PenNodeExt;
+    fn walk(nodes: &[jian_ops_schema::node::PenNode], out: &mut BTreeMap<String, f32>) {
+        for node in nodes {
+            if matches!(node, jian_ops_schema::node::PenNode::Line(_)) {
+                let profile = de_editor_core::fills::node_stroke_style(node)
+                    .and_then(|style| style.width_profile);
+                let thickness = de_editor_core::fills::node_stroke_width(node);
+                if let (Some(profile), Some(thickness)) = (profile, thickness) {
+                    if !profile.stops().is_empty() {
+                        let mean = de_editor_core::fills::mean_width_factor(&profile);
+                        out.entry(node.id_str().to_owned())
+                            .or_insert((thickness as f32 * mean).max(0.1));
+                    }
+                }
+            }
+            if let Some(children) = node.children() {
+                walk(children, out);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(state.active_children(), &mut out);
+    out
+}
 
 /// The width a variable-width stroke (#389) is written at: DrawingML has
 /// one line width, so a line whose scene geometry is a width profile's
-/// outline (a filled outline, no centre line to stroke) gets the
-/// outline's average width. `None` for every other node; a path is
-/// rastered by the exporter anyway, through the painter, which draws the
-/// outline itself.
-pub fn variable_width_average(node: &de_editor_ui::layout_scene::SceneNode) -> Option<f32> {
+/// outline (a filled outline, no centre line to stroke) gets the mean of
+/// its profile (`widths`, from [`profile_widths`]; the plain stroke width
+/// for a node that map does not know, such as instance content). `None`
+/// for every other node; a path is rastered by the exporter anyway,
+/// through the painter, which draws the outline itself.
+pub fn variable_width_average(
+    node: &de_editor_ui::layout_scene::SceneNode,
+    widths: &BTreeMap<String, f32>,
+) -> Option<f32> {
     use de_editor_ui::layout_scene::NodeKind;
     let geometry = node.stroke_geometry.as_deref()?;
-    node.stroke?;
+    let stroke = node.stroke?;
     if node.kind != NodeKind::Line || !geometry.stroke_d.is_empty() || geometry.fill_d.is_empty() {
         return None;
     }
-    de_editor_core::stroke_geometry::average_outline_width(&geometry.fill_d)
-        .map(|width| (width as f32).max(0.1))
+    Some(widths.get(&node.id).copied().unwrap_or(stroke.width))
 }
 
 /// The `cap` attribute value for `style`.

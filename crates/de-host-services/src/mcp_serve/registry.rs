@@ -208,7 +208,7 @@ pub(super) fn rebuild_registry(
         "set_node_stroke_side_width",
         set_node_stroke_side_width_snapshot()
     );
-    register_tool!("set_node_stroke_style", set_node_stroke_style_snapshot());
+    register_tool!("set_node_stroke_style", set_node_stroke_style_for(doc));
     register_tool!("set_shader_uniform", set_shader_uniform_snapshot());
     register_tool!("set_shader_source", set_shader_source_snapshot());
     register_tool!("align_selected", align_selected_snapshot());
