@@ -587,7 +587,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileUniform" => "एकसमान",
         "stroke.profileTaperStart" => "शुरू में पतला",
         "stroke.profileTaperEnd" => "अंत में पतला",
-        "stroke.profileTaperBoth" => "दोनों सिरों पर पतला",
+        "stroke.profileTaperBoth" => "दोनों सिरे पतले",
         "stroke.profileCustom" => "कस्टम",
         "chat.mention.page" => "पेज",
         "chat.mention.layer" => "लेयर",
