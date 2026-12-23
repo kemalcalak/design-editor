@@ -58,9 +58,7 @@ pub(crate) fn allow_overlap(args: &BTreeMap<String, String>) -> bool {
 
 /// The command to apply instead of `cmd`, or `None` to apply it unchanged:
 /// the tool is out of scope, the command creates no page root, it rejects,
-/// or nothing needs moving. `&mut` only so the trial copy can be a
-/// `narrowed_snapshot` (no chat / codegen / presets); `state` is left as
-/// it was.
+/// or nothing needs moving. The trial runs on a copy.
 pub fn place_new_roots(
     state: &SharedState,
     tool: &str,
