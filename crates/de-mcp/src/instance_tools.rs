@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use de_editor_core::id_allocator::{collect_document_ids, SequentialIdAllocator};
+use de_editor_core::id_allocator::SequentialIdAllocator;
 use de_editor_core::shared_state::SharedState;
 use de_editor_core::{
     parse_descendants, EditorCommand, InstanceCommand, InstanceError, InstanceView, NodeId,
@@ -67,10 +67,11 @@ impl InstanceSnapshot {
             .ok_or_else(|| invalid(InstanceError::NodeNotFound(node_id.as_str().to_string())))
     }
 
-    /// A fresh allocator and taken set, as the host's apply starts with.
-    fn allocator(&self) -> Option<(SequentialIdAllocator, HashSet<NodeId>)> {
-        let allocator = SequentialIdAllocator::for_document(&self.state.doc, 1).ok()?;
-        Some((allocator, collect_document_ids(&self.state.doc)))
+    /// A fresh allocator, as the host's apply starts with. It counts from
+    /// above every id of the document, so a caller only has to avoid what it
+    /// allocates itself.
+    fn allocator(&self) -> Option<SequentialIdAllocator> {
+        SequentialIdAllocator::for_document(&self.state.doc, 1).ok()
     }
 }
 
@@ -136,9 +137,9 @@ impl InstantiateComponent {
         let predicted = || {
             snapshot
                 .allocator()
-                .and_then(|(mut allocator, mut taken)| {
+                .and_then(|mut allocator| {
                     use de_editor_core::IdAllocator;
-                    allocator.allocate(&mut taken).ok()
+                    allocator.allocate(&mut HashSet::new()).ok()
                 })
                 .map(|id| id.as_str().to_string())
         };
@@ -235,11 +236,11 @@ impl DetachInstance {
         let PenNode::Ref(reference) = instance else {
             unreachable!("instance_node returns refs only");
         };
-        let (mut allocator, mut taken) = snapshot
+        let mut allocator = snapshot
             .allocator()
             .ok_or_else(|| ToolOutcome::Err(ToolErrorCode::ToolFailed, "no free ids".into()))?;
         let detached = view
-            .detached_instance(instance, &mut allocator, &mut taken)
+            .detached_instance(instance, &mut allocator, &mut HashSet::new())
             .map_err(|error| ToolOutcome::Err(ToolErrorCode::ToolFailed, error.to_string()))?
             .ok_or_else(|| {
                 invalid(format!(

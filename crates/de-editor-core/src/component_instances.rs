@@ -66,7 +66,7 @@ impl EditorState {
             x = x.or(Some(base.x.unwrap_or(0.0) + DEFAULT_INSTANCE_OFFSET));
             y = y.or(Some(base.y.unwrap_or(0.0) + DEFAULT_INSTANCE_OFFSET));
         }
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let spec = InstanceSpec {
             target: component_id.as_str(),
             x,
