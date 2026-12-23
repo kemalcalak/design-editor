@@ -474,6 +474,7 @@ mod openai_stream_usage;
 
 pub use anthropic::*;
 pub use openai::*;
+pub use openai_stream_usage::{send_openai_request, OpenAiTarget, StreamUsage};
 
 #[cfg(test)]
 #[path = "chat_agent_loop_tests.rs"]
