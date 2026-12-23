@@ -20,6 +20,7 @@
 //! run it (the call runs on the connection thread, which has returned). A
 //! server stop drops the question, which reads as declined.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::Arc;
@@ -66,12 +67,14 @@ pub(super) enum PermissionAnswer {
 }
 
 /// The destructive `tools/call` in `body`, if any: its id, tool, arguments
-/// (as JSON) and action.
+/// (as JSON) and action. `open` is the open document's file
+/// ([`LiveShared::document_path`]).
 pub(super) fn destructive_call(
     body: &str,
+    open: Option<&Path>,
 ) -> Option<(RequestId, String, String, DestructiveAction)> {
     let call = de_mcp::parse_tool_call(body.trim())?;
-    if call.tool == "execute" && !runs_on_another_file(body) {
+    if call.tool == "execute" && !runs_on_another_file(body, open) {
         // Judged by a dry run on the live document ([`gate_execute`]).
         return None;
     }
@@ -81,17 +84,17 @@ pub(super) fn destructive_call(
 }
 
 /// Whether the call runs on another file than the live document, as the
-/// connection routes it (`process_message_for_file_path_arg(None, …)`):
+/// connection routes it (`process_message_for_file_path_arg(open, …)`):
 /// there is no live snapshot to dry-run it on.
-fn runs_on_another_file(body: &str) -> bool {
-    crate::mcp_serve::file_path::targets_another_file(None, body)
+fn runs_on_another_file(body: &str, open: Option<&Path>) -> bool {
+    crate::mcp_serve::file_path::targets_another_file(open, body)
 }
 
 /// The `execute` call in `body` that runs on the live document, if any: its
 /// id and arguments (as JSON).
-pub(super) fn live_execute_call(body: &str) -> Option<(RequestId, String)> {
+pub(super) fn live_execute_call(body: &str, open: Option<&Path>) -> Option<(RequestId, String)> {
     let call = de_mcp::parse_tool_call(body.trim())?;
-    if call.tool != "execute" || runs_on_another_file(body) {
+    if call.tool != "execute" || runs_on_another_file(body, open) {
         return None;
     }
     Some((call.id, serde_json::to_string(&call.arguments).ok()?))
@@ -161,7 +164,7 @@ pub(super) fn gate_execute(
     req_tx: &Sender<UiRequest>,
     wake_ui: &UiWake,
 ) -> Result<Option<ExecuteGate>, McpLiveError> {
-    let Some((id, args)) = live_execute_call(body) else {
+    let Some((id, args)) = live_execute_call(body, shared.document_path().as_deref()) else {
         return Ok(None);
     };
     let clock = ExecuteClock::now();

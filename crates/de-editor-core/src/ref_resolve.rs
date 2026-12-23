@@ -27,13 +27,17 @@
 //! and never persisted, so the extra depth only ever ADDS rendered
 //! content.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
 use crate::components::ComponentLibrary;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::{Map, Value};
+
+#[path = "ref_resolve/targets.rs"]
+mod targets;
+pub use targets::{first_nodes, root_has_refs, RefExpander};
 
 /// Build the render-only id used for a component instance child.
 /// Keep every producer and parser on this helper so the virtual-id
@@ -54,6 +58,8 @@ struct NodeLookup<'a> {
     by_id: HashMap<&'a str, &'a PenNode>,
     fallback_document: Option<&'a PenDocument>,
     fallback_by_id: OnceCell<HashMap<&'a str, &'a PenNode>>,
+    /// The ids looked up so far, when the caller wants to know them.
+    asked: Option<RefCell<BTreeSet<String>>>,
 }
 
 impl<'a> NodeLookup<'a> {
@@ -85,6 +91,7 @@ impl<'a> NodeLookup<'a> {
             by_id: Self::index_document(doc),
             fallback_document: None,
             fallback_by_id: OnceCell::new(),
+            asked: None,
         }
     }
 
@@ -107,10 +114,18 @@ impl<'a> NodeLookup<'a> {
             by_id,
             fallback_document: Some(document),
             fallback_by_id: OnceCell::new(),
+            asked: None,
         }
     }
 
     fn find(&self, id: &str) -> Option<&'a PenNode> {
+        if let Some(asked) = &self.asked {
+            asked.borrow_mut().insert(id.to_owned());
+        }
+        self.get(id)
+    }
+
+    fn get(&self, id: &str) -> Option<&'a PenNode> {
         self.by_id.get(id).copied().or_else(|| {
             let document = self.fallback_document?;
             self.fallback_by_id
@@ -149,7 +164,7 @@ pub fn resolve_refs_for_canvas(doc: &PenDocument) -> PenDocument {
 /// against the whole document. Hosts that only need the active page can use
 /// this focused form without cloning and walking every inactive page.
 pub fn resolve_refs_for_canvas_roots(nodes: &[PenNode], lookup: &PenDocument) -> Vec<PenNode> {
-    let lookup = NodeLookup::from_document(lookup);
+    let lookup = NodeLookup::for_roots(nodes, lookup);
     resolve_nodes(nodes, &lookup, &mut BTreeSet::new())
 }
 
@@ -194,50 +209,57 @@ fn resolve_nodes(
     lookup: &NodeLookup<'_>,
     visited: &mut BTreeSet<String>,
 ) -> Vec<PenNode> {
-    let mut out = Vec::with_capacity(nodes.len());
-    for node in nodes {
-        match node {
-            PenNode::Ref(reference) => {
-                if visited.contains(&reference.target) {
-                    continue; // Cycle guard — drop like TS.
-                }
-                let Some(component) = lookup.find(&reference.target) else {
-                    continue; // Unknown target — drop like TS.
-                };
-                // A `ref` naming a component set (#368) shows the variant
-                // its `variant` picks; writes and loads normally store the
-                // master itself.
-                let component = match crate::component_set::component_set_of(component) {
-                    Some(set) => {
-                        let values = crate::component_set::full_values(
-                            set,
-                            reference.variant.as_ref(),
-                            None,
-                        );
-                        match crate::component_set::pick_variant(component, &values) {
-                            Some(pick) => pick.master,
-                            None => continue,
-                        }
-                    }
-                    None => component,
-                };
-                visited.insert(reference.target.clone());
-                if let Some(resolved) = expand_ref(node, component, lookup, visited) {
-                    out.push(resolved);
-                }
-                visited.remove(&reference.target);
-            }
-            other => {
-                let mut clone = other.clone();
-                if let Some(children) = crate::pen_node_ext::PenNodeExt::children_mut(&mut clone) {
-                    let resolved = resolve_nodes(children, lookup, visited);
-                    *children = resolved;
-                }
-                out.push(clone);
-            }
-        }
-    }
+    let mut out = nodes.to_vec();
+    resolve_in_place(&mut out, lookup, visited);
     out
+}
+
+/// [`resolve_nodes`] on nodes the caller owns: only lists that hold an
+/// instance are rebuilt, everything else stays where it is.
+fn resolve_in_place(
+    nodes: &mut Vec<PenNode>,
+    lookup: &NodeLookup<'_>,
+    visited: &mut BTreeSet<String>,
+) {
+    if !roots_have_refs(nodes) {
+        return;
+    }
+    let authored = std::mem::take(nodes);
+    nodes.reserve(authored.len());
+    for mut node in authored {
+        let PenNode::Ref(reference) = &node else {
+            if let Some(children) = crate::pen_node_ext::PenNodeExt::children_mut(&mut node) {
+                resolve_in_place(children, lookup, visited);
+            }
+            nodes.push(node);
+            continue;
+        };
+        if visited.contains(&reference.target) {
+            continue; // Cycle guard — drop like TS.
+        }
+        let Some(component) = lookup.find(&reference.target) else {
+            continue; // Unknown target — drop like TS.
+        };
+        // A `ref` naming a component set (#368) shows the variant
+        // its `variant` picks; writes and loads normally store the
+        // master itself.
+        let component = match crate::component_set::component_set_of(component) {
+            Some(set) => {
+                let values =
+                    crate::component_set::full_values(set, reference.variant.as_ref(), None);
+                match crate::component_set::pick_variant(component, &values) {
+                    Some(pick) => pick.master,
+                    None => continue,
+                }
+            }
+            None => component,
+        };
+        visited.insert(reference.target.clone());
+        if let Some(resolved) = expand_ref(&node, component, lookup, visited) {
+            nodes.push(resolved);
+        }
+        visited.remove(&reference.target);
+    }
 }
 
 /// Merge `component` under the instance's defined props and remap the
@@ -350,8 +372,7 @@ fn expand_ref(
     // Nested instances inside the component expand recursively (the
     // visited set still holds this target, so self-cycles drop).
     if let Some(children) = crate::pen_node_ext::PenNodeExt::children_mut(&mut expanded) {
-        let resolved = resolve_nodes(children, lookup, visited);
-        *children = resolved;
+        resolve_in_place(children, lookup, visited);
     }
     Some(expanded)
 }

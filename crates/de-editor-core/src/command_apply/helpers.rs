@@ -98,7 +98,8 @@ pub(super) fn apply_authored_subtree_on_page(
     if page_id.is_some() {
         state.ui.active_page_index = target_page_index;
     }
-    let snap = state.snapshot_for_history();
+    // Part of a run: the run's own step covers it.
+    let snap = (!state.in_write_run()).then(|| state.snapshot_for_history());
     let mut masters = Vec::new();
     crate::component_registration::collect_reusable_frames(&nodes, &mut masters);
     let changed = if preserve_roots {
@@ -115,7 +116,10 @@ pub(super) fn apply_authored_subtree_on_page(
                 .components
                 .register_document_components(&state.doc, masters);
         }
-        state.history_push_past(snap);
+        match snap {
+            Some(snap) => state.history_push_past(snap),
+            None => state.mark_document_changed(),
+        }
     }
     if page_id.is_some() && target_page_index != original_page_index {
         state.ui.active_page_index = original_page_index;

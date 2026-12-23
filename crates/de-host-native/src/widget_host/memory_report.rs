@@ -85,8 +85,9 @@ impl WidgetHostNative {
             .run_if_due(&mut self.editor_state, self.now_ms)
     }
 
-    /// The canvas's layout-resolved scene (the active page's render tree),
-    /// estimated from its node count.
+    /// The canvas's layout-resolved scene (the active page's render tree)
+    /// and the page roots it was built from, estimated from their node
+    /// counts. Roots the undo history also holds count in both lines.
     fn layout_scene_usage(&self) -> CacheUsage {
         fn count(nodes: &[de_editor_ui::layout_scene::SceneNode]) -> u64 {
             nodes.iter().map(|node| 1 + count(&node.children)).sum()
@@ -97,7 +98,10 @@ impl WidgetHostNative {
             .iter()
             .map(|page| count(&page.children))
             .sum();
-        let bytes = nodes * std::mem::size_of::<de_editor_ui::layout_scene::SceneNode>() as u64;
+        let roots = self.scene_cache.kept_nodes() as u64
+            * std::mem::size_of::<jian_ops_schema::node::PenNode>() as u64;
+        let bytes =
+            nodes * std::mem::size_of::<de_editor_ui::layout_scene::SceneNode>() as u64 + roots;
         CacheUsage::estimate("layout_scene", bytes, nodes, None)
     }
 

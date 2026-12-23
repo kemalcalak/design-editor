@@ -51,18 +51,31 @@ impl EditorState {
             return false;
         }
 
-        let mut live = self.collect_node_ids();
-        if let Some(replacement) = replacement.as_ref() {
-            live.remove(crate::command_root_replace::replacement_node_id(
-                replacement,
-            ));
-        }
         let mut incoming = HashSet::new();
-        if !nodes
-            .iter()
-            .all(|node| collect_authored_ids(node, &live, &mut incoming))
-        {
+        let mut ids_are_fresh = |live: &HashSet<NodeId>| {
+            nodes
+                .iter()
+                .all(|node| collect_authored_ids(node, live, &mut incoming))
+        };
+        let fresh = match (replacement.as_ref(), self.known_ids()) {
+            (None, Some(known)) => ids_are_fresh(&known.taken),
+            (replacement, _) => {
+                let mut live = self.collect_node_ids();
+                if let Some(replacement) = replacement {
+                    live.remove(crate::command_root_replace::replacement_node_id(
+                        replacement,
+                    ));
+                }
+                ids_are_fresh(&live)
+            }
+        };
+        if !fresh {
             return false;
+        }
+        match replacement {
+            // The replaced root's ids leave with it.
+            Some(_) => self.forget_known_ids(),
+            None => self.note_known_nodes(&nodes),
         }
 
         if parent_id.is_real() {

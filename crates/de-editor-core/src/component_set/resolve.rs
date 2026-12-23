@@ -126,12 +126,24 @@ pub fn normalize_inserted(
     doc: &PenDocument,
     nodes: &mut [PenNode],
 ) -> Result<Vec<VariantFallback>, VariantError> {
+    // Only instances are rewritten or refused; anything else skips the walk
+    // over the whole document, which a script repeats for every insert.
+    if !nodes.iter().any(holds_instance) {
+        return Ok(Vec::new());
+    }
     let index = SetIndex::build(doc);
     // Without sets only a `variant` (refused below) needs a look.
     if index.is_empty() && !nodes.iter().any(asks_variant) {
         return Ok(Vec::new());
     }
     normalize_with(doc, &index, nodes)
+}
+
+fn holds_instance(node: &PenNode) -> bool {
+    matches!(node, PenNode::Ref(_))
+        || node
+            .children()
+            .is_some_and(|children| children.iter().any(holds_instance))
 }
 
 fn asks_variant(node: &PenNode) -> bool {

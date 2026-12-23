@@ -17,7 +17,7 @@ de-util = { path = "../de-util" }
 # libgit2 from source (cmake + cc), so the shipped binary carries its
 # own git engine. `vendored-openssl` keeps cross-arch macOS checks from
 # depending on a runner-local OpenSSL installation for the target arch.
-git2 = { version = "=0.21.0", features = ["https", "ssh", "vendored-libgit2", "vendored-openssl"] }
+git2 = { version = "=0.22.0", features = ["https", "ssh", "vendored-libgit2", "vendored-openssl"] }
 de-config-store = { path = "../de-config-store" }
 thiserror = { workspace = true }
 # Credential store (`auth.rs`) persistence — the host-keyed token /

@@ -81,7 +81,9 @@ pub(crate) use preview_hook::saved_document_path;
 use sniff::{sniff_id_raw, sniff_method};
 #[cfg(test)]
 use write_repairs::writes_verbatim;
-pub(crate) use write_repairs::{baseline_for_tool, run_write_repairs_after_apply, WriteScope};
+pub(crate) use write_repairs::{
+    baseline_for_tool, baseline_for_write, run_write_repairs_after_apply, WriteScope,
+};
 
 /// Unwrap an MCP `tools/call` reply to the inner tool-result JSON text,
 /// so tests assert on the flat result fields directly. Strips an HTTP
@@ -237,148 +239,14 @@ fn mcp_response_succeeded(response: &str) -> bool {
 
 // Split out at the 800-line cap; the path stays `mcp_serve::McpWrite`.
 mod mcp_write;
-pub use mcp_write::{process_message_with_applier, McpWrite};
+pub use mcp_write::McpWrite;
 
-pub fn process_message_with_write_applier<F>(
-    state: &mut EditorState,
-    line: &str,
-    apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &mut EditorState, &McpWrite) -> bool,
-{
-    dispatch_message(state, line, false, apply)
-}
-
-/// [`process_message_with_write_applier`] for a read a live host answers
-/// from a narrowed snapshot (#456). The host refuses any write the call
-/// makes and runs it again on the whole document, so `execute` renders and
-/// exports here only when its script writes nothing: the full run does it
-/// otherwise, once.
-pub(crate) fn process_narrowed_read<F>(
-    state: &mut EditorState,
-    line: &str,
-    apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &mut EditorState, &McpWrite) -> bool,
-{
-    dispatch_message(state, line, true, apply)
-}
-
-fn dispatch_message<F>(
-    state: &mut EditorState,
-    line: &str,
-    narrowed_read: bool,
-    mut apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &mut EditorState, &McpWrite) -> bool,
-{
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    // MCP handshake / discovery methods short-circuit the tool dispatcher.
-    match sniff_method(trimmed).as_deref() {
-        Some("initialize") => {
-            return Ok(sniff_id_raw(trimmed).map(|id| initialize_response(&id)));
-        }
-        Some("tools/list") => {
-            return Ok(sniff_id_raw(trimmed)
-                .map(|id| tools_list_response(&id, state, debug_tools_enabled())));
-        }
-        Some("notifications/initialized") | Some("initialized") => {
-            return Ok(None); // notification — no response required
-        }
-        Some("ping") => {
-            return Ok(sniff_id_raw(trimmed)
-                .map(|id| ping_response(&id, headless_token_from_env().as_deref())));
-        }
-        _ => {}
-    }
-    // Fall through: tools/call or legacy direct dispatch. The
-    // registry snapshots `state` at build time, so it no longer
-    // borrows it once the applier closure mutates it.
-    let call = de_mcp::parse_tool_call(trimmed);
-    let requested_tool = call.as_ref().map(|call| call.tool.clone());
-    // `save_document` writes library links relative to the file it saves.
-    let save_target = call
-        .as_ref()
-        .filter(|call| call.tool == "save_document")
-        .and_then(|call| call.arguments.get("filePath"))
-        .map(String::as_str);
-    // The tools share the request's state instead of each copying it
-    // (#456): a read costs no copy, and a write copies at most once, the
-    // first time the applier changes a state a tool still holds. The guard
-    // puts the state back when it drops, also while a panicking tool
-    // unwinds, so `state` is never left hollow.
-    let mut shared = TakenState::new(state);
-    let registry = rebuild_registry(
-        &shared,
-        requested_tool.as_deref(),
-        save_target,
-        narrowed_read,
-    );
-    let mut too_deep = None;
-    let response = process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
-        // New page roots land in free canvas space, in front (#37). Placing
-        // here, before the host applier runs, gives every transport the
-        // same command to apply.
-        let revision = shared.document_revision();
-        let placed = call.as_ref().and_then(|call| {
-            de_mcp::root_placement::place_new_roots(&mut shared, tool_name, &call.arguments, cmd)
-        });
-        let write = McpWrite {
-            command: placed.as_ref().unwrap_or(cmd),
-            unplaced: placed.is_some().then_some(cmd),
-            revision,
-        };
-        let applied = apply(tool_name, &mut shared, &write);
-        // A narrowed read is refused every write and runs again.
-        if !applied && !narrowed_read {
-            too_deep = shared.nesting_refusal(write.command);
-        }
-        applied
-    });
-    // The registry's handles go first, so the state moves back uncopied.
-    drop(registry);
-    drop(shared);
-    let response = mcp_write::name_deep_nesting(response?, call.as_ref(), too_deep);
-    if requested_tool.as_deref() == Some("save_document") {
-        preview_hook::after_save_document(response.as_deref());
-    }
-    Ok(response)
-}
-
-/// Dispatch one already-classified tool call through a caller-provided
-/// registry. Live hosts use this seam for tools whose complete snapshot is
-/// much smaller than an [`EditorState`] (for example `list_pages`) or that do
-/// not need state at all (`set_active_page`). The parser, command-application
-/// contract, and wire serializer remain the same as the general path above.
-///
-/// Reports [`McpServeError::Dispatch`] — the `dispatch: ` prefix that used
-/// to be baked into a `String` here is now part of that variant's `Display`
-/// input, so the message is unchanged.
-pub(crate) fn process_tool_message_with_registry<F>(
-    registry: &ToolRegistry,
-    line: &str,
-    mut apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &EditorCommand) -> bool,
-{
-    let mut out: Vec<u8> = Vec::new();
-    {
-        let mut input = std::io::Cursor::new(line.as_bytes());
-        run_stdio_with_applier(registry, &mut input, &mut out, |tool_name, cmd| {
-            apply(tool_name, cmd)
-        })
-        .map_err(|e| McpServeError::Dispatch(format!("dispatch: {e}")))?;
-    }
-    let resp = String::from_utf8_lossy(&out).trim().to_string();
-    Ok((!resp.is_empty()).then_some(resp))
-}
+// One message through the registry; split out at the 800-line cap.
+mod dispatch;
+pub use dispatch::{process_message_with_applier, process_message_with_write_applier};
+pub(crate) use dispatch::{
+    process_message_with_remote_applier, process_narrowed_read, process_tool_message_with_registry,
+};
 
 pub fn run(path: PathBuf) -> Result<(), McpServeError> {
     auto_finalize::run(path)

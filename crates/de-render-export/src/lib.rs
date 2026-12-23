@@ -32,6 +32,7 @@ use std::path::Path as StdPath;
 mod editor;
 mod error;
 pub mod pdf;
+mod pixels;
 mod scene_painter;
 mod svg;
 
@@ -40,6 +41,7 @@ pub use editor::{
     EditorExportScope, ExportArtifact,
 };
 pub use error::ExportError;
+pub use pixels::{paint_node_pixels, RasterPixels};
 pub use scene_painter::{paint_node, paint_nodes, with_capture_time_ms, MAX_CAPTURE_TIME_MS};
 pub use svg::{export_node_svg, export_svg, render_node_svg_bytes, render_svg_bytes};
 
@@ -160,13 +162,7 @@ pub fn export_node_raster_with_margin(
         .ok_or_else(|| ExportError::NodeNotFoundOnActivePage {
             node_id: node_id.to_string(),
         })?;
-    let mut acc = BoundsAcc::new();
-    collect_bounds(node, glam::Affine2::IDENTITY, &mut acc);
-    let bounds = acc
-        .into_rect()
-        .ok_or_else(|| ExportError::NodePaintsNothing {
-            node_id: node_id.to_string(),
-        })?;
+    let bounds = node_painted_bounds(node)?;
     render_raster(bounds, target, format, scale, margin.max(0.0), |canvas| {
         page.image_thumbs.scope(|| paint_node(canvas, node));
     })
@@ -221,13 +217,7 @@ pub fn render_node_on_page_raster_bytes(
             node_id: node_id.to_string(),
         });
     }
-    let mut acc = BoundsAcc::new();
-    collect_bounds(node, glam::Affine2::IDENTITY, &mut acc);
-    let bounds = acc
-        .into_rect()
-        .ok_or_else(|| ExportError::NodePaintsNothing {
-            node_id: node_id.to_string(),
-        })?;
+    let bounds = node_painted_bounds(node)?;
     render_raster_bytes(bounds, format, clamp_scale(scale), MARGIN, |canvas| {
         page.image_thumbs.scope(|| paint_node(canvas, node));
     })
@@ -251,6 +241,16 @@ pub fn render_nodes_raster_bytes(
             paint_node(canvas, node);
         }
     })
+}
+
+/// The rect `node` and its subtree paint into, in doc space.
+fn node_painted_bounds(node: &SceneNode) -> Result<Rect, ExportError> {
+    let mut acc = BoundsAcc::new();
+    collect_bounds(node, glam::Affine2::IDENTITY, &mut acc);
+    acc.into_rect()
+        .ok_or_else(|| ExportError::NodePaintsNothing {
+            node_id: node.id.clone(),
+        })
 }
 
 /// Clamp a caller-supplied export scale to the @0.5x..@8x range,
@@ -291,6 +291,38 @@ pub fn render_raster_bytes(
     margin: f32,
     paint: impl FnOnce(&Canvas),
 ) -> Result<Vec<u8>, ExportError> {
+    let mut surface = paint_raster_surface(bounds, format, scale, margin, paint)?;
+    encode_image(&surface.image_snapshot(), format)
+}
+
+/// Compress `image` into `format`'s file bytes.
+fn encode_image(image: &skia_safe::Image, format: RasterFormat) -> Result<Vec<u8>, ExportError> {
+    let data = image
+        .encode(None, format.skia(), format.quality())
+        .ok_or(ExportError::Encode {
+            format: format.user_label(),
+        })?;
+    Ok(data.as_bytes().to_vec())
+}
+
+/// The pixel layout every raster export paints in.
+fn raster_info(width: i32, height: i32) -> skia_safe::ImageInfo {
+    skia_safe::ImageInfo::new(
+        (width, height),
+        skia_safe::ColorType::N32,
+        skia_safe::AlphaType::Premul,
+        None,
+    )
+}
+
+/// Allocate the raster surface for `bounds`, clear it and paint it.
+fn paint_raster_surface(
+    bounds: Rect,
+    format: RasterFormat,
+    scale: f32,
+    margin: f32,
+    paint: impl FnOnce(&Canvas),
+) -> Result<skia_safe::Surface, ExportError> {
     let width_f = ((bounds.size.x + margin * 2.0) * scale).round();
     let height_f = ((bounds.size.y + margin * 2.0) * scale).round();
     if !width_f.is_finite() || !height_f.is_finite() {
@@ -309,12 +341,7 @@ pub fn render_raster_bytes(
             height_px,
         });
     }
-    let info = skia_safe::ImageInfo::new(
-        (width_px as i32, height_px as i32),
-        skia_safe::ColorType::N32,
-        skia_safe::AlphaType::Premul,
-        None,
-    );
+    let info = raster_info(width_px as i32, height_px as i32);
     let mut surface =
         skia_safe::surfaces::raster(&info, None, None).ok_or(ExportError::SurfaceAlloc)?;
     let canvas = surface.canvas();
@@ -326,13 +353,7 @@ pub fn render_raster_bytes(
     canvas.scale((scale, scale));
     canvas.translate((margin - bounds.origin.x, margin - bounds.origin.y));
     paint(canvas);
-    let image = surface.image_snapshot();
-    let data = image
-        .encode(None, format.skia(), format.quality())
-        .ok_or(ExportError::Encode {
-            format: format.user_label(),
-        })?;
-    Ok(data.as_bytes().to_vec())
+    Ok(surface)
 }
 
 /// Bounding rect over every paintable node on `page`. The scene is
@@ -474,6 +495,9 @@ mod shader_image_tests;
 
 #[cfg(test)]
 mod shader_effect_tests;
+
+#[cfg(test)]
+mod image_thumb_pixel_tests;
 
 #[cfg(test)]
 mod text_fill_tests;

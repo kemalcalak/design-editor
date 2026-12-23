@@ -1,5 +1,7 @@
 //! #37 live-apply guard, split from `mcp_live_tests.rs` at the 800-line cap.
 
+use de_editor_core::PenNodeExt;
+
 use super::*;
 
 /// #37: a root-placed write falls back to the unplaced insert when the live
@@ -42,9 +44,9 @@ fn pump_applies_the_unplaced_write_when_the_document_moved_on() {
             target_parent: de_editor_core::NodeId::NONE,
             page_id: None,
         };
-        let mut snapshot = state.clone();
+        let snapshot = de_editor_core::shared_state::SharedState::copied(&state);
         let placed = de_mcp::root_placement::place_new_roots(
-            &mut snapshot,
+            &snapshot,
             "insert_node",
             &Default::default(),
             &insert,

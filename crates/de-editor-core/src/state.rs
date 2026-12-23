@@ -84,6 +84,8 @@ pub struct EditorState {
     /// Snapshots ever pushed onto `history.past`; instance-write scopes read the
     /// delta, which stays right when the 100-entry deque evicts from the front.
     pub(crate) history_push_count: u64,
+    /// Open while many commands are applied as one (`write_run`). Runtime only.
+    pub(crate) write_run: Option<crate::write_run::WriteRun>,
     /// Cross-action clipboard: copy / cut fill it, paste clones from it (so
     /// repeated paste works). Transient, not part of the `.de` file.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
@@ -166,6 +168,7 @@ impl EditorState {
             revision_counter: 0,
             document_generation: 0,
             history_push_count: 0,
+            write_run: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
@@ -199,6 +202,7 @@ impl EditorState {
             revision_counter: 0,
             document_generation: 0,
             history_push_count: 0,
+            write_run: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,
             ui: UiDraftState::new(),

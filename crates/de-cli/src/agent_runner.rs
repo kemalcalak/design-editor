@@ -114,14 +114,19 @@ pub(crate) fn run_tasks(
     let results: Mutex<Vec<Option<TaskResult>>> = Mutex::new((0..total).map(|_| None).collect());
     std::thread::scope(|scope| {
         for _ in 0..parallel.clamp(1, total.max(1)) {
-            scope.spawn(|| loop {
+            let worker = || loop {
                 let index = next.fetch_add(1, Ordering::SeqCst);
                 let Some(task) = tasks.get(index) else {
                     return;
                 };
                 let result = run_one(task, cancel, progress);
                 results.lock().expect("results mutex poisoned")[index] = Some(result);
-            });
+            };
+            // A task clones and lays out its document on this thread (#464).
+            std::thread::Builder::new()
+                .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
+                .spawn_scoped(scope, worker)
+                .expect("spawn a task worker");
         }
     });
     results

@@ -16,9 +16,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use de_editor_core::id_allocator::{collect_document_ids, SequentialIdAllocator};
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::{
-    parse_descendants, ComponentLibrary, EditorCommand, EditorState, InstanceCommand,
-    InstanceError, InstanceView, NodeId, PenNodeExt,
+    parse_descendants, EditorCommand, InstanceCommand, InstanceError, InstanceView, NodeId,
+    PenNodeExt,
 };
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
@@ -31,31 +32,28 @@ const COMPONENTS_GUIDE: &str = "get_guidelines topic components";
 
 /// What every instance tool reads.
 pub struct InstanceSnapshot {
-    doc: PenDocument,
-    components: ComponentLibrary,
-    page_index: usize,
+    state: SharedState,
 }
 
 impl InstanceSnapshot {
-    fn new(state: &EditorState) -> Self {
+    fn new(state: impl Into<SharedState>) -> Self {
         Self {
-            doc: state.doc.clone(),
-            components: state.components.clone(),
-            page_index: state.ui.active_page_index,
+            state: state.into(),
         }
     }
 
     fn view(&self) -> InstanceView<'_> {
         InstanceView {
-            doc: &self.doc,
-            components: &self.components,
-            page_index: self.page_index,
+            doc: &self.state.doc,
+            components: &self.state.components,
+            page_index: self.state.ui.active_page_index,
         }
     }
 
     /// The id of page `index`, `None` for a document without pages.
     fn page_id(&self, index: usize) -> Option<String> {
-        self.doc
+        self.state
+            .doc
             .pages
             .as_ref()
             .and_then(|pages| pages.get(index))
@@ -71,8 +69,8 @@ impl InstanceSnapshot {
 
     /// A fresh allocator and taken set, as the host's apply starts with.
     fn allocator(&self) -> Option<(SequentialIdAllocator, HashSet<NodeId>)> {
-        let allocator = SequentialIdAllocator::for_document(&self.doc, 1).ok()?;
-        Some((allocator, collect_document_ids(&self.doc)))
+        let allocator = SequentialIdAllocator::for_document(&self.state.doc, 1).ok()?;
+        Some((allocator, collect_document_ids(&self.state.doc)))
     }
 }
 
@@ -123,7 +121,7 @@ fn node_json(node: &PenNode) -> Value {
 /// `detach: true`.
 pub struct InstantiateComponent(InstanceSnapshot);
 
-pub fn instantiate_component_snapshot(state: &EditorState) -> InstantiateComponent {
+pub fn instantiate_component_snapshot(state: impl Into<SharedState>) -> InstantiateComponent {
     InstantiateComponent(InstanceSnapshot::new(state))
 }
 
@@ -132,7 +130,8 @@ impl InstantiateComponent {
         let snapshot = &self.0;
         let component_id = NodeId::new(required(args, &["component_id", "componentId"])?);
         // A set id, or `variant`, picks the variant master (#368).
-        let (component_id, variant_warnings) = variant_target(&snapshot.doc, component_id, args)?;
+        let (component_id, variant_warnings) =
+            variant_target(&snapshot.state.doc, component_id, args)?;
         // The first id the host's apply allocates is the new node's.
         let predicted = || {
             snapshot
@@ -144,7 +143,12 @@ impl InstantiateComponent {
                 .map(|id| id.as_str().to_string())
         };
         if flag(args, "detach")? {
-            if snapshot.components.find_by_id(&component_id).is_none() {
+            if snapshot
+                .state
+                .components
+                .find_by_id(&component_id)
+                .is_none()
+            {
                 return Err(invalid(format!(
                     "component not found: {} (detach copies a registered component)",
                     component_id.as_str()
@@ -162,7 +166,7 @@ impl InstantiateComponent {
         let page = if parent.is_real() {
             snapshot.node_page(&parent)?
         } else {
-            snapshot.page_index
+            snapshot.state.ui.active_page_index
         };
         let view = snapshot.view().on_page(page);
         view.check_instance_insert(&component_id, &parent)
@@ -196,7 +200,9 @@ impl InstantiateComponent {
                 x: number(args, "x")?,
                 y: number(args, "y")?,
                 descendants_json: descendants.map(str::to_string),
-                page_id: (page != snapshot.page_index).then_some(page_id).flatten(),
+                page_id: (page != snapshot.state.ui.active_page_index)
+                    .then_some(page_id)
+                    .flatten(),
             })),
         ))
     }
@@ -215,7 +221,7 @@ impl McpTool for InstantiateComponent {
 /// keeps the id, its inner nodes get the fresh ids the result lists.
 pub struct DetachInstance(InstanceSnapshot);
 
-pub fn detach_instance_snapshot(state: &EditorState) -> DetachInstance {
+pub fn detach_instance_snapshot(state: impl Into<SharedState>) -> DetachInstance {
     DetachInstance(InstanceSnapshot::new(state))
 }
 
@@ -281,7 +287,7 @@ impl McpTool for DetachInstance {
 /// descendants overrides, bindings and events.
 pub struct SwapInstance(InstanceSnapshot);
 
-pub fn swap_instance_snapshot(state: &EditorState) -> SwapInstance {
+pub fn swap_instance_snapshot(state: impl Into<SharedState>) -> SwapInstance {
     SwapInstance(InstanceSnapshot::new(state))
 }
 
@@ -327,7 +333,7 @@ impl McpTool for SwapInstance {
 /// many overrides it carries.
 pub struct ListInstances(InstanceSnapshot);
 
-pub fn list_instances_snapshot(state: &EditorState) -> ListInstances {
+pub fn list_instances_snapshot(state: impl Into<SharedState>) -> ListInstances {
     ListInstances(InstanceSnapshot::new(state))
 }
 

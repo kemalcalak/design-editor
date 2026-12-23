@@ -55,7 +55,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use de_editor_core::command_node::remap_subtree_ids_mapping;
 use de_editor_core::shared_state::SharedState;
 use de_editor_core::{NodeId, PenNodeExt};
 use jian_ops_schema::node::PenNode;
@@ -287,6 +286,8 @@ impl ProgramCtx {
     /// Emit `cmd` AND apply it to the sim. The sim apply is the line's
     /// final validation gate — the host will run the same code.
     pub(crate) fn emit(&mut self, cmd: EditorCommand, failure: &str) -> Result<()> {
+        // One line after another on a simulation whose undo nobody reads.
+        self.sim.begin_write_run();
         if !self.sim.apply(cmd.clone()) {
             return Err(ProgramError::ApplyRejected(failure.to_string()));
         }
@@ -316,15 +317,12 @@ impl ProgramCtx {
     /// the (authored → final) map. Authored ids are recorded into the
     /// alias table so slash paths keep resolving TS-style.
     pub(crate) fn remap(&mut self, nodes: &mut [PenNode]) -> Result<Vec<(String, String)>> {
-        let mut seed = self
+        self.sim.begin_write_run();
+        let (map, next) = self
             .sim
-            .next_node_id_seed()
-            .ok_or(ProgramError::IdSpaceExhausted)?
-            .max(self.id_high_water);
-        let mut taken = self.sim.collect_node_ids();
-        let map = remap_subtree_ids_mapping(nodes, &mut seed, &mut taken)
+            .assign_fresh_ids(nodes, self.id_high_water)
             .ok_or(ProgramError::IdSpaceExhausted)?;
-        self.id_high_water = seed;
+        self.id_high_water = next;
         for (old, new) in &map {
             if !old.starts_with("__op_tmp_") {
                 self.alias.entry(old.clone()).or_insert_with(|| new.clone());

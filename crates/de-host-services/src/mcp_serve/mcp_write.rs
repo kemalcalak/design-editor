@@ -1,9 +1,8 @@
 //! The write an MCP call hands its host to apply (split out of
 //! `mcp_serve.rs` at the 800-line cap).
 
-use super::{process_message_with_write_applier, McpServeError};
 use de_editor_core::nesting_depth::NestingDepthError;
-use de_editor_core::{EditorCommand, EditorState};
+use de_editor_core::EditorCommand;
 use de_mcp::{tool_response_to_json, ToolCall, ToolErrorCode, ToolResponse};
 
 /// One MCP write as the host should apply it.
@@ -18,22 +17,6 @@ pub struct McpWrite<'a> {
     pub unplaced: Option<&'a EditorCommand>,
     /// `document_revision()` of the state placement was computed against.
     pub revision: u64,
-}
-
-/// [`process_message_with_write_applier`] for hosts that apply against the
-/// same state the call was dispatched on, so the placed command is always
-/// the right one.
-pub fn process_message_with_applier<F>(
-    state: &mut EditorState,
-    line: &str,
-    mut apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &mut EditorState, &EditorCommand) -> bool,
-{
-    process_message_with_write_applier(state, line, |tool_name, state, write| {
-        apply(tool_name, state, write.command)
-    })
 }
 
 /// The reply to a call whose write the document refused for its depth

@@ -94,6 +94,7 @@ mod library_sync;
 #[cfg(test)]
 mod library_sync_tests;
 // Runtime-fetched product assets for the browser bundle (native embeds them).
+mod document_copy;
 pub mod duplicate_ids;
 pub mod editor_ui_state;
 pub mod export_batch;
@@ -200,6 +201,7 @@ pub mod render_backend;
 pub mod repeated_structures;
 pub mod request_snapshot;
 pub mod request_snapshot_pages;
+pub mod root_diff;
 pub mod root_placement;
 pub mod route_rename;
 pub mod scale_error;
@@ -276,6 +278,7 @@ pub mod variables_resolve;
 pub mod vector_edit;
 pub mod viewport;
 pub mod walkers;
+mod write_run;
 pub mod write_scope;
 
 #[cfg(test)]
@@ -449,7 +452,7 @@ pub use fills::{
 pub use geometry::{aggregate_bounds, own_bounds, union_aggregate_bounds, DocRect};
 pub use git_button_state::GitButton;
 pub use history::{EditorSnapshot, History, HISTORY_CAP};
-pub use history_snapshot::{SharedComponents, SharedDoc};
+pub use history_snapshot::{share_nodes, SharedComponents, SharedDoc};
 pub use hoist_app_state::{hoist_app_state, UNPLANNED_APP_STATE_IDX};
 pub use icon_picker_state::{IconPickerRemoteIcon, IconPickerRemoteState, IconifyLoadMoreRequest};
 pub use id_allocator::{

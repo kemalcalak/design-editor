@@ -46,8 +46,9 @@ use helpers::{
 pub(crate) use helpers::{command_marks_document_dirty, command_page_index};
 
 impl EditorState {
-    /// [`Self::apply_with_allocator`] without the nesting check.
-    pub(crate) fn apply_unguarded(
+    /// [`Self::apply_with_allocator`] without its bookkeeping of a write run.
+    /// Call it through `apply_measured`.
+    pub(crate) fn apply_one(
         &mut self,
         mut cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,

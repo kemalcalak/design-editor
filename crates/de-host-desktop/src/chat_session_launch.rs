@@ -461,6 +461,7 @@ fn launch_direct_modify_turn(
     ));
     let spawned = thread::Builder::new()
         .name("de-chat-modify".into())
+        .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
         .spawn(move || {
             de_host_services::chat_intent::run_modify_turn_cancellable(
                 provider.as_ref(),
@@ -615,6 +616,7 @@ fn launch_cli_standard_turn(
     };
     let spawned = thread::Builder::new()
         .name("de-chat-intent".into())
+        .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
         .spawn(move || {
             de_host_services::chat_intent::run_cli_turn(plan, chat_tx, executor, delta_tx, cmd_tx);
         });

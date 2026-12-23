@@ -18,13 +18,13 @@ use crate::backend::{NativeBackend, NativeFrameBackend};
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
-const W: i32 = 1440;
-const H: i32 = 900;
+pub(super) const W: i32 = 1440;
+pub(super) const H: i32 = 900;
 
 /// A 1 × 1 PNG, so image fills need no file.
 const PNG_DATA_URL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-fn env_usize(name: &str, default: usize) -> usize {
+pub(super) fn env_usize(name: &str, default: usize) -> usize {
     std::env::var(name)
         .ok()
         .and_then(|v| v.parse().ok())
@@ -69,7 +69,7 @@ fn document_json(pages: usize, boards: usize, rows: usize) -> String {
     out
 }
 
-fn session_host(pages: usize, boards: usize, rows: usize) -> WidgetHostNative {
+pub(super) fn session_host(pages: usize, boards: usize, rows: usize) -> WidgetHostNative {
     let json = document_json(pages, boards, rows);
     let doc = jian_ops_schema::load_str(&json)
         .expect("fixture JSON parses")
@@ -87,14 +87,14 @@ fn session_host(pages: usize, boards: usize, rows: usize) -> WidgetHostNative {
     host
 }
 
-struct Painter {
-    backend: NativeBackend,
-    surface: skia_safe::Surface,
-    now_ms: u64,
+pub(super) struct Painter {
+    pub backend: NativeBackend,
+    pub surface: skia_safe::Surface,
+    pub now_ms: u64,
 }
 
 impl Painter {
-    fn paint(&mut self, host: &mut WidgetHostNative) -> f64 {
+    pub fn paint(&mut self, host: &mut WidgetHostNative) -> f64 {
         self.now_ms += 16;
         host.set_now_ms(self.now_ms);
         let started = Instant::now();
@@ -106,7 +106,7 @@ impl Painter {
 }
 
 /// Median and 95th percentile.
-fn stats(mut ms: Vec<f64>) -> (f64, f64) {
+pub(super) fn stats(mut ms: Vec<f64>) -> (f64, f64) {
     ms.sort_by(f64::total_cmp);
     let at = |q: f64| ms[((ms.len() - 1) as f64 * q).round() as usize];
     (at(0.5), at(0.95))

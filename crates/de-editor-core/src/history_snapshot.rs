@@ -35,6 +35,7 @@
 
 use crate::component_backing::DocumentComponentBacking;
 use crate::components::{Component, ComponentLibrary};
+use crate::document_copy::fill_document;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use jian_ops_schema::node::PenNode;
@@ -45,6 +46,9 @@ use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+
+#[path = "history_snapshot/restore.rs"]
+mod restore;
 
 /// A structurally-shared mirror of a [`PenDocument`] for undo history.
 ///
@@ -112,8 +116,10 @@ impl SharedDoc {
     /// the whole cost (~40 ms single-threaded on 184k nodes). Each
     /// top-level node is matched exactly as `capture` matches it (same
     /// slot, else same id, and always deep-equal), so the result is the
-    /// same `SharedDoc` with the same reuse decisions. Without an anchor, or on a
-    /// single core / wasm, it is `capture`.
+    /// same `SharedDoc` with the same reuse decisions. Without an anchor the
+    /// clones are spread the same way. On a single core / wasm it is
+    /// `capture`, and a small document never starts a thread
+    /// ([`SOLO_BUDGET`]).
     pub fn capture_parallel(doc: &PenDocument, anchor: Option<&SharedDoc>) -> SharedDoc {
         Self::capture_parallel_kept(doc, anchor, None)
     }
@@ -137,7 +143,7 @@ impl SharedDoc {
         keep: Option<&[bool]>,
     ) -> SharedDoc {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(anchor) = anchor {
+        {
             let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
             // One top-level node leaves nothing to split.
             let roots = doc.children.len()
@@ -148,25 +154,54 @@ impl SharedDoc {
                     .map(|p| p.children.len())
                     .sum::<usize>();
             if workers > 1 && roots > 1 {
-                return capture_on_workers(doc, anchor, workers.min(MAX_CAPTURE_WORKERS), keep);
+                let workers = workers.min(MAX_CAPTURE_WORKERS);
+                return capture_on_workers(doc, anchor, workers, keep, SOLO_BUDGET);
             }
         }
         Self::capture_kept(doc, anchor, keep)
+    }
+
+    /// The active page's roots, sharing the ones `anchor` holds unchanged.
+    pub(crate) fn share_active_roots(
+        state: &crate::state::EditorState,
+        anchor: Option<&SharedDoc>,
+    ) -> Vec<Arc<PenNode>> {
+        let previous = anchor.map(|anchor| match anchor.page_children.len() {
+            0 => anchor.root_children.as_slice(),
+            pages => &anchor.page_children[state.ui.active_page_index.min(pages - 1)],
+        });
+        share_children(state.active_children(), previous)
     }
 
     /// Rebuild an owned [`PenDocument`] — deep-clones every shared node
     /// back into place. The materialized document is byte-identical to
     /// the one that was captured.
     pub fn materialize(&self) -> PenDocument {
+        let mut lists: Vec<Vec<&PenNode>> =
+            vec![self.root_children.iter().map(Arc::as_ref).collect()];
+        lists.extend(
+            self.page_children
+                .iter()
+                .map(|page| page.iter().map(Arc::as_ref).collect()),
+        );
+        fill_document(self.skeleton.clone(), &lists)
+    }
+
+    /// [`materialize`](Self::materialize), taking every node `self` shares
+    /// with `old_doc` out of `old`, the document `old_doc` materialized
+    /// into (and nobody changed since).
+    pub fn refresh(&self, old: PenDocument, old_doc: &SharedDoc) -> PenDocument {
         let mut doc = self.skeleton.clone();
-        doc.children = self
-            .root_children
-            .iter()
-            .map(|a| a.as_ref().clone())
-            .collect();
+        doc.children = refresh_children(&self.root_children, old.children, &old_doc.root_children);
         if let Some(pages) = doc.pages.as_mut() {
-            for (page, shared) in pages.iter_mut().zip(self.page_children.iter()) {
-                page.children = shared.iter().map(|a| a.as_ref().clone()).collect();
+            let mut old_pages = old.pages.unwrap_or_default().into_iter();
+            for (index, page) in pages.iter_mut().enumerate() {
+                let nodes = old_pages.next().map(|page| page.children);
+                page.children = refresh_children(
+                    self.page_children(index).unwrap_or_default(),
+                    nodes.unwrap_or_default(),
+                    old_doc.page_children(index).unwrap_or_default(),
+                );
             }
         }
         doc
@@ -406,7 +441,7 @@ impl SharedComponents {
 /// snapshot skeleton. Written as an explicit struct literal (no
 /// `..Default`) so a new `PenDocument` field fails to compile here
 /// until it is classified, keeping the skeleton schema-complete.
-fn strip_children(doc: &PenDocument) -> PenDocument {
+pub(crate) fn strip_children(doc: &PenDocument) -> PenDocument {
     PenDocument {
         version: doc.version.clone(),
         name: doc.name.clone(),
@@ -434,6 +469,46 @@ fn strip_children(doc: &PenDocument) -> PenDocument {
     }
 }
 
+/// The nodes of `shared`, moved out of `nodes` where `held` (what `nodes`
+/// was copied from, slot by slot) holds the same `Arc`, else copied.
+fn refresh_children(
+    shared: &[Arc<PenNode>],
+    mut nodes: Vec<PenNode>,
+    held: &[Arc<PenNode>],
+) -> Vec<PenNode> {
+    if nodes.len() != held.len() {
+        return shared.iter().map(|node| node.as_ref().clone()).collect();
+    }
+    if shared.len() == held.len() {
+        // The usual edit: same roots, a few changed in place.
+        let changed = |slot: usize| !Arc::ptr_eq(&shared[slot], &held[slot]);
+        if (0..shared.len()).filter(|slot| changed(*slot)).count() <= shared.len() / 2 {
+            for slot in (0..shared.len()).filter(|slot| changed(*slot)) {
+                nodes[slot] = shared[slot].as_ref().clone();
+            }
+            return nodes;
+        }
+    }
+    let mut by_source: HashMap<*const PenNode, PenNode> =
+        held.iter().map(Arc::as_ptr).zip(nodes).collect();
+    shared
+        .iter()
+        .map(|node| {
+            by_source
+                .remove(&Arc::as_ptr(node))
+                .unwrap_or_else(|| node.as_ref().clone())
+        })
+        .collect()
+}
+
+/// Everything of `doc` but its pages and nodes.
+pub(crate) fn document_without_pages(doc: &PenDocument) -> PenDocument {
+    PenDocument {
+        pages: None,
+        ..strip_children(doc)
+    }
+}
+
 /// A `PenPage` with its `children` emptied. Explicit literal, same
 /// schema-completeness rationale as [`strip_children`].
 fn strip_page_children(page: &PenPage) -> PenPage {
@@ -452,35 +527,81 @@ fn strip_page_children(page: &PenPage) -> PenPage {
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_CAPTURE_WORKERS: usize = 8;
 
-/// [`SharedDoc::capture_parallel`]'s body: workers pull top-level nodes
-/// one at a time from a shared counter (boards differ wildly in size, so
-/// fixed chunks would leave cores idle) and match each against the
-/// anchor with [`reuse_or_clone`], the same rule `share_children` uses.
-///
-/// The calling thread works the queue too, so a helper the OS refuses to
-/// start only costs speed: the capture still completes on the UI thread
-/// instead of panicking there.
+/// How long the calling thread matches alone before it starts helpers:
+/// every undo step captures, and on a small document the whole pass is
+/// shorter than starting the threads.
+#[cfg(not(target_arch = "wasm32"))]
+const SOLO_BUDGET: std::time::Duration = std::time::Duration::from_micros(500);
+
+/// [`SharedDoc::capture_parallel`]'s body: every list of the document
+/// matched by [`share_lists_on_workers`].
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn capture_on_workers(
     doc: &PenDocument,
-    anchor: &SharedDoc,
+    anchor: Option<&SharedDoc>,
     workers: usize,
     keep: Option<&[bool]>,
+    solo: std::time::Duration,
 ) -> SharedDoc {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::OnceLock;
-
     // (current top-level nodes, the anchor's) for the root, then each page.
-    let mut lists: Vec<(&[PenNode], &[Arc<PenNode>])> =
-        vec![(doc.children.as_slice(), anchor.root_children.as_slice())];
+    let prev_root = anchor.map_or(&[][..], |a| a.root_children.as_slice());
+    let mut lists: Vec<NodeList<'_>> = vec![(doc.children.as_slice(), prev_root)];
     for (i, page) in doc.pages.iter().flatten().enumerate() {
         if !page_kept(keep, i) {
             lists.push((&[], &[]));
             continue;
         }
-        let prev = anchor.page_children.get(i).map_or(&[][..], Vec::as_slice);
+        let prev = anchor
+            .and_then(|a| a.page_children.get(i))
+            .map_or(&[][..], Vec::as_slice);
         lists.push((page.children.as_slice(), prev));
     }
+    let mut shared = share_lists_on_workers(&lists, workers, solo).into_iter();
+    SharedDoc {
+        skeleton: strip_children(doc),
+        root_children: shared.next().unwrap_or_default(),
+        page_children: shared.collect(),
+    }
+}
+
+/// `current` as shared nodes, reusing `prev`'s `Arc` for every deep-equal
+/// one: [`SharedDoc::capture_parallel`] for a bare node list. The layout
+/// scene cache keeps the page it last built this way.
+pub fn share_nodes(current: &[PenNode], prev: &[Arc<PenNode>]) -> Vec<Arc<PenNode>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+        if workers > 1 && current.len() > 1 {
+            let workers = workers.min(MAX_CAPTURE_WORKERS);
+            return share_lists_on_workers(&[(current, prev)], workers, SOLO_BUDGET)
+                .pop()
+                .unwrap_or_default();
+        }
+    }
+    share_children(current, Some(prev))
+}
+
+/// Current top-level nodes and the earlier ones they may share with.
+#[cfg(not(target_arch = "wasm32"))]
+type NodeList<'a> = (&'a [PenNode], &'a [Arc<PenNode>]);
+
+/// Match every list's nodes against its earlier ones: workers pull
+/// top-level nodes one at a time from a shared counter (boards differ
+/// wildly in size, so fixed chunks would leave cores idle) and match each
+/// with [`reuse_or_clone`], the same rule `share_children` uses.
+///
+/// The calling thread works the queue too, so a helper the OS refuses to
+/// start only costs speed: the capture still completes on the UI thread
+/// instead of panicking there. It works alone for `solo` first.
+#[cfg(not(target_arch = "wasm32"))]
+fn share_lists_on_workers(
+    lists: &[NodeList<'_>],
+    workers: usize,
+    solo: std::time::Duration,
+) -> Vec<Vec<Arc<PenNode>>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::OnceLock;
+
     // Id-keyed fallback maps, built on first miss like `share_children`'s,
     // so an unchanged document never hashes its ids.
     let by_id: Vec<OnceLock<HashMap<&str, &Arc<PenNode>>>> =
@@ -492,10 +613,11 @@ pub(crate) fn capture_on_workers(
         .collect();
     let results: Vec<OnceLock<Arc<PenNode>>> = slots.iter().map(|_| OnceLock::new()).collect();
     let next = AtomicUsize::new(0);
-    let work = || loop {
+    // Match one top-level node; `false` once none is left.
+    let step = || {
         let k = next.fetch_add(1, Ordering::Relaxed);
         let Some(&(l, i)) = slots.get(k) else {
-            break;
+            return false;
         };
         let (current, prev) = lists[l];
         let node = &current[i];
@@ -506,31 +628,34 @@ pub(crate) fn capture_on_workers(
                 .copied()
         });
         let _ = results[k].set(shared);
+        true
     };
-    std::thread::scope(|scope| {
-        for _ in 1..workers.min(slots.len()) {
-            // A refused spawn leaves its share to the others.
-            let _ = std::thread::Builder::new()
-                .stack_size(crate::nesting_depth::DOCUMENT_STACK_BYTES)
-                .spawn_scoped(scope, work);
-        }
-        work();
-    });
+    let work = || while step() {};
+    let started = std::time::Instant::now();
+    let mut more = true;
+    while more && started.elapsed() < solo {
+        more = step();
+    }
+    if more {
+        let left = slots.len().saturating_sub(next.load(Ordering::Relaxed));
+        std::thread::scope(|scope| {
+            for _ in 1..workers.min(left) {
+                // A refused spawn leaves its share to the others.
+                let _ = std::thread::Builder::new()
+                    .stack_size(crate::document_copy::WORKER_STACK)
+                    .spawn_scoped(scope, work);
+            }
+            work();
+        });
+    }
     let mut results = results.into_iter().map(|slot| {
         slot.into_inner()
             .expect("every slot is filled before the scope ends")
     });
-    let mut take = |len: usize| results.by_ref().take(len).collect::<Vec<_>>();
-    let root_children = take(lists[0].0.len());
-    let page_children = lists[1..]
+    lists
         .iter()
-        .map(|(current, _)| take(current.len()))
-        .collect();
-    SharedDoc {
-        skeleton: strip_children(doc),
-        root_children,
-        page_children,
-    }
+        .map(|(current, _)| results.by_ref().take(current.len()).collect())
+        .collect()
 }
 
 /// The anchor's `Arc` for `node` when one is deep-equal — first the one at

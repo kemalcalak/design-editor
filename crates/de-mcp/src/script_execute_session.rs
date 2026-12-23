@@ -495,7 +495,7 @@ impl ExecSession {
             tool_args.insert("pageId".to_string(), page);
         }
         let value = tool_json(
-            &super::find_empty_space_snapshot(&self.ctx.sim),
+            &super::find_empty_space_shared(self.ctx.sim.clone()),
             &tool_args,
             "FindEmptySpace",
         )?;

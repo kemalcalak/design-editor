@@ -18,7 +18,10 @@ use de_editor_core::{BuiltinAgentConfig, BuiltinAgentKind};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-use crate::chat_agent_loop::{run_anthropic_agent_loop, run_openai_agent_loop, AgentLoopConfig};
+use crate::chat_agent_loop::{
+    run_anthropic_agent_loop, run_openai_agent_loop, send_openai_request, AgentLoopConfig,
+    OpenAiTarget, StreamUsage,
+};
 use crate::chat_canvas_tools::MAX_TOOL_TURNS;
 use crate::chat_runtime::{resolved_skill_preamble, shared_runtime, BlockingRecvIter};
 
@@ -36,7 +39,7 @@ pub use de_chat_agent::chat_builtin_http::BuiltinHttpError;
 
 pub(crate) use crate::chat_builtin_http_wire::{
     normalize_provider_base_url, parse_anthropic_sse_data, parse_openai_sse_data,
-    provider_endpoint, pump_sse_response,
+    provider_endpoint, pump_sse_response, UsageWire,
 };
 // `apply_reasoning_wire_control` is public so the headless benchmark harness
 // (de-smoke) builds its request body through the SAME entry point the live
@@ -76,8 +79,8 @@ pub struct ConfiguredBuiltinProvider {
     /// caps (`DESIGN_LOOP_MAX_TURNS` when `finalize_on_exit`, else
     /// `MAX_TOOL_TURNS`); the headless `run_design_agent` tool sets it.
     max_turns_override: Option<usize>,
-    /// Optional run-wide token meter the agent loop adds each request's
-    /// reported usage to (the headless design agent's report).
+    /// Optional token meter every request's reported usage is added to (the
+    /// chat reply's readout, the headless design agent's report).
     usage_meter: Option<Arc<de_ai::chat_usage::UsageMeter>>,
 }
 
@@ -198,8 +201,8 @@ impl ConfiguredBuiltinProvider {
         &self.model
     }
 
-    /// Add every agent-loop request's reported token usage to `meter`.
-    /// Only the tool-executing loop reports; plain streaming turns do not.
+    /// Add every request's reported token usage to `meter`, with or without
+    /// tools.
     pub fn with_usage_meter(mut self, meter: Arc<de_ai::chat_usage::UsageMeter>) -> Self {
         self.usage_meter = Some(meter);
         self
@@ -469,15 +472,18 @@ async fn run_openai_chat(
     // mutation is shared with the agent loop so the two paths stay identical.
     apply_reasoning_wire_control(&mut body, &provider.model, disable_thinking);
     let client = provider.dial_client(&url).await?;
-    let resp = send_with_backoff(
-        "openai-compatible",
-        &url,
-        provider.max_retries,
-        provider.min_gap,
-        || client.post(&url).bearer_auth(&provider.api_key).json(&body),
-    )
-    .await?;
-    pump_sse_response(resp, tx, parse_openai_sse_data).await
+    let meter = provider.usage_meter.as_deref();
+    let target = OpenAiTarget {
+        client: &client,
+        url: &url,
+        api_key: &provider.api_key,
+        model: &provider.model,
+        max_retries: provider.max_retries,
+        min_gap: provider.min_gap,
+    };
+    let mut stream_usage = StreamUsage::new(&url, &provider.model);
+    let resp = send_openai_request(target, &mut body, &mut stream_usage, meter).await?;
+    pump_sse_response(resp, tx, parse_openai_sse_data, UsageWire::OPENAI, meter).await
 }
 
 async fn run_anthropic_chat(
@@ -521,8 +527,21 @@ async fn run_anthropic_chat(
                 .json(&body)
         },
     )
-    .await?;
-    pump_sse_response(resp, tx, parse_anthropic_sse_data).await
+    .await
+    .inspect_err(|_| {
+        // A refused request is still a request of this turn (no usage).
+        if let Some(meter) = &provider.usage_meter {
+            meter.record(Default::default());
+        }
+    })?;
+    pump_sse_response(
+        resp,
+        tx,
+        parse_anthropic_sse_data,
+        UsageWire::ANTHROPIC,
+        provider.usage_meter.as_deref(),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -532,3 +551,7 @@ mod tests;
 #[cfg(test)]
 #[path = "chat_builtin_http_cancellation_tests.rs"]
 mod cancellation_tests;
+
+#[cfg(test)]
+#[path = "chat_builtin_http_usage_tests.rs"]
+mod usage_tests;

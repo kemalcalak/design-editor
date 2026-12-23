@@ -82,6 +82,31 @@ impl TokenUsage {
         }
     }
 
+    /// Fold the usage one OpenAI-compatible stream chunk carries, if any,
+    /// into this request's counts. True when the chunk carried usage.
+    pub fn merge_openai_event(&mut self, chunk: &Value) -> bool {
+        let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) else {
+            return false;
+        };
+        self.merge_latest(Self::from_openai(usage));
+        true
+    }
+
+    /// The same for one Anthropic stream event: input tokens arrive in
+    /// `message_start`, the output total in `message_delta`.
+    pub fn merge_anthropic_event(&mut self, event: &Value) -> bool {
+        let usage = match event.get("type").and_then(Value::as_str) {
+            Some("message_start") => event.pointer("/message/usage"),
+            Some("message_delta") => event.get("usage"),
+            _ => None,
+        };
+        let Some(usage) = usage else {
+            return false;
+        };
+        self.merge_latest(Self::from_anthropic(usage));
+        true
+    }
+
     /// Fold a later report for the SAME request into this one: a count the
     /// later event carries replaces the earlier one (Anthropic's
     /// `message_delta` repeats the running output total).

@@ -18,6 +18,8 @@ pub mod agent_permission_classify;
 mod boolean_export_tests;
 pub mod brand_catalog;
 pub mod builtin_model_discovery;
+#[doc(hidden)]
+pub mod call_phases;
 pub mod chat_agent_loop;
 pub mod chat_attachment;
 pub mod chat_attachment_load;

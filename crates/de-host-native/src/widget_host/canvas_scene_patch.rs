@@ -31,7 +31,7 @@ impl WidgetHostNative {
     ) {
         let id = self.editor_state.selection.anchor.clone();
         if patchable && patch_scene_bounds(&mut self.layout_scene, &id, bounds) {
-            self.finish_incremental_scene_patch();
+            self.finish_incremental_scene_patch(&id);
         } else {
             self.invalidate_live_scene_for_rebuild();
         }
@@ -42,7 +42,7 @@ impl WidgetHostNative {
     pub(in crate::widget_host) fn finish_live_rotation_update(&mut self, rotation: f32) {
         let id = self.editor_state.selection.anchor.clone();
         if patch_scene_rotation(&mut self.layout_scene, &id, rotation) {
-            self.finish_incremental_scene_patch();
+            self.finish_incremental_scene_patch(&id);
         } else {
             self.invalidate_live_scene_for_rebuild();
         }
@@ -50,12 +50,13 @@ impl WidgetHostNative {
 
     /// Reconcile an incrementally patched gesture against the canonical tree.
     pub(in crate::widget_host) fn invalidate_live_scene_for_rebuild(&mut self) {
-        self.scene_cache.invalidate();
+        self.scene_cache.recheck();
         self.mark_dirty();
     }
 
-    fn finish_incremental_scene_patch(&mut self) {
-        self.scene_cache.invalidate();
+    fn finish_incremental_scene_patch(&mut self, id: &NodeId) {
+        self.scene_cache
+            .scene_patched(&self.layout_scene, &[id.as_str()]);
         self.editor_state_dirty = false;
         self.layout_transition = None;
         self.drop_pan_cache();

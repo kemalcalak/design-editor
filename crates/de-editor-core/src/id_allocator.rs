@@ -34,6 +34,14 @@ pub trait IdAllocator {
     /// Existing candidates are skipped. No fallback id is produced when the
     /// counter is exhausted.
     fn allocate(&mut self, taken: &mut HashSet<NodeId>) -> Result<NodeId, IdAllocError>;
+
+    /// Whether every id this allocator hands out is above all `n{counter}`
+    /// ids of the document it was made for, so none can be in use there.
+    /// Only while that document is unchanged; see
+    /// [`crate::EditorState::ids_to_avoid`].
+    fn is_above_document(&self) -> bool {
+        false
+    }
 }
 
 /// Session-storable document allocator policy.
@@ -44,6 +52,8 @@ pub trait IdAllocator {
 pub enum DocumentIdAllocator {
     /// Historical standalone `n{counter}` allocation.
     Sequential(SequentialIdAllocator),
+    /// [`Self::Sequential`], started above the document for one command.
+    AboveDocument(SequentialIdAllocator),
 }
 
 impl DocumentIdAllocator {
@@ -60,7 +70,9 @@ impl DocumentIdAllocator {
     /// Counter that will be considered by the next allocation attempt.
     pub const fn next_counter(&self) -> u64 {
         match self {
-            Self::Sequential(allocator) => allocator.next_counter(),
+            Self::Sequential(allocator) | Self::AboveDocument(allocator) => {
+                allocator.next_counter()
+            }
         }
     }
 }
@@ -68,8 +80,14 @@ impl DocumentIdAllocator {
 impl IdAllocator for DocumentIdAllocator {
     fn allocate(&mut self, taken: &mut HashSet<NodeId>) -> Result<NodeId, IdAllocError> {
         match self {
-            Self::Sequential(allocator) => allocator.allocate(taken),
+            Self::Sequential(allocator) | Self::AboveDocument(allocator) => {
+                allocator.allocate(taken)
+            }
         }
+    }
+
+    fn is_above_document(&self) -> bool {
+        matches!(self, Self::AboveDocument(_))
     }
 }
 
@@ -151,18 +169,24 @@ pub fn collect_document_ids(doc: &PenDocument) -> HashSet<NodeId> {
     ids
 }
 
-/// First standalone counter above every canonical `n{counter}` id.
+/// First standalone counter above every canonical `n{counter}` id (1 when
+/// the document holds none).
 pub fn next_sequential_counter(doc: &PenDocument) -> Result<u64, IdAllocError> {
-    let mut max = None;
-    for id in collect_document_ids(doc) {
-        if let Some(counter) = crate::walkers::parse_n_id(id.as_str()) {
-            max = Some(max.map_or(counter, |current: u64| current.max(counter)));
-        }
-    }
-    match max {
-        Some(max) => max.checked_add(1).ok_or(IdAllocError::CounterExhausted),
-        None => Ok(1),
-    }
+    // Every `apply` starts here, so walk for the maximum only: collecting the
+    // ids first hashed every id of the document for each command.
+    let pages = doc.pages.iter().flatten();
+    let page_max = pages
+        .clone()
+        .filter_map(|page| crate::walkers::parse_n_id(page.id.as_str()))
+        .max()
+        .unwrap_or(0);
+    pages
+        .flat_map(|page| page.children.iter())
+        .chain(&doc.children)
+        .map(crate::walkers::max_id_walk)
+        .fold(page_max, u64::max)
+        .checked_add(1)
+        .ok_or(IdAllocError::CounterExhausted)
 }
 
 #[cfg(test)]

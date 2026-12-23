@@ -51,7 +51,7 @@ fn dragging_a_selection_with_a_locked_node_does_not_drift_it_in_the_scene() {
 fn incremental_drag_then_doc_restored_to_cached_value_rebuilds_the_scene() {
     // The incremental drag patches `layout_scene` without updating the scene
     // cache. If the doc later returns to the cached build's value (e.g. undo, or
-    // dirty flipping mid-drag), `maybe_rebuild` must NOT skip and leave the stale
+    // dirty flipping mid-drag), `refresh` must NOT skip and leave the stale
     // patch on screen — the incremental path invalidates the cache to prevent it.
     let mut host = WidgetHostNative::new();
     seed(

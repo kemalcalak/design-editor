@@ -88,7 +88,7 @@ impl EditorState {
         if !self.accepts_children(target_parent, 1) {
             return Ok(false);
         }
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let new_id = allocator.allocate(&mut taken)?;
         let Some(mut node) = build_leaf_node(kind, new_id.as_str(), name, x, y, width, height)
         else {
@@ -465,7 +465,7 @@ impl EditorState {
             return Ok(false);
         }
         // Allocate fresh ids for the whole incoming forest.
-        let mut taken: HashSet<NodeId> = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let mut nodes = nodes;
         let replacement = crate::command_root_replace::prepare_root_frame_replacement(
             self.active_children(),

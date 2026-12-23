@@ -183,6 +183,9 @@ impl EditorState {
         // Sub-command history pushes clear the redo stack; park it so a
         // rolled-back batch restores redo intact. O(1) move, no clone.
         let saved_future = std::mem::take(&mut self.history.future);
+        // One undo step and one id collection for the whole batch.
+        let nested = self.in_write_run();
+        self.begin_write_run();
         for cmd in commands {
             let outcome = self.apply_with_allocator(cmd, allocator);
             if !matches!(&outcome, Ok(true)) {
@@ -201,12 +204,14 @@ impl EditorState {
                 // restored document no longer carries, silently skipping
                 // later merges of that key.
                 self.restore(pre);
+                self.end_batch_run(nested);
                 return outcome;
             }
         }
         // Collapse any per-sub-command history entries into one batch
         // entry, so a GUI undo reverts the whole program at once. The
         // push also clears redo — standard semantics for a new edit.
+        self.end_batch_run(nested);
         self.history.past.truncate(past_len);
         if marks_document_dirty {
             self.revision = pre.revision;
@@ -214,5 +219,15 @@ impl EditorState {
             self.history_push_past(pre);
         }
         Ok(true)
+    }
+
+    /// Close the run a batch opened; an outer one (a simulation) stays open
+    /// and collects its ids again.
+    fn end_batch_run(&mut self, nested: bool) {
+        if nested {
+            self.forget_known_ids();
+        } else {
+            self.write_run = None;
+        }
     }
 }

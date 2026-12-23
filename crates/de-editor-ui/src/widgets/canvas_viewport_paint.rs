@@ -46,7 +46,7 @@ use mask::paint_child_siblings;
 #[path = "canvas_viewport_layer_bounds.rs"]
 mod layer_bounds;
 use layer_bounds::{
-    node_composite_layer_bounds, sibling_mask_layer_bounds, subtree_intersects_cull,
+    cull_subtree, node_composite_layer_bounds, sibling_mask_layer_bounds, CullTest,
 };
 
 #[path = "canvas_viewport_paint_video_badge.rs"]
@@ -130,7 +130,9 @@ fn paint_node_inner<'a>(
     transforms: &mut Vec<OverlayTransform>,
     parent_hovered: bool,
 ) -> PaintNodeHits<'a> {
+    let inside_parent = options.inside_cull.get();
     let mut hits = paint_node_body(cx, node, options, transforms, parent_hovered);
+    options.inside_cull.set(inside_parent);
     if node.clip_content && options.hovered == Some(node.id.as_str()) {
         hits.clip_child_hints_to_hover();
     }
@@ -226,16 +228,19 @@ fn paint_node_body<'a>(
     // Viewport culling — skip a complete off-screen subtree, not only leaves.
     // Open containers include overflowing descendants; transforms, strokes,
     // shadows, and blur use the same conservative bounds as save layers.
-    if !subtree_intersects_cull(
+    let cull_test = cull_subtree(
         node,
         viewport_origin,
         zoom,
         cull,
         options.hidden,
         transforms,
-    ) {
+        options.inside_cull.get(),
+    );
+    if cull_test == CullTest::Outside {
         return PaintNodeHits::default();
     }
+    options.inside_cull.set(cull_test == CullTest::Inside);
     let dpi_scale = cx.backend.dpi_scale();
     // Sub-pixel LOD: a leaf under ~3/4 of a device pixel contributes
     // nothing visible, but its fill/stroke/clip ops still reach the
@@ -415,21 +420,14 @@ fn paint_node_body<'a>(
                 if paint_fill_layers(cx, node, world_rect, zoom) {
                     // Container stroke is deferred until after its children.
                 } else if let Some(src) = node.image_src.as_deref() {
-                    paint_image_node_without_stroke(
-                        cx,
-                        node,
-                        world_rect,
-                        zoom,
-                        src,
-                        !options.mask_source,
-                    );
+                    paint_image_node_without_stroke(cx, node, world_rect, zoom, src);
                 } else {
                     paint_node_fill(cx, node, world_rect, zoom, node.fill);
                 }
             } else if paint_fill_layers_then_stroke(cx, node, world_rect, zoom) {
                 // painted
             } else if let Some(src) = node.image_src.as_deref() {
-                paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                paint_image_node(cx, node, world_rect, zoom, src);
             } else {
                 paint_fill_then_stroke(cx, node, world_rect, zoom, node.fill);
             }
@@ -549,14 +547,7 @@ fn paint_node_body<'a>(
                     if paint_fill_layers(cx, node, world_rect, zoom) {
                         // Container stroke is deferred until after its children.
                     } else if let Some(src) = node.image_src.as_deref() {
-                        paint_image_node_without_stroke(
-                            cx,
-                            node,
-                            world_rect,
-                            zoom,
-                            src,
-                            !options.mask_source,
-                        );
+                        paint_image_node_without_stroke(cx, node, world_rect, zoom, src);
                     } else {
                         paint_node_fill(cx, node, world_rect, zoom, node.fill);
                     }
@@ -568,7 +559,7 @@ fn paint_node_body<'a>(
                     // `src` is carried, paint the bitmap; the grey `fill`
                     // remains as the placeholder visible while the decoder
                     // is missing the bytes (corrupt URL / unsupported codec).
-                    paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                    paint_image_node(cx, node, world_rect, zoom, src);
                 } else {
                     paint_fill_then_stroke(cx, node, world_rect, zoom, node.fill);
                 }
@@ -609,7 +600,7 @@ fn paint_node_body<'a>(
                 // ellipse silhouette via skia's `clip_oval`-style
                 // approximation (no native clip_oval on the trait, so
                 // fall back to the rect-clip path the painter has).
-                paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                paint_image_node(cx, node, world_rect, zoom, src);
                 stroke_paint::paint_oval_stroke(cx, node, world_rect, zoom);
             } else {
                 paint_ellipse(cx, node, world_rect, zoom);
@@ -643,7 +634,7 @@ fn paint_node_body<'a>(
                 // by the stroke. A perfect clip-to-polygon path lands when
                 // `RenderBackend` grows a polygon-clip primitive.
                 if let Some(src) = node.image_src.as_deref() {
-                    paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                    paint_image_node(cx, node, world_rect, zoom, src);
                 } else if let Some(fill) = node.fill {
                     cx.backend.fill_polygon(&pts, fill);
                 }
