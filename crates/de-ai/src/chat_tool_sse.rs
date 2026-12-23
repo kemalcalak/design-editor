@@ -91,9 +91,7 @@ impl OpenAiToolCollector {
         }
         // The usage chunk usually arrives with an empty `choices` array, so
         // read it before the choice lookup below returns early.
-        if let Some(usage) = value.get("usage").filter(|usage| usage.is_object()) {
-            self.usage.merge_latest(TokenUsage::from_openai(usage));
-        }
+        self.usage.merge_openai_event(&value);
         let Some(choice) = value
             .get("choices")
             .and_then(Value::as_array)
@@ -205,13 +203,8 @@ impl AnthropicToolCollector {
         let Ok(value) = serde_json::from_str::<Value>(data) else {
             return Vec::new();
         };
+        self.usage.merge_anthropic_event(&value);
         match value.get("type").and_then(Value::as_str).unwrap_or("") {
-            "message_start" => {
-                if let Some(usage) = value.pointer("/message/usage") {
-                    self.usage.merge_latest(TokenUsage::from_anthropic(usage));
-                }
-                Vec::new()
-            }
             "content_block_start" => {
                 let index = value.get("index").and_then(Value::as_u64).unwrap_or(0);
                 let block = value.get("content_block");
@@ -283,9 +276,6 @@ impl AnthropicToolCollector {
             "message_delta" => {
                 if let Some(reason) = value.pointer("/delta/stop_reason").and_then(Value::as_str) {
                     self.stop_reason = Some(reason.to_string());
-                }
-                if let Some(usage) = value.get("usage") {
-                    self.usage.merge_latest(TokenUsage::from_anthropic(usage));
                 }
                 Vec::new()
             }

@@ -62,7 +62,9 @@ pub fn process_message_for_file_path_arg(
 
 /// Whether [`process_message_for_file_path_arg`] would run `line` on another
 /// file than the server's own document (a `live://canvas` sentinel or the
-/// document's own path is not another file).
+/// document's own path is not another file). The live server's permission
+/// gate asks this with the same `current_path` its dispatch uses, so a call
+/// is judged on the document it runs on (#480).
 pub fn targets_another_file(current_path: Option<&Path>, line: &str) -> bool {
     !matches!(target_file_call(line, current_path), Ok(None))
 }
@@ -113,9 +115,15 @@ fn create_empty_document(path: &Path) -> Result<(), McpServeError> {
     .map_err(|e| McpServeError::Document(format!("write {}: {e}", path.display())))
 }
 
+/// Whether both name one file. A document whose file is gone (deleted or
+/// moved since it was opened) still matches its own path as written.
 fn same_path(target: &Path, current: &Path) -> bool {
     match (target.canonicalize(), current.canonicalize()) {
         (Ok(target), Ok(current)) => target == current,
+        (Err(_), Err(_)) => match (std::path::absolute(target), std::path::absolute(current)) {
+            (Ok(target), Ok(current)) => target == current,
+            _ => false,
+        },
         _ => false,
     }
 }

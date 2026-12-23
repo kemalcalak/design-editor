@@ -33,16 +33,16 @@ fn server() -> McpLiveServer {
 
 #[test]
 fn only_destructive_calls_ask() {
-    let (_, tool, args, action) = destructive_call(DELETE_CALL).expect("a delete asks");
+    let (_, tool, args, action) = destructive_call(DELETE_CALL, None).expect("a delete asks");
     assert_eq!(tool, "delete_node");
     assert!(args.contains("cta"));
     assert_eq!(action, DestructiveAction::DeleteLayer);
-    assert!(destructive_call(READ_CALL).is_none());
+    assert!(destructive_call(READ_CALL, None).is_none());
 }
 
 #[test]
 fn a_refused_call_gets_a_tool_error() {
-    let (id, ..) = destructive_call(DELETE_CALL).unwrap();
+    let (id, ..) = destructive_call(DELETE_CALL, None).unwrap();
     let declined = refused_response(&id, PermissionAnswer::Declined);
     assert!(declined.contains("declined"), "{declined}");
     assert!(declined.contains("\"id\":7"), "{declined}");
@@ -216,7 +216,7 @@ fn gate_on(
     req_tx: &Sender<UiRequest>,
     wake: &UiWake,
 ) -> ExecuteGate {
-    let (id, args) = live_execute_call(body).expect("a live execute");
+    let (id, args) = live_execute_call(body, None).expect("a live execute");
     let verdict = crate::agent_permission_classify::classify_execute(
         SharedState::copied(state),
         &args,
@@ -277,9 +277,9 @@ fn execute_with_file(file_path: &str) -> String {
 #[test]
 fn an_execute_aimed_at_another_file_asks_before_the_lock() {
     let other = execute_with_file("/tmp/x.de");
-    assert!(destructive_call(&other).is_some());
-    assert!(live_execute_call(&other).is_none());
-    assert!(destructive_call(&execute_body("Delete('a')")).is_none());
+    assert!(destructive_call(&other, None).is_some());
+    assert!(live_execute_call(&other, None).is_none());
+    assert!(destructive_call(&execute_body("Delete('a')"), None).is_none());
 }
 
 #[test]
@@ -287,11 +287,11 @@ fn an_execute_on_the_live_canvas_is_asked_about_once() {
     for sentinel in ["live://canvas", "live://canvas/current"] {
         let body = execute_with_file(sentinel);
         assert!(
-            destructive_call(&body).is_none(),
+            destructive_call(&body, None).is_none(),
             "{sentinel}: not before the lock"
         );
         assert!(
-            live_execute_call(&body).is_some(),
+            live_execute_call(&body, None).is_some(),
             "{sentinel}: by its dry run"
         );
     }

@@ -1,6 +1,8 @@
 use super::*;
 use crate::layout_scene::NodeKind;
-use crate::{ImageAdjustments, ImageBlendMode, ImageDrawMode, Point2D, RenderBackend, TextLayout};
+use crate::{
+    Color, ImageAdjustments, ImageBlendMode, ImageDrawMode, Point2D, RenderBackend, TextLayout,
+};
 
 #[derive(Default)]
 struct ImageRadiusCaptureBackend {
@@ -98,7 +100,6 @@ fn image_fill_uses_per_corner_clip_instead_of_scalar_radius() {
         Rect::xywh(0.0, 0.0, 100.0, 50.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
 
     assert_eq!(backend.clips, vec![[8.0, 0.0, 8.0, 0.0]]);
@@ -124,7 +125,6 @@ fn image_fill_forwards_figma_transform_to_backend() {
         Rect::xywh(0.0, 0.0, 375.0, 490.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
 
     assert_eq!(backend.image_transforms, vec![Some(transform)]);
@@ -147,7 +147,6 @@ fn tile_fill_forwards_source_size_scale_and_zoom() {
         Rect::xywh(0.0, 0.0, 220.0, 220.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
     assert_eq!(backend.image_original_sizes, vec![Some([4096.0, 2048.0])]);
     assert_eq!(backend.image_tile_scales, vec![0.38618907]);
@@ -161,7 +160,6 @@ fn tile_fill_forwards_source_size_scale_and_zoom() {
         Rect::xywh(0.0, 0.0, 220.0, 220.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
     assert_eq!(
         backend.image_original_sizes,
@@ -178,7 +176,6 @@ fn tile_fill_forwards_source_size_scale_and_zoom() {
         Rect::xywh(0.0, 0.0, 440.0, 440.0),
         2.0,
         "data:image/png;base64,QUJD",
-        true,
     );
     assert_eq!(backend.image_original_sizes[2], Some([4096.0, 2048.0]));
     assert!((backend.image_tile_scales[2] - 0.77237814).abs() < f32::EPSILON);
@@ -201,7 +198,6 @@ fn tile_fill_ignores_transform_for_decode_but_forwards_it_to_draw() {
         Rect::xywh(0.0, 0.0, 220.0, 220.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
 
     assert_eq!(
@@ -227,7 +223,6 @@ fn image_node_forwards_blend_mode_to_backend() {
         Rect::xywh(0.0, 0.0, 100.0, 50.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
 
     assert_eq!(backend.image_blend_modes, vec![ImageBlendMode::Multiply]);
@@ -291,7 +286,6 @@ fn undecoded_image_is_queued_without_drawing_encoded_bytes() {
         Rect::xywh(0.0, 0.0, 100.0, 50.0),
         1.0,
         "data:image/png;base64,QUJD",
-        true,
     );
 
     assert!(backend.image_transforms.is_empty());

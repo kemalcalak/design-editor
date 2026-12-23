@@ -48,7 +48,7 @@ pub(super) struct LiveShared {
     kit_catalog: Mutex<Arc<KitToolCatalog>>,
     /// The file the open document is bound to, as the host last said
     /// ([`LiveUiSide::document_path`]): where pen.dev's pathless `save`
-    /// writes (#392).
+    /// writes (#392), and which `filePath` means the live canvas (#480).
     document_path: Mutex<Option<PathBuf>>,
     next_request: AtomicU64,
     /// The connections' owned document, kept through a burst of calls.
