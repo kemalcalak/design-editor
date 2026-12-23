@@ -31,12 +31,21 @@ impl std::io::Write for MockStream {
 /// Serve one JSON-RPC `body` and return the response body, or panic with
 /// the whole HTTP response.
 fn serve(body: &str, req_tx: &Sender<UiRequest>, shared: &LiveShared) -> String {
+    serve_waking(body, req_tx, shared, &(Arc::new(|| {}) as UiWake))
+}
+
+/// [`serve`] with the hook that wakes the UI thread.
+pub(super) fn serve_waking(
+    body: &str,
+    req_tx: &Sender<UiRequest>,
+    shared: &LiveShared,
+    wake_ui: &UiWake,
+) -> String {
     let request = format!(
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     let admission = LiveAdmission::new("tok".to_string(), PORT);
-    let wake_ui: UiWake = Arc::new(|| {});
     let mut stream = MockStream {
         input: std::io::Cursor::new(request.into_bytes()),
         output: Vec::new(),
@@ -47,7 +56,7 @@ fn serve(body: &str, req_tx: &Sender<UiRequest>, shared: &LiveShared) -> String 
         &admission,
         shared,
         &AtomicBool::new(false),
-        &wake_ui,
+        wake_ui,
         &Mutex::new(None),
     )
     .expect("the request is answered on the wire");
@@ -253,8 +262,8 @@ fn a_released_lock_wakes_its_waiter() {
 
 #[test]
 fn a_page_switch_is_not_queued_behind_a_stuck_ui() {
-    // A write cannot be withdrawn once queued, so while the UI is known to
-    // be stuck it is answered busy instead of waiting the 15 s apply ack.
+    // A write waits 15 s before it is withdrawn, so while the UI is known to
+    // be stuck it is answered busy at once.
     let (req_tx, req_rx) = mpsc::channel();
     let shared = LiveShared::default();
     shared.mark_ui_stalled();
