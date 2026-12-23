@@ -2,6 +2,7 @@
 
 use super::commit::node_paint_style;
 use super::tree_position;
+use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::state::EditorState;
 use crate::walkers::{find_node, find_node_mut, find_parent_and_index, insert_into_parent};
@@ -46,6 +47,16 @@ impl EditorState {
         placed.sort_by(|a, b| a.0.cmp(&b.0));
         placed.dedup_by(|a, b| a.1 == b.1);
         if placed.len() < 2 {
+            return None;
+        }
+        // The group takes the operands' level and moves them one down.
+        let level = placed[0].0.len();
+        let fits = placed.iter().all(|(_, id)| {
+            find_node(self.active_children(), id).is_some_and(|node| {
+                check_node_depth(level + forest_depth(std::slice::from_ref(node))).is_ok()
+            })
+        });
+        if !fits {
             return None;
         }
         let parent = parent.flatten();

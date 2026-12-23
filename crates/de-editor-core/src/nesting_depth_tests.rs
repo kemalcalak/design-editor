@@ -1,6 +1,7 @@
 //! The nesting limit on every way a node tree grows (#464).
 
 use super::*;
+use crate::walkers;
 
 fn node(json: serde_json::Value) -> PenNode {
     serde_json::from_value(json).expect("test node")
@@ -220,16 +221,183 @@ fn an_svg_nested_past_the_limit_imports_nothing() {
     assert_eq!(state.import_svg(&mut next_id, &svg(20), (0.0, 0.0)), 1);
 }
 
-/// What the check adds to a write. Run with `cargo test -p de-editor-core
-/// --release depth_check_cost -- --ignored --nocapture`.
+fn frame_with(id: &str, children: Vec<PenNode>) -> PenNode {
+    let mut frame = chain(id, 1);
+    *frame.children_mut_or_insert().expect("container") = children;
+    frame
+}
+
+/// Nothing is remembered between writes, so a document that changed some
+/// other way is judged as it is now.
 #[test]
-#[ignore = "timing probe; run in release"]
-fn depth_check_cost_on_a_large_document() {
-    let roots = (0..2_000).map(|i| chain(&format!("c{i}-"), 10)).collect();
-    let state = state(roots);
-    let started = std::time::Instant::now();
-    for _ in 0..100 {
-        std::hint::black_box(document_depth(&state.doc));
-    }
-    println!("20,000 nodes: {:?} per check", started.elapsed() / 100);
+fn a_write_is_judged_by_the_tree_as_it_is_now() {
+    on_document_stack(|| {
+        let mut state = state(vec![chain("f", 2)]);
+        let grow = |state: &mut EditorState| state.apply(insert(vec![chain("x", 10)], "f2"));
+        assert!(grow(&mut state));
+
+        // Written directly, past every mutator.
+        state.doc.children = vec![frame_with("top", vec![chain("f", 2)])];
+        *state.doc.children[0].children_mut().expect("children") = chain("d", MAX_NODE_DEPTH - 3)
+            .children()
+            .cloned()
+            .map(|mut inner| {
+                inner.push(chain("side", 1));
+                inner
+            })
+            .expect("chain");
+        let deepest = format!("d{}", MAX_NODE_DEPTH - 3);
+        assert_refused(&mut state, insert(vec![chain("x", 4)], &deepest));
+
+        // Undo makes room again, redo takes it.
+        let shallow = state.doc.clone();
+        state.commit_history();
+        assert!(state.apply(insert(vec![chain("x", 3)], &deepest)));
+        let last = state.doc.clone();
+        assert!(state.undo());
+        assert_eq!(state.doc, shallow);
+        assert!(state
+            .nesting_refusal(&insert(vec![chain("y", 3)], &deepest))
+            .is_none());
+        assert!(state.redo());
+        assert_eq!(state.doc, last);
+
+        // A replaced document.
+        let mut full = EditorState::new().doc;
+        full.children = vec![chain("f", MAX_NODE_DEPTH)];
+        state.replace_document(full);
+        assert_refused(
+            &mut state,
+            insert(vec![chain("x", 1)], &format!("f{MAX_NODE_DEPTH}")),
+        );
+        let mut small = EditorState::new().doc;
+        small.children = vec![chain("f", 2)];
+        state.replace_document(small);
+        assert!(grow(&mut state));
+    });
+}
+
+#[test]
+fn the_page_a_command_names_is_the_one_measured() {
+    on_document_stack(|| {
+        let mut state = state(vec![chain("f", MAX_NODE_DEPTH)]);
+        assert!(state.add_page().is_some());
+        let pages = state.doc.pages.as_mut().expect("pages");
+        pages[0].children = vec![chain("f", MAX_NODE_DEPTH)];
+        pages[1].children = vec![chain("g", 1)];
+        let deep_page = pages[0].id.clone();
+        let deepest = format!("f{MAX_NODE_DEPTH}");
+        state.set_active_page(1);
+        let EditorCommand::InsertSubtree {
+            nodes, parent_id, ..
+        } = insert(vec![chain("x", 1)], &deepest)
+        else {
+            unreachable!()
+        };
+        assert_refused(
+            &mut state,
+            EditorCommand::InsertSubtree {
+                nodes,
+                parent_id,
+                page_id: Some(deep_page),
+            },
+        );
+    });
+}
+
+#[test]
+fn plain_fields_never_count_as_nodes() {
+    on_document_stack(|| {
+        let mut state = state(vec![chain("f", MAX_NODE_DEPTH)]);
+        let deepest = NodeId::new(format!("f{MAX_NODE_DEPTH}"));
+        let patch = |json: &str| EditorCommand::PatchNodeData {
+            node_id: deepest.clone(),
+            patch_json: json.to_string(),
+            page_id: None,
+        };
+        let fill = r##"[{"type":"linear_gradient","stops":[{"offset":0,"color":"#ffffff"}]}]"##;
+        assert!(state.apply(patch(&format!(r#"{{"fill":{fill}}}"#))));
+        // An empty list beside deep fields: the bound says maybe, the node no.
+        assert!(state.apply(patch(&format!(r#"{{"fill":{fill},"children":[]}}"#))));
+        let child = r#"[{"type":"frame","id":"in"}]"#;
+        assert_refused(&mut state, patch(&format!(r#"{{"children":{child}}}"#)));
+        assert_refused(
+            &mut state,
+            patch(&format!(r#"{{"\u0063hildren":{child}}}"#)),
+        );
+    });
+}
+
+/// Component writes build their nodes themselves; each checks them where
+/// they land.
+#[test]
+fn component_writes_stop_at_the_limit() {
+    use crate::instance_command::InstanceCommand;
+    use crate::instance_edit::InstanceEdit;
+    on_document_stack(|| {
+        let instance = |id: &str| node(serde_json::json!({"type": "ref", "id": id, "ref": "m1"}));
+        let mut master = chain("m", 3);
+        if let PenNode::Frame(frame) = &mut master {
+            frame.reusable = Some(true);
+        }
+        let mut host = chain("f", MAX_NODE_DEPTH - 1);
+        let deepest = NodeId::new(format!("f{}", MAX_NODE_DEPTH - 1));
+        walkers::find_node_mut(std::slice::from_mut(&mut host), &deepest)
+            .and_then(PenNodeExt::children_mut_or_insert)
+            .expect("deepest")
+            .push(instance("i"));
+        let mut state = EditorState::from_document({
+            let mut doc = EditorState::new().doc;
+            doc.children = vec![host, master, instance("j")];
+            doc
+        });
+        let edit = |instance: &str, edit: InstanceEdit| EditorCommand::EditInstanceDescendant {
+            instance_id: NodeId::new(instance),
+            path: "m2".into(),
+            edit,
+            page_id: None,
+        };
+        let slot = || InstanceEdit::InsertChildren {
+            nodes: vec![chain("own", 1)],
+            index: None,
+        };
+        let detach = |instance: &str| {
+            EditorCommand::Instance(Box::new(InstanceCommand::Detach {
+                node_id: NodeId::new(instance),
+                page_id: None,
+            }))
+        };
+        let before = state.doc.clone();
+        for refused in [edit("i", slot()), detach("i")] {
+            assert!(!state.apply(refused));
+            assert_eq!(state.doc, before);
+        }
+        // Styling the same instance adds no level, and higher up all fit.
+        let style = InstanceEdit::Patch {
+            patch_json: r##"{"fill":[{"type":"solid","color":"#112233"}]}"##.into(),
+        };
+        assert!(state.apply(edit("i", style)));
+        assert!(state.apply(edit("j", slot())));
+        assert!(state.apply(detach("j")));
+    });
+}
+
+#[test]
+fn an_svg_below_a_deep_parent_is_refused_whole() {
+    on_document_stack(|| {
+        let mut state = state(vec![chain("f", MAX_NODE_DEPTH - 1)]);
+        let import = |parent: usize| EditorCommand::ImportSvg {
+            svg: r#"<svg viewBox="0 0 9 9"><rect width="4" height="4"/></svg>"#.into(),
+            x: 0,
+            y: 0,
+            target_parent: NodeId::new(format!("f{parent}")),
+            page_id: None,
+        };
+        let before = state.doc.clone();
+        let undo = state.history.past.len();
+        assert!(!state.apply(import(MAX_NODE_DEPTH - 1)));
+        assert_eq!(state.doc, before);
+        assert_eq!(state.history.past.len(), undo);
+        assert!(state.apply(import(MAX_NODE_DEPTH - 2)));
+    });
 }

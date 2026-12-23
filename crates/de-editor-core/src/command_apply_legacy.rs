@@ -15,10 +15,19 @@ impl EditorState {
         cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,
     ) -> Result<bool, IdAllocError> {
-        let guard = self.nesting_guard(&cmd);
-        let applied = self.apply_unguarded(cmd, allocator)?;
-        let refused = applied && guard.is_some_and(|guard| self.refuse_deep_nesting(guard));
-        Ok(applied && !refused)
+        // Each command checks the nesting limit where it places its nodes;
+        // the backstop for one that forgets is that every test measures the
+        // document around it.
+        #[cfg(test)]
+        let before = crate::nesting_depth::document_depth(&self.doc);
+        let applied = self.apply_unguarded(cmd, allocator);
+        #[cfg(test)]
+        assert!(
+            crate::nesting_depth::document_depth(&self.doc)
+                <= before.max(crate::nesting_depth::MAX_NODE_DEPTH),
+            "a command nested the document past the limit"
+        );
+        applied
     }
 
     /// Apply one command with the historical sequential document id policy.

@@ -44,16 +44,11 @@ impl EditorState {
                 )
             })
             .flatten();
-        if parent_id.is_real() {
-            // Accept any container (matches `cmd_insert_subtree`), including an
-            // empty one whose `children` is still `None` — the insert below
-            // initializes it via `children_mut()` (`get_or_insert_with`). Using
-            // `children().is_some()` here would wrongly REJECT a valid insert
-            // under an empty Frame/Group.
-            match walkers::find_node(self.active_children(), parent_id) {
-                Some(parent) if parent.is_container() => {}
-                _ => return false,
-            }
+        // Accept any container (matches `cmd_insert_subtree`), including an
+        // empty one whose `children` is still `None` — the insert below
+        // initializes it via `children_mut()` (`get_or_insert_with`).
+        if !self.accepts_children(parent_id, crate::nesting_depth::forest_depth(&nodes)) {
+            return false;
         }
 
         let mut live = self.collect_node_ids();

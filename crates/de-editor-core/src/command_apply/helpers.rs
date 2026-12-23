@@ -179,15 +179,17 @@ pub(super) fn apply_import_svg_on_active_page(
     target_parent: &NodeId,
     allocator: &mut dyn crate::IdAllocator,
 ) -> Result<bool, crate::IdAllocError> {
+    let mut parent_level = 0;
     if target_parent.is_real() {
-        match find_node(state.active_children(), target_parent) {
-            Some(parent) if parent.is_container() => {}
+        match crate::nesting_depth::locate(state.active_children(), target_parent) {
+            Some((parent, level)) if parent.is_container() => parent_level = level,
             _ => return Ok(false),
         }
     }
     // `import_svg` pushes its own history snapshot when it inserts ≥ 1
     // node.
-    let count = state.import_svg_with_allocator(allocator, svg, (x as f64, y as f64))?;
+    let count =
+        state.import_svg_at_level(allocator, svg, (x as f64, y as f64), None, parent_level)?;
     if count == 0 {
         return Ok(false);
     }

@@ -222,6 +222,9 @@ fn replace_or_insert_component_master(
     allocator: &mut dyn IdAllocator,
 ) -> Result<bool, IdAllocError> {
     let id = NodeId::new(master_id);
+    if !state.fits_in_place_of(&id, &root) {
+        return Ok(false);
+    }
     if replace_node_in_doc(&mut state.doc, &id, root.clone()) {
         return Ok(true);
     }
@@ -318,6 +321,9 @@ fn remove_subtree_ids_from_taken(node: &PenNode, taken: &mut HashSet<NodeId>) {
 
 fn replace_or_insert_screen(state: &mut EditorState, screen_id: &str, root: PenNode) -> bool {
     let id = NodeId::new(screen_id);
+    if !state.fits_in_place_of(&id, &root) {
+        return false;
+    }
     if replace_node_in_doc(&mut state.doc, &id, root.clone()) {
         return true;
     }

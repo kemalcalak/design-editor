@@ -2,9 +2,15 @@
 //!
 //! The loader refuses a source that nests deeper than
 //! [`MAX_NODE_DEPTH`], so a write must not make one: the file it saved
-//! would not open again. [`EditorState::apply_with_allocator`] checks every
-//! command here, and the canvas edits that bypass it (drops, grouping,
-//! paste, generation inserts) ask [`EditorState::fits_under`] first.
+//! would not open again. A write adds nodes below one node, so it is
+//! checked there: the level of that node plus the height of what it brings.
+//! The level comes from the lookup that finds the node anyway
+//! ([`locate`]), in the live tree. Nothing about the document's depth is
+//! cached (`EditorState::doc` is public and written from many places, so a
+//! cache could go stale) and nothing walks the document only for this.
+//!
+//! The crate's own tests also measure the whole document around every
+//! command, so a write that forgets to ask fails there.
 //!
 //! Nothing here recurses: a check that needs stack in proportion to the
 //! depth would fail on exactly the trees it is for.
@@ -14,11 +20,8 @@ pub use de_util::nesting_depth::{
 };
 
 use crate::command::EditorCommand;
-use crate::history::EditorSnapshot;
-use crate::id_allocator::{DocumentIdAllocator, IdAllocError, IdAllocator};
-use crate::instance_edit::InstanceEdit;
+use crate::command_apply::command_page_index;
 use crate::node_id::NodeId;
-use crate::path_ops::PathCommand;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
 use jian_ops_schema::node::PenNode;
@@ -55,201 +58,74 @@ pub fn check_document(doc: &PenDocument) -> Result<(), NestingDepthError> {
     check_node_depth(document_depth(doc))
 }
 
-/// Node levels inside an instance's `descendants`: a replacement node and
-/// each `children` list below it are two JSON levels apart.
+/// Node levels inside an instance's `descendants`. An entry that holds nodes
+/// is one level and each `children` list below it one more, which is two
+/// brackets per level as in the plain tree. An entry that only overrides
+/// fields adds none, so styling an instance never nests it deeper.
 fn override_levels(node: &PenNode) -> usize {
     let PenNode::Ref(instance) = node else {
         return 0;
     };
     let mut deepest = 0;
-    let mut pending: Vec<(&Value, usize)> = instance
-        .descendants
-        .iter()
-        .flat_map(|map| map.values())
-        .map(|value| (value, 1))
-        .collect();
-    while let Some((value, level)) = pending.pop() {
-        match value {
-            Value::Object(fields) => {
-                deepest = deepest.max(level + 1);
-                pending.extend(fields.values().map(|v| (v, level + 1)));
-            }
-            Value::Array(items) => {
-                deepest = deepest.max(level + 1);
-                pending.extend(items.iter().map(|v| (v, level + 1)));
-            }
-            _ => {}
+    let entries = instance.descendants.iter().flat_map(|map| map.values());
+    let mut pending: Vec<(&Value, usize)> = entries.map(|entry| (entry, 1)).collect();
+    while let Some((node, level)) = pending.pop() {
+        let children = node.get("children").and_then(Value::as_array);
+        let nested = node.get("descendants").and_then(Value::as_object);
+        // A bare field override is no node; a replacement names its type.
+        if children.is_some() || nested.is_some() || node.get("type").is_some() {
+            deepest = deepest.max(level);
         }
+        pending.extend(children.into_iter().flatten().map(|n| (n, level + 1)));
+        pending.extend(
+            nested
+                .into_iter()
+                .flat_map(|m| m.values())
+                .map(|n| (n, level + 1)),
+        );
     }
-    deepest / 2
+    deepest
 }
 
-/// Level of the node `id` in `nodes`; `None` when it is not there.
-fn level_of(nodes: &[PenNode], id: &NodeId) -> Option<usize> {
-    let mut pending = vec![(nodes, 1)];
-    while let Some((nodes, level)) = pending.pop() {
-        for node in nodes {
-            if node.id_str() == id.as_str() {
-                return Some(level);
-            }
-            if let Some(children) = node.children() {
-                pending.push((children, level + 1));
-            }
+/// The first node `id` in `nodes` and its level. Same order as
+/// `walkers::find_node`, so with duplicate ids it is the node a write uses.
+pub(crate) fn locate<'a>(nodes: &'a [PenNode], id: &NodeId) -> Option<(&'a PenNode, usize)> {
+    let mut open = vec![nodes.iter()];
+    while let Some(siblings) = open.last_mut() {
+        let Some(node) = siblings.next() else {
+            open.pop();
+            continue;
+        };
+        if node.id_str() == id.as_str() {
+            return Some((node, open.len()));
+        }
+        if let Some(children) = node.children() {
+            open.push(children.iter());
         }
     }
     None
 }
 
-/// Whether `nodes` may become children of `parent` in the forest `roots`
-/// without passing the nesting limit; a parent that is not there counts as
-/// the page root.
-pub(crate) fn fits_in(roots: &[PenNode], parent: &NodeId, nodes: &[PenNode]) -> bool {
-    let level = level_of(roots, parent).unwrap_or(0);
-    check_node_depth(level + forest_depth(nodes)).is_ok()
-}
-
-/// How many levels a command can add below the deepest node there is.
-enum Growth {
-    /// None: it writes fields, removes nodes, or adds a leaf at a page root.
-    Flat,
-    /// At most this many: the height of the nodes it brings.
-    Adds(usize),
-    /// At most the document's own depth: it moves or copies its nodes.
-    Doubles,
-    /// Not known before it runs: it builds nodes from a template, a
-    /// component master or markup.
-    Unknown,
-}
-
-/// Exhaustive on purpose (like `command_batch::batchable`): a new
-/// `EditorCommand` variant fails to compile here until someone says whether
-/// it can nest nodes deeper.
-fn growth(state: &EditorState, cmd: &EditorCommand) -> Growth {
-    use EditorCommand as C;
-    let json = |text: &str| json_depth(text).map_or(Growth::Unknown, |d| Growth::Adds(d / 2));
-    match cmd {
-        C::InsertNode { .. } => Growth::Adds(1),
-        C::PatchNodeData { patch_json, .. } => json(patch_json),
-        C::EditInstanceDescendant { edit, .. } => match edit {
-            InstanceEdit::Patch { patch_json } => json(patch_json),
-            // An edit deep in nested instances stores its path as levels
-            // of `descendants` too.
-            InstanceEdit::Replace { .. } | InstanceEdit::InsertChildren { .. } => Growth::Unknown,
-            InstanceEdit::Reset => Growth::Flat,
-        },
-        C::ReplaceSubtree { node, .. } => {
-            Growth::Adds(forest_depth(std::slice::from_ref(node.as_ref())))
-        }
-        C::UpsertComponent { root, .. } | C::UpsertScreen { root, .. } => {
-            Growth::Adds(forest_depth(std::slice::from_ref(root.as_ref())))
-        }
-        C::InsertSubtree { nodes, .. }
-        | C::InsertAuthoredSubtree { nodes, .. }
-        | C::InsertAuthoredSubtreePreservingRoots { nodes, .. } => {
-            Growth::Adds(forest_depth(nodes))
-        }
-        C::AddPage { children, .. } => Growth::Adds(children.as_deref().map_or(0, forest_depth)),
-        C::PasteClipboard { .. } => Growth::Adds(forest_depth(&state.clipboard)),
-        C::GroupSelected | C::Path(PathCommand::CreateBooleanGroup { .. }) => Growth::Adds(1),
-        C::MoveNode { .. } => Growth::Doubles,
-        C::CopyNode { overrides_json, .. } => match overrides_json {
-            Some(_) => Growth::Unknown,
-            None => Growth::Doubles,
-        },
-        C::Instance(_)
-        | C::ComponentSet(_)
-        | C::ConvertToInstances(_)
-        | C::CreateComponent { .. }
-        | C::InstantiateKitComponent { .. }
-        | C::AdoptSceneTemplate { .. }
-        | C::RefineDesign { .. }
-        | C::Library(_)
-        | C::ImportSvg { .. } => Growth::Unknown,
-        // Each command of a batch is applied, and checked, on its own.
-        C::Batch { .. }
-        | C::BatchInsert { .. }
-        | C::Path(_)
-        | C::ComponentProperty(_)
-        | C::SetVariableColor { .. }
-        | C::Interaction(_)
-        | C::SetActiveAxisValue { .. }
-        | C::CycleActiveAxisValue { .. }
-        | C::UpdateNode { .. }
-        | C::DeleteNode { .. }
-        | C::ReplaceNode { .. }
-        | C::SetVariableScalar { .. }
-        | C::CreateVariable { .. }
-        | C::DeleteVariable { .. }
-        | C::RenameVariable { .. }
-        | C::SetVariables { .. }
-        | C::UpsertVariables { .. }
-        | C::SetThemes { .. }
-        | C::MergeThemePreset { .. }
-        | C::MergeAppState { .. }
-        | C::SetDesignMd { .. }
-        | C::DeleteComponent { .. }
-        | C::RenameComponent { .. }
-        | C::SetActivePage { .. }
-        | C::RenamePage { .. }
-        | C::DeletePage { .. }
-        | C::DuplicatePage { .. }
-        | C::ReorderPage { .. }
-        | C::ClearSelection
-        | C::SetSelection { .. }
-        | C::SetSelectionSet { .. }
-        | C::ToggleNodeSelection { .. }
-        | C::SetViewport { .. }
-        | C::SetNodeFlag { .. }
-        | C::SetNodeFlip { .. }
-        | C::SetEllipseArc { .. }
-        | C::AddNodeEffect { .. }
-        | C::RemoveNodeEffect { .. }
-        | C::SetEffectParam { .. }
-        | C::SetEffectColor { .. }
-        | C::SetShaderUniform { .. }
-        | C::SetShaderSource { .. }
-        | C::SetActiveTool { .. }
-        | C::DuplicateSelected { .. }
-        | C::DeleteSelected
-        | C::NudgeSelected { .. }
-        | C::UngroupSelected
-        | C::ReorderSelected { .. }
-        | C::SetNodeRotation { .. }
-        | C::SetNodeText { .. }
-        | C::SetNodeCornerRadius { .. }
-        | C::SetNodeCorners { .. }
-        | C::SetNodeFontSize { .. }
-        | C::SetNodeFontWeight { .. }
-        | C::SetNodeStrokeHex { .. }
-        | C::SetNodeStrokeWidth { .. }
-        | C::SetNodeStrokeSideWidth { .. }
-        | C::SetNodeStrokeStyle { .. }
-        | C::AlignSelected { .. }
-        | C::Scale(_)
-        | C::SetNodeFillHex { .. }
-        | C::SetNodeName { .. }
-        | C::SetImageVideoSrc { .. }
-        | C::SetImageVideoPlayback { .. }
-        | C::AddImageVideo { .. }
-        | C::RemoveImageVideo { .. }
-        | C::SetNodeLayoutProp { .. }
-        | C::ReplaceFontFamily { .. }
-        | C::ReplaceAllMatchingProperties { .. }
-        | C::PromoteLegacyWidgets
-        | C::RepairDuplicateIds
-        | C::CopySelected
-        | C::CutSelected
-        | C::Undo
-        | C::Redo => Growth::Flat,
+/// Whether nodes `height` levels high may become children of `parent` in
+/// the forest `roots`. A parent that is not there passes: the write that
+/// named it refuses itself, or falls back to the page root.
+fn check_under(roots: &[PenNode], parent: &NodeId, height: usize) -> Result<(), NestingDepthError> {
+    check_node_depth(height)?;
+    if !parent.is_real() {
+        return Ok(());
     }
+    let level = locate(roots, parent).map_or(0, |(_, level)| level);
+    check_node_depth(level + height)
 }
 
-/// The state a command that may nest too deep is rolled back to.
-pub(crate) struct NestingGuard {
-    before: EditorSnapshot,
-    depth_before: usize,
-    pushes_before: u64,
-    redo: std::collections::VecDeque<EditorSnapshot>,
+/// [`check_under`] for the nodes themselves.
+pub(crate) fn fits_in(roots: &[PenNode], parent: &NodeId, nodes: &[PenNode]) -> bool {
+    check_under(roots, parent, forest_depth(nodes)).is_ok()
+}
+
+/// Whether `node` may stand at `level` in place of the node that is there.
+pub(crate) fn fits_at(level: usize, node: &PenNode) -> bool {
+    check_node_depth(level - 1 + forest_depth(std::slice::from_ref(node))).is_ok()
 }
 
 impl EditorState {
@@ -263,72 +139,253 @@ impl EditorState {
         )
     }
 
-    /// Arm the depth check for `cmd`; `None` for the usual command, which
-    /// cannot reach the limit from the depth the document has. Only the
-    /// rest pay for a snapshot.
-    pub(crate) fn nesting_guard(&mut self, cmd: &EditorCommand) -> Option<NestingGuard> {
-        let growth = growth(self, cmd);
-        if matches!(growth, Growth::Flat) {
-            return None;
+    /// Whether `parent` on the active page is a container that nodes
+    /// `height` levels high may go into; the page root (`NONE`) is one.
+    pub(crate) fn accepts_children(&self, parent: &NodeId, height: usize) -> bool {
+        if !parent.is_real() {
+            return check_node_depth(height).is_ok();
         }
-        let depth_before = document_depth(&self.doc);
-        let bound = match growth {
-            Growth::Flat => return None,
-            Growth::Adds(levels) => depth_before + levels,
-            Growth::Doubles => depth_before * 2,
-            Growth::Unknown => usize::MAX,
-        };
-        check_node_depth(bound).is_err().then(|| NestingGuard {
-            before: self.snapshot_for_history(),
-            depth_before,
-            pushes_before: self.history_push_count,
-            // A history push clears the redo stack; keep what a refused
-            // command must hand back.
-            redo: self.history.future.clone(),
+        locate(self.active_children(), parent).is_some_and(|(node, level)| {
+            node.is_container() && check_node_depth(level + height).is_ok()
         })
     }
 
-    /// Undo a command that nested the document past the limit; true when it
-    /// had to. A document already past it may still be edited, only not
-    /// made worse.
-    pub(crate) fn refuse_deep_nesting(&mut self, guard: NestingGuard) -> bool {
-        let depth = document_depth(&self.doc);
-        if check_node_depth(depth).is_ok() || depth <= guard.depth_before {
-            return false;
-        }
-        for _ in guard.pushes_before..self.history_push_count {
-            self.history.past.pop_back();
-        }
-        self.history.future = guard.redo;
-        self.restore(guard.before);
-        true
+    /// Whether `node` may take the place of the node `id`, on any page.
+    pub(crate) fn fits_in_place_of(&self, id: &NodeId, node: &PenNode) -> bool {
+        let pages = self.doc.pages.iter().flatten().map(|page| &page.children);
+        let level = pages
+            .chain([&self.doc.children])
+            .find_map(|roots| locate(roots, id))
+            .map_or(1, |(_, level)| level);
+        fits_at(level, node)
     }
 
-    /// Why `cmd`, which this document refused, did not apply: the error when
-    /// it would have nested nodes too deep, `None` for any other reason.
-    /// Replays the command on a copy, so ask only after a refusal.
+    /// The nodes of the page a command names (`None` = the active page).
+    fn command_roots(&self, page_id: Option<&str>) -> &[PenNode] {
+        let page = command_page_index(self, page_id);
+        match (self.doc.pages.as_deref(), page) {
+            (Some(pages), Some(page)) if !pages.is_empty() => {
+                pages.get(page).map_or(&[], |page| &page.children)
+            }
+            (_, Some(_)) => &self.doc.children,
+            (_, None) => &[],
+        }
+    }
+
+    /// Whether `cmd` would nest too deep, as far as the command itself
+    /// tells: what it brings and where it puts it. Names the reason of a
+    /// refusal; the write itself checks where it places its nodes.
+    ///
+    /// Exhaustive on purpose (like `command_batch::batchable`): a new
+    /// `EditorCommand` variant fails to compile here until someone says
+    /// whether it nests nodes.
+    fn check_nesting(&self, cmd: &EditorCommand) -> Result<(), NestingDepthError> {
+        use EditorCommand as C;
+        match cmd {
+            C::InsertNode {
+                target_parent,
+                page_id,
+                ..
+            } => check_under(self.command_roots(page_id.as_deref()), target_parent, 1),
+            C::InsertSubtree {
+                nodes,
+                parent_id,
+                page_id,
+            }
+            | C::InsertAuthoredSubtree {
+                nodes,
+                parent_id,
+                page_id,
+            }
+            | C::InsertAuthoredSubtreePreservingRoots {
+                nodes,
+                parent_id,
+                page_id,
+            } => check_under(
+                self.command_roots(page_id.as_deref()),
+                parent_id,
+                forest_depth(nodes),
+            ),
+            C::PatchNodeData {
+                node_id,
+                patch_json,
+                page_id,
+            } => self.check_patch(node_id, patch_json, page_id.as_deref()),
+            C::ReplaceSubtree {
+                node_id,
+                node,
+                page_id,
+                ..
+            } => {
+                let height = forest_depth(std::slice::from_ref(node.as_ref()));
+                let target = locate(self.command_roots(page_id.as_deref()), node_id);
+                check_node_depth(target.map_or(0, |(_, level)| level - 1) + height)
+            }
+            C::MoveNode {
+                node_id,
+                target_parent,
+                page_id,
+                ..
+            } => self.check_copy(node_id, target_parent, None, page_id.as_deref()),
+            C::CopyNode {
+                node_id,
+                target_parent,
+                overrides_json,
+                page_id,
+            } => self.check_copy(
+                node_id,
+                target_parent,
+                overrides_json.as_deref(),
+                page_id.as_deref(),
+            ),
+            C::AddPage { children, .. } => {
+                check_node_depth(children.as_deref().map_or(0, forest_depth))
+            }
+            // Only running them tells what they build.
+            C::EditInstanceDescendant { .. }
+            | C::Instance(_)
+            | C::InstantiateKitComponent { .. }
+            | C::ComponentSet(_)
+            | C::ConvertToInstances(_)
+            | C::UpsertComponent { .. }
+            | C::UpsertScreen { .. }
+            | C::ImportSvg { .. }
+            | C::PasteClipboard { .. }
+            | C::GroupSelected
+            | C::Path(_) => Ok(()),
+            // [`Self::nesting_refusal`] asks for each command of a batch.
+            C::Batch { .. } => Ok(()),
+            // Nodes of a loaded document (a template, a library master) at
+            // a page root, where they fit as they are.
+            C::AdoptSceneTemplate { .. } | C::Library(_) => Ok(()),
+            // These write fields, remove nodes, or add beside a node what
+            // it already holds.
+            C::BatchInsert { .. }
+            | C::RefineDesign { .. }
+            | C::CreateComponent { .. }
+            | C::ComponentProperty(_)
+            | C::SetVariableColor { .. }
+            | C::Interaction(_)
+            | C::SetActiveAxisValue { .. }
+            | C::CycleActiveAxisValue { .. }
+            | C::UpdateNode { .. }
+            | C::DeleteNode { .. }
+            | C::ReplaceNode { .. }
+            | C::SetVariableScalar { .. }
+            | C::CreateVariable { .. }
+            | C::DeleteVariable { .. }
+            | C::RenameVariable { .. }
+            | C::SetVariables { .. }
+            | C::UpsertVariables { .. }
+            | C::SetThemes { .. }
+            | C::MergeThemePreset { .. }
+            | C::MergeAppState { .. }
+            | C::SetDesignMd { .. }
+            | C::DeleteComponent { .. }
+            | C::RenameComponent { .. }
+            | C::SetActivePage { .. }
+            | C::RenamePage { .. }
+            | C::DeletePage { .. }
+            | C::DuplicatePage { .. }
+            | C::ReorderPage { .. }
+            | C::ClearSelection
+            | C::SetSelection { .. }
+            | C::SetSelectionSet { .. }
+            | C::ToggleNodeSelection { .. }
+            | C::SetViewport { .. }
+            | C::SetNodeFlag { .. }
+            | C::SetNodeFlip { .. }
+            | C::SetEllipseArc { .. }
+            | C::AddNodeEffect { .. }
+            | C::RemoveNodeEffect { .. }
+            | C::SetEffectParam { .. }
+            | C::SetEffectColor { .. }
+            | C::SetShaderUniform { .. }
+            | C::SetShaderSource { .. }
+            | C::SetActiveTool { .. }
+            | C::DuplicateSelected { .. }
+            | C::DeleteSelected
+            | C::NudgeSelected { .. }
+            | C::UngroupSelected
+            | C::ReorderSelected { .. }
+            | C::SetNodeRotation { .. }
+            | C::SetNodeText { .. }
+            | C::SetNodeCornerRadius { .. }
+            | C::SetNodeCorners { .. }
+            | C::SetNodeFontSize { .. }
+            | C::SetNodeFontWeight { .. }
+            | C::SetNodeStrokeHex { .. }
+            | C::SetNodeStrokeWidth { .. }
+            | C::SetNodeStrokeSideWidth { .. }
+            | C::SetNodeStrokeStyle { .. }
+            | C::AlignSelected { .. }
+            | C::Scale(_)
+            | C::SetNodeFillHex { .. }
+            | C::SetNodeName { .. }
+            | C::SetImageVideoSrc { .. }
+            | C::SetImageVideoPlayback { .. }
+            | C::AddImageVideo { .. }
+            | C::RemoveImageVideo { .. }
+            | C::SetNodeLayoutProp { .. }
+            | C::ReplaceFontFamily { .. }
+            | C::ReplaceAllMatchingProperties { .. }
+            | C::PromoteLegacyWidgets
+            | C::RepairDuplicateIds
+            | C::CopySelected
+            | C::CutSelected
+            | C::Undo
+            | C::Redo => Ok(()),
+        }
+    }
+
+    /// [`Self::check_nesting`] of a patch, which may bring `children`.
+    fn check_patch(
+        &self,
+        node_id: &NodeId,
+        patch_json: &str,
+        page_id: Option<&str>,
+    ) -> Result<(), NestingDepthError> {
+        let Some((node, level)) = locate(self.command_roots(page_id), node_id) else {
+            return Ok(());
+        };
+        // One that makes no node is refused for that.
+        let height = crate::command_node::patched_node(node, patch_json)
+            .map_or(0, |node| forest_depth(std::slice::from_ref(&node)));
+        check_node_depth(level - 1 + height)
+    }
+
+    /// [`Self::check_nesting`] of a move or copy of `node_id` below `parent`.
+    fn check_copy(
+        &self,
+        node_id: &NodeId,
+        parent: &NodeId,
+        overrides: Option<&str>,
+        page_id: Option<&str>,
+    ) -> Result<(), NestingDepthError> {
+        let roots = self.command_roots(page_id);
+        let Some((node, _)) = locate(roots, node_id) else {
+            return Ok(());
+        };
+        let height = match overrides {
+            None => forest_depth(std::slice::from_ref(node)),
+            Some(_) => crate::command_node::overridden_copy(node, overrides)
+                .map_or(0, |node| forest_depth(std::slice::from_ref(&node))),
+        };
+        check_under(roots, parent, height)
+    }
+
+    /// Why `cmd`, which a document like this one refused, did not apply:
+    /// the error when it would have nested nodes too deep. `None` for any
+    /// other reason, and for the commands that find out while they run. Costs
+    /// a lookup of the nodes the command names; copies no document.
     pub fn nesting_refusal(&self, cmd: &EditorCommand) -> Option<NestingDepthError> {
         let commands = match cmd {
             EditorCommand::Batch { commands } => commands.as_slice(),
             other => std::slice::from_ref(other),
         };
-        let mut copy = self.clone();
-        for cmd in commands {
-            let mut allocator = DocumentIdAllocator::sequential_for_document(&copy.doc).ok()?;
-            let depth_before = document_depth(&copy.doc);
-            let applied: Result<bool, IdAllocError> =
-                copy.apply_unguarded(cmd.clone(), &mut allocator as &mut dyn IdAllocator);
-            if !matches!(applied, Ok(true)) {
-                return None;
-            }
-            let depth = document_depth(&copy.doc);
-            if depth > depth_before {
-                if let Err(error) = check_node_depth(depth) {
-                    return Some(error);
-                }
-            }
-        }
-        None
+        commands
+            .iter()
+            .find_map(|cmd| self.check_nesting(cmd).err())
     }
 }
 
