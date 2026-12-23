@@ -6,6 +6,7 @@ use jian_scene::layout_scene::{NodeKind, SceneNode};
 
 use super::layout_overlaps::{new_overlap_warnings, overlapping_pairs, sibling_overlaps};
 use super::McpTool;
+use de_editor_core::shared_state::SharedState;
 
 fn boxed(id: &str, kind: NodeKind, x: f32, y: f32, w: f32, h: f32) -> SceneNode {
     let mut n = SceneNode::leaf(id, kind);
@@ -122,7 +123,7 @@ b=I(f, {"type":"text","name":"B","x":0,"y":20,"width":200,"height":60,"textGrowt
         node_id: de_editor_core::NodeId::new(&card),
         degrees: 0.0,
     };
-    assert!(new_overlap_warnings(&state, &touch).is_empty());
+    assert!(new_overlap_warnings(&SharedState::copied(&state), &touch).is_empty());
 }
 
 /// Laying out only the roots a write reached must name the pairs a layout of
@@ -207,7 +208,11 @@ fn narrowed_warnings_equal_two_whole_layouts() {
             .map(|(a, b)| format!("{a} overlaps {b}"))
             .collect();
         expected.sort();
-        assert_eq!(new_overlap_warnings(&state, &cmd), expected, "step {step}");
+        assert_eq!(
+            new_overlap_warnings(&SharedState::copied(&state), &cmd),
+            expected,
+            "step {step}"
+        );
         warned += expected.len();
     }
     assert!(warned >= 8, "the edits create overlaps ({warned})");

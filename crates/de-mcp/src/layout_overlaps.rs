@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use de_editor_core::root_diff::{affected_roots, AffectedPage};
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::{EditorCommand, EditorState, PenNodeExt};
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{NodeKind, SceneNode};
@@ -190,7 +191,7 @@ fn holds(ids: &HashSet<&str>, scene_id: &str) -> bool {
 /// `cmd` to `state` creates. Pairs already there are not repeated, so
 /// layers someone stacked on purpose stay quiet; `allowOverlap` skips the
 /// check.
-pub(crate) fn new_overlap_warnings(state: &EditorState, cmd: &EditorCommand) -> Vec<String> {
+pub(crate) fn new_overlap_warnings(state: &SharedState, cmd: &EditorCommand) -> Vec<String> {
     let mut trial = state.clone();
     // Nobody undoes the trial, so its lines record no steps.
     trial.begin_write_run();

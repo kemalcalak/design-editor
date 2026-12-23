@@ -97,3 +97,26 @@ fn an_idle_copy_is_let_go() {
     copy.expire_after(Duration::ZERO);
     assert!(!copy.is_kept());
 }
+
+#[test]
+fn a_trials_document_is_let_go_with_the_copy() {
+    let copy = DocumentCopy::default();
+    let mut call = copy.materialize(shared_snapshot(&mut editor(), None));
+    assert!(call.apply(rename("a-box", "p1")));
+    copy.expire_after(Duration::ZERO);
+    assert!(!copy.is_kept());
+    // This call outlived the copy: its trial comes back afterwards.
+    drop(call);
+    copy.expire_idle();
+    assert!(copy.spare.take().is_none(), "nothing keeps a spare alone");
+
+    drop(copy.materialize(shared_snapshot(&mut editor(), None)));
+    let mut call = copy.materialize(shared_snapshot(&mut editor(), None));
+    assert!(call.apply(rename("a-box", "p1")));
+    drop(call);
+    copy.expire_idle();
+    assert!(copy.is_kept(), "a burst keeps both");
+    std::thread::sleep(Duration::from_millis(2));
+    copy.expire_after(Duration::ZERO);
+    assert!(copy.spare.take().is_none());
+}

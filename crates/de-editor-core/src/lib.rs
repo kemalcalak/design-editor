@@ -228,6 +228,7 @@ pub mod shader_textures;
 pub mod shader_uniform_specs;
 pub mod shared_state;
 pub mod slide_transition;
+pub mod spare_copy;
 pub mod star_shape;
 pub mod state;
 pub mod statusbar_state;
