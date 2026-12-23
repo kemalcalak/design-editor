@@ -306,7 +306,9 @@ pub(super) fn serve_stateful(
             destructive_call, gate_execute, refused_response, request_permission, ExecuteGate,
             PermissionAnswer, PERMISSION_DEADLINE,
         };
-        if let Some((id, tool, args, action)) = destructive_call(body) {
+        if let Some((id, tool, args, action)) =
+            destructive_call(body, shared.document_path().as_deref())
+        {
             let answer =
                 request_permission(req_tx, wake_ui, tool, args, action, PERMISSION_DEADLINE);
             if answer != PermissionAnswer::Allowed {
@@ -337,15 +339,18 @@ fn serve_locked(
     let _guard = shared.lock_state(&request_label(body))?;
     // pen.dev's pathless `save` saves the open document to its file (#392).
     use crate::mcp_serve::pen_dev_save::{bind_save, SaveDispatch};
-    let body = match bind_save(body, shared.document_path().as_deref()) {
+    let open = shared.document_path();
+    let body = match bind_save(body, open.as_deref()) {
         SaveDispatch::Line(body) => body,
         SaveDispatch::Reply(reply) => return Ok(reply),
     };
     let body = body.as_ref();
     // File-backed path (`--file` arg): handle the whole read-modify-write
-    // while holding the lock.
+    // while holding the lock. The open document's own path is the live
+    // canvas (#480): its file on disk misses unsaved edits, and the next save
+    // would overwrite a write made there.
     if let Some(response) =
-        crate::mcp_serve::file_path::process_message_for_file_path_arg(None, body)?
+        crate::mcp_serve::file_path::process_message_for_file_path_arg(open.as_deref(), body)?
     {
         // A file-backed save copies another file, not the live document.
         report_saved_document(body, &response, None, req_tx, wake_ui);
