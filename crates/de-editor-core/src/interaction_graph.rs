@@ -13,6 +13,7 @@
 //! routes those too). A link inside a component master resolves against
 //! every page, since the master only acts through its instances.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 use jian_ops_schema::events::Action;
@@ -22,7 +23,7 @@ use jian_ops_schema::PenDocument;
 use crate::interaction_edit::{open_url_of, unquote_literal, InteractionTrigger, NavigateVerb};
 use crate::overlay_action::OverlayAction;
 use crate::pen_node_ext::PenNodeExt;
-use crate::ref_resolve::resolve_refs_for_canvas_roots;
+use crate::ref_resolve::{root_has_refs, RefExpander};
 use crate::screen_marker_edit::route_slug;
 
 /// A routed screen: a top-level frame with a `screen` marker.
@@ -302,6 +303,15 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
     let pages = pages_of(doc);
     let routes: Vec<PageRoutes> = pages.iter().map(|p| PageRoutes::of(p.roots)).collect();
     let mut graph = FlowGraph::default();
+    // Without a handler anywhere there is no link to find, and expanding
+    // the instances would copy every walked page for nothing: the canvas
+    // asks for this after each edit.
+    let linked = document_may_link(doc);
+    let authored_refs = if linked {
+        authored_ref_ids(doc)
+    } else {
+        HashSet::new()
+    };
     for (index, page) in pages.iter().enumerate() {
         if page_id.is_some_and(|wanted| wanted != page.id) {
             continue;
@@ -319,15 +329,30 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
                 }
             }
         }
-        let expanded = resolve_refs_for_canvas_roots(page.roots, doc);
+        if !linked {
+            continue;
+        }
+        // Only boards with an instance are copied to expand it.
+        let expander = RefExpander::new(page.roots, doc);
+        let mut expanded: Vec<Cow<'_, PenNode>> = Vec::with_capacity(page.roots.len());
+        for root in page.roots {
+            if root_has_refs(root) {
+                expanded.extend(expander.expand(root).into_iter().map(Cow::Owned));
+            } else {
+                expanded.push(Cow::Borrowed(root));
+            }
+        }
         let mut ids = HashSet::new();
-        collect_ids(&expanded, &mut ids);
+        for node in &expanded {
+            collect_ids(std::slice::from_ref(node.as_ref()), &mut ids);
+        }
         let walk = Walk {
             doc,
             pages: &pages,
             routes: &routes,
             page_index: index,
             ids: &ids,
+            authored_refs: &authored_refs,
             expanded: &expanded,
         };
         for node in &expanded {
@@ -372,7 +397,9 @@ struct Walk<'a> {
     routes: &'a [PageRoutes],
     page_index: usize,
     ids: &'a HashSet<&'a str>,
-    expanded: &'a [PenNode],
+    /// Ids that name an instance in the authored document.
+    authored_refs: &'a HashSet<&'a str>,
+    expanded: &'a [Cow<'a, PenNode>],
 }
 
 impl Walk<'_> {
@@ -382,7 +409,7 @@ impl Walk<'_> {
         let mut cx = parent.clone();
         cx.hidden |= base.visible == Some(false);
         cx.in_master |= matches!(node, PenNode::Frame(f) if f.reusable == Some(true));
-        if cx.instance.is_none() && is_authored_ref(self.doc, id) {
+        if cx.instance.is_none() && self.authored_refs.contains(id) {
             let name = base.name.clone().unwrap_or_else(|| id.to_owned());
             cx.instance = Some((id.to_owned(), name));
         }
@@ -453,7 +480,13 @@ impl Walk<'_> {
                         link.to = Some(self.path_of(target, cx));
                         link.target_id = Some(target.to_owned());
                         link.target_page_id = Some(page.id.clone());
-                        link.target_name = find_expanded(self.expanded, target).map(display_name);
+                        link.target_name = self
+                            .expanded
+                            .iter()
+                            .find_map(|root| {
+                                find_expanded(std::slice::from_ref(root.as_ref()), target)
+                            })
+                            .map(display_name);
                     }
                     Some(target) => {
                         link.to = Some(target.to_owned());
@@ -575,11 +608,64 @@ fn anchor_path(doc: &PenDocument, anchor: &str, instance: Option<&str>) -> Strin
     }
 }
 
-fn is_authored_ref(doc: &PenDocument, id: &str) -> bool {
-    matches!(
-        crate::instance_anchor::find_authored(doc, id),
-        Some(PenNode::Ref(_))
-    )
+/// Every authored node in document order: the pages, then the single-page
+/// root. The order `instance_anchor::find_authored` searches in.
+fn authored_nodes(doc: &PenDocument) -> impl Iterator<Item = &PenNode> {
+    let mut stack: Vec<std::slice::Iter<'_, PenNode>> = vec![doc.children.iter()];
+    let pages = doc.pages.as_deref().unwrap_or_default();
+    stack.extend(pages.iter().rev().map(|page| page.children.iter()));
+    std::iter::from_fn(move || loop {
+        let Some(node) = stack.last_mut()?.next() else {
+            stack.pop();
+            continue;
+        };
+        stack.extend(node.children().map(|children| children.iter()));
+        return Some(node);
+    })
+}
+
+/// Whether any interaction can exist: a handler on an authored node, or one
+/// an instance's `descendants` writes. False positives only cost the walk.
+fn document_may_link(doc: &PenDocument) -> bool {
+    fn names_events(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(map) => map
+                .iter()
+                .any(|(key, value)| key.contains("events") || names_events(value)),
+            serde_json::Value::Array(items) => items.iter().any(names_events),
+            _ => false,
+        }
+    }
+    authored_nodes(doc).any(|node| {
+        node.events().is_some()
+            || matches!(node, PenNode::Ref(reference) if reference
+                .descendants
+                .iter()
+                .flatten()
+                .any(|(key, value)| key.contains("events") || names_events(value)))
+    })
+}
+
+/// The ids whose first authored node is an instance. One pass for the whole
+/// walk: looking each node up on its own searched the document once per
+/// node, seconds on a large page.
+fn authored_ref_ids(doc: &PenDocument) -> HashSet<&str> {
+    let mut refs: HashSet<&str> = authored_nodes(doc)
+        .filter(|node| matches!(node, PenNode::Ref(_)))
+        .map(|node| node.id_str())
+        .collect();
+    if refs.is_empty() {
+        return refs;
+    }
+    // A repeated id belongs to the node that comes first.
+    let mut seen = HashSet::new();
+    for node in authored_nodes(doc) {
+        let id = node.id_str();
+        if refs.contains(id) && seen.insert(id) && !matches!(node, PenNode::Ref(_)) {
+            refs.remove(id);
+        }
+    }
+    refs
 }
 
 /// A node's layer name, else a text node's content, else its id.

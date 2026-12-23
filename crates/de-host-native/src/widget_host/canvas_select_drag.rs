@@ -185,10 +185,10 @@ impl WidgetHostNative {
         if preview.mutated {
             self.canvas_drop_index = None;
             // Drag history advances the document revision when the gesture
-            // starts, before this live reorder mutates the tree. Invalidate the
+            // starts, before this live reorder mutates the tree. Recheck the
             // revision-keyed scene cache so sibling reflow observes the new
             // order instead of reusing the pre-mutation scene.
-            self.scene_cache.invalidate();
+            self.scene_cache.recheck();
             self.mark_dirty();
             if let Some(before_scene) = preview.before_scene {
                 self.start_layout_transition_from_scene_excluding(before_scene, &id);
@@ -233,9 +233,9 @@ impl WidgetHostNative {
         if mutated {
             self.canvas_drop_index = None;
             // The drag snapshot already consumed this gesture's document
-            // revision, so the final tree mutation must invalidate the scene
+            // revision, so the final tree mutation must recheck the scene
             // cache explicitly.
-            self.scene_cache.invalidate();
+            self.scene_cache.recheck();
             self.mark_dirty();
         }
         mutated

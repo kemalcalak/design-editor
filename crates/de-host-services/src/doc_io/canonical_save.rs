@@ -43,7 +43,7 @@ impl CanonicalSaveSnapshot {
             .map(|snapshot| &snapshot.document)
             .or(history_anchor);
         Self {
-            document: SharedDoc::capture(&state.doc, anchor),
+            document: SharedDoc::capture_parallel(&state.doc, anchor),
             editor_meta: EditorMeta::from_state(state),
             image_thumbnails: state.image_thumbs.snapshot(),
         }

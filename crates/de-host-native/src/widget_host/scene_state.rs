@@ -41,8 +41,10 @@ impl WidgetHostNative {
             // marks (hover, scroll, selection, caret drafts, chat streaming)
             // leave them identical, and the scene carries no editor state, so
             // the rebuild would be a no-op.
-            if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
-                self.layout_scene = scene;
+            if self
+                .scene_cache
+                .refresh(&self.editor_state, &mut self.layout_scene)
+            {
                 // A rebuilt scene invalidates the pan bitmap cache
                 // (covers the font-generation path, which bypasses
                 // `mark_dirty`).

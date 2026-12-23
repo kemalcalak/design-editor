@@ -4,10 +4,11 @@
 //! This is a loop wrapped around the EXISTING single-frame exporter, not
 //! a second renderer: the scene is built by the same
 //! `de_pen_loader::editor_state_to_active_page_layout_scene` the File ▸
-//! Export image path uses, and each frame goes through the untouched
-//! [`export::export_node_raster`]. Exporting a deck therefore produces
-//! byte-identical images to selecting each frame and exporting it by
-//! hand — only the file naming and the loop live here.
+//! Export image path uses, and each frame goes through the painter
+//! and encoder of [`crate::export::export_node_raster`]. Exporting a deck
+//! therefore produces byte-identical images to selecting each frame and
+//! exporting it by hand — only the file naming, the loop and the encoding
+//! threads live here.
 //!
 //! Which frames get exported (and under which names) is decided
 //! upstream by `de_editor_core::export_batch`; this module only renders
@@ -16,6 +17,8 @@
 
 use de_editor_core::export_batch::FrameExportTarget;
 use de_editor_core::EditorState;
+
+use crate::export::{paint_node_pixels, ExportError, RasterFormat, RasterPixels};
 use std::path::{Path, PathBuf};
 
 /// Batch export always writes PNG. The export dialog's format applies
@@ -61,15 +64,14 @@ pub fn export_frames_to_dir(
     // part and it is identical for every frame on the page.
     let scene = de_pen_loader::editor_state_to_active_page_layout_scene(state);
     let scale = state.editor_ui.export_scale;
-    for target in targets {
-        let path: PathBuf = directory.join(&target.file_name);
-        match crate::export::export_node_raster(
-            &scene,
-            target.node_id.as_str(),
-            &path,
-            crate::export::RasterFormat::Png,
-            scale,
-        ) {
+    for (target, result) in targets.iter().zip(write_frames(
+        &scene,
+        scale,
+        directory,
+        targets,
+        MAX_HANDED_OVER_BYTES,
+    )) {
+        match result {
             Ok(()) => report.written.push(target.file_name.clone()),
             Err(e) => report
                 .failed
@@ -77,6 +79,94 @@ pub fn export_frames_to_dir(
         }
     }
     report
+}
+
+/// Threads that encode and write while the caller paints the next frame.
+const ENCODE_WORKERS: usize = 6;
+
+/// A frame with more pixel memory than this is encoded where it was
+/// painted, so a batch of huge frames never holds several at once.
+const MAX_HANDED_OVER_BYTES: usize = 64 * 1024 * 1024;
+
+/// Paint every target in order on this thread (painting uses its image and
+/// font caches), and encode and write the files on worker threads: the
+/// compression is most of an export. A frame of more than `max_handed_over`
+/// bytes is encoded here. One result per target, in order.
+fn write_frames(
+    scene: &de_editor_ui::layout_scene::LayoutScene,
+    scale: f32,
+    directory: &Path,
+    targets: &[FrameExportTarget],
+    max_handed_over: usize,
+) -> Vec<Result<(), ExportError>> {
+    let write = |target: &FrameExportTarget, pixels: &RasterPixels| {
+        let path: PathBuf = directory.join(&target.file_name);
+        std::fs::write(path, pixels.encode()?).map_err(|e| ExportError::Write(e.to_string()))
+    };
+    let paint = |target: &FrameExportTarget| {
+        paint_node_pixels(scene, target.node_id.as_str(), RasterFormat::Png, scale)
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
+    let workers = ENCODE_WORKERS
+        .min(cores.saturating_sub(1))
+        .min(targets.len() - 1);
+    let mut results: Vec<Result<(), ExportError>> = Vec::with_capacity(targets.len());
+    if workers == 0 {
+        results.extend(targets.iter().map(|target| write(target, &paint(target)?)));
+        return results;
+    }
+    // No queue: a painted frame waits until a worker is free, which bounds
+    // the pixels in memory.
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<(usize, RasterPixels)>(0);
+    // Owned by the workers alone, so a send cannot wait for threads that
+    // are gone.
+    let receiver = std::sync::Arc::new(std::sync::Mutex::new(receiver));
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                let receiver = std::sync::Arc::clone(&receiver);
+                let write = &write;
+                scope.spawn(move || {
+                    let mut done = Vec::new();
+                    loop {
+                        let next = receiver
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .recv();
+                        let Ok((index, pixels)) = next else {
+                            return done;
+                        };
+                        done.push((index, write(&targets[index], &pixels)));
+                    }
+                })
+            })
+            .collect();
+        drop(receiver);
+        for (index, target) in targets.iter().enumerate() {
+            results.push(paint(target).and_then(|pixels| {
+                if pixels.byte_len() > max_handed_over {
+                    return write(target, &pixels);
+                }
+                // The workers only stop once the sender is gone.
+                match sender.send((index, pixels)) {
+                    Ok(()) => Ok(()),
+                    Err(std::sync::mpsc::SendError((_, pixels))) => write(target, &pixels),
+                }
+            }));
+        }
+        drop(sender);
+        for handle in handles {
+            match handle.join() {
+                Ok(done) => {
+                    for (index, result) in done {
+                        results[index] = result;
+                    }
+                }
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+    });
+    results
 }
 
 /// Write each planned frame as one layered SVG (#407): the layer tree as
@@ -191,6 +281,98 @@ mod tests {
         assert_eq!(report.failed[0].0, "02-ghost.png");
         assert!(!report.all_written());
         assert!(!dir.join("02-ghost.png").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Encoding on worker threads must not change a byte or the order.
+    #[test]
+    fn a_batch_writes_the_same_files_as_single_exports() {
+        let frames: Vec<String> = (0..9)
+            .map(|i| {
+                format!(
+                    r##"{{"type":"frame","id":"f{i}","name":"Frame {i}","x":{x},"y":0,
+                     "width":{w},"height":90,"cornerRadius":7,
+                     "fill":[{{"type":"solid","color":"#3366{i}{i}80"}}],
+                     "children":[{{"type":"text","id":"t{i}","content":"Label {i}","fontSize":18}}]}}"##,
+                    x = i * 300,
+                    w = 60 + i * 13,
+                )
+            })
+            .collect();
+        let json = format!(r#"{{"version":"1.0.0","children":[{}]}}"#, frames.join(","));
+        let doc = jian_ops_schema::load_str(&json).expect("fixture").value;
+        let mut state = EditorState::from_document(doc);
+        state.editor_ui.export_scale = 2.0;
+        let dir = temp_dir("same-bytes");
+        let targets = plan_frame_exports(&state, BATCH_EXTENSION);
+        assert_eq!(targets.len(), 9);
+
+        let report = export_frames_to_dir(&state, &dir, &targets);
+
+        let names: Vec<String> = targets.iter().map(|t| t.file_name.clone()).collect();
+        assert_eq!(report.written, names);
+        let scene = de_pen_loader::editor_state_to_active_page_layout_scene(&state);
+        for target in &targets {
+            let single = dir.join("single.png");
+            crate::export::export_node_raster(
+                &scene,
+                target.node_id.as_str(),
+                &single,
+                RasterFormat::Png,
+                2.0,
+            )
+            .expect("single export");
+            assert!(
+                std::fs::read(dir.join(&target.file_name)).expect("batch file")
+                    == std::fs::read(&single).expect("single file"),
+                "{} differs",
+                target.file_name
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A frame over the hand-over limit is encoded on the painting thread,
+    /// next to ones that go to a worker.
+    #[test]
+    fn a_frame_over_the_hand_over_limit_is_written_the_same() {
+        let doc = jian_ops_schema::load_str(
+            r##"{"version":"1.0.0","children":[
+                {"type":"frame","id":"big","name":"Big","x":0,"y":0,"width":90,"height":70,
+                 "fill":[{"type":"solid","color":"#336699"}]},
+                {"type":"frame","id":"a","name":"A","x":200,"y":0,"width":40,"height":40,
+                 "fill":[{"type":"solid","color":"#00ff00"}]},
+                {"type":"frame","id":"b","name":"B","x":300,"y":0,"width":40,"height":40,
+                 "fill":[{"type":"solid","color":"#ff0000"}]}
+            ]}"##,
+        )
+        .expect("fixture JSON parses")
+        .value;
+        let state = EditorState::from_document(doc);
+        let scene = de_pen_loader::editor_state_to_active_page_layout_scene(&state);
+        let bytes = |id: &str| {
+            paint_node_pixels(&scene, id, RasterFormat::Png, 1.0)
+                .expect("paints")
+                .byte_len()
+        };
+        assert_eq!(bytes("a"), 40 * 40 * 4);
+        let limit = bytes("a");
+        assert!(bytes("big") > limit);
+        let dir = temp_dir("over-limit");
+        let targets = plan_frame_exports(&state, BATCH_EXTENSION);
+
+        let results = write_frames(&scene, 1.0, &dir, &targets, limit);
+
+        assert_eq!(results.len(), 3);
+        for (target, result) in targets.iter().zip(results) {
+            result.expect("written");
+            let id = target.node_id.as_str();
+            let single =
+                crate::export::render_node_raster_bytes(&scene, id, RasterFormat::Png, 1.0)
+                    .expect("single export");
+            let written = std::fs::read(dir.join(&target.file_name)).expect("batch file");
+            assert!(written == single, "{id} differs");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

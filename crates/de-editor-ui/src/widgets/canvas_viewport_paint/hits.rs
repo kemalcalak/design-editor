@@ -41,6 +41,10 @@ pub(super) struct PaintNodeOptions<'a, 'generation> {
     /// interactive frame stays cheap; the gesture-end repaint restores
     /// full quality (Figma-style interactive degrade).
     pub(super) fast_interaction: bool,
+    /// Whether the node whose children are painting lies wholly inside the
+    /// cull rect ([`cull_subtree`](super::cull_subtree)). Set and put back
+    /// around each node by the walk.
+    pub(super) inside_cull: std::cell::Cell<bool>,
 }
 
 #[derive(Default)]

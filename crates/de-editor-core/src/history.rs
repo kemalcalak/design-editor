@@ -133,7 +133,9 @@ impl EditorState {
             .map(|snapshot| &snapshot.doc)
             .or(self.history.sharing_hint.as_ref());
         EditorSnapshot {
-            doc: SharedDoc::capture_for_history(&self.doc, shared),
+            // Every undoable edit runs this on the UI thread; on a large
+            // document the compare pass is most of the edit.
+            doc: SharedDoc::capture_parallel(&self.doc, shared),
             selection: self.selection.clone(),
             active_page_index: self.ui.active_page_index,
             components: SharedComponents::capture(
@@ -182,6 +184,21 @@ impl EditorState {
     /// Materialize and restore all undoable editor state from a snapshot.
     pub(crate) fn restore(&mut self, snapshot: EditorSnapshot) {
         self.doc = snapshot.doc.materialize();
+        self.restore_beside_document(snapshot);
+    }
+
+    /// [`restore`](Self::restore) when `current` is the snapshot just taken
+    /// of this state, anchored on `snapshot`: subtrees both share stay where
+    /// they are instead of being cloned.
+    fn restore_from_current(&mut self, snapshot: EditorSnapshot, current: &EditorSnapshot) {
+        let mut live = current.doc.skeleton().clone();
+        std::mem::swap(&mut live, &mut self.doc);
+        self.doc = snapshot.doc.materialize_reusing(live, &current.doc);
+        self.restore_beside_document(snapshot);
+    }
+
+    /// Everything a snapshot restores next to the document.
+    fn restore_beside_document(&mut self, snapshot: EditorSnapshot) {
         self.selection = snapshot.selection;
         self.ui.active_page_index = snapshot.active_page_index;
         self.components = snapshot.components.materialize();
@@ -203,8 +220,8 @@ impl EditorState {
             return false;
         };
         let current = self.snapshot_for_history_with_anchor(Some(&previous));
+        self.restore_from_current(previous, &current);
         self.history.future.push_back(current);
-        self.restore(previous);
         self.reconcile_library_masters();
         true
     }
@@ -216,8 +233,8 @@ impl EditorState {
             return false;
         };
         let current = self.snapshot_for_history_with_anchor(Some(&next));
+        self.restore_from_current(next, &current);
         self.history.past.push_back(current);
-        self.restore(next);
         self.reconcile_library_masters();
         true
     }

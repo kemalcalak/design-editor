@@ -186,6 +186,7 @@ fn paint_node_with_options_hiding_mode<'a>(
         show_video_badge,
         suppress_node_composite_id: None,
         fast_interaction,
+        inside_cull: Default::default(),
     };
     paint_node_inner(cx, node, &options, &mut Vec::new(), false)
 }
@@ -311,6 +312,7 @@ fn paint_scene_nodes_with_options_hiding_mode<'a>(
         show_video_badge,
         suppress_node_composite_id: None,
         fast_interaction,
+        inside_cull: Default::default(),
     };
     let mut hits = PaintNodeHits::default();
     paint_child_siblings(cx, nodes, &options, &mut Vec::new(), false, &mut hits);

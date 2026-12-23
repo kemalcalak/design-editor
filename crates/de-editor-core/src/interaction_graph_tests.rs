@@ -133,3 +133,73 @@ fn a_hidden_node_is_still_listed() {
     let graph = flow_graph(&doc, None);
     assert!(link(&graph, "old-link", InteractionTrigger::Tap).hidden);
 }
+
+/// `authored_ref_ids` answers like the per-node search it replaced, also
+/// when an instance and another node share an id.
+#[test]
+fn authored_refs_match_a_search_of_the_document() {
+    let mut doc = document();
+    let pages = doc.pages.as_mut().expect("pages");
+    // The copies come after (page 1) and before (page 0) the originals.
+    let mut instance = crate::walkers::find_node(&pages[0].children, &crate::NodeId::new("cta"))
+        .expect("cta")
+        .clone();
+    pages[1].children.push(instance.clone());
+    let mut frame = crate::test_support::frame("cta-2", "Plain", 0.0, 0.0, 9.0, 9.0, Vec::new());
+    pages[1].children.push(frame.clone());
+    instance.base_mut().id = "cta-2".into();
+    pages[1].children.push(instance.clone());
+    instance.base_mut().id = "cta-3".into();
+    pages[1].children.push(instance);
+    frame.base_mut().id = "cta-3".into();
+    pages[1].children.push(frame);
+
+    let refs = authored_ref_ids(&doc);
+    assert!(refs.contains("cta") && refs.contains("cta-3") && !refs.contains("cta-2"));
+    for node in authored_nodes(&doc) {
+        let id = node.id_str();
+        let found = crate::instance_anchor::find_authored(&doc, id);
+        assert_eq!(
+            refs.contains(id),
+            matches!(found, Some(PenNode::Ref(_))),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_document_without_handlers_has_screens_and_no_links() {
+    fn strip(nodes: &mut [PenNode]) {
+        for node in nodes {
+            let mut value = serde_json::to_value(&*node).expect("node");
+            let map = value.as_object_mut().expect("object");
+            map.remove("events");
+            map.remove("descendants");
+            *node = serde_json::from_value(value).expect("node");
+            if let Some(children) = node.children_mut() {
+                strip(children);
+            }
+        }
+    }
+    let mut doc = document();
+    assert!(document_may_link(&doc));
+    for page in doc.pages.as_mut().expect("pages") {
+        strip(&mut page.children);
+    }
+    assert!(!document_may_link(&doc));
+    let graph = flow_graph(&doc, None);
+    assert!(graph.links.is_empty());
+    assert_eq!(graph.screens, flow_graph(&document(), None).screens);
+
+    // A handler that only an instance override writes still counts.
+    let pages = doc.pages.as_mut().expect("pages");
+    let cta = crate::walkers::find_node_mut(&mut pages[0].children, &crate::NodeId::new("cta"));
+    let Some(PenNode::Ref(cta)) = cta else {
+        panic!("cta is an instance");
+    };
+    cta.descendants = Some(BTreeMap::from([(
+        "btn-label".to_owned(),
+        serde_json::json!({"events": {"onTap": [{"pop": null}]}}),
+    )]));
+    assert!(document_may_link(&doc));
+}
