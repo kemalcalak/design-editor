@@ -152,12 +152,26 @@ pub fn collect_document_ids(doc: &PenDocument) -> HashSet<NodeId> {
 }
 
 /// First standalone counter above every canonical `n{counter}` id.
+///
+/// Every [`EditorState::apply`](crate::EditorState::apply) runs this, so it
+/// reads the ids in place: building [`collect_document_ids`]' set only to
+/// take its maximum cost over 100 ms per command on a 200k-node document.
 pub fn next_sequential_counter(doc: &PenDocument) -> Result<u64, IdAllocError> {
-    let mut max = None;
-    for id in collect_document_ids(doc) {
-        if let Some(counter) = crate::walkers::parse_n_id(id.as_str()) {
-            max = Some(max.map_or(counter, |current: u64| current.max(counter)));
+    let mut max: Option<u64> = None;
+    let mut note = |id: &str| {
+        if let Some(counter) = crate::walkers::parse_n_id(id) {
+            max = Some(max.map_or(counter, |current| current.max(counter)));
         }
+    };
+    let mut stack: Vec<_> = doc.children.iter().collect();
+    for page in doc.pages.iter().flatten() {
+        note(page.id.as_str());
+        stack.extend(page.children.iter());
+    }
+    while let Some(node) = stack.pop() {
+        note(node.id_str());
+        crate::instance_ids::for_each_owned_id(node, &mut note);
+        stack.extend(node.children().into_iter().flatten());
     }
     match max {
         Some(max) => max.checked_add(1).ok_or(IdAllocError::CounterExhausted),
