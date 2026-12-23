@@ -161,6 +161,60 @@ fn a_change_elsewhere_reaches_the_boards_that_use_it() {
 }
 
 #[test]
+fn components_added_removed_or_nested_reach_their_instances() {
+    let mut s = Session::new(state(true));
+    let none: [&str; 0] = [];
+    // An unrelated board next to the master changes nothing here.
+    let all = ["b0", "b1", "b2"];
+    let extra = page_nodes(&mut state(false), 0).remove(0);
+    let edit = |state: &mut EditorState| page_nodes(state, 1).push(extra);
+    // It repeats page 0's ids, but on another page.
+    assert_eq!(s.edit(edit), all);
+    // The master goes: its instances draw nothing. It comes back with undo.
+    assert_eq!(
+        s.edit(|state| {
+            page_nodes(state, 1).remove(0);
+        }),
+        none
+    );
+    assert!(s.state.undo());
+    assert_eq!(s.checked(), none);
+    // The master gets an instance of a second one, then that one changes.
+    let parse = |json: &str| -> PenNode { serde_json::from_str(json).expect("node") };
+    s.edit(|state| {
+        page_nodes(state, 1).push(parse(
+            r#"{"type":"frame","id":"dot","reusable":true,"width":8,"height":8}"#,
+        ));
+        let card = node(state, 1, "card").children_mut().expect("children");
+        card.push(parse(r#"{"type":"ref","id":"card-dot","ref":"dot"}"#));
+    });
+    assert_eq!(
+        s.edit(|state| {
+            let PenNode::Frame(dot) = node(state, 1, "dot") else {
+                panic!("a frame");
+            };
+            dot.container.width = Some(jian_ops_schema::sizing::SizingBehavior::Number(31.0));
+        }),
+        none
+    );
+    // A top-level instance, first of a missing component, then of a real one.
+    s.edit(|state| {
+        let lost = r#"{"type":"ref","id":"top","ref":"later","x":0,"y":300}"#;
+        page_nodes(state, 0).insert(1, parse(lost));
+    });
+    assert_eq!(
+        s.edit(|state| node(state, 0, "b1").base_mut().x = Some(1.0)),
+        ["b0", "top", "b2"]
+    );
+    s.edit(|state| {
+        let later = r#"{"type":"frame","id":"later","reusable":true,"width":5,"height":5}"#;
+        page_nodes(state, 1).push(parse(later));
+    });
+    let page = s.scene.active_page().expect("page");
+    assert!(page.find("top").is_some());
+}
+
+#[test]
 fn an_id_on_two_boards_falls_back_to_the_whole_page() {
     let mut s = Session::new(state(false));
     s.edit(|state| node(state, 0, "b2-icon").base_mut().id = "b0-icon".into());
@@ -213,7 +267,12 @@ fn opening_a_page_keeps_no_copy_of_its_nodes() {
     cache.refresh(&state, &mut scene);
     assert_eq!(cache.kept_nodes(), 15);
     let step = state.history.past.back().expect("a step");
-    for (kept, history) in cache.roots.iter().zip(step.doc.page_children(0).unwrap()) {
+    for (kept, history) in cache
+        .page
+        .roots
+        .iter()
+        .zip(step.doc.page_children(0).unwrap())
+    {
         assert!(Arc::ptr_eq(kept, history), "shared with the undo history");
     }
 }

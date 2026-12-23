@@ -255,16 +255,25 @@ pub(crate) fn prepare_roots<'a>(
             )
         });
     }
-    if de_editor_core::variables_resolve::roots_have_tokens(prepared.as_ref()) {
-        let mut owned = prepared.into_owned();
-        de_editor_core::variables_resolve::resolve_roots_for_canvas(
-            &mut owned,
-            &state.doc,
-            &state.ui.variables.active_theme,
-        );
-        prepared = std::borrow::Cow::Owned(owned);
+    resolve_tokens(state, prepared)
+}
+
+/// The variable-token half of [`prepare_roots`]. Reads the document's
+/// variables and themes and the active theme, nothing else.
+pub(crate) fn resolve_tokens<'a>(
+    state: &de_editor_core::EditorState,
+    roots: std::borrow::Cow<'a, [PenNode]>,
+) -> std::borrow::Cow<'a, [PenNode]> {
+    if !de_editor_core::variables_resolve::roots_have_tokens(roots.as_ref()) {
+        return roots;
     }
-    prepared
+    let mut owned = roots.into_owned();
+    de_editor_core::variables_resolve::resolve_roots_for_canvas(
+        &mut owned,
+        &state.doc,
+        &state.ui.variables.active_theme,
+    );
+    std::borrow::Cow::Owned(owned)
 }
 
 /// The laid-out size of node `id` in `scene`, in document px: what a
