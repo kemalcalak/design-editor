@@ -61,39 +61,75 @@ pub(super) fn sibling_mask_layer_bounds<'a>(
     finish_layer_bounds(bounds, viewport_origin, zoom, cull, transforms)
 }
 
+/// Where everything a subtree paints lies against the cull rect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CullTest {
+    /// No paint reaches the cull rect, or there is none.
+    Outside,
+    /// Some of it may.
+    Crosses,
+    /// All of it is inside, so every descendant that paints is too.
+    Inside,
+}
+
 /// Whether any paint from `node` or its descendants can reach `cull`.
 ///
 /// Unlike the old leaf-only canvas cull, this uses the same conservative
 /// effect- and transform-aware subtree bounds as offscreen layer allocation.
 /// Invalid imported geometry stays paintable rather than disappearing.
-pub(super) fn subtree_intersects_cull(
+///
+/// The bounds walk the whole subtree. `inside_parent` says the parent
+/// tested [`CullTest::Inside`]: a node with a box of its own is then inside
+/// as well and is not walked again, which would cost every node once per
+/// ancestor.
+pub(super) fn cull_subtree(
     node: &SceneNode,
     viewport_origin: Point2D,
     zoom: f32,
     cull: Rect,
     hidden_id: Option<&str>,
     transforms: &[OverlayTransform],
-) -> bool {
+    inside_parent: bool,
+) -> CullTest {
+    if inside_parent && matches!(finite_normalized_rect(node.bounds), Ok(Some(_))) {
+        return CullTest::Inside;
+    }
     let cull = match finite_normalized_rect(cull) {
         Ok(Some(cull)) => cull,
-        _ => return true,
+        _ => return CullTest::Crosses,
     };
     let local_cull = match inverse_transform_rect(cull, transforms) {
         Ok(cull) => cull,
-        Err(()) => return true,
+        Err(()) => return CullTest::Crosses,
     };
     let doc_bounds = match subtree_visual_bounds(node, true, hidden_id) {
         Ok(Some(bounds)) => bounds,
-        Ok(None) => return false,
-        Err(()) => return true,
+        Ok(None) => return CullTest::Outside,
+        Err(()) => return CullTest::Crosses,
     };
     let world_bounds = match doc_to_world_rect(doc_bounds, viewport_origin, zoom)
         .and_then(|bounds| outset_rect(bounds, DEVICE_EDGE_PAD))
     {
         Ok(bounds) => bounds,
-        Err(()) => return true,
+        Err(()) => return CullTest::Crosses,
     };
-    intersect_rects(world_bounds, local_cull).is_some()
+    if intersect_rects(world_bounds, local_cull).is_none() {
+        return CullTest::Outside;
+    }
+    // `local_cull` is the box around a rotated cull rect, larger than the
+    // rect itself, so only an untransformed chain proves containment.
+    if transforms.is_empty() && rect_contains(local_cull, world_bounds) {
+        CullTest::Inside
+    } else {
+        CullTest::Crosses
+    }
+}
+
+fn rect_contains(outer: Rect, inner: Rect) -> bool {
+    inner.origin.x >= outer.origin.x
+        && inner.origin.y >= outer.origin.y
+        && inner.origin.x + inner.size.x <= outer.origin.x + outer.size.x
+        && inner.origin.y + inner.size.y <= outer.origin.y + outer.size.y
 }
 
 fn subtree_visual_bounds(
@@ -480,6 +516,83 @@ mod tests {
         node.bounds = bounds;
         node.fill = Some(Color::RED);
         node
+    }
+
+    /// The walk answers for a whole subtree at once; every node must still
+    /// be culled exactly when testing it on its own would cull it.
+    #[test]
+    fn a_contained_parent_answers_like_testing_every_node() {
+        fn walk(node: &SceneNode, cull: Rect, inside: bool, seen: &mut [usize; 3]) {
+            let origin = Point2D::new(7.0, -3.0);
+            let alone = cull_subtree(node, origin, 0.5, cull, Some("n13"), &[], false);
+            let walked = cull_subtree(node, origin, 0.5, cull, Some("n13"), &[], inside);
+            if node.hidden || node.id == "n13" {
+                return; // the painter returns before the cull test
+            }
+            assert_eq!(
+                walked == CullTest::Outside,
+                alone == CullTest::Outside,
+                "{} in {cull:?}",
+                node.id
+            );
+            seen[walked as usize] += 1;
+            if walked != CullTest::Outside {
+                for child in &node.children {
+                    walk(child, cull, walked == CullTest::Inside, seen);
+                }
+            }
+        }
+
+        // Three levels, with children that overflow, boxes without a size,
+        // shadows, blurs, strokes, a hidden node and turned nodes.
+        let mut count = 0;
+        let mut make = |x: f32, y: f32, w: f32, h: f32| {
+            count += 1;
+            let mut node = rect(&format!("n{count}"), Rect::xywh(x, y, w, h));
+            node.hidden = count == 9;
+            if count % 5 == 0 {
+                node.rotation = 0.6;
+            }
+            if count % 4 == 0 {
+                node.effects = vec![Effect::Blur(BlurEffect { radius: 3.0 })];
+            }
+            if count % 11 == 0 {
+                node.bounds.size = Point2D::ZERO;
+            }
+            node
+        };
+        let mut roots = Vec::new();
+        for i in 0..6 {
+            let x = i as f32 * 90.0;
+            let mut root = make(x, 0.0, 80.0, 80.0);
+            for j in 0..4 {
+                let mut middle = make(x + j as f32 * 25.0, j as f32 * 30.0, 20.0, 20.0);
+                for k in 0..3 {
+                    let offset = k as f32 * 12.0;
+                    middle.children.push(make(
+                        middle.bounds.origin.x + offset,
+                        middle.bounds.origin.y - offset,
+                        10.0,
+                        10.0,
+                    ));
+                }
+                root.children.push(middle);
+            }
+            roots.push(root);
+        }
+        let mut seen = [0; 3];
+        for cull in [
+            Rect::xywh(-500.0, -500.0, 2_000.0, 2_000.0),
+            Rect::xywh(0.0, 0.0, 120.0, 40.0),
+            Rect::xywh(60.0, 10.0, 33.0, 90.0),
+            Rect::xywh(900.0, 900.0, 10.0, 10.0),
+            Rect::xywh(0.0, 0.0, f32::NAN, 10.0),
+        ] {
+            for root in &roots {
+                walk(root, cull, false, &mut seen);
+            }
+        }
+        assert!(seen.iter().all(|count| *count > 0), "{seen:?}");
     }
 
     #[test]

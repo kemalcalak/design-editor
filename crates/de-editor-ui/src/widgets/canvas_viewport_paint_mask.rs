@@ -136,6 +136,7 @@ fn finish_active_mask(
                 // skipped sub-pixel mask leaf would change what the
                 // mask reveals, not just its fidelity.
                 fast_interaction: false,
+                inside_cull: options.inside_cull.clone(),
             };
             let _ = paint_node_inner(cx, node, &mask_options, transforms, false);
             // First restore applies the assembled source to isolated content
