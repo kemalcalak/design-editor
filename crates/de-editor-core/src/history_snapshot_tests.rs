@@ -561,7 +561,13 @@ fn parallel_capture_shares_exactly_what_capture_shares() {
         edit_doc(&mut doc, next_rand(&mut seed));
         let serial = SharedDoc::capture(&doc, Some(&anchor));
         // The worker path itself, so a single-core runner still tests it.
-        let parallel = crate::history_snapshot::capture_on_workers(&doc, &anchor, 4, None);
+        let parallel = crate::history_snapshot::capture_on_workers(
+            &doc,
+            Some(&anchor),
+            4,
+            None,
+            std::time::Duration::ZERO,
+        );
         assert_eq!(parallel, serial);
         assert_eq!(parallel.materialize(), doc);
         // Same reuse decisions: a slot reuses an anchor `Arc` in one
@@ -588,6 +594,15 @@ fn parallel_capture_shares_exactly_what_capture_shares() {
         }
         anchor = parallel;
     }
+    // Without an anchor every node is a fresh clone.
+    let fresh = crate::history_snapshot::capture_on_workers(
+        &doc,
+        None,
+        4,
+        None,
+        std::time::Duration::ZERO,
+    );
+    assert_eq!(fresh, SharedDoc::capture(&doc, None));
     // Nothing changed: the whole capture is the anchor's `Arc`s.
     let again = SharedDoc::capture_parallel(&doc, Some(&anchor));
     assert!(same_arcs(again.root_children(), anchor.root_children()));
