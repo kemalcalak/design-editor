@@ -179,9 +179,13 @@ impl EditorState {
         }
         let marks_document_dirty = commands.iter().any(command_marks_document_dirty);
         let pre = self.snapshot_for_history();
-        let past_len = self.history.past.len();
-        // Sub-command history pushes clear the redo stack; park it so a
-        // rolled-back batch restores redo intact. O(1) move, no clone.
+        // Sub-commands record undo steps of their own, which clear redo and,
+        // at the cap, evict the user's oldest steps (#502). Park both stacks
+        // and let those steps land in a scratch one, dropped at the end. It
+        // starts with `pre` so they share its nodes and components instead of
+        // copying the document.
+        let scratch = std::collections::VecDeque::from([pre.clone()]);
+        let saved_past = std::mem::replace(&mut self.history.past, scratch);
         let saved_future = std::mem::take(&mut self.history.future);
         // One undo step and one id collection for the whole batch.
         let nested = self.in_write_run();
@@ -189,11 +193,9 @@ impl EditorState {
         for cmd in commands {
             let outcome = self.apply_with_allocator(cmd, allocator);
             if !matches!(&outcome, Ok(true)) {
-                // Restore the pre-batch history bookkeeping first (this
-                // is batch-specific — a plain restore does not touch the
-                // undo/redo stacks): drop any sub-command undo entries
-                // and hand the parked redo stack back intact.
-                self.history.past.truncate(past_len);
+                // Hand the parked undo / redo stacks back first (this is
+                // batch-specific — a plain restore does not touch them).
+                self.history.past = saved_past;
                 self.history.future = saved_future;
                 // Then route the document / selection / page / component
                 // / app-state-owner / revision restore through the same
@@ -208,11 +210,12 @@ impl EditorState {
                 return outcome;
             }
         }
-        // Collapse any per-sub-command history entries into one batch
-        // entry, so a GUI undo reverts the whole program at once. The
-        // push also clears redo — standard semantics for a new edit.
+        // One batch entry on the user's own stack, so a GUI undo reverts
+        // the whole program at once. The push also clears redo — standard
+        // semantics for a new edit.
         self.end_batch_run(nested);
-        self.history.past.truncate(past_len);
+        self.history.past = saved_past;
+        self.history.future = saved_future;
         if marks_document_dirty {
             self.revision = pre.revision;
             self.sync_dirty_flag();
