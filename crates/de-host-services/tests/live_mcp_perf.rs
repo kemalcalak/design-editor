@@ -264,6 +264,16 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
         ),
         ("snapshot_layout", "", Box::new(|_| json!({"maxDepth": 1}))),
         (
+            "snapshot_layout",
+            "(one board)",
+            Box::new(|_| json!({"parentId": board, "maxDepth": 4})),
+        ),
+        (
+            "snapshot_layout",
+            "(whole page)",
+            Box::new(|_| json!({"maxDepth": 9})),
+        ),
+        (
             "update_node",
             "",
             Box::new(
