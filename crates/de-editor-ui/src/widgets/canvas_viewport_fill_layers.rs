@@ -1,7 +1,7 @@
 //! Multi-layer fill painter for layout-scene nodes.
 
 use crate::layout_scene::{SceneFillLayer, SceneGradient, SceneNode};
-use crate::widgets::canvas_viewport_image::paint_image_node;
+use crate::widgets::canvas_viewport_image::paint_image_fill;
 use crate::widgets::canvas_viewport_overlay::{
     paint_gradient_rect, paint_node_stroke, paint_shader_rect,
 };
@@ -176,7 +176,8 @@ fn paint_rect_fill_layer(
     }
 }
 
-/// Paint one image layer without standalone-image placeholder art. Shape
+/// Paint one image layer without standalone-image placeholder art (its
+/// thumbnail stands in while the raster decodes). Shape
 /// callers use their existing clipping/degradation behavior around this AABB
 /// paint while sharing the decode and compositing path with rectangles.
 pub(super) fn paint_image_fill_layer(
@@ -215,9 +216,7 @@ pub(super) fn paint_image_fill_layer(
     image.image_adjustments = *adjustments;
     image.image_blend_mode = ImageBlendMode::Normal;
     image.opacity = *opacity;
-    // A CSS/background fill miss is transparent. It still queues its decode,
-    // but standalone image placeholder art must not cover lower layers.
-    paint_image_node(cx, &image, world_rect, zoom, src, false);
+    paint_image_fill(cx, &image, world_rect, zoom, src);
     true
 }
 

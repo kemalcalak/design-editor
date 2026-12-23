@@ -1,23 +1,21 @@
 use super::canvas_viewport_stroke_paint::with_stroke_paint;
 use crate::layout_scene::{stable_image_source_id, SceneNode};
 use crate::widgets::PaintCx;
-use crate::Color;
 use crate::Rect;
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod decode_registry;
+mod pending;
 mod picture_glyph;
 mod svg_raster;
 pub(crate) use svg_raster::sniffs_as_svg;
 #[cfg(test)]
 mod test_support;
 
-use picture_glyph::paint_picture_glyph;
+pub(super) use pending::as_mask_source;
+use pending::{paint_pending, pending_art, NoThumb};
 #[cfg(test)]
-use test_support::{
-    clear_data_url_cache_for_tests, clear_remote_registry_for_tests, data_url_cache_len_for_tests,
-    lock_statics,
-};
+use test_support::{data_url_cache_len_for_tests, lock_statics};
 
 #[cfg(test)]
 pub(crate) use decode_registry::lock_decode_registry_for_tests;
@@ -404,9 +402,8 @@ pub(super) fn paint_image_node(
     world_rect: Rect,
     zoom: f32,
     src: &str,
-    show_placeholder: bool,
 ) {
-    paint_image_node_with_stroke(cx, node, world_rect, zoom, src, show_placeholder, true);
+    paint_image_node_with_stroke(cx, node, world_rect, zoom, src, NoThumb::Placeholder, true);
 }
 
 /// Paint an image node's contents without its outline. Recursing image
@@ -417,9 +414,21 @@ pub(super) fn paint_image_node_without_stroke(
     world_rect: Rect,
     zoom: f32,
     src: &str,
-    show_placeholder: bool,
 ) {
-    paint_image_node_with_stroke(cx, node, world_rect, zoom, src, show_placeholder, false);
+    paint_image_node_with_stroke(cx, node, world_rect, zoom, src, NoThumb::Placeholder, false);
+}
+
+/// Paint an image *fill* (`node` carries the layer's image fields). Without a
+/// usable thumbnail a miss stays transparent: standalone placeholder art must
+/// not cover lower layers.
+pub(super) fn paint_image_fill(
+    cx: &mut PaintCx<'_>,
+    node: &SceneNode,
+    world_rect: Rect,
+    zoom: f32,
+    src: &str,
+) {
+    paint_image_node_with_stroke(cx, node, world_rect, zoom, src, NoThumb::Transparent, true);
 }
 
 fn paint_image_node_with_stroke(
@@ -428,7 +437,7 @@ fn paint_image_node_with_stroke(
     world_rect: Rect,
     zoom: f32,
     src: &str,
-    show_placeholder: bool,
+    no_thumb: NoThumb,
     paint_stroke: bool,
 ) {
     let bytes = image_source_bytes(src, node.image_src_id);
@@ -458,71 +467,24 @@ fn paint_image_node_with_stroke(
     // A raster that is merely too coarse still draws: sharpening must
     // refine the picture in place, never flash back to placeholder art.
     let decode_ready = sharp_enough || (bytes.is_some() && cx.backend.image_resident(id));
+    let pending = if decode_ready {
+        None
+    } else {
+        match pending_art(id, node, world_rect, no_thumb) {
+            Some(art) => Some(art),
+            None => return,
+        }
+    };
     let (r, per_corner) = super::canvas_viewport_corner_path::box_fill_radii(node, zoom);
     let use_round = r > 0.0;
-    if !decode_ready && !show_placeholder {
-        return;
-    }
     // A smoothed outline (#389) clips the square image and placeholder.
     let outline = super::canvas_viewport_corner_path::corner_outline(node);
     if let Some(outline) = outline {
         cx.backend.save();
         super::canvas_viewport_corner_path::clip_to_outline(cx, node, outline, world_rect, zoom);
     }
-    if !decode_ready {
-        // Keep every placeholder layer inside the image node's authored
-        // corners. The thumb is deliberately first: a translucent node fill
-        // can tint it before the neutral placeholder art lands on top.
-        if let Some(radii) = per_corner {
-            cx.backend.save();
-            cx.backend.clip_round_rect_per_corner(world_rect, radii);
-        } else if use_round {
-            cx.backend.save();
-            cx.backend.clip_round_rect(world_rect, r);
-        }
-        if let Some(thumb) = jian_ops_schema::image_thumbs::thumb_for(id) {
-            cx.backend.draw_image_thumb(world_rect, id, thumb.as_ref());
-        }
-        if let Some(fill) = node.fill {
-            if let Some(radii) = per_corner {
-                cx.backend
-                    .fill_round_rect_per_corner(world_rect, radii, fill);
-            } else if use_round {
-                cx.backend.fill_round_rect(world_rect, r, fill);
-            } else {
-                cx.backend.fill_rect(world_rect, fill);
-            }
-        }
-        // Missing / undecodable / still-fetching source — dashed border +
-        // a centred picture glyph so the node reads as "image placeholder",
-        // not a plain grey box. Also the terminal look for a FAILED image
-        // search (`placeholder://` sentinel src). Placeholder art adapts to
-        // the slot's own fill: a readable mid-grey on light slots, a lifted
-        // grey on dark ones — one fixed grey was invisible on dark designs.
-        let luminance = node
-            .fill
-            .map(|fill| 0.299 * fill.r + 0.587 * fill.g + 0.114 * fill.b)
-            .unwrap_or(0.9);
-        let placeholder = if luminance >= 0.5 {
-            Color {
-                r: 0.45,
-                g: 0.48,
-                b: 0.53,
-                a: 1.0,
-            }
-        } else {
-            Color {
-                r: 0.55,
-                g: 0.58,
-                b: 0.64,
-                a: 1.0,
-            }
-        };
-        super::canvas_viewport::paint_dashed_rect(cx, world_rect, placeholder, 1.0);
-        paint_picture_glyph(cx, world_rect, placeholder);
-        if per_corner.is_some() || use_round {
-            cx.backend.restore();
-        }
+    if let Some(art) = pending {
+        paint_pending(cx, node, world_rect, zoom, id, art);
     }
     if decode_ready {
         let bytes = bytes.expect("decode-ready image has encoded bytes");

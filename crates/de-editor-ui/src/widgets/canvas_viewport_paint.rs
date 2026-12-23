@@ -415,21 +415,14 @@ fn paint_node_body<'a>(
                 if paint_fill_layers(cx, node, world_rect, zoom) {
                     // Container stroke is deferred until after its children.
                 } else if let Some(src) = node.image_src.as_deref() {
-                    paint_image_node_without_stroke(
-                        cx,
-                        node,
-                        world_rect,
-                        zoom,
-                        src,
-                        !options.mask_source,
-                    );
+                    paint_image_node_without_stroke(cx, node, world_rect, zoom, src);
                 } else {
                     paint_node_fill(cx, node, world_rect, zoom, node.fill);
                 }
             } else if paint_fill_layers_then_stroke(cx, node, world_rect, zoom) {
                 // painted
             } else if let Some(src) = node.image_src.as_deref() {
-                paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                paint_image_node(cx, node, world_rect, zoom, src);
             } else {
                 paint_fill_then_stroke(cx, node, world_rect, zoom, node.fill);
             }
@@ -549,14 +542,7 @@ fn paint_node_body<'a>(
                     if paint_fill_layers(cx, node, world_rect, zoom) {
                         // Container stroke is deferred until after its children.
                     } else if let Some(src) = node.image_src.as_deref() {
-                        paint_image_node_without_stroke(
-                            cx,
-                            node,
-                            world_rect,
-                            zoom,
-                            src,
-                            !options.mask_source,
-                        );
+                        paint_image_node_without_stroke(cx, node, world_rect, zoom, src);
                     } else {
                         paint_node_fill(cx, node, world_rect, zoom, node.fill);
                     }
@@ -568,7 +554,7 @@ fn paint_node_body<'a>(
                     // `src` is carried, paint the bitmap; the grey `fill`
                     // remains as the placeholder visible while the decoder
                     // is missing the bytes (corrupt URL / unsupported codec).
-                    paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                    paint_image_node(cx, node, world_rect, zoom, src);
                 } else {
                     paint_fill_then_stroke(cx, node, world_rect, zoom, node.fill);
                 }
@@ -609,7 +595,7 @@ fn paint_node_body<'a>(
                 // ellipse silhouette via skia's `clip_oval`-style
                 // approximation (no native clip_oval on the trait, so
                 // fall back to the rect-clip path the painter has).
-                paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                paint_image_node(cx, node, world_rect, zoom, src);
                 stroke_paint::paint_oval_stroke(cx, node, world_rect, zoom);
             } else {
                 paint_ellipse(cx, node, world_rect, zoom);
@@ -643,7 +629,7 @@ fn paint_node_body<'a>(
                 // by the stroke. A perfect clip-to-polygon path lands when
                 // `RenderBackend` grows a polygon-clip primitive.
                 if let Some(src) = node.image_src.as_deref() {
-                    paint_image_node(cx, node, world_rect, zoom, src, !options.mask_source);
+                    paint_image_node(cx, node, world_rect, zoom, src);
                 } else if let Some(fill) = node.fill {
                     cx.backend.fill_polygon(&pts, fill);
                 }

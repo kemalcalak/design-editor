@@ -12,6 +12,7 @@ use super::{
     OverlayTransform, PaintCx, PaintNodeHits, PaintNodeOptions, Point2D, Rect, SceneNode,
 };
 use crate::layout_scene::{MaskType, SceneFillLayer};
+use crate::widgets::canvas_viewport_image::as_mask_source;
 use crate::ImageBlendMode;
 
 enum ActiveMask<'a> {
@@ -137,7 +138,7 @@ fn finish_active_mask(
                 // mask reveals, not just its fidelity.
                 fast_interaction: false,
             };
-            let _ = paint_node_inner(cx, node, &mask_options, transforms, false);
+            let _ = as_mask_source(|| paint_node_inner(cx, node, &mask_options, transforms, false));
             // First restore applies the assembled source to isolated content
             // with DstIn; second restore composites the result over backdrop.
             cx.backend.restore();
