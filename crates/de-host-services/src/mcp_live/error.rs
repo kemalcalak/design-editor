@@ -49,6 +49,10 @@ pub enum McpLiveError {
     /// connection answers it with a JSON-RPC error that tells the client to
     /// send it again, instead of holding the client until it gives up.
     Busy(EditorBusy),
+    /// The UI thread started a write and has not finished it within the
+    /// longer wait (#503). It may still land, so the client must not send it
+    /// again.
+    WritePending { waited: Duration },
 }
 
 /// Why a live request was turned away with "busy, retry".
@@ -60,6 +64,9 @@ pub enum EditorBusy {
     /// A read already found the UI thread unresponsive and it has not
     /// answered since, so a write was not queued behind it.
     UiStalled,
+    /// The UI thread did not start a queued write in time; the write was
+    /// withdrawn and never applies (#503).
+    WriteWithdrawn { waited: Duration },
     /// Another request has held the editor's state lock past the wait.
     /// `holder` names its tool (or route) when known.
     StateLock {
@@ -72,7 +79,9 @@ impl EditorBusy {
     /// Machine-readable `error.data.reason` on the wire.
     pub fn reason(&self) -> &'static str {
         match self {
-            EditorBusy::UiThread { .. } | EditorBusy::UiStalled => "editor-busy",
+            EditorBusy::UiThread { .. }
+            | EditorBusy::UiStalled
+            | EditorBusy::WriteWithdrawn { .. } => "editor-busy",
             EditorBusy::StateLock { .. } => "request-in-progress",
         }
     }
@@ -88,6 +97,11 @@ impl fmt::Display for EditorBusy {
             ),
             EditorBusy::UiStalled => f.write_str(
                 "Design Editor is busy: the editor is still working on an earlier step (it may be opening or drawing a large document). Retry in a few seconds.",
+            ),
+            EditorBusy::WriteWithdrawn { waited } => write!(
+                f,
+                "Design Editor is busy: the editor did not start this edit within {:.1} s, so it was withdrawn and will not be applied. Retry in a few seconds.",
+                waited.as_secs_f64()
             ),
             EditorBusy::StateLock { holder, held_for } => {
                 let secs = held_for.as_secs_f64();
@@ -113,6 +127,11 @@ impl fmt::Display for McpLiveError {
             McpLiveError::Transport(e) => e.fmt(f),
             McpLiveError::Screenshot(e) => e.fmt(f),
             McpLiveError::Busy(busy) => busy.fmt(f),
+            McpLiveError::WritePending { waited } => write!(
+                f,
+                "Design Editor is still applying this edit after {:.1} s. Do not retry it: a second call could apply it twice. Read the document to check whether it landed.",
+                waited.as_secs_f64()
+            ),
         }
     }
 }

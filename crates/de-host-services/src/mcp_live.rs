@@ -27,8 +27,8 @@ pub use error::{EditorBusy, McpLiveError};
 /// Per-request budget for a UI-thread apply / document-sync ack. Sized to
 /// cover a large single editor operation without the connection giving up;
 /// the CLI allows even longer per tool call (`POST_TIMEOUT`). Reads wait
-/// far less (`live_shared::UI_BUSY_WAIT`, #406): a read can be withdrawn,
-/// a queued write cannot.
+/// far less (`live_shared::UI_BUSY_WAIT`, #406). What a write does past it is
+/// in `write_claim` (#503).
 const UI_ACK_TIMEOUT: Duration = Duration::from_secs(15);
 const ACCEPT_IDLE_SLEEP: Duration = Duration::from_millis(25);
 /// How long after a connection the accept loop looks for the next one every
@@ -208,6 +208,9 @@ enum UiRequest {
         /// command instead if the live document is no longer at the
         /// revision placement was computed against.
         unplaced: Option<Box<UnplacedWrite>>,
+        /// Taken by the pump before it applies the write, or by the
+        /// connection to withdraw it (#503).
+        claim: WriteClaim,
         ack: SyncSender<ApplyAck>,
     },
     /// Whole-document sync (TS REST `/api/mcp/document` parity). The document
@@ -370,6 +373,7 @@ impl McpLiveServer {
         self.ui_side.pumped(&state.ui_kits);
         self.snapshot_anchor.expire_idle();
         let mut abandoned_reads = 0usize;
+        let mut withdrawn_writes = 0usize;
         for _ in 0..UI_PUMP_REQUEST_BUDGET {
             match self.req_rx.try_recv() {
                 Ok(UiRequest::Snapshot {
@@ -395,9 +399,14 @@ impl McpLiveServer {
                     tool_name,
                     cmd,
                     unplaced,
+                    claim,
                     ack,
                 }) => {
-                    self.pump_apply(state, &tool_name, cmd, unplaced, &ack, &mut outcome);
+                    if claim.take() {
+                        self.pump_apply(state, &tool_name, cmd, unplaced, &ack, &mut outcome);
+                    } else {
+                        withdrawn_writes += 1;
+                    }
                 }
                 Ok(UiRequest::ReplaceDocument {
                     doc,
@@ -447,6 +456,11 @@ impl McpLiveServer {
             // (#406): this line dates a stall the clients saw as busy.
             eprintln!(
                 "design-editor mcp: the editor came back to {abandoned_reads} snapshot request(s) their calls had already given up on"
+            );
+        }
+        if withdrawn_writes > 0 {
+            eprintln!(
+                "design-editor mcp: skipped {withdrawn_writes} write(s) withdrawn while the editor was busy"
             );
         }
         self.pump_permissions(state, &mut outcome);
@@ -533,12 +547,14 @@ mod snapshot_anchor;
 /// apply its smaller body cap before reading a body.
 pub(crate) mod snapshot_ingest;
 mod ui_requests;
+mod write_claim;
 
 use admission::*;
 use connection::*;
 use doc_sync::*;
 use live_shared::*;
 use ui_requests::*;
+use write_claim::*;
 
 #[cfg(test)]
 #[path = "mcp_live_busy_tests.rs"]
@@ -567,3 +583,6 @@ mod snapshot_tests;
 #[cfg(test)]
 #[path = "mcp_live_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "mcp_live_write_ack_tests.rs"]
+mod write_ack_tests;

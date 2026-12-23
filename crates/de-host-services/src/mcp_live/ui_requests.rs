@@ -185,27 +185,46 @@ pub(super) fn unplaced_write(write: &crate::mcp_serve::McpWrite) -> Option<Box<U
     })
 }
 
+/// Have the UI thread apply one write. A write it has not started within
+/// `waits.queued` is withdrawn and never applies; one it has started is
+/// waited for up to `waits.started` more (#503).
 pub(super) fn request_apply(
     req_tx: &Sender<UiRequest>,
     wake_ui: &UiWake,
+    waits: WriteWaits,
     tool_name: String,
     cmd: EditorCommand,
     unplaced: Option<Box<UnplacedWrite>>,
 ) -> Result<ApplyAck, McpLiveError> {
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
+    let claim = WriteClaim::default();
     req_tx
         .send(UiRequest::Apply {
             tool_name,
             cmd,
             unplaced,
+            claim: claim.clone(),
             ack: ack_tx,
         })
         .map_err(|_| {
             McpLiveError::UiThread("UI thread is not accepting MCP apply requests".to_string())
         })?;
     wake_ui();
-    let result = timed(Phase::ApplyWait, || ack_rx.recv_timeout(UI_ACK_TIMEOUT));
-    recv_with_timeout(result, "apply")
+    timed(Phase::ApplyWait, || {
+        let mut result = ack_rx.recv_timeout(waits.queued);
+        if matches!(result, Err(RecvTimeoutError::Timeout)) {
+            if claim.take() {
+                let waited = waits.queued;
+                return Err(McpLiveError::Busy(EditorBusy::WriteWithdrawn { waited }));
+            }
+            result = ack_rx.recv_timeout(waits.started);
+        }
+        if matches!(result, Err(RecvTimeoutError::Timeout)) {
+            let waited = waits.queued + waits.started;
+            return Err(McpLiveError::WritePending { waited });
+        }
+        recv_with_timeout(result, "apply")
+    })
 }
 
 /// Ask the UI thread to render a `debug_screenshot` capture. Bounded

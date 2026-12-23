@@ -283,6 +283,11 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
             );
             write_json_rpc_response(stream, &response.unwrap_or_default())
         }
+        Err(e @ McpLiveError::WritePending { .. }) => {
+            let response =
+                crate::mcp_serve::write_pending_error_response(&req.body, &e.to_string());
+            write_json_rpc_response(stream, &response.unwrap_or_default())
+        }
         Err(e) => Err(e),
     }
 }
@@ -392,24 +397,14 @@ fn serve_locked(
         return Ok(response);
     }
     let (mut state, document_epoch) = request_shared_snapshot(req_tx, wake_ui, shared)?;
+    let mut writes = RemoteWrites::new(req_tx, wake_ui, shared);
     let response = crate::mcp_serve::process_message_with_remote_applier(
         &mut state,
         body,
-        |tool_name, write| match request_apply(
-            req_tx,
-            wake_ui,
-            tool_name.to_string(),
-            write.command.clone(),
-            unplaced_write(write),
-        ) {
-            Ok(ack) => ack.applied,
-            Err(e) => {
-                eprintln!("design-editor mcp: apply failed: {e}");
-                false
-            }
-        },
+        |tool_name, write| writes.apply(tool_name, write.command, unplaced_write(write)),
     )?
     .unwrap_or_default();
+    writes.finish()?;
     // Only a `save_document` reply is reported, and that tool applies no
     // write, so this names the snapshot its file was written from.
     let saved_from = McpSavedRevision {
@@ -531,8 +526,8 @@ pub(super) fn process_lightweight_live_tool(
         _ => return Ok(None),
     };
 
-    // A write cannot be withdrawn once queued, so it waits the full apply
-    // ack; while the UI is known to be stuck it is not queued at all.
+    // A write waits much longer for the UI than a read, so while the UI is
+    // known to be stuck it is not queued at all.
     if is_write && shared.ui_stalled() {
         wake_ui();
         return Err(McpLiveError::Busy(EditorBusy::UiStalled));
@@ -543,20 +538,11 @@ pub(super) fn process_lightweight_live_tool(
     } else {
         registry.register(Box::new(request_list_pages(req_tx, wake_ui, shared)?));
     }
-    Ok(crate::mcp_serve::process_tool_message_with_registry(
-        &registry,
-        line,
-        |tool_name, cmd| {
-            if !is_write {
-                return false;
-            }
-            match request_apply(req_tx, wake_ui, tool_name.to_string(), cmd.clone(), None) {
-                Ok(ack) => ack.applied,
-                Err(e) => {
-                    eprintln!("design-editor mcp: apply failed: {e}");
-                    false
-                }
-            }
-        },
-    )?)
+    let mut writes = RemoteWrites::new(req_tx, wake_ui, shared);
+    let response =
+        crate::mcp_serve::process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
+            is_write && writes.apply(tool_name, cmd, None)
+        })?;
+    writes.finish()?;
+    Ok(response)
 }
