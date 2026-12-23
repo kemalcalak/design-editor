@@ -23,7 +23,7 @@ use jian_ops_schema::PenDocument;
 use crate::interaction_edit::{open_url_of, unquote_literal, InteractionTrigger, NavigateVerb};
 use crate::overlay_action::OverlayAction;
 use crate::pen_node_ext::PenNodeExt;
-use crate::ref_resolve::{resolve_refs_for_canvas_roots, roots_have_refs};
+use crate::ref_resolve::{root_has_refs, RefExpander};
 use crate::screen_marker_edit::route_slug;
 
 /// A routed screen: a top-level frame with a `screen` marker.
@@ -332,13 +332,20 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
         if !linked {
             continue;
         }
-        let expanded = if roots_have_refs(page.roots) {
-            Cow::Owned(resolve_refs_for_canvas_roots(page.roots, doc))
-        } else {
-            Cow::Borrowed(page.roots)
-        };
+        // Only boards with an instance are copied to expand it.
+        let expander = RefExpander::new(page.roots, doc);
+        let mut expanded: Vec<Cow<'_, PenNode>> = Vec::with_capacity(page.roots.len());
+        for root in page.roots {
+            if root_has_refs(root) {
+                expanded.extend(expander.expand(root).into_iter().map(Cow::Owned));
+            } else {
+                expanded.push(Cow::Borrowed(root));
+            }
+        }
         let mut ids = HashSet::new();
-        collect_ids(&expanded, &mut ids);
+        for node in &expanded {
+            collect_ids(std::slice::from_ref(node.as_ref()), &mut ids);
+        }
         let walk = Walk {
             doc,
             pages: &pages,
@@ -348,7 +355,7 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
             authored_refs: &authored_refs,
             expanded: &expanded,
         };
-        for node in expanded.iter() {
+        for node in &expanded {
             walk.node(node, &Context::default(), &mut graph.links);
         }
     }
@@ -392,7 +399,7 @@ struct Walk<'a> {
     ids: &'a HashSet<&'a str>,
     /// Ids that name an instance in the authored document.
     authored_refs: &'a HashSet<&'a str>,
-    expanded: &'a [PenNode],
+    expanded: &'a [Cow<'a, PenNode>],
 }
 
 impl Walk<'_> {
@@ -473,7 +480,13 @@ impl Walk<'_> {
                         link.to = Some(self.path_of(target, cx));
                         link.target_id = Some(target.to_owned());
                         link.target_page_id = Some(page.id.clone());
-                        link.target_name = find_expanded(self.expanded, target).map(display_name);
+                        link.target_name = self
+                            .expanded
+                            .iter()
+                            .find_map(|root| {
+                                find_expanded(std::slice::from_ref(root.as_ref()), target)
+                            })
+                            .map(display_name);
                     }
                     Some(target) => {
                         link.to = Some(target.to_owned());
