@@ -7,20 +7,26 @@
 //! most expensive op in the layout pass. Text rarely changes between
 //! reconversions (a drag / resize / colour edit leaves every string identical),
 //! so memoizing on the full shaping input turns repeat measurements into hash
-//! lookups. The backend lives in a thread-local that outlives individual passes,
-//! so the cache spans reconversions.
+//! lookups. The results outlive individual passes, so the cache spans
+//! reconversions, and one table serves every thread: a live MCP call lays out on
+//! its connection's own short-lived thread, which would otherwise shape every
+//! text of the page again (behind the process-wide font lock the painter needs
+//! too) although the canvas has measured them all. The shaper itself is built
+//! per thread, on the first miss.
 //!
 //! Measurement is a pure function of its inputs *for a fixed font set*, so
 //! cached entries only go stale when the process-global font registry changes
-//! (a runtime import/removal bumps [`jian_skia::font_generation`]). The cache
+//! (a runtime import/removal bumps [`jian_skia::font_generation`]). The table
 //! watches that generation and drops every entry when it advances, so an
-//! already-open document re-measures with the new faces. Within a generation it
+//! already-open document re-measures with the new faces; a result measured
+//! across such a change is not kept. Within a generation it
 //! only grows with the set of distinct (text, font, width) tuples in play and
 //! is bounded by [`MAX_ENTRIES`].
 
-use std::cell::{Cell, RefCell};
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use jian_core::layout::measure::{FontStyleKind, MeasureBackend, MeasureRequest, MeasureResult};
 
@@ -74,52 +80,93 @@ impl MeasureKey {
     }
 }
 
+/// Results by request, for the font set of one generation.
+#[derive(Default)]
+struct Measured {
+    generation: u64,
+    results: HashMap<MeasureKey, MeasureResult>,
+}
+
+/// A table of results several threads' backends may share. They must measure
+/// alike: the table cannot tell whose shaper answered.
+#[derive(Clone, Default)]
+pub struct SharedMeasures(Arc<RwLock<Measured>>);
+
+impl SharedMeasures {
+    /// The one table of this process's layout passes.
+    pub fn of_process() -> Self {
+        static TABLE: OnceLock<SharedMeasures> = OnceLock::new();
+        TABLE.get_or_init(Self::default).clone()
+    }
+
+    fn get(&self, key: &MeasureKey, generation: u64) -> Option<MeasureResult> {
+        let table = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        (table.generation == generation)
+            .then(|| table.results.get(key).copied())
+            .flatten()
+    }
+
+    /// Keep a result whose measuring began under `generation`.
+    fn insert(&self, key: MeasureKey, result: MeasureResult, generation: u64) {
+        let mut table = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        // Another thread already moved on to newer fonts.
+        if table.generation > generation {
+            return;
+        }
+        // A runtime font import/removal invalidates every memoized width.
+        // Cheap bound otherwise: a runaway distinct-key set just resets (a
+        // full refill is one layout pass) rather than paying LRU bookkeeping
+        // on every measure.
+        if table.generation < generation || table.results.len() >= MAX_ENTRIES {
+            table.results.clear();
+            table.generation = generation;
+        }
+        table.results.insert(key, result);
+    }
+}
+
 /// Wraps a `MeasureBackend`, memoizing results keyed on the full shaping input.
-/// `&self` measurement (Taffy hands an immutable context) uses interior
-/// mutability via `RefCell`, the single-threaded pattern the trait documents.
 pub struct CachingMeasureBackend {
-    inner: Rc<dyn MeasureBackend>,
-    cache: RefCell<HashMap<MeasureKey, MeasureResult>>,
-    built_generation: Cell<u64>,
+    inner: OnceCell<Rc<dyn MeasureBackend>>,
+    make_inner: Box<dyn Fn() -> Rc<dyn MeasureBackend>>,
+    measured: SharedMeasures,
 }
 
 impl CachingMeasureBackend {
-    pub fn new(inner: Rc<dyn MeasureBackend>) -> Self {
+    /// `make_inner` runs at the first request `measured` cannot answer.
+    pub fn new(
+        make_inner: impl Fn() -> Rc<dyn MeasureBackend> + 'static,
+        measured: SharedMeasures,
+    ) -> Self {
         Self {
-            inner,
-            cache: RefCell::new(HashMap::new()),
-            built_generation: Cell::new(crate::current_font_generation()),
+            inner: OnceCell::new(),
+            make_inner: Box::new(make_inner),
+            measured,
         }
+    }
+
+    fn inner(&self) -> &Rc<dyn MeasureBackend> {
+        self.inner.get_or_init(|| (self.make_inner)())
     }
 }
 
 impl MeasureBackend for CachingMeasureBackend {
     fn measure(&self, req: &MeasureRequest<'_>) -> MeasureResult {
-        // A runtime font import/removal invalidates every memoized width.
+        // Read before measuring: fonts that change meanwhile advance it.
         let generation = crate::current_font_generation();
-        if generation != self.built_generation.get() {
-            self.cache.borrow_mut().clear();
-            self.built_generation.set(generation);
-        }
         let key = MeasureKey::from_request(req);
-        if let Some(hit) = self.cache.borrow().get(&key) {
-            return *hit;
+        if let Some(hit) = self.measured.get(&key, generation) {
+            return hit;
         }
-        let result = self.inner.measure(req);
-        let mut cache = self.cache.borrow_mut();
-        // Cheap bound: a runaway distinct-key set just resets (a full refill is
-        // one layout pass) rather than paying LRU bookkeeping on every measure.
-        if cache.len() >= MAX_ENTRIES {
-            cache.clear();
-        }
-        cache.insert(key, result);
+        let result = self.inner().measure(req);
+        self.measured.insert(key, result, generation);
         result
     }
 
     // Preview's runtime relayouts when this advances (a font import while it
     // is open), so pass the inner backend's generation through.
     fn font_generation(&self) -> u64 {
-        self.inner.font_generation()
+        self.inner().font_generation()
     }
 }
 
@@ -149,6 +196,12 @@ mod tests {
         }
     }
 
+    /// A cache of its own around `counter`.
+    fn caching(counter: &Rc<CountingBackend>) -> CachingMeasureBackend {
+        let inner = counter.clone();
+        CachingMeasureBackend::new(move || inner.clone(), SharedMeasures::default())
+    }
+
     fn run(text: &str, size: f32, weight: u16) -> StyledRun<'_> {
         StyledRun {
             text,
@@ -165,7 +218,7 @@ mod tests {
         let counter = Rc::new(CountingBackend {
             calls: Cell::new(0),
         });
-        let backend = CachingMeasureBackend::new(counter.clone());
+        let backend = caching(&counter);
 
         let runs = [run("hello", 16.0, 400)];
         let req = MeasureRequest {
@@ -194,7 +247,7 @@ mod tests {
         let counter = Rc::new(CountingBackend {
             calls: Cell::new(0),
         });
-        let backend = CachingMeasureBackend::new(counter.clone());
+        let backend = caching(&counter);
 
         // Each axis that feeds shaping must produce a distinct cache key.
         let cases: &[(&str, f32, u16, f32, Option<f32>)] = &[
@@ -222,5 +275,56 @@ mod tests {
             cases.len(),
             "each distinct shaping input measures exactly once"
         );
+    }
+
+    fn request<'a>(runs: &'a [StyledRun<'a>]) -> MeasureRequest<'a> {
+        MeasureRequest {
+            runs,
+            line_height: 0.0,
+            max_width: None,
+        }
+    }
+
+    #[test]
+    fn threads_share_what_one_of_them_measured() {
+        let measured = SharedMeasures::default();
+        let here = CachingMeasureBackend::new(
+            || {
+                Rc::new(CountingBackend {
+                    calls: Cell::new(0),
+                })
+            },
+            measured.clone(),
+        );
+        let runs = [run("hello", 16.0, 400)];
+        let first = here.measure(&request(&runs));
+        let there = std::thread::spawn(move || {
+            let backend =
+                CachingMeasureBackend::new(|| panic!("no shaper for a known text"), measured);
+            backend.measure(&request(&[run("hello", 16.0, 400)])).width
+        });
+        assert_eq!(there.join().expect("a hit"), first.width);
+    }
+
+    #[test]
+    fn a_result_from_older_fonts_is_dropped() {
+        let table = SharedMeasures::default();
+        let result = MeasureResult {
+            width: 1.0,
+            height: 1.0,
+            line_count: 1,
+            baseline: 1.0,
+        };
+        let key = |text: &str| MeasureKey::from_request(&request(&[run(text, 16.0, 400)]));
+        table.insert(key("a"), result, 3);
+        assert!(table.get(&key("a"), 3).is_some());
+        assert!(table.get(&key("a"), 4).is_none(), "newer fonts");
+        // Measured before the import, arriving after it.
+        table.insert(key("b"), result, 4);
+        table.insert(key("c"), result, 3);
+        assert!(table.get(&key("a"), 4).is_none());
+        assert!(table.get(&key("b"), 4).is_some());
+        assert!(table.get(&key("c"), 4).is_none());
+        assert!(table.get(&key("c"), 3).is_none());
     }
 }

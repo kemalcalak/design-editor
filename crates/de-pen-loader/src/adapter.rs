@@ -98,9 +98,10 @@ fn make_measure_backend() -> Rc<dyn MeasureBackend> {
         return jian_core::layout::measure::default_backend();
     }
 
-    Rc::new(crate::measure_cache::CachingMeasureBackend::new(Rc::new(
-        crate::painter_wrap_measure::PainterWrapMeasure::new(),
-    )))
+    Rc::new(crate::measure_cache::CachingMeasureBackend::new(
+        || Rc::new(crate::painter_wrap_measure::PainterWrapMeasure::new()),
+        crate::measure_cache::SharedMeasures::of_process(),
+    ))
 }
 
 /// Skia-free estimate backend — the CanvasKit web build links no jian-skia /
