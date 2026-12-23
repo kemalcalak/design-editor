@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::scene_vars::VariableTable;
 use jian_scene::layout_scene::{LayoutScene, ScenePage};
 
@@ -131,13 +132,37 @@ pub fn editor_state_to_active_page_root_layout_scene(
     state: &de_editor_core::EditorState,
     root_id: &str,
 ) -> LayoutScene {
-    active_page_layout_scene(state, None, Some(root_id), None)
+    active_page_layout_scene(state, None, Some(RootFilter::One(root_id)), None)
+}
+
+/// [`editor_state_to_page_layout_scene`] with only the page roots whose id
+/// is in `roots`, in page order: for a comparison of two layouts that knows
+/// which boards an edit reached (`de_editor_core::root_diff`).
+pub fn editor_state_to_page_roots_layout_scene(
+    state: &de_editor_core::EditorState,
+    page_index: usize,
+    roots: &std::collections::HashSet<String>,
+) -> LayoutScene {
+    active_page_layout_scene(
+        state,
+        Some(page_index),
+        Some(RootFilter::Among(roots)),
+        None,
+    )
+}
+
+/// Which page roots a scene lays out.
+enum RootFilter<'a> {
+    /// The first root with this id.
+    One(&'a str),
+    /// Every root whose id is in the set.
+    Among(&'a std::collections::HashSet<String>),
 }
 
 fn active_page_layout_scene(
     state: &de_editor_core::EditorState,
     page: Option<usize>,
-    only_root: Option<&str>,
+    only_roots: Option<RootFilter>,
     names: Option<&mut SceneLayerNames>,
 ) -> LayoutScene {
     let (mut pages, active_page_index, roots): (
@@ -186,15 +211,23 @@ fn active_page_layout_scene(
         )
     };
 
-    let roots: &[jian_ops_schema::node::PenNode] = match only_root {
-        None => roots,
-        Some(id) => roots
-            .iter()
-            .find(|root| de_editor_core::pen_node_ext::PenNodeExt::id_str(*root) == id)
-            .map(std::slice::from_ref)
-            .unwrap_or_default(),
+    let mut prepared = match only_roots {
+        None => std::borrow::Cow::Borrowed(roots),
+        Some(RootFilter::One(id)) => std::borrow::Cow::Borrowed(
+            roots
+                .iter()
+                .find(|root| root.id_str() == id)
+                .map(std::slice::from_ref)
+                .unwrap_or_default(),
+        ),
+        Some(RootFilter::Among(ids)) => std::borrow::Cow::Owned(
+            roots
+                .iter()
+                .filter(|root| ids.contains(root.id_str()))
+                .cloned()
+                .collect::<Vec<_>>(),
+        ),
     };
-    let mut prepared = std::borrow::Cow::Borrowed(roots);
     if de_editor_core::ref_resolve::roots_have_refs(prepared.as_ref()) {
         prepared = std::borrow::Cow::Owned(if state.document_revision() == 0 {
             // A freshly loaded/imported state's registry was built from this
