@@ -4,6 +4,7 @@
 //! importer cannot express still comes in (as a placeholder, with a
 //! warning), so every variant here means "this is not a deck we can read".
 
+use de_util::nesting_depth::NestingDepthError;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub enum PptxError {
     Xml { part: String, detail: String },
     /// The presentation lists no slides.
     NoSlides,
+    /// Shapes are grouped deeper than a document may nest.
+    TooDeep(NestingDepthError),
     /// The converted boards do not form a valid document (an importer bug).
     Convert(String),
 }
@@ -36,6 +39,7 @@ impl fmt::Display for PptxError {
             PptxError::Part { part, detail } => write!(f, "cannot read {part}: {detail}"),
             PptxError::Xml { part, detail } => write!(f, "{part} is not valid XML: {detail}"),
             PptxError::NoSlides => write!(f, "the presentation has no slides"),
+            PptxError::TooDeep(error) => error.fmt(f),
             PptxError::Convert(detail) => write!(f, "converted slides are invalid: {detail}"),
         }
     }

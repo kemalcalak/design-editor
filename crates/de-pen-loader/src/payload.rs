@@ -11,6 +11,8 @@
 //! crates can reuse the canonical `.de` loader; the desktop binary's
 //! `rfd` Save/Open dialogs + error dialogs stay desktop-side.
 
+use crate::load_error::DocumentLoadError;
+use de_editor_core::nesting_depth::{check_document, json_depth};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -369,10 +371,7 @@ fn is_default_polygon_sides(value: &u32) -> bool {
 /// before its version check, so a large legacy file is not parsed twice.
 pub fn load_canonical(
     src: &str,
-) -> Result<
-    jian_ops_schema::LoadResult<jian_ops_schema::PenDocument>,
-    jian_ops_schema::OpsSchemaError,
-> {
+) -> Result<jian_ops_schema::LoadResult<jian_ops_schema::PenDocument>, DocumentLoadError> {
     // jian-ops-schema owns the one full JSON Value required for warnings,
     // image-table extraction, and typed conversion. Repair legacy fields in
     // that same tree: the old Value -> String -> Value path doubled parsing
@@ -382,9 +381,7 @@ pub fn load_canonical(
 
 /// Load a canonical document and report only explicit compatibility repairs
 /// that make a user-approved current-schema rewrite safe.
-pub fn load_canonical_with_compatibility(
-    src: &str,
-) -> Result<CanonicalLoad, jian_ops_schema::OpsSchemaError> {
+pub fn load_canonical_with_compatibility(src: &str) -> Result<CanonicalLoad, DocumentLoadError> {
     load_canonical_inner(src, None)
 }
 
@@ -396,31 +393,48 @@ pub fn load_canonical_with_compatibility(
 pub fn load_canonical_with_assets(
     src: &str,
     assets: crate::pen_dev::AssetReader<'_>,
-) -> Result<CanonicalLoad, jian_ops_schema::OpsSchemaError> {
+) -> Result<CanonicalLoad, DocumentLoadError> {
     load_canonical_inner(src, Some(assets))
 }
 
-/// Stack a load may need, and what it runs on when less is left. Typed
+/// Stack a load needs, and what it runs on when less is left. Typed
 /// parsing goes through serde's buffered `Content` path for the tagged node
 /// enum, which `serde_stacker` does not guard; a debug build spends about
 /// 1 MiB there even on a small document. Windows gives the main thread 1 MiB
 /// (macOS / Linux 8 MiB), so a load on it would overflow.
 const LOAD_RED_ZONE: usize = 2 * 1024 * 1024;
 const LOAD_STACK: usize = 16 * 1024 * 1024;
+/// Stack of the same parse per bracket the source nests: measured 53 KiB in
+/// a debug build (106 KiB per node, two brackets each) and 8 KiB in release.
+/// Reserved, not committed, so one number serves both.
+const LOAD_STACK_PER_BRACKET: usize = 80 * 1024;
 
 fn load_canonical_inner(
     src: &str,
     assets: Option<crate::pen_dev::AssetReader<'_>>,
-) -> Result<CanonicalLoad, jian_ops_schema::OpsSchemaError> {
-    stacker::maybe_grow(LOAD_RED_ZONE, LOAD_STACK, || {
-        load_canonical_on_stack(src, assets)
+) -> Result<CanonicalLoad, DocumentLoadError> {
+    // Before anything recurses into the source (#464): past the limit no
+    // stack is big enough, and below it the depth says how much is.
+    let brackets = json_depth(src)?;
+    let needed = LOAD_RED_ZONE + brackets * LOAD_STACK_PER_BRACKET;
+    stacker::maybe_grow(needed, needed.max(LOAD_STACK), || {
+        let loaded = load_canonical_on_stack(src, assets, brackets)?;
+        // The scan leaves room for deep fields; the nodes themselves have
+        // one exact limit, the one writes keep to.
+        check_document(&loaded.loaded.value)?;
+        Ok(loaded)
     })
 }
+
+/// Deepest source the schema's own loader takes; `serde_json` stops it at
+/// 128, so a deeper one goes through the stack-protected DOM path.
+const SCHEMA_PARSE_DEPTH: usize = 120;
 
 fn load_canonical_on_stack(
     src: &str,
     assets: Option<crate::pen_dev::AssetReader<'_>>,
-) -> Result<CanonicalLoad, jian_ops_schema::OpsSchemaError> {
+    brackets: usize,
+) -> Result<CanonicalLoad, DocumentLoadError> {
     // `assets` reads files beside the document: a folder-layout `.de` names
     // its images there, and a pen.dev source converts with them. A pen.dev
     // file can be valid canonical JSON with different defaults (frames lay
@@ -438,7 +452,7 @@ fn load_canonical_on_stack(
             });
         }
     }
-    if looks_deeply_nested(src) {
+    if brackets > SCHEMA_PARSE_DEPTH {
         return load_canonical_deep(src, pen_dev_assets, folder_assets);
     }
     let mut best_effort_version = None;
@@ -467,7 +481,7 @@ fn load_canonical_on_stack(
         Err(jian_ops_schema::OpsSchemaError::Json(err)) if is_recursion_limit_error(&err) => {
             load_canonical_deep(src, pen_dev_assets, folder_assets)
         }
-        Err(other) => Err(other),
+        Err(other) => Err(other.into()),
     }
 }
 
@@ -560,36 +574,6 @@ fn log_best_effort_version(found: &str) {
          loading as v1.0 (best-effort)",
         found
     );
-}
-
-fn looks_deeply_nested(src: &str) -> bool {
-    let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaped = false;
-    for byte in src.bytes() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match byte {
-            b'"' => in_string = true,
-            b'{' | b'[' => {
-                depth = depth.saturating_add(1);
-                if depth > 120 {
-                    return true;
-                }
-            }
-            b'}' | b']' => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-    }
-    false
 }
 
 fn is_recursion_limit_error(err: &serde_json::Error) -> bool {
@@ -721,7 +705,7 @@ fn load_canonical_deep(
     src: &str,
     pen_dev_assets: Option<crate::pen_dev::AssetReader<'_>>,
     folder_assets: Option<crate::pen_dev::AssetReader<'_>>,
-) -> Result<CanonicalLoad, jian_ops_schema::OpsSchemaError> {
+) -> Result<CanonicalLoad, DocumentLoadError> {
     // Always use one stack-protected DOM for the deep compatibility pipeline.
     // Legacy repair and version patching must not depend on the presence of an
     // image table, and consuming that same DOM avoids a second full parse.
@@ -777,6 +761,9 @@ fn reject_unsupported_format_version(
 #[cfg(test)]
 #[path = "payload/load_tests.rs"]
 mod load_tests;
+#[cfg(test)]
+#[path = "payload/nesting_limit_tests.rs"]
+mod nesting_limit_tests;
 #[cfg(test)]
 #[path = "payload/small_stack_load_tests.rs"]
 mod small_stack_load_tests;

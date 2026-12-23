@@ -551,6 +551,9 @@ impl EditorState {
                 _ => return Ok(None),
             }
         }
+        if !self.fits_under(Some(parent_id), &nodes) {
+            return Ok(None);
+        }
         let mut taken: HashSet<NodeId> = self.collect_node_ids();
         let mut nodes = nodes;
         let replacement = replace_empty_root

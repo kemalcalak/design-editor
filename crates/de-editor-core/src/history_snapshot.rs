@@ -510,7 +510,9 @@ pub(crate) fn capture_on_workers(
     std::thread::scope(|scope| {
         for _ in 1..workers.min(slots.len()) {
             // A refused spawn leaves its share to the others.
-            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+            let _ = std::thread::Builder::new()
+                .stack_size(crate::nesting_depth::DOCUMENT_STACK_BYTES)
+                .spawn_scoped(scope, work);
         }
         work();
     });

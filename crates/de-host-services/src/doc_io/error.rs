@@ -13,7 +13,7 @@
 //! express: whether a failure is a FILESYSTEM fault on a path the user named
 //! (`Open` / `Stat` / `Map` / `CreateTemp` / `TempAllocExhausted` / `Replace` /
 //! `Io`), a CONTENT fault in the bytes themselves (`SourceEmpty` /
-//! `SourceNotUtf8` / `InvalidUtf8Document` / `Schema` / `LegacyFormat` /
+//! `SourceNotUtf8` / `InvalidUtf8Document` / `Schema` / `TooDeep` / `LegacyFormat` /
 //! `UnsupportedExtension` / `NotPenDevDocument`), or a
 //! SERIALIZER fault while writing (`Serialize`). That middle group is the
 //! client-fault / server-fault split a request boundary needs — a daemon route
@@ -82,6 +82,8 @@ pub enum DocIoError {
     /// The canonical loader rejected the document's schema. Message carried
     /// verbatim from `de_pen_loader`.
     Schema(String),
+    /// The document nests deeper than the product can edit (#464).
+    TooDeep(de_editor_core::nesting_depth::NestingDepthError),
     /// The file is a pre-canonical private `DocPayload`, which this build has
     /// no converter for. Carries the LOCALISED `dialog.loadErrorOldVersion`
     /// sentence — end-user copy, asserted on by `doc_io`'s own tests.
@@ -136,6 +138,7 @@ impl fmt::Display for DocIoError {
             | DocIoError::UnsupportedExtension(message)
             | DocIoError::NotPenDevDocument(message)
             | DocIoError::NotPptxDeck(message) => f.write_str(message),
+            DocIoError::TooDeep(error) => error.fmt(f),
             DocIoError::PenDevSourceReadOnly { path } => write!(
                 f,
                 "{path} is a pen.dev document; save the imported design to a new file"

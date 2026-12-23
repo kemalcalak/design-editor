@@ -65,6 +65,14 @@ impl WidgetHostNative {
         if nodes.is_empty() {
             return false;
         }
+        if !self.editor_state.fits_under(None, &nodes) {
+            // The paste would make a document that cannot be opened again.
+            eprintln!(
+                "[paste] {}",
+                de_editor_core::nesting_depth::NestingDepthError
+            );
+            return false;
+        }
         // Union of the incoming roots' own bounds — the paste centres
         // this box on the canvas viewport centre.
         let mut min_x = f64::MAX;

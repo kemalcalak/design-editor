@@ -237,23 +237,7 @@ fn mcp_response_succeeded(response: &str) -> bool {
 
 // Split out at the 800-line cap; the path stays `mcp_serve::McpWrite`.
 mod mcp_write;
-pub use mcp_write::McpWrite;
-
-/// [`process_message_with_write_applier`] for hosts that apply against the
-/// same state the call was dispatched on, so the placed command is always
-/// the right one.
-pub fn process_message_with_applier<F>(
-    state: &mut EditorState,
-    line: &str,
-    mut apply: F,
-) -> Result<Option<String>, McpServeError>
-where
-    F: FnMut(&str, &mut EditorState, &EditorCommand) -> bool,
-{
-    process_message_with_write_applier(state, line, |tool_name, state, write| {
-        apply(tool_name, state, write.command)
-    })
-}
+pub use mcp_write::{process_message_with_applier, McpWrite};
 
 pub fn process_message_with_write_applier<F>(
     state: &mut EditorState,
@@ -336,6 +320,7 @@ where
         save_target,
         narrowed_read,
     );
+    let mut too_deep = None;
     let response = process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
         // New page roots land in free canvas space, in front (#37). Placing
         // here, before the host applier runs, gives every transport the
@@ -349,12 +334,17 @@ where
             unplaced: placed.is_some().then_some(cmd),
             revision,
         };
-        apply(tool_name, &mut shared, &write)
+        let applied = apply(tool_name, &mut shared, &write);
+        // A narrowed read is refused every write and runs again.
+        if !applied && !narrowed_read {
+            too_deep = shared.nesting_refusal(write.command);
+        }
+        applied
     });
     // The registry's handles go first, so the state moves back uncopied.
     drop(registry);
     drop(shared);
-    let response = response?;
+    let response = mcp_write::name_deep_nesting(response?, call.as_ref(), too_deep);
     if requested_tool.as_deref() == Some("save_document") {
         preview_hook::after_save_document(response.as_deref());
     }
@@ -784,6 +774,8 @@ mod import_pen_dev_verbatim_tests;
 mod import_pptx_tool_tests;
 #[cfg(test)]
 mod kit_insert_tools_tests;
+#[cfg(test)]
+mod nesting_limit_tests;
 #[cfg(test)]
 mod pen_dev_alias_tests;
 #[cfg(test)]

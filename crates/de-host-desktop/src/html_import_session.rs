@@ -58,6 +58,7 @@ pub fn spawn(host: &mut WidgetHostNative, path: PathBuf) -> HtmlImportSession {
     let worker_tx = tx.clone();
     let spawned = thread::Builder::new()
         .name("de-html-import".into())
+        .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
         .spawn(move || {
             let result = parse_path(&path_for_thread);
             let _ = worker_tx.send(result);
