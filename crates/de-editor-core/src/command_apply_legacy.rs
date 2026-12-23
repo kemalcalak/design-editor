@@ -1,6 +1,6 @@
 //! Standalone compatibility wrapper for command application.
 
-use crate::{DocumentIdAllocator, EditorCommand, EditorState};
+use crate::{EditorCommand, EditorState};
 
 impl EditorState {
     /// Apply one command with the historical sequential document id policy.
@@ -8,7 +8,7 @@ impl EditorState {
     /// Returns `false` on validation or id exhaustion. Hosts that keep one
     /// allocator for the document call [`Self::apply_with_allocator`].
     pub fn apply(&mut self, command: EditorCommand) -> bool {
-        let Ok(mut allocator) = DocumentIdAllocator::sequential_for_document(&self.doc) else {
+        let Ok(mut allocator) = self.document_allocator() else {
             return false;
         };
         self.apply_with_allocator(command, &mut allocator)

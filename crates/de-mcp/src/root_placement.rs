@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use de_editor_core::geometry::DocRect;
 use de_editor_core::page_mutators::is_components_page;
 use de_editor_core::root_placement::{plan_root_placement, IncomingRoot, ROOT_GAP};
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::{EditorCommand, EditorState, InstanceCommand, NodeId, PenNodeExt};
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::SceneNode;
@@ -57,11 +58,9 @@ pub(crate) fn allow_overlap(args: &BTreeMap<String, String>) -> bool {
 
 /// The command to apply instead of `cmd`, or `None` to apply it unchanged:
 /// the tool is out of scope, the command creates no page root, it rejects,
-/// or nothing needs moving. `&mut` only so the trial copy can be a
-/// `narrowed_snapshot` (no chat / codegen / presets); `state` is left as
-/// it was.
+/// or nothing needs moving. The trial runs on a copy.
 pub fn place_new_roots(
-    state: &mut EditorState,
+    state: &SharedState,
     tool: &str,
     args: &BTreeMap<String, String>,
     cmd: &EditorCommand,
@@ -74,7 +73,10 @@ pub fn place_new_roots(
         .into_iter()
         .map(|(_, roots)| roots.iter().map(|n| n.id_str().to_string()).collect())
         .collect();
-    let mut trial = de_editor_core::request_snapshot::narrowed_snapshot(state);
+    // The one copy is the trial's own; nobody undoes it, so its lines
+    // record no steps.
+    let mut trial = state.clone();
+    trial.begin_write_run();
     if !trial.apply(cmd.clone()) {
         return None;
     }
@@ -96,7 +98,6 @@ pub fn place_new_roots(
         return None;
     }
 
-    let scene = de_pen_loader::editor_state_to_layout_scene(&trial);
     let has_pages = trial.doc.pages.as_ref().is_some_and(|p| !p.is_empty());
     let allow_overlap = allow_overlap(args);
     let origin_from_args =
@@ -105,6 +106,8 @@ pub fn place_new_roots(
     let mut extra = Vec::new();
     for (idx, new) in pages {
         let (page_id, roots) = trial_pages[idx];
+        // Only the pages that gained a root: the others are not measured.
+        let scene = de_pen_loader::editor_state_to_page_layout_scene(&trial, idx);
         let scene_roots = scene
             .pages
             .get(idx)

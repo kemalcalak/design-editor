@@ -27,7 +27,7 @@ impl SharedState {
 
     /// Share a borrowed state: one copy, as the callers that cloned did.
     pub fn copied(state: &EditorState) -> Self {
-        Self::new(state.clone())
+        Self::new(state.copy_on_workers())
     }
 
     /// Move `state` into a shared handle for a while, leaving a hollow
@@ -102,6 +102,21 @@ impl From<EditorState> for SharedState {
     }
 }
 
+/// Shares again: no copy. Lets a tool constructor take `impl
+/// Into<SharedState>`, so a caller that shares pays nothing and one that
+/// only borrows a state pays the one copy it always did.
+impl From<&SharedState> for SharedState {
+    fn from(state: &SharedState) -> Self {
+        state.clone()
+    }
+}
+
+impl From<&EditorState> for SharedState {
+    fn from(state: &EditorState) -> Self {
+        Self::copied(state)
+    }
+}
+
 impl Deref for SharedState {
     type Target = EditorState;
 
@@ -113,6 +128,9 @@ impl Deref for SharedState {
 impl DerefMut for SharedState {
     /// Copies the state first when another holder shares it.
     fn deref_mut(&mut self) -> &mut EditorState {
+        if Arc::get_mut(&mut self.0).is_none() {
+            self.0 = Arc::new(self.0.copy_on_workers());
+        }
         Arc::make_mut(&mut self.0)
     }
 }

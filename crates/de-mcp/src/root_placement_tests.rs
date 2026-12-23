@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::{EditorCommand, EditorState, NodeId, PenNodeExt};
 
 use crate::root_placement::{place_new_roots, places_new_roots};
@@ -60,7 +61,7 @@ fn apply_placed(
     args: &BTreeMap<String, String>,
     cmd: EditorCommand,
 ) {
-    let placed = place_new_roots(state, tool, args, &cmd).unwrap_or(cmd);
+    let placed = place_new_roots(&SharedState::copied(state), tool, args, &cmd).unwrap_or(cmd);
     assert!(state.apply(placed), "placed command applies");
 }
 
@@ -178,26 +179,38 @@ fn unpositioned_frames_line_up_right_of_content() {
 
 #[test]
 fn parented_insert_is_left_alone() {
-    let mut state = seeded_state();
+    let state = seeded_state();
     let cmd = rect_under(NodeId::new("seed".to_string()), 200, 200);
-    assert!(place_new_roots(&mut state, "insert_node", &no_args(), &cmd).is_none());
+    assert!(place_new_roots(
+        &SharedState::copied(&state),
+        "insert_node",
+        &no_args(),
+        &cmd
+    )
+    .is_none());
 }
 
 #[test]
 fn out_of_scope_tool_is_left_alone() {
-    let mut state = seeded_state();
-    assert!(place_new_roots(&mut state, "update_node", &no_args(), &rect_at(200, 200)).is_none());
+    let state = seeded_state();
+    assert!(place_new_roots(
+        &SharedState::copied(&state),
+        "update_node",
+        &no_args(),
+        &rect_at(200, 200)
+    )
+    .is_none());
 }
 
 #[test]
 fn first_root_on_an_empty_page_needs_no_change() {
-    let mut state = EditorState::from_document(
+    let state = EditorState::from_document(
         jian_ops_schema::load_str(r#"{"version":"1.0.0","children":[]}"#)
             .expect("empty doc")
             .value,
     );
     assert!(place_new_roots(
-        &mut state,
+        &SharedState::copied(&state),
         "insert_node",
         &no_args(),
         &unpositioned_frame("A")
@@ -218,9 +231,15 @@ fn placement_and_insert_undo_as_one_step() {
 
 #[test]
 fn rejected_command_is_returned_unplaced() {
-    let mut state = seeded_state();
+    let state = seeded_state();
     let cmd = rect_under(NodeId::new("missing".to_string()), 200, 200);
-    assert!(place_new_roots(&mut state, "insert_node", &no_args(), &cmd).is_none());
+    assert!(place_new_roots(
+        &SharedState::copied(&state),
+        "insert_node",
+        &no_args(),
+        &cmd
+    )
+    .is_none());
 }
 
 #[test]

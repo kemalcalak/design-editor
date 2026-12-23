@@ -2,6 +2,9 @@
 //! to keep that file under the 800-line cap; still a child module of
 //! `mcp_live`, so `super::` paths resolve unchanged.
 
+use de_editor_core::PenNodeExt;
+use jian_ops_schema::node::PenNode;
+
 use super::*;
 
 #[test]

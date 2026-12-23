@@ -196,10 +196,9 @@ fn serialize_deep(root: &Value) -> Result<Vec<u8>, serde_json::Error> {
     Ok(out)
 }
 
+/// A vectorized search: a save scans the whole file for three needles.
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
+    memchr::memmem::find(haystack, needle).is_some()
 }
 
 /// Read the files a folder-layout document names through `assets`. Each

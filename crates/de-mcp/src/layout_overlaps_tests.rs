@@ -124,3 +124,91 @@ b=I(f, {"type":"text","name":"B","x":0,"y":20,"width":200,"height":60,"textGrowt
     };
     assert!(new_overlap_warnings(&state, &touch).is_empty());
 }
+
+/// Laying out only the roots a write reached must name the pairs a layout of
+/// every page before and after names.
+#[test]
+fn narrowed_warnings_equal_two_whole_layouts() {
+    use de_editor_core::{EditorCommand, EditorState, NodeId};
+    use jian_ops_schema::node::PenNode;
+    use serde_json::json;
+
+    let label = |id: &str, y: i32| json!({"type": "text", "id": id, "content": "Some words", "fontSize": 40, "x": 10, "y": y, "width": 300, "height": 50});
+    let board = |id: &str, gap: i32| {
+        json!({"type": "frame", "id": id, "width": 400, "height": 400, "children": [
+            label(&format!("{id}-a"), 0), label(&format!("{id}-b"), gap)]})
+    };
+    let instance =
+        |id: &str, target: &str| json!({"type": "ref", "id": id, "ref": target, "x": 500, "y": 0});
+    let mut master = board("master", 100);
+    master["reusable"] = json!(true);
+    let wrapper = json!({"type": "frame", "id": "outer", "reusable": true, "width": 500, "height": 500,
+                         "children": [instance("outer-in", "master"), label("outer-a", 420)]});
+    let doc = json!({"version": "1.0", "children": [], "pages": [
+        {"id": "p1", "name": "One", "children": [board("a", 100), board("b", 20), instance("i1", "master"),
+            {"type": "frame", "id": "c", "width": 900, "height": 900, "children": [instance("i2", "outer"), label("c-a", 700)]}]},
+        {"id": "p2", "name": "Two", "children": [master, wrapper]}]});
+    let state = EditorState::from_document(serde_json::from_value(doc).expect("document"));
+
+    let node =
+        |value: serde_json::Value| -> PenNode { serde_json::from_value(value).expect("node") };
+    let patch = |id: &str, page: &str, y: i32| EditorCommand::PatchNodeData {
+        node_id: NodeId::new(id),
+        patch_json: json!({ "y": y }).to_string(),
+        page_id: Some(page.into()),
+    };
+    let insert = |value: serde_json::Value, parent: Option<&str>, page: &str| {
+        EditorCommand::InsertAuthoredSubtreePreservingRoots {
+            nodes: vec![node(value)],
+            parent_id: parent.map_or(NodeId::NONE, NodeId::new),
+            page_id: Some(page.into()),
+        }
+    };
+    let delete = |id: &str, page: &str| EditorCommand::DeleteNode {
+        node_id: NodeId::new(id),
+        page_id: Some(page.into()),
+    };
+    let commands = vec![
+        patch("a-b", "p1", 20),
+        patch("b-b", "p1", 200),
+        patch("b-b", "p1", 25),
+        patch("master-b", "p2", 20),
+        patch("outer-a", "p2", 30),
+        insert(label("n900", 10), Some("a"), "p1"),
+        insert(board("n901", 10), None, "p1"),
+        insert(instance("n902", "master"), Some("a"), "p1"),
+        delete("a-b", "p1"),
+        delete("master", "p2"),
+        EditorCommand::MoveNode {
+            node_id: NodeId::new("b-b"),
+            target_parent: NodeId::new("a"),
+            page_id: Some("p1".into()),
+            index: None,
+        },
+        EditorCommand::Batch {
+            commands: vec![
+                patch("b-b", "p1", 300),
+                patch("a-b", "p1", 10),
+                delete("b", "p1"),
+            ],
+        },
+    ];
+    let mut warned = 0;
+    for (step, cmd) in commands.into_iter().enumerate() {
+        let mut after = state.clone();
+        assert!(after.apply(cmd.clone()), "step {step}");
+        assert!(
+            de_editor_core::root_diff::affected_roots(&state, &after).is_some(),
+            "step {step} takes the narrowed path"
+        );
+        let before = super::layout_overlaps::pairs_in(&state);
+        let mut expected: Vec<String> = super::layout_overlaps::pairs_in(&after)
+            .difference(&before)
+            .map(|(a, b)| format!("{a} overlaps {b}"))
+            .collect();
+        expected.sort();
+        assert_eq!(new_overlap_warnings(&state, &cmd), expected, "step {step}");
+        warned += expected.len();
+    }
+    assert!(warned >= 8, "the edits create overlaps ({warned})");
+}

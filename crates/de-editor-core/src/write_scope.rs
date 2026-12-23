@@ -6,20 +6,35 @@
 //! imported (#107, #116), so callers capture a [`WriteBaseline`] before they
 //! write and repair only the [`WriteScope`] the write produced.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hasher;
+use std::sync::Arc;
 
 use jian_ops_schema::node::PenNode;
 
+use crate::history_snapshot::SharedDoc;
 use crate::{EditorState, PenNodeExt};
 
-/// What the active page looked like before a write: which page it was and
-/// the fingerprints of every node on it (its own fields, children excluded).
+/// What the active page looked like before a write.
 #[derive(Debug, Clone)]
 pub struct WriteBaseline {
     page: Option<String>,
-    /// Fingerprints per id; a list because a document may repeat an id.
-    fingerprints: HashMap<String, Vec<u64>>,
+    nodes: BaselineNodes,
+}
+
+/// Fingerprints per id; a list because a document may repeat an id.
+type Fingerprints = HashMap<String, Vec<u64>>;
+
+#[derive(Debug, Clone)]
+enum BaselineNodes {
+    /// The fingerprint of every node on the page (its own fields, children
+    /// excluded): small, for a baseline kept over a whole agent run.
+    Fingerprints(Fingerprints),
+    /// The page's roots themselves, shared with a snapshot that holds them
+    /// anyway: nothing is fingerprinted until the write is known, and then
+    /// only the roots it changed. For a baseline around one write.
+    Roots(Vec<Arc<PenNode>>),
 }
 
 /// The part of the active page one write created or changed.
@@ -47,15 +62,24 @@ impl WriteScope {
 
 impl WriteBaseline {
     pub fn capture(state: &EditorState) -> Self {
-        let mut fingerprints: HashMap<String, Vec<u64>> = HashMap::new();
+        let mut fingerprints = Fingerprints::new();
         for root in state.active_children() {
-            for (id, fingerprint) in node_fingerprints(root) {
-                fingerprints.entry(id).or_default().push(fingerprint);
-            }
+            add_fingerprints(root, &mut fingerprints);
         }
         Self {
             page: active_page_id(state),
-            fingerprints,
+            nodes: BaselineNodes::Fingerprints(fingerprints),
+        }
+    }
+
+    /// [`Self::capture`] for one write, sharing the page's unchanged roots
+    /// with `shared` (a request snapshot) or else the newest undo step. Same
+    /// scopes, without serializing the page twice per write.
+    pub fn capture_shared(state: &EditorState, shared: Option<&SharedDoc>) -> Self {
+        let shared = shared.or_else(|| state.history.past.back().map(|step| &step.doc));
+        Self {
+            page: active_page_id(state),
+            nodes: BaselineNodes::Roots(SharedDoc::share_active_roots(state, shared)),
         }
     }
 
@@ -67,19 +91,29 @@ impl WriteBaseline {
         if active_page_id(state) != self.page {
             return scope;
         }
-        for root in state.active_children() {
+        let (changed, before): (Vec<&PenNode>, Cow<Fingerprints>) = match &self.nodes {
+            BaselineNodes::Fingerprints(all) => {
+                (state.active_children().iter().collect(), Cow::Borrowed(all))
+            }
+            BaselineNodes::Roots(roots) => {
+                let changed = changed_roots(roots, state.active_children());
+                let before = fingerprints_near(roots, &changed);
+                (changed, Cow::Owned(before))
+            }
+        };
+        for root in changed {
             let root_id = root.id_str();
             // Absent from the whole page before, not just from its top level:
             // a frame ungrouped or moved up to the root was not created.
-            let root_is_new = !self.fingerprints.contains_key(root_id);
+            let root_is_new = !before.contains_key(root_id);
             let mut gained_nodes = false;
             for (id, fingerprint) in node_fingerprints(root) {
-                match self.fingerprints.get(&id) {
+                match before.get(&id) {
                     None => {
                         gained_nodes = true;
                         scope.touched.insert(id);
                     }
-                    Some(before) if !before.contains(&fingerprint) => {
+                    Some(seen) if !seen.contains(&fingerprint) => {
                         scope.touched.insert(id);
                     }
                     Some(_) => {}
@@ -101,13 +135,80 @@ impl WriteBaseline {
         if active_page_id(state) != self.page {
             return BTreeSet::new();
         }
+        let known: HashSet<&str> = match &self.nodes {
+            BaselineNodes::Fingerprints(all) => all.keys().map(String::as_str).collect(),
+            BaselineNodes::Roots(roots) => {
+                let mut ids = HashSet::new();
+                for root in roots {
+                    for_each_id(root, &mut |id| {
+                        ids.insert(id);
+                    });
+                }
+                ids
+            }
+        };
         state
             .active_children()
             .iter()
             .map(PenNodeExt::id_str)
-            .filter(|id| !self.fingerprints.contains_key(*id))
+            .filter(|id| !known.contains(*id))
             .map(str::to_string)
             .collect()
+    }
+}
+
+/// The roots of `current` that differ from every root of `before` with the
+/// same id. The others contribute nothing to a scope: all their nodes were
+/// on the page before, with the same fields.
+fn changed_roots<'a>(before: &[Arc<PenNode>], current: &'a [PenNode]) -> Vec<&'a PenNode> {
+    let mut by_id: Option<HashMap<&str, &Arc<PenNode>>> = None;
+    current
+        .iter()
+        .enumerate()
+        .filter(|(slot, root)| {
+            if before.get(*slot).is_some_and(|old| old.as_ref() == *root) {
+                return false;
+            }
+            let by_id =
+                by_id.get_or_insert_with(|| before.iter().map(|old| (old.id_str(), old)).collect());
+            by_id
+                .get(root.id_str())
+                .is_none_or(|old| old.as_ref() != *root)
+        })
+        .map(|(_, root)| root)
+        .collect()
+}
+
+/// The fingerprints of every `before` node whose id is used in `changed`
+/// (and of the rest of the roots holding them).
+fn fingerprints_near(before: &[Arc<PenNode>], changed: &[&PenNode]) -> Fingerprints {
+    let mut wanted = HashSet::new();
+    for root in changed {
+        for_each_id(root, &mut |id| {
+            wanted.insert(id);
+        });
+    }
+    let mut fingerprints = Fingerprints::new();
+    for root in before {
+        let mut holds_wanted = false;
+        for_each_id(root, &mut |id| holds_wanted |= wanted.contains(id));
+        if holds_wanted {
+            add_fingerprints(root, &mut fingerprints);
+        }
+    }
+    fingerprints
+}
+
+fn for_each_id<'a>(node: &'a PenNode, visit: &mut dyn FnMut(&'a str)) {
+    visit(node.id_str());
+    for child in node.children().into_iter().flatten() {
+        for_each_id(child, visit);
+    }
+}
+
+fn add_fingerprints(root: &PenNode, out: &mut Fingerprints) {
+    for (id, fingerprint) in node_fingerprints(root) {
+        out.entry(id).or_default().push(fingerprint);
     }
 }
 

@@ -107,3 +107,50 @@ fn get_node_children_rejects_unknown_string_id() {
         other => panic!("expected ToolFailed, got {other:?}"),
     }
 }
+
+/// The lookup answers what the record of every node used to: the last node
+/// of a repeated id, on any page, with its own parent, bounds and bindings.
+#[test]
+fn get_node_answers_like_a_record_of_every_node() {
+    use de_editor_core::{EditorState, NodeId, PenNodeExt};
+    use jian_ops_schema::node::PenNode;
+
+    fn walk(nodes: &[PenNode], parent: &str, out: &mut BTreeMap<String, (String, String, f64)>) {
+        for node in nodes {
+            let bounds = de_editor_core::geometry::aggregate_bounds(node);
+            let name = node.base().name.clone().unwrap_or_default();
+            out.insert(node.id_str().into(), (parent.into(), name, bounds.x));
+            if let Some(children) = node.children() {
+                walk(children, node.id_str(), out);
+            }
+        }
+    }
+    let leaf = |id: &str, name: &str, x: i32| serde_json::json!({"type": "rectangle", "id": id, "name": name, "x": x, "y": 0, "width": 5, "height": 5});
+    let doc = serde_json::json!({"version": "1.0", "children": [], "pages": [
+        {"id": "p1", "name": "One", "children": [
+            {"type": "group", "id": "g", "name": "Group", "children": [leaf("twin", "First", 1), leaf("only", "Only", 7)]},
+            leaf("top", "Top", 3)]},
+        {"id": "p2", "name": "Two", "children": [
+            {"type": "group", "id": "twin", "name": "Second", "children": [leaf("twin", "Last", 9)]}]}]});
+    let mut state = EditorState::from_document(serde_json::from_value(doc).expect("document"));
+    state
+        .ui
+        .variables
+        .fill_refs
+        .insert(NodeId::new("only"), "brand".into());
+    let mut expected = BTreeMap::new();
+    for page in state.doc.pages.iter().flatten() {
+        walk(&page.children, "", &mut expected);
+    }
+    assert_eq!(expected.len(), 4);
+    let tool = crate::get_node_snapshot(&state);
+    for (id, (parent, name, x)) in &expected {
+        let args = BTreeMap::from([("node_id".to_string(), id.clone())]);
+        let ToolOutcome::Ok(got) = tool.call(&args) else {
+            panic!("{id} is found");
+        };
+        assert_eq!((&got["parent_id"], &got["name"]), (parent, name), "{id}");
+        assert_eq!(got["x"], (x.round() as i32).to_string(), "{id}");
+        assert_eq!(got["fill_ref"], if id == "only" { "brand" } else { "" });
+    }
+}

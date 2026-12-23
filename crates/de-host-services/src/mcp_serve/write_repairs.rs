@@ -11,6 +11,7 @@
 //! - trailing-nav reflow: roots the write created or added nodes into;
 //! - icon paths / image slots: nodes the write created or changed.
 
+use de_editor_core::history_snapshot::SharedDoc;
 pub(crate) use de_editor_core::write_scope::{WriteBaseline, WriteScope};
 use de_editor_core::EditorState;
 
@@ -45,7 +46,17 @@ pub(crate) fn writes_verbatim(tool_name: &str) -> bool {
 /// The baseline every MCP applier captures right before applying a write
 /// of `tool_name`; `None` for a tool whose writes stay verbatim.
 pub(crate) fn baseline_for_tool(tool_name: &str, state: &EditorState) -> Option<WriteBaseline> {
-    (!writes_verbatim(tool_name)).then(|| WriteBaseline::capture(state))
+    baseline_for_write(tool_name, state, None)
+}
+
+/// [`baseline_for_tool`] sharing the page's unchanged roots with `shared`,
+/// the document of a snapshot the host still holds.
+pub(crate) fn baseline_for_write(
+    tool_name: &str,
+    state: &EditorState,
+    shared: Option<&SharedDoc>,
+) -> Option<WriteBaseline> {
+    (!writes_verbatim(tool_name)).then(|| WriteBaseline::capture_shared(state, shared))
 }
 
 pub(crate) fn normalize_mobile_screens_after_apply(

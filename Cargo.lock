@@ -1715,6 +1715,7 @@ dependencies = [
  "jian-ops-schema",
  "jian-scene",
  "jian-skia",
+ "memchr",
  "serde",
  "serde_json",
  "serde_stacker",
