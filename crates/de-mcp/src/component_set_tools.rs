@@ -17,7 +17,8 @@ use de_editor_core::component_set::{
     preview_command, set_summaries, set_summary, ComponentSetCommand, CreateSet, VariantError,
     VariantReport,
 };
-use de_editor_core::{EditorCommand, EditorState};
+use de_editor_core::shared_state::SharedState;
+use de_editor_core::EditorCommand;
 use jian_ops_schema::component_set::{VariantAxes, VariantValues};
 use jian_ops_schema::PenDocument;
 use serde_json::{json, Value};
@@ -71,7 +72,7 @@ fn id_list(raw: &str) -> Vec<String> {
 
 /// The snapshot every set tool checks against.
 pub struct SetSnapshot {
-    doc: PenDocument,
+    state: SharedState,
     tool: &'static str,
 }
 
@@ -96,7 +97,7 @@ fn answer(doc: &PenDocument, report: &VariantReport, mut extra: Value) -> String
 
 impl SetSnapshot {
     fn run(&self, command: ComponentSetCommand, extra: Value) -> Result<ToolOutcome, ToolOutcome> {
-        let (after, report) = preview_command(&self.doc, &command).map_err(invalid)?;
+        let (after, report) = preview_command(&self.state.doc, &command).map_err(invalid)?;
         let mut extra = extra;
         // An instance switch answers with the master it now shows.
         if let Some(node_id) = extra["nodeId"].as_str().map(str::to_string) {
@@ -139,7 +140,7 @@ impl SetSnapshot {
                     values,
                     set_id: arg(args, &["set_id", "setId"]).map(str::to_string),
                 };
-                let planned = create.plan(&self.doc).map_err(invalid)?;
+                let planned = create.plan(&self.state.doc).map_err(invalid)?;
                 create.set_id = Some(planned.set_id.clone());
                 (
                     ComponentSetCommand::Create(create),
@@ -234,9 +235,12 @@ pub const SET_TOOL_NAMES: [&str; 7] = [
 ];
 
 /// The set tool `name` over a snapshot of `state`.
-pub fn component_set_tool_snapshot(state: &EditorState, name: &'static str) -> SetSnapshot {
+pub fn component_set_tool_snapshot(
+    state: impl Into<SharedState>,
+    name: &'static str,
+) -> SetSnapshot {
     SetSnapshot {
-        doc: state.doc.clone(),
+        state: state.into(),
         tool: name,
     }
 }

@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use de_editor_core::geometry::{aggregate_bounds, DocRect};
 use de_editor_core::pen_node_ext::PenNodeExt;
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::walkers::find_node;
 use de_editor_core::{EditorState, NodeId};
 use jian_ops_schema::node::PenNode;
@@ -276,26 +277,11 @@ pub fn list_pages_snapshot(state: &EditorState) -> ListPages {
 // --- get_node --------------------------------------------------------
 
 /// First-party `get_node` tool — given a `node_id` argument (the
-/// canonical `.de` string id), returns kind / bounds / parent. The
-/// snapshot pattern pre-computes a map of every node id → its details.
+/// canonical `.de` string id), returns kind / bounds / parent. Holds the
+/// caller's shared state and looks up the one node asked for: a record of
+/// every node, with its bounds, cost more than the rest of the call.
 pub struct GetNode {
-    pub nodes: BTreeMap<String, NodeRecord>,
-}
-
-#[derive(Debug, Clone)]
-pub struct NodeRecord {
-    pub kind: String,
-    pub name: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-    /// String id of this node's parent. Empty when top-level.
-    pub parent_id: String,
-    /// Variable driving this node's fill colour, if any.
-    pub fill_ref: String,
-    /// Stroke parallel to `fill_ref`.
-    pub stroke_ref: String,
+    state: SharedState,
 }
 
 impl McpTool for GetNode {
@@ -312,79 +298,69 @@ impl McpTool for GetNode {
                 );
             }
         };
-        let Some(rec) = self.nodes.get(raw) else {
+        let Some((node, parent_id)) = last_node(&self.state, raw) else {
             return ToolOutcome::Err(ToolErrorCode::ToolFailed, format!("node {raw} not found"));
         };
+        let (x, y, width, height) = rect_i32(aggregate_bounds(node));
+        // Variables driving the node's fill and stroke colour, if any.
+        let variables = &self.state.ui.variables;
+        let variable = |refs: &std::collections::HashMap<NodeId, String>| {
+            NodeId::new_opt(raw.as_str())
+                .and_then(|id| refs.get(&id).cloned())
+                .unwrap_or_default()
+        };
         let mut out = BTreeMap::new();
-        out.insert("kind".into(), rec.kind.clone());
-        out.insert("name".into(), rec.name.clone());
-        out.insert("x".into(), rec.x.to_string());
-        out.insert("y".into(), rec.y.to_string());
-        out.insert("width".into(), rec.width.to_string());
-        out.insert("height".into(), rec.height.to_string());
-        out.insert("parent_id".into(), rec.parent_id.clone());
-        out.insert("fill_ref".into(), rec.fill_ref.clone());
-        out.insert("stroke_ref".into(), rec.stroke_ref.clone());
+        out.insert("kind".into(), kind_label(node).into());
+        out.insert("name".into(), node.base().name.clone().unwrap_or_default());
+        out.insert("x".into(), x.to_string());
+        out.insert("y".into(), y.to_string());
+        out.insert("width".into(), width.to_string());
+        out.insert("height".into(), height.to_string());
+        // Empty when top-level.
+        out.insert("parent_id".into(), parent_id.to_string());
+        out.insert("fill_ref".into(), variable(&variables.fill_refs));
+        out.insert("stroke_ref".into(), variable(&variables.stroke_refs));
         ToolOutcome::Ok(out)
     }
 }
 
-pub fn get_node_snapshot(state: &EditorState) -> GetNode {
-    let mut nodes: BTreeMap<String, NodeRecord> = BTreeMap::new();
-    let fill_refs = &state.ui.variables.fill_refs;
-    let stroke_refs = &state.ui.variables.stroke_refs;
+pub fn get_node_snapshot(state: impl Into<SharedState>) -> GetNode {
+    GetNode {
+        state: state.into(),
+    }
+}
+
+/// The node `id` names and its parent's id. A repeated id names its last
+/// node in document order.
+fn last_node<'a>(state: &'a EditorState, id: &str) -> Option<(&'a PenNode, &'a str)> {
+    fn walk<'a>(
+        nodes: &'a [PenNode],
+        parent: &'a str,
+        id: &str,
+        found: &mut Option<(&'a PenNode, &'a str)>,
+    ) {
+        for node in nodes {
+            if node.id_str() == id {
+                *found = Some((node, parent));
+            }
+            walk(
+                node.children().map_or(&[], |children| children.as_slice()),
+                node.id_str(),
+                id,
+                found,
+            );
+        }
+    }
+    let mut found = None;
     match state.doc.pages.as_ref() {
         Some(pages) => {
             for page in pages {
-                for node in &page.children {
-                    walk_node(node, "", fill_refs, stroke_refs, &mut nodes);
-                }
+                walk(&page.children, "", id, &mut found);
             }
         }
-        None => {
-            for node in &state.doc.children {
-                walk_node(node, "", fill_refs, stroke_refs, &mut nodes);
-            }
-        }
+        None => walk(&state.doc.children, "", id, &mut found),
     }
-    GetNode { nodes }
-}
-
-fn walk_node(
-    node: &PenNode,
-    parent_id: &str,
-    fill_refs: &std::collections::HashMap<NodeId, String>,
-    stroke_refs: &std::collections::HashMap<NodeId, String>,
-    out: &mut BTreeMap<String, NodeRecord>,
-) {
-    let (x, y, w, h) = rect_i32(aggregate_bounds(node));
-    let id = node.id_str().to_string();
-    let (fill_ref, stroke_ref) = match NodeId::new_opt(id.as_str()) {
-        Some(nid) => (
-            fill_refs.get(&nid).cloned().unwrap_or_default(),
-            stroke_refs.get(&nid).cloned().unwrap_or_default(),
-        ),
-        None => (String::new(), String::new()),
-    };
-    out.insert(
-        id.clone(),
-        NodeRecord {
-            kind: kind_label(node).into(),
-            name: node.base().name.clone().unwrap_or_default(),
-            x,
-            y,
-            width: w,
-            height: h,
-            parent_id: parent_id.to_string(),
-            fill_ref,
-            stroke_ref,
-        },
-    );
-    if let Some(children) = node.children() {
-        for child in children {
-            walk_node(child, &id, fill_refs, stroke_refs, out);
-        }
-    }
+    found
 }
 
 // --- list_variables --------------------------------------------------

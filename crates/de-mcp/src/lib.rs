@@ -391,8 +391,8 @@ pub use tools::{
     list_variables_snapshot, selection_snapshot, snapshot_layout_shared, snapshot_layout_snapshot,
     CountNodes, FindEmptySpace, FindNodeByName, GetActiveTheme, GetCanvasBounds, GetComponent,
     GetDocumentInfo, GetHistoryDepth, GetNode, GetNodeParent, GetSelection, GetSelectionSet,
-    GetViewport, ListComponents, ListNodeKinds, ListPages, ListVariables, NodeRecord,
-    SnapshotLayout, VariableRecord,
+    GetViewport, ListComponents, ListNodeKinds, ListPages, ListVariables, SnapshotLayout,
+    VariableRecord,
 };
 pub use write_tools::{
     delete_node_snapshot, import_svg_snapshot, insert_node_snapshot, insert_node_snapshot_for,
