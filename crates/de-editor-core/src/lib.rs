@@ -277,6 +277,7 @@ pub mod variables_resolve;
 pub mod vector_edit;
 pub mod viewport;
 pub mod walkers;
+pub mod workers;
 mod write_run;
 pub mod write_scope;
 

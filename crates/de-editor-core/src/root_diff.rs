@@ -157,7 +157,7 @@ fn unchanged_slots(pairs: &[RootLists]) -> Vec<Vec<bool>> {
             for _ in 1..workers.min(MAX_WORKERS) {
                 // A refused thread leaves its share to the others.
                 let _ = std::thread::Builder::new()
-                    .stack_size(crate::document_copy::WORKER_STACK)
+                    .stack_size(crate::workers::WORKER_STACK)
                     .spawn_scoped(scope, work);
             }
             work();
