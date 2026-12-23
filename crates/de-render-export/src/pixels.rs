@@ -12,31 +12,24 @@ use crate::{
 };
 use de_editor_ui::layout_scene::LayoutScene;
 
-/// Pixels of one painted node: plain bytes, so they can change threads.
+/// Pixels of one painted node. The image is the painted surface's own
+/// buffer: it is immutable and reference counted, so it changes threads
+/// without a copy.
 pub struct RasterPixels {
-    width: i32,
-    height: i32,
-    row_bytes: usize,
-    bytes: Vec<u8>,
+    image: skia_safe::Image,
     format: RasterFormat,
 }
 
 impl RasterPixels {
     /// Memory the pixels hold.
     pub fn byte_len(&self) -> usize {
-        self.bytes.len()
+        self.image.image_info().compute_min_byte_size()
     }
 
     /// The encoded file, byte for byte what
     /// [`render_node_raster_bytes`](crate::render_node_raster_bytes) returns.
     pub fn encode(&self) -> Result<Vec<u8>, ExportError> {
-        let image = skia_safe::images::raster_from_data(
-            &crate::raster_info(self.width, self.height),
-            skia_safe::Data::new_copy(&self.bytes),
-            self.row_bytes,
-        )
-        .ok_or(ExportError::SurfaceAlloc)?;
-        encode_image(&image, self.format)
+        encode_image(&self.image, self.format)
     }
 }
 
@@ -58,12 +51,24 @@ pub fn paint_node_pixels(
     let mut surface = paint_raster_surface(bounds, format, clamp_scale(scale), MARGIN, |canvas| {
         page.image_thumbs.scope(|| paint_node(canvas, node));
     })?;
-    let pixmap = surface.peek_pixels().ok_or(ExportError::SurfaceAlloc)?;
     Ok(RasterPixels {
-        width: pixmap.width(),
-        height: pixmap.height(),
-        row_bytes: pixmap.row_bytes(),
-        bytes: pixmap.bytes().ok_or(ExportError::SurfaceAlloc)?.to_vec(),
+        // Taken once painting is done and the surface goes away, so the
+        // snapshot never has to split off a copy.
+        image: surface.image_snapshot(),
         format,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_snapshot_keeps_the_surface_buffer() {
+        let info = crate::raster_info(40, 30);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("surface");
+        surface.canvas().clear(skia_safe::Color::RED);
+        let painted = surface.peek_pixels().expect("pixels").addr();
+        let image = surface.image_snapshot();
+        drop(surface);
+        assert_eq!(image.peek_pixels().expect("pixels").addr(), painted);
+    }
 }
