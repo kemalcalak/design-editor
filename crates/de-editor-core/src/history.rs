@@ -81,6 +81,11 @@ pub struct EditorSnapshot {
 pub struct History {
     pub past: VecDeque<EditorSnapshot>,
     pub future: VecDeque<EditorSnapshot>,
+    /// What the first step shares unchanged nodes with while both stacks
+    /// are empty: the live MCP server sets the document of the snapshot it
+    /// last handed out around a write, so that step is not a second full
+    /// copy of the document next to it.
+    pub(crate) sharing_hint: Option<SharedDoc>,
 }
 
 impl History {
@@ -124,8 +129,11 @@ impl EditorState {
         &self,
         anchor: Option<&EditorSnapshot>,
     ) -> EditorSnapshot {
+        let shared = anchor
+            .map(|snapshot| &snapshot.doc)
+            .or(self.history.sharing_hint.as_ref());
         EditorSnapshot {
-            doc: SharedDoc::capture(&self.doc, anchor.map(|snapshot| &snapshot.doc)),
+            doc: SharedDoc::capture_for_history(&self.doc, shared),
             selection: self.selection.clone(),
             active_page_index: self.ui.active_page_index,
             components: SharedComponents::capture(
@@ -139,6 +147,19 @@ impl EditorState {
             kit_masters: self.editor_ui.kit_masters.clone(),
             revision: self.revision,
         }
+    }
+
+    /// Run `write` with `shared` as what a first undo step shares its nodes
+    /// with (see [`History::sharing_hint`]).
+    pub fn with_history_sharing<T>(
+        &mut self,
+        shared: Option<SharedDoc>,
+        write: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.history.sharing_hint = shared;
+        let out = write(self);
+        self.history.sharing_hint = None;
+        out
     }
 
     /// Push a snapshot onto the undo stack, clear redo, and enforce the cap.

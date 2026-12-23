@@ -106,6 +106,15 @@ impl SharedRequestSnapshot {
         state
     }
 
+    /// [`Self::into_state`], reusing `old`, an unchanged state an earlier
+    /// capture `old_doc` materialized into: only the top-level nodes the two
+    /// captures do not share are copied.
+    pub fn refresh(self, old: EditorState, old_doc: &SharedDoc) -> EditorState {
+        let mut state = self.rest;
+        state.doc = self.doc.refresh(old.doc, old_doc);
+        state
+    }
+
     /// The shared document, to pass back as the next capture's anchor.
     pub fn shared_doc(&self) -> &SharedDoc {
         &self.doc
