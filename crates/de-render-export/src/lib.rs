@@ -476,6 +476,9 @@ mod shader_image_tests;
 mod shader_effect_tests;
 
 #[cfg(test)]
+mod image_thumb_pixel_tests;
+
+#[cfg(test)]
 mod text_fill_tests;
 
 #[cfg(test)]
