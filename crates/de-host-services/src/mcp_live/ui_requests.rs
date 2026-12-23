@@ -4,11 +4,14 @@
 //! out of `mcp_live.rs` to keep the spine under the 800-line cap.
 
 use super::*;
+use crate::call_phases::{timed, Phase};
 use de_editor_core::request_snapshot_pages::SnapshotPages;
+use de_editor_core::shared_state::SharedState;
 
 /// Ask the UI thread for a snapshot, waiting at most [`UI_BUSY_WAIT`]
 /// (less while the UI is known to be stalled): past it the call is answered
 /// busy (#406) instead of holding its client.
+#[cfg(test)]
 pub(super) fn request_snapshot(
     req_tx: &Sender<UiRequest>,
     wake_ui: &UiWake,
@@ -50,6 +53,19 @@ pub(super) fn request_snapshot_pages(
     request_snapshot_scoped(req_tx, wake_ui, shared, UI_BUSY_WAIT, pages)
 }
 
+/// [`request_snapshot_with_epoch`] on the copy the connections keep through
+/// a burst of calls ([`document_copy`]): only what changed since the last
+/// call is copied. For the holder of the state lock.
+pub(super) fn request_shared_snapshot(
+    req_tx: &Sender<UiRequest>,
+    wake_ui: &UiWake,
+    shared: &LiveShared,
+) -> Result<(SharedState, u64), McpLiveError> {
+    let live = request_capture(req_tx, wake_ui, shared, UI_BUSY_WAIT, SnapshotPages::All)?;
+    let state = materialize(|| shared.document_copy.materialize(live.snapshot));
+    Ok((state, live.document_epoch))
+}
+
 fn request_snapshot_scoped(
     req_tx: &Sender<UiRequest>,
     wake_ui: &UiWake,
@@ -57,6 +73,27 @@ fn request_snapshot_scoped(
     timeout: Duration,
     pages: SnapshotPages,
 ) -> Result<(EditorState, u64), McpLiveError> {
+    let live = request_capture(req_tx, wake_ui, shared, timeout, pages)?;
+    let state = materialize(|| live.snapshot.into_state());
+    Ok((state, live.document_epoch))
+}
+
+/// The document-sized copy happens here, on the connection thread, not on
+/// the UI thread that shared it (#352).
+fn materialize<T>(copy: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let state = timed(Phase::Materialize, copy);
+    note_snapshot_copy(started.elapsed());
+    state
+}
+
+fn request_capture(
+    req_tx: &Sender<UiRequest>,
+    wake_ui: &UiWake,
+    shared: &LiveShared,
+    timeout: Duration,
+    pages: SnapshotPages,
+) -> Result<LiveSnapshot, McpLiveError> {
     let timeout = shared.ui_wait(timeout);
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
     let abandoned = Arc::new(AtomicBool::new(false));
@@ -70,17 +107,11 @@ fn request_snapshot_scoped(
             McpLiveError::UiThread("UI thread is not accepting MCP snapshot requests".to_string())
         })?;
     wake_ui();
-    let result = ack_rx.recv_timeout(timeout);
+    let result = timed(Phase::SnapshotWait, || ack_rx.recv_timeout(timeout));
     if result.is_err() {
         abandoned.store(true, Ordering::Release);
     }
-    let live = recv_read_ack(result, "snapshot", shared, timeout)?;
-    // The document-sized copy happens here, on the connection thread,
-    // not on the UI thread that shared it (#352).
-    let started = Instant::now();
-    let state = live.snapshot.into_state();
-    note_snapshot_copy(started.elapsed());
-    Ok((state, live.document_epoch))
+    recv_read_ack(result, "snapshot", shared, timeout)
 }
 
 /// Snapshot copies made by this process, and their total time in ms.
@@ -173,7 +204,8 @@ pub(super) fn request_apply(
             McpLiveError::UiThread("UI thread is not accepting MCP apply requests".to_string())
         })?;
     wake_ui();
-    recv_with_timeout(ack_rx.recv_timeout(UI_ACK_TIMEOUT), "apply")
+    let result = timed(Phase::ApplyWait, || ack_rx.recv_timeout(UI_ACK_TIMEOUT));
+    recv_with_timeout(result, "apply")
 }
 
 /// Ask the UI thread to render a `debug_screenshot` capture. Bounded

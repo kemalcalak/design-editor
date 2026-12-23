@@ -51,6 +51,8 @@ pub(super) struct LiveShared {
     /// writes (#392).
     document_path: Mutex<Option<PathBuf>>,
     next_request: AtomicU64,
+    /// The connections' owned document, kept through a burst of calls.
+    pub(super) document_copy: document_copy::DocumentCopy,
     /// "Ask before destructive agent actions", as the pump last saw it, so a
     /// connection skips classifying and asking while it is off (#398).
     asks_permission: AtomicBool,
@@ -65,6 +67,7 @@ impl Default for LiveShared {
             kit_catalog: Mutex::new(Arc::new(KitToolCatalog::builtin().clone())),
             document_path: Mutex::new(None),
             next_request: AtomicU64::new(0),
+            document_copy: Default::default(),
             asks_permission: AtomicBool::new(false),
         }
     }

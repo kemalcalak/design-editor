@@ -16,6 +16,7 @@
 //! already had, so a later whole-document read still shares them.
 
 use super::*;
+use de_editor_core::history_snapshot::SharedDoc;
 use de_editor_core::request_snapshot_pages::{PageAnchor, SnapshotPages};
 
 /// How long the anchor outlives the last snapshot request. Agents call in
@@ -77,6 +78,12 @@ impl SnapshotAnchor {
         let snapshot = self.anchor.capture(state, pages);
         self.handed_out = Some(Instant::now());
         Some(snapshot)
+    }
+
+    /// The document last handed out, for a write to share its undo step and
+    /// baseline with.
+    pub(super) fn doc(&self) -> Option<&SharedDoc> {
+        self.anchor.doc()
     }
 
     /// The core anchor (tests).
