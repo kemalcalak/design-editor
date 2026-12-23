@@ -38,7 +38,7 @@ de-pen-loader = { path = "../de-pen-loader" }
 # Canonical JSON string escaping (dependency-free, wasm-clean).
 de-util = { path = "../de-util" }
 regex = "1"
-rquickjs = { version = "0.12", optional = true }
+rquickjs = { version = "0.15", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true, optional = true }
