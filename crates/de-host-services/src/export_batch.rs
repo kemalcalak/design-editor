@@ -64,10 +64,13 @@ pub fn export_frames_to_dir(
     // part and it is identical for every frame on the page.
     let scene = de_pen_loader::editor_state_to_active_page_layout_scene(state);
     let scale = state.editor_ui.export_scale;
-    for (target, result) in targets
-        .iter()
-        .zip(write_frames(&scene, scale, directory, targets))
-    {
+    for (target, result) in targets.iter().zip(write_frames(
+        &scene,
+        scale,
+        directory,
+        targets,
+        MAX_HANDED_OVER_BYTES,
+    )) {
         match result {
             Ok(()) => report.written.push(target.file_name.clone()),
             Err(e) => report
@@ -87,12 +90,14 @@ const MAX_HANDED_OVER_BYTES: usize = 64 * 1024 * 1024;
 
 /// Paint every target in order on this thread (painting uses its image and
 /// font caches), and encode and write the files on worker threads: the
-/// compression is most of an export. One result per target, in order.
+/// compression is most of an export. A frame of more than `max_handed_over`
+/// bytes is encoded here. One result per target, in order.
 fn write_frames(
     scene: &de_editor_ui::layout_scene::LayoutScene,
     scale: f32,
     directory: &Path,
     targets: &[FrameExportTarget],
+    max_handed_over: usize,
 ) -> Vec<Result<(), ExportError>> {
     let write = |target: &FrameExportTarget, pixels: &RasterPixels| {
         let path: PathBuf = directory.join(&target.file_name);
@@ -139,7 +144,7 @@ fn write_frames(
         drop(receiver);
         for (index, target) in targets.iter().enumerate() {
             results.push(paint(target).and_then(|pixels| {
-                if pixels.byte_len() > MAX_HANDED_OVER_BYTES {
+                if pixels.byte_len() > max_handed_over {
                     return write(target, &pixels);
                 }
                 // The workers only stop once the sender is gone.
@@ -323,6 +328,50 @@ mod tests {
                 "{} differs",
                 target.file_name
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A frame over the hand-over limit is encoded on the painting thread,
+    /// next to ones that go to a worker.
+    #[test]
+    fn a_frame_over_the_hand_over_limit_is_written_the_same() {
+        let doc = jian_ops_schema::load_str(
+            r##"{"version":"1.0.0","children":[
+                {"type":"frame","id":"big","name":"Big","x":0,"y":0,"width":90,"height":70,
+                 "fill":[{"type":"solid","color":"#336699"}]},
+                {"type":"frame","id":"a","name":"A","x":200,"y":0,"width":40,"height":40,
+                 "fill":[{"type":"solid","color":"#00ff00"}]},
+                {"type":"frame","id":"b","name":"B","x":300,"y":0,"width":40,"height":40,
+                 "fill":[{"type":"solid","color":"#ff0000"}]}
+            ]}"##,
+        )
+        .expect("fixture JSON parses")
+        .value;
+        let state = EditorState::from_document(doc);
+        let scene = de_pen_loader::editor_state_to_active_page_layout_scene(&state);
+        let bytes = |id: &str| {
+            paint_node_pixels(&scene, id, RasterFormat::Png, 1.0)
+                .expect("paints")
+                .byte_len()
+        };
+        assert_eq!(bytes("a"), 40 * 40 * 4);
+        let limit = bytes("a");
+        assert!(bytes("big") > limit);
+        let dir = temp_dir("over-limit");
+        let targets = plan_frame_exports(&state, BATCH_EXTENSION);
+
+        let results = write_frames(&scene, 1.0, &dir, &targets, limit);
+
+        assert_eq!(results.len(), 3);
+        for (target, result) in targets.iter().zip(results) {
+            result.expect("written");
+            let id = target.node_id.as_str();
+            let single =
+                crate::export::render_node_raster_bytes(&scene, id, RasterFormat::Png, 1.0)
+                    .expect("single export");
+            let written = std::fs::read(dir.join(&target.file_name)).expect("batch file");
+            assert!(written == single, "{id} differs");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

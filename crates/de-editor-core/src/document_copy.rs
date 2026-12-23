@@ -45,7 +45,8 @@ pub(crate) fn fill_document(mut skeleton: PenDocument, lists: &[Vec<&PenNode>]) 
     skeleton
 }
 
-fn copy_lists(lists: &[Vec<&PenNode>]) -> Vec<Vec<PenNode>> {
+/// Copies of `lists`, on several cores once there are enough nodes.
+pub(crate) fn copy_lists(lists: &[Vec<&PenNode>]) -> Vec<Vec<PenNode>> {
     #[cfg(not(target_arch = "wasm32"))]
     if lists.iter().map(Vec::len).sum::<usize>() >= PARALLEL_ROOTS {
         return copy_on_workers(lists);

@@ -74,6 +74,7 @@ fn pump_applies_the_unplaced_write_when_the_document_moved_on() {
                     revision,
                     command: insert,
                 })),
+                claim: Default::default(),
                 ack: ack_tx,
             })
             .expect("queue apply");

@@ -152,3 +152,20 @@ fn a_refused_reorder_leaves_no_entry_on_the_undo_stack() {
         "a rejected reorder must not leave an empty undo step"
     );
 }
+
+/// At the undo cap a step pushed and dropped again would cost the oldest
+/// one, and pushing it at all would clear redo (#502).
+#[test]
+fn a_refused_reorder_keeps_a_full_undo_stack_and_redo() {
+    let mut deck = deck_state(THREE_BOARDS);
+    for _ in 0..de_editor_core::HISTORY_CAP {
+        deck.commit_history();
+    }
+    assert!(!apply_reorder(&mut deck, "no-such-board", 1));
+    assert_eq!(deck.history.past.len(), de_editor_core::HISTORY_CAP);
+
+    assert!(deck.undo());
+    assert!(!apply_reorder(&mut deck, "no-such-board", 1));
+    assert_eq!(deck.history.past.len(), de_editor_core::HISTORY_CAP - 1);
+    assert!(deck.redo(), "a rejected reorder must not clear redo");
+}

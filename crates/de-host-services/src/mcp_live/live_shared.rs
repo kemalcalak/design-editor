@@ -56,6 +56,8 @@ pub(super) struct LiveShared {
     /// "Ask before destructive agent actions", as the pump last saw it, so a
     /// connection skips classifying and asking while it is off (#398).
     asks_permission: AtomicBool,
+    /// How long writes wait for the UI thread; tests shorten it.
+    pub(super) write_waits: WriteWaits,
 }
 
 impl Default for LiveShared {
@@ -69,6 +71,7 @@ impl Default for LiveShared {
             next_request: AtomicU64::new(0),
             document_copy: Default::default(),
             asks_permission: AtomicBool::new(false),
+            write_waits: WriteWaits::default(),
         }
     }
 }

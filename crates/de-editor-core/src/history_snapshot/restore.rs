@@ -4,9 +4,12 @@
 //! they are about to restore. That capture already says which top-level
 //! subtrees are equal on both sides: they share one `Arc`. Those subtrees
 //! are moved out of the live document instead of being cloned from the
-//! snapshot, so a step costs what changed and not the whole document.
+//! snapshot, so a step costs what changed and not the whole document. The
+//! changed ones are copied together, on several cores when a step touched
+//! many (a theme or a find-and-replace can reach every board).
 
 use super::SharedDoc;
+use crate::document_copy::copy_lists;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use std::collections::HashMap;
@@ -23,16 +26,41 @@ impl SharedDoc {
         live_shared: &SharedDoc,
     ) -> PenDocument {
         let mut pool = LiveNodes::new(live, live_shared);
-        let mut doc = self.skeleton.clone();
-        doc.children = pool.restore_list(0, &self.root_children);
-        for (index, (page, shared)) in doc
-            .pages
-            .iter_mut()
-            .flatten()
-            .zip(&self.page_children)
+        let wanted = std::iter::once(&self.root_children).chain(&self.page_children);
+        let taken: Vec<Vec<Option<PenNode>>> = wanted
+            .clone()
             .enumerate()
-        {
-            page.children = pool.restore_list(index + 1, shared);
+            .map(|(list, nodes)| {
+                let nodes = nodes.iter().enumerate();
+                nodes
+                    .map(|(slot, node)| pool.take(list, slot, node))
+                    .collect()
+            })
+            .collect();
+        let missing: Vec<Vec<&PenNode>> = wanted
+            .zip(&taken)
+            .map(|(nodes, taken)| {
+                let nodes = nodes.iter().zip(taken);
+                nodes
+                    .filter(|(_, taken)| taken.is_none())
+                    .map(|(node, _)| node.as_ref())
+                    .collect()
+            })
+            .collect();
+        let mut restored = taken
+            .into_iter()
+            .zip(copy_lists(&missing))
+            .map(|(taken, copies)| {
+                let mut copies = copies.into_iter();
+                taken
+                    .into_iter()
+                    .filter_map(|node| node.or_else(|| copies.next()))
+                    .collect()
+            });
+        let mut doc = self.skeleton.clone();
+        doc.children = restored.next().unwrap_or_default();
+        for (page, nodes) in doc.pages.iter_mut().flatten().zip(restored) {
+            page.children = nodes;
         }
         doc
     }
@@ -59,17 +87,6 @@ impl<'a> LiveNodes<'a> {
             lists.push((own(page.children), nodes.as_slice()));
         }
         Self { lists, slots: None }
-    }
-
-    fn restore_list(&mut self, list: usize, wanted: &[Arc<PenNode>]) -> Vec<PenNode> {
-        wanted
-            .iter()
-            .enumerate()
-            .map(|(slot, node)| {
-                self.take(list, slot, node)
-                    .unwrap_or_else(|| node.as_ref().clone())
-            })
-            .collect()
     }
 
     /// The live node captured as `wanted`, unless it was changed or an
