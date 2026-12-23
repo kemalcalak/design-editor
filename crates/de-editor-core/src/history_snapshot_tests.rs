@@ -595,13 +595,8 @@ fn parallel_capture_shares_exactly_what_capture_shares() {
         anchor = parallel;
     }
     // Without an anchor every node is a fresh clone.
-    let fresh = crate::history_snapshot::capture_on_workers(
-        &doc,
-        None,
-        4,
-        None,
-        std::time::Duration::ZERO,
-    );
+    let fresh =
+        crate::history_snapshot::capture_on_workers(&doc, None, 4, None, std::time::Duration::ZERO);
     assert_eq!(fresh, SharedDoc::capture(&doc, None));
     // Nothing changed: the whole capture is the anchor's `Arc`s.
     let again = SharedDoc::capture_parallel(&doc, Some(&anchor));
