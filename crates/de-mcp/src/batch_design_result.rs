@@ -38,8 +38,6 @@ pub struct BatchDesign {
     /// rolls back the whole batch (the agent-facing transactional
     /// contract).
     state: SharedState,
-    existing_ids: HashSet<NodeId>,
-    id_seed: Option<u64>,
     /// Report overlapping siblings the write creates (#265). Off by
     /// default: the MCP host turns it on; the in-app design agent has its
     /// own collision check and calls this on the UI thread, where a trial
@@ -162,8 +160,6 @@ pub fn batch_design_snapshot(state: &EditorState) -> BatchDesign {
 /// copy until the program writes (#456).
 pub fn batch_design_shared(state: SharedState) -> BatchDesign {
     BatchDesign {
-        existing_ids: state.collect_node_ids(),
-        id_seed: state.next_node_id_seed(),
         state,
         overlap_warnings: false,
     }
@@ -199,8 +195,10 @@ impl BatchDesign {
             let id = authored_roots.get(id).map_or(id, String::as_str);
             fresh_ids.get(id).map(|fresh| (*fresh).to_string())
         };
+        // One lookup per instance, so collect the ids once.
+        let existing = self.state.collect_node_ids();
         let target = |id: &str| {
-            if self.existing_ids.contains(&NodeId::new(id)) {
+            if existing.contains(&NodeId::new(id)) {
                 None
             } else {
                 fresh(id)
@@ -211,6 +209,11 @@ impl BatchDesign {
             path: &fresh,
         };
         super::import_ids::retarget_instances(nodes, &ids);
+    }
+
+    /// Whether a node or page of the document has this id.
+    fn exists(&self, id: &str) -> bool {
+        self.state.uses_any_id(&HashSet::from([id]))
     }
 
     fn insert_with_result(
@@ -233,7 +236,7 @@ impl BatchDesign {
         // root later in this function, so choose the refine scope from the
         // destination that will actually be emitted rather than merely from
         // whether the parsed id is syntactically real.
-        let document_root = !parent_id.is_real() || !self.existing_ids.contains(&parent_id);
+        let document_root = !parent_id.is_real() || !self.exists(parent_id.as_str());
         if post_processed {
             for node in &mut nodes {
                 if document_root {
@@ -243,11 +246,13 @@ impl BatchDesign {
                 }
             }
         }
-        let Some(seed0) = self.id_seed else {
+        let Some(seed0) = self.state.next_node_id_seed() else {
             return dispatch_batch_design(args, None); // id-space exhausted → flat path
         };
         let mut seed = seed0;
-        let mut taken = self.existing_ids.clone();
+        // Every counter from the seed on is free, so only the fresh ids could
+        // meet each other.
+        let mut taken = HashSet::new();
         // Assign unique ids to the forest IN PLACE (from the snapshot's
         // max-id+1, so free vs the snapshot), then emit them as AUTHORED ids
         // the host PRESERVES (`InsertAuthoredSubtree`) rather than remaps. So
@@ -303,7 +308,7 @@ impl BatchDesign {
         // Insert at the root instead and say so — the section coalesce /
         // finalize passes reparent stray roots anyway.
         let mut parent_id = parent_id;
-        if parent_id.is_real() && !self.existing_ids.contains(&parent_id) {
+        if parent_id.is_real() && document_root {
             result["warnings"] = json!([format!(
                 "parent '{}' does not exist — inserted at the document root instead",
                 parent_id.as_str()

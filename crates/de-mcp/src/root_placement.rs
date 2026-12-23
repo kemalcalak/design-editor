@@ -68,7 +68,6 @@ pub fn place_new_roots(
     if !places_new_roots(tool) || !may_create_page_root(cmd) {
         return None;
     }
-    let ids_before = state.collect_node_ids();
     let roots_before: Vec<Vec<String>> = page_roots(state)
         .into_iter()
         .map(|(_, roots)| roots.iter().map(|n| n.id_str().to_string()).collect())
@@ -80,6 +79,17 @@ pub fn place_new_roots(
     if !trial.apply(cmd.clone()) {
         return None;
     }
+    // A root that is new to its page is new to the document, or moved there.
+    let old_roots: HashSet<&str> = roots_before.iter().flatten().map(String::as_str).collect();
+    let arrived: HashSet<&str> = page_roots(&trial)
+        .into_iter()
+        .flat_map(|(_, roots)| roots)
+        .map(|root| root.id_str())
+        .filter(|id| !old_roots.contains(id))
+        .collect();
+    let any_moved = state.uses_any_id(&arrived);
+    let created =
+        |id: &str| arrived.contains(id) && !(any_moved && state.uses_any_id(&HashSet::from([id])));
     let mut replaced = HashSet::new();
     collect_replaced_ids(cmd, &mut replaced);
 
@@ -90,7 +100,7 @@ pub fn place_new_roots(
         .filter(|(idx, _)| !is_components_page_at(&trial, *idx))
         .filter_map(|(idx, (_, roots))| {
             let before = roots_before.get(idx).map(Vec::as_slice).unwrap_or_default();
-            let new = new_root_indices(roots, before, &ids_before, &replaced);
+            let new = new_root_indices(roots, before, &created, &replaced);
             (!new.is_empty()).then_some((idx, new))
         })
         .collect();
@@ -182,8 +192,9 @@ fn collect_replaced_ids(cmd: &EditorCommand, out: &mut HashSet<String>) {
     }
 }
 
-/// Indices into `roots` of the page roots `cmd` created. An id that existed
-/// anywhere before is a moved node (`M()`), not new. A replacement (`R()`)
+/// Indices into `roots` of the page roots `cmd` created. An id that
+/// existed anywhere before is a moved node (`M()`), not `created`. A
+/// replacement (`R()`)
 /// mints fresh ids but keeps the replaced root's slot, while every insert
 /// appends after the existing roots: so a fresh root that still has an old
 /// root after it is a replacement, and a replaced root that was last hands
@@ -191,10 +202,10 @@ fn collect_replaced_ids(cmd: &EditorCommand, out: &mut HashSet<String>) {
 fn new_root_indices(
     roots: &[PenNode],
     before: &[String],
-    ids_before: &HashSet<NodeId>,
+    created: &dyn Fn(&str) -> bool,
     replaced: &HashSet<String>,
 ) -> Vec<usize> {
-    let fresh = |node: &PenNode| !ids_before.contains(&NodeId::new(node.id_str().to_string()));
+    let fresh = |node: &PenNode| created(node.id_str());
     let last_old = roots.iter().rposition(|node| !fresh(node));
     let last_old_before = last_old
         .and_then(|i| before.iter().position(|id| id == roots[i].id_str()))
