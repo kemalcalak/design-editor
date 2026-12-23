@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use de_editor_core::scene_vars::VariableTable;
+use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, ScenePage};
 
 use crate::editor_state_var_table;
@@ -140,53 +141,16 @@ fn active_page_layout_scene(
     only_root: Option<&str>,
     names: Option<&mut SceneLayerNames>,
 ) -> LayoutScene {
-    let (mut pages, active_page_index, roots): (
-        Vec<ScenePage>,
-        usize,
-        &[jian_ops_schema::node::PenNode],
-    ) = if let Some(doc_pages) = state.doc.pages.as_ref() {
-        if doc_pages.is_empty() {
-            return LayoutScene::default();
-        }
-        let active_page_index = page
-            .unwrap_or(state.ui.active_page_index)
-            .min(doc_pages.len().saturating_sub(1));
-        let pages = doc_pages
-            .iter()
-            .map(|page| ScenePage {
-                id: page.id.clone(),
-                name: page.name.clone(),
-                children: Vec::new(),
-                image_thumbs: state.image_thumbs.clone().into(),
-            })
-            .collect();
-        (
-            pages,
-            active_page_index,
-            &doc_pages[active_page_index].children,
-        )
-    } else {
-        let (id, name) = if state.doc.children.is_empty() {
-            ("n1".to_string(), "Page 1".to_string())
-        } else {
-            (
-                "page-1".to_string(),
-                state.doc.name.as_deref().unwrap_or("Page 1").to_string(),
-            )
-        };
-        (
-            vec![ScenePage {
-                id,
-                name,
-                children: Vec::new(),
-                image_thumbs: state.image_thumbs.clone().into(),
-            }],
-            0,
-            state.doc.children.as_slice(),
-        )
+    let Some(PageShell {
+        mut scene,
+        id,
+        name,
+        roots,
+    }) = page_shell(state, page)
+    else {
+        return LayoutScene::default();
     };
-
-    let roots: &[jian_ops_schema::node::PenNode] = match only_root {
+    let roots: &[PenNode] = match only_root {
         None => roots,
         Some(id) => roots
             .iter()
@@ -194,6 +158,83 @@ fn active_page_layout_scene(
             .map(std::slice::from_ref)
             .unwrap_or_default(),
     };
+    let prepared = prepare_roots(state, roots);
+    let payload = crate::adapter::pen_roots_to_page_payload(
+        &id,
+        &name,
+        prepared.as_ref(),
+        scene.active_page_index,
+        state.editor_ui.preserve_authored_geometry,
+    );
+    let var_table = editor_state_var_table(state);
+    if let Some(names) = names {
+        collect_names(&payload.children, names);
+    }
+    let active = scene.active_page_index;
+    scene.pages[active].children = payload
+        .children
+        .iter()
+        .map(|node| crate::layout_scene::node_payload_to_scene(node, &var_table, 1.0))
+        .collect();
+    scene
+}
+
+/// The scene of one page before its nodes are laid out: every page's
+/// metadata, and the roots of the page to lay out.
+pub(crate) struct PageShell<'a> {
+    pub scene: LayoutScene,
+    pub id: String,
+    pub name: String,
+    pub roots: &'a [PenNode],
+}
+
+/// The shell for `page` (the active page when `None`); `None` for a
+/// document with an empty page list.
+pub(crate) fn page_shell(
+    state: &de_editor_core::EditorState,
+    page: Option<usize>,
+) -> Option<PageShell<'_>> {
+    let empty_page = |id: &str, name: &str| ScenePage {
+        id: id.to_string(),
+        name: name.to_string(),
+        children: Vec::new(),
+        image_thumbs: state.image_thumbs.clone().into(),
+    };
+    let (pages, active_page_index, roots) = if let Some(doc_pages) = state.doc.pages.as_ref() {
+        let last = doc_pages.len().checked_sub(1)?;
+        let active_page_index = page.unwrap_or(state.ui.active_page_index).min(last);
+        let pages: Vec<ScenePage> = doc_pages
+            .iter()
+            .map(|page| empty_page(&page.id, &page.name))
+            .collect();
+        let roots = doc_pages[active_page_index].children.as_slice();
+        (pages, active_page_index, roots)
+    } else {
+        let page = if state.doc.children.is_empty() {
+            empty_page("n1", "Page 1")
+        } else {
+            empty_page("page-1", state.doc.name.as_deref().unwrap_or("Page 1"))
+        };
+        (vec![page], 0, state.doc.children.as_slice())
+    };
+    let active = &pages[active_page_index];
+    Some(PageShell {
+        id: active.id.clone(),
+        name: active.name.clone(),
+        scene: LayoutScene {
+            pages,
+            active_page_index,
+        },
+        roots,
+    })
+}
+
+/// `roots` as the layout pass takes them: component instances expanded and
+/// variable tokens resolved. Borrowed when the page has neither.
+pub(crate) fn prepare_roots<'a>(
+    state: &de_editor_core::EditorState,
+    roots: &'a [PenNode],
+) -> std::borrow::Cow<'a, [PenNode]> {
     let mut prepared = std::borrow::Cow::Borrowed(roots);
     if de_editor_core::ref_resolve::roots_have_refs(prepared.as_ref()) {
         prepared = std::borrow::Cow::Owned(if state.document_revision() == 0 {
@@ -223,29 +264,7 @@ fn active_page_layout_scene(
         );
         prepared = std::borrow::Cow::Owned(owned);
     }
-
-    let active_meta = &pages[active_page_index];
-    let payload = crate::adapter::pen_roots_to_page_payload(
-        &active_meta.id,
-        &active_meta.name,
-        prepared.as_ref(),
-        active_page_index,
-        state.editor_ui.preserve_authored_geometry,
-    );
-    let var_table = editor_state_var_table(state);
-    if let Some(names) = names {
-        collect_names(&payload.children, names);
-    }
-    pages[active_page_index].children = payload
-        .children
-        .iter()
-        .map(|node| crate::layout_scene::node_payload_to_scene(node, &var_table, 1.0))
-        .collect();
-
-    LayoutScene {
-        pages,
-        active_page_index,
-    }
+    prepared
 }
 
 /// The laid-out size of node `id` in `scene`, in document px: what a

@@ -237,7 +237,7 @@ impl WidgetHostNative {
                 self.option_drag_source_ids = activation.option_drag_source_ids;
                 // The drag snapshot already advanced the revision before the
                 // clone and any flex reorder were authored.
-                self.scene_cache.invalidate();
+                self.scene_cache.recheck();
                 self.mark_dirty();
             }
             if let Some(d) = self.node_drag.as_mut() {
@@ -285,13 +285,14 @@ impl WidgetHostNative {
                     .layout_scene
                     .translate_nodes(&ids, scene_dx as f32, scene_dy as f32);
                 // The scene is now patched away from the last cached build, but
-                // `scene_cache.last` still reflects the pre-drag inputs. Invalidate
-                // it so a later refresh always rebuilds — otherwise, if the doc
-                // returns to the cached value (e.g. undo, or dirty flipping
-                // mid-drag), the cache would skip and leave this stale patch on
-                // screen. Cheap: it only clears a field; no rebuild happens until
-                // the next dirty refresh (release).
-                self.scene_cache.invalidate();
+                // `scene_cache.last` still reflects the pre-drag inputs. Report
+                // the patch so a later refresh always rebuilds these boards —
+                // otherwise, if the doc returns to the cached value (e.g. undo,
+                // or dirty flipping mid-drag), the cache would skip and leave
+                // this stale patch on screen. No rebuild happens until the next
+                // dirty refresh (release).
+                let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+                self.scene_cache.scene_patched(&self.layout_scene, &ids);
             } else if translated {
                 self.mark_dirty();
             }
@@ -498,11 +499,12 @@ impl WidgetHostNative {
             self.layout_scene.set_node_stroke_color(&ids, color)
         };
         if patched {
-            // The scene now drifts from the cached build inputs; invalidate
+            // The scene now drifts from the cached build inputs; report it
             // so a later refresh always rebuilds from the canonical doc
             // (mirrors the node-drag patch path — otherwise an undo back to
             // the cached colour would skip the rebuild and leave the patch).
-            self.scene_cache.invalidate();
+            self.scene_cache
+                .scene_patched(&self.layout_scene, &[anchor.as_str()]);
         }
         patched
     }

@@ -76,7 +76,7 @@ impl WidgetHostNative {
             ImageCropMove::Moved { changed } => {
                 self.image_crop_drag = Some(drag);
                 if changed {
-                    self.scene_cache.invalidate();
+                    self.scene_cache.recheck();
                     self.mark_dirty();
                 }
                 Some(changed)
@@ -89,7 +89,7 @@ impl WidgetHostNative {
             return false;
         };
         if crop_flow::finish_image_crop_drag(&mut self.editor_state, drag) {
-            self.scene_cache.invalidate();
+            self.scene_cache.recheck();
             self.mark_dirty();
         }
         true
