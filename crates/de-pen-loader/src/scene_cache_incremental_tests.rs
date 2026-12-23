@@ -276,3 +276,58 @@ fn opening_a_page_keeps_no_copy_of_its_nodes() {
         assert!(Arc::ptr_eq(kept, history), "shared with the undo history");
     }
 }
+
+/// Property writes of an agent record no undo step, so nothing else holds
+/// the page: it is remembered from the first of them on.
+#[test]
+fn edits_without_an_undo_step_rebuild_their_own_board() {
+    let mut state = state(true);
+    let mut cache = SceneBuildCache::new();
+    let mut scene = LayoutScene::default();
+    cache.refresh(&state, &mut scene);
+    assert_eq!(cache.kept_nodes(), 0, "a page someone looks at");
+    let mut kept = Vec::new();
+    for (step, id) in ["b0-row", "b1-row", "b2-row"].into_iter().enumerate() {
+        assert!(state.apply(de_editor_core::EditorCommand::PatchNodeData {
+            node_id: NodeId::new(id),
+            patch_json: format!(r#"{{"gap":{}}}"#, step + 9),
+            page_id: None,
+        }));
+        assert!(state.history.past.is_empty());
+        assert!(cache.refresh(&state, &mut scene));
+        assert_eq!(
+            scene,
+            crate::editor_state_to_active_page_layout_scene(&state)
+        );
+        kept.push(cache.kept_ids.clone());
+    }
+    assert_eq!(kept, [vec![], vec!["b0", "b2"], vec!["b0", "b1"]]);
+    // Another page is only looked at again.
+    state.ui.active_page_index = 1;
+    cache.refresh(&state, &mut scene);
+    assert_eq!(cache.kept_nodes(), 0);
+}
+
+/// Enough boards that a page's first edit lays them out on several threads.
+#[test]
+fn many_boards_on_threads_equal_the_whole_page() {
+    let mut state = state(true);
+    let boards = page_nodes(&mut state, 0).clone();
+    for copy in 1..12 {
+        for mut board in boards.clone() {
+            fn rename(node: &mut PenNode, copy: usize) {
+                let id = format!("c{copy}-{}", node.id_str());
+                node.base_mut().id = id;
+                for child in node.children_mut().into_iter().flatten() {
+                    rename(child, copy);
+                }
+            }
+            rename(&mut board, copy);
+            board.base_mut().y = Some(copy as f64 * 400.0);
+            page_nodes(&mut state, 0).push(board);
+        }
+    }
+    let mut s = Session::new(state);
+    let kept = s.edit(|state| node(state, 0, "c3-b1-body").base_mut().name = Some("x".into()));
+    assert_eq!(kept.len(), 35);
+}
