@@ -28,9 +28,9 @@ fn a_timed_out_snapshot_request_is_not_copied_by_the_ui() {
 
 #[test]
 fn a_write_whose_connection_gave_up_still_lands() {
-    // Only snapshots are skipped once abandoned. A write must land even
-    // when its connection stopped waiting for the ack: dropping it would
-    // lose the edit the client already sent.
+    // A write is skipped only when its connection withdrew it (#503). One
+    // whose connection is merely gone must land: dropping it would lose the
+    // edit the client already sent.
     let (req_tx, req_rx) = mpsc::channel();
     let (stop_tx, _stop_rx) = mpsc::channel();
     let mut server = fresh_mcp_server(req_rx, stop_tx);
@@ -60,10 +60,11 @@ fn a_write_whose_connection_gave_up_still_lands() {
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: apply_tx,
         })
         .expect("queue apply");
-    // The connection timed out on both: nobody reads either ack.
+    // The connection is gone: nobody reads either ack.
     drop(apply_rx);
 
     let roots_before = state.active_children().len();

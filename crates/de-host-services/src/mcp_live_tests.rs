@@ -195,6 +195,7 @@ fn pump_yields_after_ui_request_budget() {
                     zoom_percent: None,
                 },
                 unplaced: None,
+                claim: Default::default(),
                 ack: ack_tx,
             })
             .expect("queue apply request");
@@ -298,6 +299,7 @@ fn pump_marks_layout_dirty_only_for_layout_affecting_commands() {
             tool_name: "clear_selection".to_string(),
             cmd: EditorCommand::ClearSelection,
             unplaced: None,
+            claim: Default::default(),
             ack: selection_ack_tx,
         })
         .expect("queue selection request");
@@ -324,6 +326,7 @@ fn pump_marks_layout_dirty_only_for_layout_affecting_commands() {
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: insert_ack_tx,
         })
         .expect("queue insert request");
@@ -446,6 +449,7 @@ fn pump_hands_the_host_the_board_a_write_added() {
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: ack_tx,
         })
         .expect("queue insert request");
@@ -478,6 +482,7 @@ fn pump_flags_document_edited_only_when_the_document_changes() {
             tool_name: "clear_selection".to_string(),
             cmd: EditorCommand::ClearSelection,
             unplaced: None,
+            claim: Default::default(),
             ack: selection_ack_tx,
         })
         .expect("queue selection request");
@@ -497,6 +502,7 @@ fn pump_flags_document_edited_only_when_the_document_changes() {
                 zoom_percent: Some(150),
             },
             unplaced: None,
+            claim: Default::default(),
             ack: viewport_ack_tx,
         })
         .expect("queue viewport request");
@@ -523,6 +529,7 @@ fn pump_flags_document_edited_only_when_the_document_changes() {
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: insert_ack_tx,
         })
         .expect("queue insert request");
@@ -612,6 +619,7 @@ fn send_batch_design_insert(req_tx: &Sender<UiRequest>, node: PenNode) -> mpsc::
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: ack_tx,
         })
         .expect("queue batch_design apply");
@@ -674,6 +682,7 @@ fn batch_design_apply_is_a_noop_when_nothing_new_landed() {
                 page_id: None,
             },
             unplaced: None,
+            claim: Default::default(),
             ack: ack_tx,
         })
         .expect("queue batch_design apply");

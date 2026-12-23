@@ -289,6 +289,8 @@ mod command_attr_tests;
 #[cfg(test)]
 mod command_authored_subtree_tests;
 #[cfg(test)]
+mod command_batch_cap_tests;
+#[cfg(test)]
 mod command_batch_page_tests;
 #[cfg(test)]
 mod command_batch_tests;
