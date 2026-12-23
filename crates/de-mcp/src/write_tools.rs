@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::NodeId;
 use jian_ops_schema::node::PenNode;
 use serde_json::Value;
@@ -53,7 +54,7 @@ pub(super) fn parse_node_id(
 pub struct InsertNode {
     /// The document an inserted instance's set or `variant` is checked
     /// against (#368); `None` for callers without a snapshot.
-    doc: Option<Box<jian_ops_schema::PenDocument>>,
+    doc: Option<SharedState>,
 }
 
 impl McpTool for InsertNode {
@@ -61,7 +62,7 @@ impl McpTool for InsertNode {
         "insert_node"
     }
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
-        match ts_data_tree_command(args, self.doc.as_deref()) {
+        match ts_data_tree_command(args, self.doc.as_ref().map(|state| &state.doc)) {
             Ok(Some((command, warnings))) => {
                 let mut out = BTreeMap::new();
                 out.insert("wrote".into(), "true".into());
@@ -184,9 +185,9 @@ pub fn insert_node_snapshot() -> InsertNode {
 }
 
 /// `insert_node` that checks inserted instances against `state`'s document.
-pub fn insert_node_snapshot_for(state: &de_editor_core::EditorState) -> InsertNode {
+pub fn insert_node_snapshot_for(state: impl Into<SharedState>) -> InsertNode {
     InsertNode {
-        doc: Some(Box::new(state.doc.clone())),
+        doc: Some(state.into()),
     }
 }
 
@@ -362,7 +363,7 @@ pub fn update_node_snapshot() -> UpdateNode {
 }
 
 /// `update_node` that checks component-property values against `state`.
-pub fn update_node_snapshot_for(state: &de_editor_core::EditorState) -> UpdateNode {
+pub fn update_node_snapshot_for(state: impl Into<SharedState>) -> UpdateNode {
     UpdateNode {
         props: Some(crate::component_property_tools::PropsSnapshot::new(state)),
     }

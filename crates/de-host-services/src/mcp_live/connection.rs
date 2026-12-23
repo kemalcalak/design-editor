@@ -4,6 +4,7 @@
 //! `mcp_live.rs` to keep the spine under the 800-line cap.
 
 use super::*;
+use crate::call_phases::{timed, Phase};
 
 /// RAII decrement for the live-connection counter — see its use in the
 /// per-connection thread. `Drop` runs during normal exit AND panic unwind, so a
@@ -33,6 +34,7 @@ pub(super) fn server_loop(
     // and a client loading its tools are never blocked behind a call.
     // Bounds the number of in-flight connection threads.
     let conn_count = Arc::new(AtomicUsize::new(0));
+    let mut last_accept: Option<Instant> = None;
     loop {
         match stop_rx.try_recv() {
             Ok(()) | Err(TryRecvError::Disconnected) => break,
@@ -40,8 +42,10 @@ pub(super) fn server_loop(
         }
         // Name a request that holds the editor too long (#406).
         shared.watchdog();
+        shared.document_copy.expire_idle();
         match listener.accept() {
             Ok((mut stream, _addr)) => {
+                last_accept = Some(Instant::now());
                 if let Err(e) = stream.set_nonblocking(false) {
                     eprintln!("design-editor mcp: accepted stream blocking mode: {e}");
                     continue;
@@ -108,7 +112,14 @@ pub(super) fn server_loop(
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(ACCEPT_IDLE_SLEEP);
+                // A client opens a connection per call, so the next one of a
+                // burst should not wait out the idle sleep.
+                let busy = last_accept.is_some_and(|at| at.elapsed() < ACCEPT_BURST);
+                thread::sleep(if busy {
+                    ACCEPT_BURST_SLEEP
+                } else {
+                    ACCEPT_IDLE_SLEEP
+                });
             }
             Err(e) => {
                 eprintln!("design-editor mcp: accept: {e}");
@@ -334,7 +345,7 @@ fn serve_locked(
     shared: &LiveShared,
     wake_ui: &UiWake,
 ) -> Result<String, McpLiveError> {
-    let _guard = shared.lock_state(&request_label(body))?;
+    let _guard = timed(Phase::LockWait, || shared.lock_state(&request_label(body)))?;
     // pen.dev's pathless `save` saves the open document to its file (#392).
     use crate::mcp_serve::pen_dev_save::{bind_save, SaveDispatch};
     let body = match bind_save(body, shared.document_path().as_deref()) {
@@ -375,23 +386,18 @@ fn serve_locked(
     if let Some(response) = serve_narrowed_read(body, req_tx, wake_ui, shared)? {
         return Ok(response);
     }
-    let (mut state, document_epoch) = request_snapshot_with_epoch(req_tx, wake_ui, shared)?;
-    let response = crate::mcp_serve::process_message_with_write_applier(
+    let (mut state, document_epoch) = request_shared_snapshot(req_tx, wake_ui, shared)?;
+    let response = crate::mcp_serve::process_message_with_remote_applier(
         &mut state,
         body,
-        |tool_name, local_state, write| match request_apply(
+        |tool_name, write| match request_apply(
             req_tx,
             wake_ui,
             tool_name.to_string(),
             write.command.clone(),
             unplaced_write(write),
         ) {
-            Ok(ack) => {
-                if ack.applied {
-                    let _ = local_state.apply(write.command.clone());
-                }
-                ack.applied
-            }
+            Ok(ack) => ack.applied,
             Err(e) => {
                 eprintln!("design-editor mcp: apply failed: {e}");
                 false
@@ -407,6 +413,7 @@ fn serve_locked(
         revision: state.document_revision(),
     };
     report_saved_document(body, &response, Some(saved_from), req_tx, wake_ui);
+    timed(Phase::Teardown, || drop(state));
     Ok(response)
 }
 

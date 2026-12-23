@@ -46,11 +46,8 @@ use helpers::{
 pub(crate) use helpers::{command_marks_document_dirty, command_page_index};
 
 impl EditorState {
-    /// Apply a command using the caller's document-wide id policy.
-    ///
-    /// Validation failures remain `Ok(false)`; allocator exhaustion is typed
-    /// so the host can report it instead of minting a fallback id.
-    pub fn apply_with_allocator(
+    /// [`Self::apply_with_allocator`] without its bookkeeping of a write run.
+    pub(crate) fn apply_one(
         &mut self,
         mut cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,

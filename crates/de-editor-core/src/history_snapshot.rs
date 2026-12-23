@@ -35,6 +35,7 @@
 
 use crate::component_backing::DocumentComponentBacking;
 use crate::components::{Component, ComponentLibrary};
+use crate::document_copy::fill_document;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use jian_ops_schema::node::PenNode;
@@ -160,19 +161,47 @@ impl SharedDoc {
         Self::capture_kept(doc, anchor, keep)
     }
 
+    /// The active page's roots, sharing the ones `anchor` holds unchanged.
+    pub(crate) fn share_active_roots(
+        state: &crate::state::EditorState,
+        anchor: Option<&SharedDoc>,
+    ) -> Vec<Arc<PenNode>> {
+        let previous = anchor.map(|anchor| match anchor.page_children.len() {
+            0 => anchor.root_children.as_slice(),
+            pages => &anchor.page_children[state.ui.active_page_index.min(pages - 1)],
+        });
+        share_children(state.active_children(), previous)
+    }
+
     /// Rebuild an owned [`PenDocument`] — deep-clones every shared node
     /// back into place. The materialized document is byte-identical to
     /// the one that was captured.
     pub fn materialize(&self) -> PenDocument {
+        let mut lists: Vec<Vec<&PenNode>> =
+            vec![self.root_children.iter().map(Arc::as_ref).collect()];
+        lists.extend(
+            self.page_children
+                .iter()
+                .map(|page| page.iter().map(Arc::as_ref).collect()),
+        );
+        fill_document(self.skeleton.clone(), &lists)
+    }
+
+    /// [`materialize`](Self::materialize), taking every node `self` shares
+    /// with `old_doc` out of `old`, the document `old_doc` materialized
+    /// into (and nobody changed since).
+    pub fn refresh(&self, old: PenDocument, old_doc: &SharedDoc) -> PenDocument {
         let mut doc = self.skeleton.clone();
-        doc.children = self
-            .root_children
-            .iter()
-            .map(|a| a.as_ref().clone())
-            .collect();
+        doc.children = refresh_children(&self.root_children, old.children, &old_doc.root_children);
         if let Some(pages) = doc.pages.as_mut() {
-            for (page, shared) in pages.iter_mut().zip(self.page_children.iter()) {
-                page.children = shared.iter().map(|a| a.as_ref().clone()).collect();
+            let mut old_pages = old.pages.unwrap_or_default().into_iter();
+            for (index, page) in pages.iter_mut().enumerate() {
+                let nodes = old_pages.next().map(|page| page.children);
+                page.children = refresh_children(
+                    self.page_children(index).unwrap_or_default(),
+                    nodes.unwrap_or_default(),
+                    old_doc.page_children(index).unwrap_or_default(),
+                );
             }
         }
         doc
@@ -412,7 +441,7 @@ impl SharedComponents {
 /// snapshot skeleton. Written as an explicit struct literal (no
 /// `..Default`) so a new `PenDocument` field fails to compile here
 /// until it is classified, keeping the skeleton schema-complete.
-fn strip_children(doc: &PenDocument) -> PenDocument {
+pub(crate) fn strip_children(doc: &PenDocument) -> PenDocument {
     PenDocument {
         version: doc.version.clone(),
         name: doc.name.clone(),
@@ -440,6 +469,46 @@ fn strip_children(doc: &PenDocument) -> PenDocument {
     }
 }
 
+/// The nodes of `shared`, moved out of `nodes` where `held` (what `nodes`
+/// was copied from, slot by slot) holds the same `Arc`, else copied.
+fn refresh_children(
+    shared: &[Arc<PenNode>],
+    mut nodes: Vec<PenNode>,
+    held: &[Arc<PenNode>],
+) -> Vec<PenNode> {
+    if nodes.len() != held.len() {
+        return shared.iter().map(|node| node.as_ref().clone()).collect();
+    }
+    if shared.len() == held.len() {
+        // The usual edit: same roots, a few changed in place.
+        let changed = |slot: usize| !Arc::ptr_eq(&shared[slot], &held[slot]);
+        if (0..shared.len()).filter(|slot| changed(*slot)).count() <= shared.len() / 2 {
+            for slot in (0..shared.len()).filter(|slot| changed(*slot)) {
+                nodes[slot] = shared[slot].as_ref().clone();
+            }
+            return nodes;
+        }
+    }
+    let mut by_source: HashMap<*const PenNode, PenNode> =
+        held.iter().map(Arc::as_ptr).zip(nodes).collect();
+    shared
+        .iter()
+        .map(|node| {
+            by_source
+                .remove(&Arc::as_ptr(node))
+                .unwrap_or_else(|| node.as_ref().clone())
+        })
+        .collect()
+}
+
+/// Everything of `doc` but its pages and nodes.
+pub(crate) fn document_without_pages(doc: &PenDocument) -> PenDocument {
+    PenDocument {
+        pages: None,
+        ..strip_children(doc)
+    }
+}
+
 /// A `PenPage` with its `children` emptied. Explicit literal, same
 /// schema-completeness rationale as [`strip_children`].
 fn strip_page_children(page: &PenPage) -> PenPage {
@@ -463,11 +532,6 @@ const MAX_CAPTURE_WORKERS: usize = 8;
 /// shorter than starting the threads.
 #[cfg(not(target_arch = "wasm32"))]
 const SOLO_BUDGET: std::time::Duration = std::time::Duration::from_micros(500);
-
-/// Stack of a capture helper. Comparing and cloning recurse per tree
-/// level, so a helper gets at least what a UI main thread has.
-#[cfg(not(target_arch = "wasm32"))]
-const CAPTURE_WORKER_STACK: usize = 16 * 1024 * 1024;
 
 /// [`SharedDoc::capture_parallel`]'s body: every list of the document
 /// matched by [`share_lists_on_workers`].
@@ -578,7 +642,7 @@ fn share_lists_on_workers(
             for _ in 1..workers.min(left) {
                 // A refused spawn leaves its share to the others.
                 let _ = std::thread::Builder::new()
-                    .stack_size(CAPTURE_WORKER_STACK)
+                    .stack_size(crate::document_copy::WORKER_STACK)
                     .spawn_scoped(scope, work);
             }
             work();

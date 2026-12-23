@@ -152,6 +152,11 @@ impl PageAnchor {
         snapshot
     }
 
+    /// The document of the last capture, if it is still held.
+    pub fn doc(&self) -> Option<&SharedDoc> {
+        self.doc.as_ref()
+    }
+
     /// Let go of the anchor document (a client that went quiet); the page
     /// needs stay, they hold no nodes.
     pub fn release_doc(&mut self) {
@@ -194,21 +199,29 @@ impl PageAnchor {
     }
 }
 
+/// Every id the instance `node` may resolve against (none for any other
+/// node; its children are not visited).
+pub(crate) fn for_each_ref_target<'a>(node: &'a PenNode, visit: &mut dyn FnMut(&'a str)) {
+    if let PenNode::Ref(reference) = node {
+        visit(reference.target.as_str());
+        for value in reference.descendants.iter().flat_map(|d| d.values()) {
+            collect_ref_values(value, visit);
+        }
+        for value in reference.props.iter().flat_map(|p| p.values()) {
+            collect_strings(value, visit);
+        }
+    }
+}
+
 /// Marks a master and collects every string an instance may resolve.
 fn scan<'a>(nodes: &'a [PenNode], holds_master: &mut bool, targets: &mut HashSet<&'a str>) {
     for node in nodes {
         if crate::component_registration::reusable_component_name(node).is_some() {
             *holds_master = true;
         }
-        if let PenNode::Ref(reference) = node {
-            targets.insert(reference.target.as_str());
-            for value in reference.descendants.iter().flat_map(|d| d.values()) {
-                collect_ref_values(value, targets);
-            }
-            for value in reference.props.iter().flat_map(|p| p.values()) {
-                collect_strings(value, targets);
-            }
-        }
+        for_each_ref_target(node, &mut |target| {
+            targets.insert(target);
+        });
         if let Some(children) = node.children() {
             scan(children, holds_master, targets);
         }
@@ -217,19 +230,19 @@ fn scan<'a>(nodes: &'a [PenNode], holds_master: &mut bool, targets: &mut HashSet
 
 /// `ref` targets inside a `descendants` override (a replacement or slot
 /// content can hold instances of its own).
-fn collect_ref_values<'a>(value: &'a Value, targets: &mut HashSet<&'a str>) {
+fn collect_ref_values<'a>(value: &'a Value, visit: &mut dyn FnMut(&'a str)) {
     match value {
         Value::Object(map) => {
             if let Some(Value::String(target)) = map.get("ref") {
-                targets.insert(target.as_str());
+                visit(target.as_str());
             }
             for value in map.values() {
-                collect_ref_values(value, targets);
+                collect_ref_values(value, visit);
             }
         }
         Value::Array(items) => {
             for value in items {
-                collect_ref_values(value, targets);
+                collect_ref_values(value, visit);
             }
         }
         _ => {}
@@ -238,19 +251,19 @@ fn collect_ref_values<'a>(value: &'a Value, targets: &mut HashSet<&'a str>) {
 
 /// Every string in an instance property: an `instance` property names a
 /// component by id, and other kinds are kept out cheaply by the id check.
-fn collect_strings<'a>(value: &'a Value, targets: &mut HashSet<&'a str>) {
+fn collect_strings<'a>(value: &'a Value, visit: &mut dyn FnMut(&'a str)) {
     match value {
         Value::String(text) => {
-            targets.insert(text.as_str());
+            visit(text.as_str());
         }
         Value::Object(map) => {
             for value in map.values() {
-                collect_strings(value, targets);
+                collect_strings(value, visit);
             }
         }
         Value::Array(items) => {
             for value in items {
-                collect_strings(value, targets);
+                collect_strings(value, visit);
             }
         }
         _ => {}

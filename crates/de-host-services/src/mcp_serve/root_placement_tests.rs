@@ -230,3 +230,40 @@ fn an_agent_page_starts_empty_so_its_first_board_stands_alone() {
         vec![("Second".into(), 960.0, 0.0), ("Board".into(), 0.0, 0.0)]
     );
 }
+
+/// A host that applies elsewhere gets the same commands as one that applies
+/// at once, also for several calls in one message, where the second is
+/// placed against the first.
+#[test]
+fn a_remote_applier_gets_the_same_writes() {
+    let line = |name: &str| {
+        serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "insert_node", "arguments": {
+                "kind": "rect", "name": name, "x": 200, "y": 200, "width": 400, "height": 300}}
+        })
+        .to_string()
+    };
+    for body in [line("One"), format!("{}\n{}", line("One"), line("Two"))] {
+        let mut at_once = seeded_state();
+        let mut writes = Vec::new();
+        let expected =
+            process_message_with_write_applier(&mut at_once, &body, |_, state, write| {
+                writes.push((format!("{:?}", write.command), write.revision));
+                state.apply(write.command.clone())
+            })
+            .expect("dispatch");
+
+        let mut remote = seeded_state();
+        let mut mirror = de_editor_core::shared_state::SharedState::copied(&remote);
+        let mut sent = Vec::new();
+        let got = process_message_with_remote_applier(&mut mirror, &body, |_, write| {
+            sent.push((format!("{:?}", write.command), write.revision));
+            remote.apply(write.command.clone())
+        })
+        .expect("dispatch");
+        assert_eq!(got, expected);
+        assert_eq!(sent, writes);
+        assert_eq!(remote.doc, at_once.doc);
+    }
+}

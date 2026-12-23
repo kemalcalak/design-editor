@@ -239,23 +239,18 @@ fn import_locked(
     shared: &LiveShared,
 ) -> Result<String, McpLiveError> {
     let _guard = shared.lock_state("web snapshot import")?;
-    let mut state = request_snapshot(req_tx, wake_ui, shared)?;
-    Ok(crate::mcp_serve::process_message_with_write_applier(
+    let (mut state, _) = request_shared_snapshot(req_tx, wake_ui, shared)?;
+    Ok(crate::mcp_serve::process_message_with_remote_applier(
         &mut state,
         call,
-        |tool_name, local_state, write| match request_apply(
+        |tool_name, write| match request_apply(
             req_tx,
             wake_ui,
             tool_name.to_string(),
             write.command.clone(),
             unplaced_write(write),
         ) {
-            Ok(ack) => {
-                if ack.applied {
-                    let _ = local_state.apply(write.command.clone());
-                }
-                ack.applied
-            }
+            Ok(ack) => ack.applied,
             Err(e) => {
                 eprintln!("design-editor mcp: snapshot ingest apply failed: {e}");
                 false

@@ -4,8 +4,10 @@
 //! Interactive hosts use the active-page builder so inactive pages do not pay
 //! ref/token expansion, layout, payload, or scene-allocation costs.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
+use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::scene_vars::VariableTable;
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, ScenePage};
@@ -54,14 +56,14 @@ fn layout_scene(
     state: &de_editor_core::EditorState,
     names: Option<&mut SceneLayerNames>,
 ) -> LayoutScene {
-    let mut prepared = std::borrow::Cow::Borrowed(&state.doc);
+    let mut prepared = Cow::Borrowed(&state.doc);
     if de_editor_core::ref_resolve::document_has_refs(&prepared) {
-        prepared = std::borrow::Cow::Owned(de_editor_core::ref_resolve::resolve_refs_for_canvas(
+        prepared = Cow::Owned(de_editor_core::ref_resolve::resolve_refs_for_canvas(
             &prepared,
         ));
     }
     if de_editor_core::variables_resolve::document_has_tokens(&prepared) {
-        prepared = std::borrow::Cow::Owned(
+        prepared = Cow::Owned(
             de_editor_core::variables_resolve::resolve_document_for_canvas(
                 &prepared,
                 &state.ui.variables.active_theme,
@@ -132,13 +134,37 @@ pub fn editor_state_to_active_page_root_layout_scene(
     state: &de_editor_core::EditorState,
     root_id: &str,
 ) -> LayoutScene {
-    active_page_layout_scene(state, None, Some(root_id), None)
+    active_page_layout_scene(state, None, Some(RootFilter::One(root_id)), None)
+}
+
+/// [`editor_state_to_page_layout_scene`] with only the page roots whose id
+/// is in `roots`, in page order: for a comparison of two layouts that knows
+/// which boards an edit reached (`de_editor_core::root_diff`).
+pub fn editor_state_to_page_roots_layout_scene(
+    state: &de_editor_core::EditorState,
+    page_index: usize,
+    roots: &std::collections::HashSet<String>,
+) -> LayoutScene {
+    active_page_layout_scene(
+        state,
+        Some(page_index),
+        Some(RootFilter::Among(roots)),
+        None,
+    )
+}
+
+/// Which page roots a scene lays out.
+enum RootFilter<'a> {
+    /// The first root with this id.
+    One(&'a str),
+    /// Every root whose id is in the set.
+    Among(&'a std::collections::HashSet<String>),
 }
 
 fn active_page_layout_scene(
     state: &de_editor_core::EditorState,
     page: Option<usize>,
-    only_root: Option<&str>,
+    only_roots: Option<RootFilter>,
     names: Option<&mut SceneLayerNames>,
 ) -> LayoutScene {
     let Some(PageShell {
@@ -150,15 +176,24 @@ fn active_page_layout_scene(
     else {
         return LayoutScene::default();
     };
-    let roots: &[PenNode] = match only_root {
-        None => roots,
-        Some(id) => roots
-            .iter()
-            .find(|root| de_editor_core::pen_node_ext::PenNodeExt::id_str(*root) == id)
-            .map(std::slice::from_ref)
-            .unwrap_or_default(),
+    let picked = match only_roots {
+        None => Cow::Borrowed(roots),
+        Some(RootFilter::One(id)) => Cow::Borrowed(
+            roots
+                .iter()
+                .find(|root| root.id_str() == id)
+                .map(std::slice::from_ref)
+                .unwrap_or_default(),
+        ),
+        Some(RootFilter::Among(ids)) => Cow::Owned(
+            roots
+                .iter()
+                .filter(|root| ids.contains(root.id_str()))
+                .cloned()
+                .collect::<Vec<_>>(),
+        ),
     };
-    let prepared = prepare_roots(state, roots);
+    let prepared = prepare_roots(state, &picked);
     let payload = crate::adapter::pen_roots_to_page_payload(
         &id,
         &name,
@@ -234,10 +269,10 @@ pub(crate) fn page_shell(
 pub(crate) fn prepare_roots<'a>(
     state: &de_editor_core::EditorState,
     roots: &'a [PenNode],
-) -> std::borrow::Cow<'a, [PenNode]> {
-    let mut prepared = std::borrow::Cow::Borrowed(roots);
+) -> Cow<'a, [PenNode]> {
+    let mut prepared = Cow::Borrowed(roots);
     if de_editor_core::ref_resolve::roots_have_refs(prepared.as_ref()) {
-        prepared = std::borrow::Cow::Owned(if state.document_revision() == 0 {
+        prepared = Cow::Owned(if state.document_revision() == 0 {
             // A freshly loaded/imported state's registry was built from this
             // exact document. Reusing it avoids indexing every inactive page
             // on each switch. Once any canonical edit has happened the
@@ -262,8 +297,8 @@ pub(crate) fn prepare_roots<'a>(
 /// variables and themes and the active theme, nothing else.
 pub(crate) fn resolve_tokens<'a>(
     state: &de_editor_core::EditorState,
-    roots: std::borrow::Cow<'a, [PenNode]>,
-) -> std::borrow::Cow<'a, [PenNode]> {
+    roots: Cow<'a, [PenNode]>,
+) -> Cow<'a, [PenNode]> {
     if !de_editor_core::variables_resolve::roots_have_tokens(roots.as_ref()) {
         return roots;
     }
@@ -273,7 +308,7 @@ pub(crate) fn resolve_tokens<'a>(
         &state.doc,
         &state.ui.variables.active_theme,
     );
-    std::borrow::Cow::Owned(owned)
+    Cow::Owned(owned)
 }
 
 /// The laid-out size of node `id` in `scene`, in document px: what a

@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use de_editor_core::component_props::{
     property_summaries, ComponentPropertyCommand, PropertyUpsert, PropsContext, PropsError,
 };
-use de_editor_core::{ComponentLibrary, EditorCommand, EditorState};
+use de_editor_core::shared_state::SharedState;
+use de_editor_core::EditorCommand;
 use jian_ops_schema::component_props::{ComponentPropertyType, PropertyBinding};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
@@ -23,27 +24,26 @@ use super::{McpTool, ToolErrorCode, ToolOutcome};
 
 /// The document and registry a property tool checks against.
 pub struct PropsSnapshot {
-    doc: PenDocument,
-    components: ComponentLibrary,
+    state: SharedState,
 }
 
 impl PropsSnapshot {
-    pub fn new(state: &EditorState) -> Self {
+    /// Shares `state` when the caller does, else copies it.
+    pub fn new(state: impl Into<SharedState>) -> Self {
         Self {
-            doc: state.doc.clone(),
-            components: state.components.clone(),
+            state: state.into(),
         }
     }
 
     /// The snapshot's document.
     pub fn doc(&self) -> &PenDocument {
-        &self.doc
+        &self.state.doc
     }
 
     pub fn context(&self) -> PropsContext<'_> {
         PropsContext {
-            doc: &self.doc,
-            components: &self.components,
+            doc: &self.state.doc,
+            components: &self.state.components,
         }
     }
 }
@@ -96,7 +96,9 @@ fn default_value(raw: &str, kind: &ComponentPropertyType) -> Value {
 /// `upsert_component_property`.
 pub struct UpsertComponentProperty(PropsSnapshot);
 
-pub fn upsert_component_property_snapshot(state: &EditorState) -> UpsertComponentProperty {
+pub fn upsert_component_property_snapshot(
+    state: impl Into<SharedState>,
+) -> UpsertComponentProperty {
     UpsertComponentProperty(PropsSnapshot::new(state))
 }
 
@@ -165,7 +167,9 @@ impl McpTool for UpsertComponentProperty {
 /// `remove_component_property`.
 pub struct RemoveComponentProperty(PropsSnapshot);
 
-pub fn remove_component_property_snapshot(state: &EditorState) -> RemoveComponentProperty {
+pub fn remove_component_property_snapshot(
+    state: impl Into<SharedState>,
+) -> RemoveComponentProperty {
     RemoveComponentProperty(PropsSnapshot::new(state))
 }
 
@@ -183,7 +187,7 @@ impl McpTool for RemoveComponentProperty {
             };
             command.check(self.0.context()).map_err(invalid)?;
             let kept = de_editor_core::component_props::instances_setting(
-                &self.0.doc,
+                self.0.doc(),
                 &component_id,
                 &name,
             );

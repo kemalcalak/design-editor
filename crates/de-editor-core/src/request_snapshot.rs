@@ -8,10 +8,9 @@
 //!   - `de-host-desktop::chat_session_launch` — the design turn's
 //!     `RemoteDocSink` mirror (`de-editor-host-core::design`).
 //!
-//! Both need an **owned, mutable** `EditorState`: the MCP connection
-//! thread re-applies the ack'd command to its local copy so a tool's
-//! post-apply read is consistent, and the design worker mutates its
-//! mirror. What they *can* skip is the part of the state their consumers
+//! Both need an **owned, mutable** `EditorState`: an MCP message with
+//! several calls replays an ack'd write before the next one is placed, and
+//! the design worker mutates its mirror. What they *can* skip is the part of the state their consumers
 //! never look at ([`narrowed_snapshot`]).
 //!
 //! The MCP path also avoids copying the document on the UI thread (#352):
@@ -103,6 +102,15 @@ impl SharedRequestSnapshot {
     pub fn into_state(self) -> EditorState {
         let mut state = self.rest;
         state.doc = self.doc.materialize();
+        state
+    }
+
+    /// [`Self::into_state`], reusing `old`, an unchanged state an earlier
+    /// capture `old_doc` materialized into: only the top-level nodes the two
+    /// captures do not share are copied.
+    pub fn refresh(self, old: EditorState, old_doc: &SharedDoc) -> EditorState {
+        let mut state = self.rest;
+        state.doc = self.doc.refresh(old.doc, old_doc);
         state
     }
 

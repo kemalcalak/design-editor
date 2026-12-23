@@ -32,6 +32,8 @@ de-editor-core = { path = "../de-editor-core" }
 de-util = { path = "../de-util" }
 # pen.dev image files are inlined as `data:` URLs on import.
 base64 = "0.22"
+# Scans a serialized document for image payloads on every save.
+memchr = "2"
 # Compile-checks the SkSL translated from pen.dev GLSL shaders on import
 # (`sksl-check`), and builds the painter-parity font resolver of the layout
 # measure (`skia-measure`). Optional like jian-skia: the CanvasKit web build
