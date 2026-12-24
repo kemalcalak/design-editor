@@ -185,8 +185,6 @@ mod scalar_vars_tests;
 pub mod screen_tools;
 #[cfg(feature = "script")]
 pub mod script_execute;
-#[cfg(all(test, feature = "script"))]
-mod trial_copy_tests;
 #[cfg(feature = "script")]
 mod script_execute_effects;
 #[cfg(feature = "script")]
@@ -223,6 +221,8 @@ mod theme_presets_tests;
 pub mod tools;
 #[cfg(test)]
 mod tools_tests;
+#[cfg(all(test, feature = "script"))]
+mod trial_copy_tests;
 pub mod ui_kit_tool;
 mod update_node_data;
 #[cfg(test)]
