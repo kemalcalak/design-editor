@@ -39,9 +39,14 @@ The reply and `export-status` carry a `state`:
 | `interrupted` | the server stopped in the middle; the same command with `--export-id` writes the missing files, from the same document only |
 | `stale` | it ended, but its files were replaced or removed since |
 
+The exit status is 0 only for `complete`. For `partial` and `failed`, `de`
+prints how many files landed on stderr and exits 1; the reply with the lists
+of written and failed files is still on stdout. `export-status` without
+`--follow` only reports, so it exits 0 for any state.
+
 Running the same command with the same `--export-id` never exports twice.
 The records are in `.de-export` in the output folder (next to a deck file):
-one `.jsonl` per export for the last 20, and a `.manifest.json` only for a
+one `.jsonl` (and an empty `.lock`) per export for the last 20, and a `.manifest.json` only for a
 complete one. MCP clients get the same from `export_frames` and `export_deck`
 (`exportId`, `wait: false`) and `get_export_status`.
 

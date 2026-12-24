@@ -48,6 +48,7 @@ pub(crate) struct Follow<'a> {
     pub(crate) location: Option<String>,
     /// Stop waiting after this long (`--wait`).
     pub(crate) limit: Option<Duration>,
+    pub(crate) patience: Patience,
 }
 
 /// How long the client keeps trying; tests shorten it.
@@ -92,36 +93,30 @@ pub(crate) fn export_and_follow(
     arguments.insert("wait".into(), false.into());
     let started = Instant::now();
     let body = tool_call_body(tool, &Value::Object(arguments).to_string());
-    let reply = match post_within(follow.server.port, follow.server.token, &body, POST_TIMEOUT) {
-        Ok(reply) => reply,
-        // Sent, but no answer: the export may well be running.
-        Err(PostError::NoReply(error)) => {
-            return Err(follow.stopped_waiting(&format!("no reply ({error})"), None))
+    let status = match post_within(follow.server.port, follow.server.token, &body, POST_TIMEOUT) {
+        Ok(reply) => {
+            let status = parse(&reply)?;
+            if status.get("exportId").is_none() {
+                // A server from before export jobs: it waited and answered
+                // itself.
+                return Ok(reply);
+            }
+            Some(status)
         }
+        // Sent, but no answer: the export may well be running, and its id
+        // finds out.
+        Err(PostError::NoReply(_)) => None,
         Err(error) => return Err(error.into()),
     };
-    let status = parse(&reply)?;
-    if status.get("exportId").is_none() {
-        // A server from before export jobs: it waited and answered itself.
-        return Ok(reply);
-    }
-    let status = follow.wait(status, started, Patience::default())?;
-    follow.finished(&status)
+    follow.wait(status, started, true)
 }
 
 /// `de export-status`: one report, or with `wait` the end of the export.
 pub(crate) fn export_status(follow: Follow, wait: bool) -> Result<String, CliError> {
-    let status = parse(&follow.ask()?)?;
-    if !wait {
-        return Ok(status.to_string());
+    if wait {
+        return follow.wait(None, Instant::now(), false);
     }
-    // The id pins the export: a later one to the same place is another.
-    let follow = Follow {
-        export_id: status["exportId"].as_str().map(str::to_string),
-        ..follow
-    };
-    let status = follow.wait(status, Instant::now(), Patience::default())?;
-    follow.finished(&status)
+    Ok(parse(&follow.ask()?)?.to_string())
 }
 
 fn parse(reply: &str) -> Result<Value, CliError> {
@@ -147,55 +142,79 @@ impl Follow<'_> {
         )
     }
 
-    /// Poll until the export is no longer running.
+    /// Poll until the export is no longer running, and answer for it.
+    /// `status` is its last report, `None` before the first. `just_sent`: a
+    /// server that does not know the export yet may still be starting it.
     pub(crate) fn wait(
-        &self,
-        mut status: Value,
+        mut self,
+        mut status: Option<Value>,
         started: Instant,
-        patience: Patience,
-    ) -> Result<Value, CliError> {
+        just_sent: bool,
+    ) -> Result<String, CliError> {
         let mut interval = POLL_MIN;
         let mut silent_since: Option<Instant> = None;
         let mut reported = None;
-        while status["state"] == "running" {
-            if started.elapsed() >= patience.quiet {
-                let done = settled(&status);
-                if reported.is_none() {
-                    eprintln!(
-                        "export {} is running on the server; if this command is cut short, run: {}",
-                        self.export_id.as_deref().unwrap_or_default(),
-                        self.reattach()
-                    );
+        loop {
+            if let Some(status) = &status {
+                // The id pins the export: a later one to the same place is
+                // another.
+                if self.export_id.is_none() {
+                    self.export_id = status["exportId"].as_str().map(str::to_string);
                 }
-                if reported != Some(done) {
-                    eprintln!("exported {}", progress(&status));
-                    reported = Some(done);
+                if status["state"] != "running" {
+                    return self.finished(status);
+                }
+                if started.elapsed() >= self.patience.quiet {
+                    self.report(status, &mut reported);
                 }
             }
             if self.limit.is_some_and(|limit| started.elapsed() >= limit) {
-                return Err(self.stopped_waiting("--wait is over", Some(&status)));
+                return Err(self.stopped_waiting("--wait is over", status.as_ref()));
             }
-            std::thread::sleep(interval);
-            interval = (interval * 2).min(POLL_MAX);
+            // The first question of all needs no pause.
+            if status.is_some() || silent_since.is_some() {
+                std::thread::sleep(interval);
+                interval = (interval * 2).min(POLL_MAX);
+            }
             let (error, allowed) = match self.ask() {
                 Ok(reply) => {
-                    status = parse(&reply)?;
+                    status = Some(parse(&reply)?);
                     silent_since = None;
                     continue;
                 }
-                Err(PostError::Unreachable(error)) => (error.to_string(), patience.gone),
-                Err(PostError::NoReply(error)) => (error, patience.silence),
+                Err(PostError::Unreachable(error)) => (error.to_string(), self.patience.gone),
+                Err(PostError::NoReply(error)) => (error, self.patience.silence),
                 // An HTTP status such as 503 comes from an overloaded server.
-                Err(PostError::Failed(CliError::Transport(error))) => (error, patience.silence),
+                Err(PostError::Failed(CliError::Transport(error))) => {
+                    (error, self.patience.silence)
+                }
+                Err(PostError::Failed(CliError::Tool(error))) if just_sent && status.is_none() => {
+                    (error, self.patience.silence)
+                }
                 Err(PostError::Failed(error)) => return Err(error),
             };
             if silent_since.get_or_insert_with(Instant::now).elapsed() >= allowed {
                 let first = error.lines().next().unwrap_or_default();
                 let why = format!("no answer ({first})");
-                return Err(self.stopped_waiting(&why, Some(&status)));
+                return Err(self.stopped_waiting(&why, status.as_ref()));
             }
         }
-        Ok(status)
+    }
+
+    /// Progress on stderr, a line per change.
+    fn report(&self, status: &Value, reported: &mut Option<u64>) {
+        let done = settled(status);
+        if reported.is_none() {
+            eprintln!(
+                "export {} is running on the server; if this command is cut short, run: {}",
+                self.export_id.as_deref().unwrap_or_default(),
+                self.reattach()
+            );
+        }
+        if *reported != Some(done) {
+            eprintln!("exported {}", progress(status));
+            *reported = Some(done);
+        }
     }
 
     /// The reply for an export that is no longer running.
@@ -203,9 +222,11 @@ impl Follow<'_> {
         let id = status["exportId"].as_str().unwrap_or_default();
         match status["state"].as_str() {
             Some("interrupted") => Err(CliError::Tool(format!(
-                "export {id} was interrupted ({} done): the server stopped before it ended. \
-                 Finish the rest with: {}",
+                "export {id} was interrupted ({} done): {}. Finish the rest with: {}",
                 progress(status),
+                status["error"]
+                    .as_str()
+                    .unwrap_or("the server stopped before it ended"),
                 self.resume(status)
             ))),
             Some("stale") => Err(CliError::Tool(format!(
@@ -213,8 +234,14 @@ impl Follow<'_> {
                 status["output"].as_str().unwrap_or_default()
             ))),
             _ => {
+                let landed = format!(
+                    "{} of {} files landed",
+                    status["counts"]["completed"], status["counts"]["expected"]
+                );
                 if let Some(error) = status["error"].as_str() {
-                    return Err(CliError::Tool(error.to_string()));
+                    return Err(CliError::Tool(format!(
+                        "export {id} failed ({landed}): {error}"
+                    )));
                 }
                 let mut result = status["result"].clone();
                 for key in ["exportId", "state", "manifest"] {
@@ -222,13 +249,13 @@ impl Follow<'_> {
                         result[key] = value.clone();
                     }
                 }
-                if status["state"] != "complete" {
-                    eprintln!(
-                        "export {id} is not complete: {} of {} files failed",
-                        status["counts"]["failed"], status["counts"]["expected"]
-                    );
+                if status["state"] == "complete" {
+                    return Ok(result.to_string());
                 }
-                Ok(result.to_string())
+                Err(CliError::Incomplete {
+                    report: result.to_string(),
+                    message: format!("export {id} is not complete: {landed}"),
+                })
             }
         }
     }
@@ -301,7 +328,9 @@ fn progress(status: &Value) -> String {
 
 /// A path as one shell word.
 fn quoted(path: &str) -> String {
-    let plain = |c: char| c.is_alphanumeric() || "/._-:\\~".contains(c);
+    // A backslash is an ordinary character only in a Windows path.
+    let plain =
+        |c: char| c.is_alphanumeric() || "/._-:~".contains(c) || (cfg!(windows) && c == '\\');
     if !path.is_empty() && path.chars().all(plain) {
         path.to_string()
     } else if cfg!(windows) {

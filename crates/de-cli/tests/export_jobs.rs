@@ -160,6 +160,51 @@ fn export_frames_answers_with_a_complete_export() {
     );
 }
 
+/// Partial and failed exports still print their report, and exit 1.
+#[test]
+fn an_incomplete_export_exits_non_zero() {
+    let editor = Editor::start();
+    let out = TempDir::new("incomplete");
+    let plan = editor.json(&["export-frames", "--output-dir", out.arg()]);
+    let files: Vec<PathBuf> = plan["written"]
+        .as_array()
+        .expect("written")
+        .iter()
+        .map(|file| out.0.join(file.as_str().expect("name")))
+        .collect();
+    // Folders where the files go: one of them, then all.
+    for (blocked, state, landed) in [(1, "partial", "28 of 29"), (FRAMES, "failed", "0 of 29")] {
+        for file in &files[..blocked] {
+            if file.is_file() {
+                std::fs::remove_file(file).expect("remove");
+                std::fs::create_dir(file).expect("block");
+            }
+        }
+        let ended = editor.run(&["export-frames", "--output-dir", out.arg()]);
+        assert_eq!(ended.status.code(), Some(1), "{state}: {ended:?}");
+        let report: Value = serde_json::from_slice(&ended.stdout).expect("report on stdout");
+        assert_eq!(report["state"], state);
+        let message = String::from_utf8_lossy(&ended.stderr).into_owned();
+        assert!(
+            message.contains(&format!("{landed} files landed")),
+            "{message}"
+        );
+        let followed = editor.run(&["export-status", "--output-dir", out.arg(), "--follow"]);
+        assert_eq!(followed.status.code(), Some(1), "{state}: {followed:?}");
+        // Looking at it is not a failure of its own.
+        let looked = editor.json(&["export-status", "--output-dir", out.arg()]);
+        assert_eq!(looked["state"], state);
+    }
+
+    let blocked = out.0.join("deck.pdf");
+    std::fs::create_dir(&blocked).expect("block");
+    let deck = blocked.to_str().expect("UTF-8");
+    let failed = editor.run(&["export-deck", "--output", deck, "--format", "pdf"]);
+    assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+    let message = String::from_utf8_lossy(&failed.stderr).into_owned();
+    assert!(message.contains("0 of 1 files landed"), "{message}");
+}
+
 /// A client gives up after `--wait`, a second one is killed, and a third
 /// attaches and sees the one export through.
 fn abandon_and_reattach(wait: &str) {

@@ -48,13 +48,16 @@ COMMON COMMANDS:
                                           for it to end; --wait stops waiting
                                           after so long (the export goes on);
                                           --export-id joins that export, or
-                                          finishes one the server was stopped in
+                                          finishes one the server was stopped in;
+                                          exits 1 when a file could not be written
+                                          (the reply is still printed)
   de export-status [ID] [--output DIR|FILE] [--follow] [--wait SECONDS]
                                           report an export-frames / export-deck
                                           export (state, frames done, failed and
                                           pending) without starting anything;
                                           without ID the latest one in --output;
-                                          --follow waits for it to end
+                                          --follow waits for it to end and exits
+                                          1 unless every file was written
   de templates [--scene S] [--tag T]        list scene templates: the shipped
                                           catalogue plus the templates you
                                           saved, saved first (user: ids)

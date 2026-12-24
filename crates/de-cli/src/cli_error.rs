@@ -33,6 +33,9 @@ pub(crate) enum CliError {
     /// The client stopped waiting for work the server may still be doing
     /// (#280): not a failure of that work.
     StillRunning(String),
+    /// An export ended without all its files (#280). `report` is the result
+    /// `de` still prints on stdout; `message` goes to stderr.
+    Incomplete { report: String, message: String },
     /// The remote MCP tool ran and reported its own failure. The payload is
     /// the tool's verbatim text — never reworded, so agents parsing `de`
     /// output see exactly what the server said.
@@ -54,6 +57,7 @@ impl std::fmt::Display for CliError {
             | CliError::StillRunning(m)
             | CliError::Tool(m)
             | CliError::Document(m) => f.write_str(m),
+            CliError::Incomplete { message, .. } => f.write_str(message),
             CliError::Skill(e) => write!(f, "{e}"),
         }
     }
@@ -68,6 +72,17 @@ impl From<SkillInstallError> for CliError {
 }
 
 impl CliError {
+    /// The report of an [`CliError::Incomplete`] as `--pretty` asks for it.
+    pub(crate) fn with_report(self, pretty: bool) -> Self {
+        match self {
+            CliError::Incomplete { report, message } if pretty => CliError::Incomplete {
+                report: crate::mcp_http_cli::pretty_json(&report),
+                message,
+            },
+            other => other,
+        }
+    }
+
     /// Shorthand for the very common `--flag`-shaped usage complaint.
     pub(crate) fn usage(message: impl Into<String>) -> Self {
         CliError::Usage(message.into())

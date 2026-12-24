@@ -84,6 +84,7 @@ pub(crate) fn run_export_status(
         export_id,
         location,
         limit: wait_secs.map(Duration::from_secs),
+        patience: Default::default(),
     };
     export_status(target, follow)
 }
@@ -247,6 +248,7 @@ fn follow<'a>(server: Server<'a>, location: String, job: &JobFlags) -> Follow<'a
         export_id: job.export_id.clone(),
         location: Some(location),
         limit: job.wait_secs.map(Duration::from_secs),
+        patience: Default::default(),
     }
 }
 

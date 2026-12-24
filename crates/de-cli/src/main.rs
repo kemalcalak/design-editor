@@ -83,6 +83,9 @@ fn main() {
             println!("{out}");
         }
         Err(e) => {
+            if let CliError::Incomplete { report, .. } = &e {
+                println!("{report}");
+            }
             eprintln!("de: {e}");
             std::process::exit(1);
         }
@@ -194,15 +197,15 @@ fn run(args: &[String]) -> Result<String, CliError> {
             output,
             format,
             job,
-        } => export_cli::run_export_deck(server, &output, &format, &job)?,
+        } => export_cli::run_export_deck(server, &output, &format, &job)
+            .map_err(|error| error.with_report(pretty))?,
         Command::ExportStatus {
             export_id,
             output,
             follow,
             wait_secs,
-        } => {
-            export_cli::run_export_status(server, export_id, output.as_deref(), follow, wait_secs)?
-        }
+        } => export_cli::run_export_status(server, export_id, output.as_deref(), follow, wait_secs)
+            .map_err(|error| error.with_report(pretty))?,
         Command::Templates { scene, tag } => template_cli::run_templates(
             target_port,
             &target_token,
@@ -217,7 +220,8 @@ fn run(args: &[String]) -> Result<String, CliError> {
             format,
             time_ms,
             job,
-        } => export_cli::run_export_frames(server, &output_dir, &format, time_ms.as_deref(), &job)?,
+        } => export_cli::run_export_frames(server, &output_dir, &format, time_ms.as_deref(), &job)
+            .map_err(|error| error.with_report(pretty))?,
         Command::Styles { id, tag, platform } => template_cli::run_styles(
             target_port,
             &target_token,
