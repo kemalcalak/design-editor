@@ -173,14 +173,20 @@ where
             narrowed_read,
         )
     });
+    let mut too_deep = None;
     let response = timed(Phase::Dispatch, || {
         process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
-            write(tool_name, call.as_ref(), shared, cmd)
+            let applied = write(tool_name, call.as_ref(), shared, cmd);
+            // A narrowed read is refused every write and runs again.
+            if !applied && !narrowed_read {
+                too_deep = shared.nesting_refusal(cmd);
+            }
+            applied
         })
     });
     // The registry's handles go first, so the state moves back uncopied.
     drop(registry);
-    let response = response?;
+    let response = mcp_write::name_deep_nesting(response?, call.as_ref(), too_deep);
     if requested_tool.as_deref() == Some("save_document") {
         preview_hook::after_save_document(response.as_deref());
     }

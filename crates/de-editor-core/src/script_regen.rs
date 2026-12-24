@@ -507,6 +507,17 @@ impl EditorState {
         for roots in root_lists(&self.doc) {
             ids_sharing_prefix(roots, node_id.as_str(), &prefix, &mut taken);
         }
+        let fits = root_lists(&self.doc)
+            .into_iter()
+            .all(|roots| crate::nesting_depth::fits_in(roots, node_id, &nodes));
+        if !fits {
+            let status = ScriptRunStatus::Failed {
+                hash: hash.to_string(),
+                message: crate::nesting_depth::NestingDepthError.to_string(),
+            };
+            self.script_regen.status.insert(node_id.clone(), status);
+            return false;
+        }
         assign_generated_ids(node_id.as_str(), &mut nodes, &mut taken);
         let count = forest_size(&nodes);
         let mut landed = false;

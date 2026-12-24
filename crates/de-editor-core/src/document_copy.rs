@@ -20,7 +20,7 @@ const MAX_WORKERS: usize = 8;
 /// A copy, compare or drop recurses as deep as the node tree, so workers get
 /// the stack the threads they stand in for have.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub(crate) const WORKER_STACK: usize = 16 * 1024 * 1024;
+pub(crate) const WORKER_STACK: usize = crate::nesting_depth::DOCUMENT_STACK_BYTES;
 
 /// `doc.clone()`.
 pub(crate) fn copy_document(doc: &PenDocument) -> PenDocument {

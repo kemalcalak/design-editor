@@ -408,3 +408,25 @@ fn non_decks_are_refused_with_typed_errors() {
         PptxError::NotPresentation
     );
 }
+
+/// Groups past the document limit refuse the import instead of overflowing
+/// the stack (#464).
+#[test]
+fn groups_nested_too_deep_refuse_the_deck() {
+    use de_util::nesting_depth::{NestingDepthError, DOCUMENT_STACK_BYTES, MAX_NODE_DEPTH};
+    std::thread::Builder::new()
+        .stack_size(DOCUMENT_STACK_BYTES)
+        .spawn(|| {
+            let import = import_pptx(&fixture::grouped_deck(20), "Nested").expect("20 groups");
+            assert_eq!(import.slides, 4);
+            for groups in [MAX_NODE_DEPTH, 3_000] {
+                assert_eq!(
+                    import_pptx(&fixture::grouped_deck(groups), "Nested").map(|i| i.slides),
+                    Err(PptxError::TooDeep(NestingDepthError))
+                );
+            }
+        })
+        .expect("spawn")
+        .join()
+        .expect("must not overflow the stack");
+}

@@ -16,6 +16,8 @@ pub fn shared_runtime() -> &'static Runtime {
         Builder::new_multi_thread()
             .enable_all()
             .thread_name("de-chat")
+            // Tool calls copy and lay out whole documents on these threads.
+            .thread_stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
             .build()
             .expect("chat runtime build")
     })

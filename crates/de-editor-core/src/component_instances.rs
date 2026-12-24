@@ -95,6 +95,9 @@ impl EditorState {
     /// Append `node` under `parent` on the active page (`NONE` = page
     /// root). False when the parent is gone or holds no children.
     pub(crate) fn place_instance(&mut self, parent: &NodeId, node: PenNode) -> bool {
+        if !self.fits_under(Some(parent), std::slice::from_ref(&node)) {
+            return false;
+        }
         if !parent.is_real() {
             self.active_children_mut().push(node);
             return true;

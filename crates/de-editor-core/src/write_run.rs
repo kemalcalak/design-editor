@@ -96,21 +96,23 @@ impl EditorState {
     /// Apply a command using the caller's document-wide id policy.
     ///
     /// Validation failures remain `Ok(false)`; allocator exhaustion is typed
-    /// so the host can report it instead of minting a fallback id.
+    /// so the host can report it instead of minting a fallback id. A command
+    /// that would nest nodes past the loader's limit is refused the same way
+    /// ([`Self::nesting_refusal`] tells it apart, #464).
     pub fn apply_with_allocator(
         &mut self,
         cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,
     ) -> Result<bool, IdAllocError> {
         if !self.in_write_run() || keeps_known_ids(&cmd) {
-            let outcome = self.apply_one(cmd, allocator);
+            let outcome = self.apply_measured(cmd, allocator);
             if !matches!(outcome, Ok(true)) {
                 self.forget_known_ids();
             }
             return outcome;
         }
         self.forget_known_ids();
-        let outcome = self.apply_one(cmd, allocator);
+        let outcome = self.apply_measured(cmd, allocator);
         self.forget_known_ids();
         outcome
     }

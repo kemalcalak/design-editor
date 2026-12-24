@@ -160,6 +160,9 @@ fn parse_editor_state_source(
     let embedded = extract_editor_meta_with_report(src);
     let canonical = match de_pen_loader::payload::load_canonical_with_assets(src, assets) {
         Ok(loaded) => loaded,
+        Err(de_pen_loader::DocumentLoadError::TooDeep(error)) => {
+            return Err(DocIoError::TooDeep(error));
+        }
         Err(error) => {
             if looks_like_legacy_doc_payload(src) {
                 return Err(DocIoError::LegacyFormat(

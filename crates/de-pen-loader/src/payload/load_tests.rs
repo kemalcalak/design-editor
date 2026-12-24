@@ -40,6 +40,10 @@ fn on_deep_test_stack(name: &str, test: impl FnOnce() + Send + 'static) {
         .expect("deep loader test completed");
 }
 
+fn brackets(src: &str) -> usize {
+    json_depth(src).expect("inside the limit")
+}
+
 fn children(node: &PenNode) -> Option<&[PenNode]> {
     match node {
         PenNode::Frame(n) => n.children.as_deref(),
@@ -50,18 +54,6 @@ fn children(node: &PenNode) -> Option<&[PenNode]> {
         PenNode::Rectangle(n) => n.children.as_deref(),
         _ => None,
     }
-}
-
-fn max_depth(nodes: &[PenNode]) -> usize {
-    let mut max = 0;
-    let mut stack: Vec<(&PenNode, usize)> = nodes.iter().map(|node| (node, 1)).collect();
-    while let Some((node, depth)) = stack.pop() {
-        max = max.max(depth);
-        if let Some(children) = children(node) {
-            stack.extend(children.iter().map(|child| (child, depth + 1)));
-        }
-    }
-    max
 }
 
 fn node_id(node: &PenNode) -> &str {
@@ -95,27 +87,6 @@ fn node_id(node: &PenNode) -> &str {
 
 fn ids(nodes: &[PenNode]) -> Vec<&str> {
     nodes.iter().map(node_id).collect()
-}
-
-#[test]
-fn load_canonical_accepts_5000_deep_visible_frame_tree() {
-    std::thread::Builder::new()
-        .name("deep-loader-test".into())
-        // Measured (#389 review): a debug build's serde derive for the
-        // internally tagged `PenNode` takes ~106 KiB of stack per level,
-        // about 37 × `size_of::<PenNode>()`, so 5,000 levels need ~530 MiB
-        // and 512 MiB had no headroom left on main either.
-        .stack_size(640 * 1024 * 1024)
-        .spawn(|| {
-            let loaded = load_canonical(&nested_frame_doc(5_000)).expect("deep document loads");
-            assert_eq!(max_depth(&loaded.value.children), 5_000);
-            // `PenDocument` is a recursive enum; drop is recursive too.
-            // This test is about the loader accepting the document.
-            std::mem::forget(loaded);
-        })
-        .expect("spawn deep-loader-test")
-        .join()
-        .expect("deep-loader-test completed");
 }
 
 #[test]
@@ -166,7 +137,7 @@ fn depth_probe_ignores_brackets_and_escapes_inside_strings() {
     })
     .to_string();
 
-    assert!(!looks_deeply_nested(&src));
+    assert!(brackets(&src) < SCHEMA_PARSE_DEPTH);
     let loaded = load_canonical(&src).expect("shallow legacy document loads");
     assert_eq!(loaded.value.version, "1.0");
     let PenNode::Frame(frame) = &loaded.value.children[0] else {
@@ -610,7 +581,7 @@ fn normal_and_fast_paths_repair_bad_animations_instead_of_refusing() {
 #[test]
 fn deep_path_repairs_bad_animations_instead_of_refusing() {
     on_deep_test_stack("deep-motion-repair-test", || {
-        let depth = 200;
+        let depth = 100;
         let mut src = String::from(r#"{"version":"1.0.0","children":["#);
         for i in 0..depth {
             src.push_str(&format!(r#"{{"type":"frame","id":"d-{i}","children":["#));
@@ -622,7 +593,7 @@ fn deep_path_repairs_bad_animations_instead_of_refusing() {
             src.push_str("]}");
         }
         src.push_str("]}");
-        assert!(looks_deeply_nested(&src));
+        assert!(brackets(&src) > SCHEMA_PARSE_DEPTH);
         let loaded = load_canonical(&src).expect("deep document with a bad animation loads");
         let mut node = &loaded.value.children[0];
         while let Some(child) = children(node).and_then(|c| c.first()) {

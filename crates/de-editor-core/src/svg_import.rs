@@ -54,6 +54,7 @@ use xml::*;
 use crate::command_node::build_leaf_node;
 use crate::fills::set_primary_fill_hex;
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
+use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -219,6 +220,20 @@ impl EditorState {
         offset: (f64, f64),
         group_name: Option<&str>,
     ) -> Result<usize, IdAllocError> {
+        self.import_svg_at_level(allocator, svg, offset, group_name, 0)
+    }
+
+    /// [`Self::import_svg_named_with_allocator`] of a group the caller moves
+    /// below a node at `parent_level` (0 = it stays at the page root), so
+    /// one that would nest too deep there is not inserted at all.
+    pub(crate) fn import_svg_at_level(
+        &mut self,
+        allocator: &mut dyn IdAllocator,
+        svg: &str,
+        offset: (f64, f64),
+        group_name: Option<&str>,
+        parent_level: usize,
+    ) -> Result<usize, IdAllocError> {
         // TS-parity pipeline (`packages/pen-engine/src/core/svg-parser.ts`):
         //  1. Extract the root `<svg>` attrs + compute a viewBox-aware
         //     scale so a 24×24 icon doesn't render at 24 px.
@@ -244,7 +259,8 @@ impl EditorState {
                 built.push(node);
             }
         }
-        if built.is_empty() {
+        let depth = parent_level + 1 + forest_depth(&built);
+        if built.is_empty() || check_node_depth(depth).is_err() {
             return Ok(0);
         }
         let count = built.len();
