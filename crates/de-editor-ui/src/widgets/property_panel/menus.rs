@@ -102,6 +102,9 @@ impl PropertyPanel {
                     index,
                 );
             }
+            T::SlotContent(index) => {
+                return crate::widgets::property_panel_slots::choice_menu_rows(&self.slots, index);
+            }
             T::StrokeProfile => {
                 return crate::widgets::property_panel_stroke_ends::profile_menu_rows(&self.labels);
             }

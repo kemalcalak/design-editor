@@ -277,6 +277,7 @@ impl PropertyPanel {
                 }
             }
             panel.component_props = state.panel_properties();
+            panel.slots = state.panel_slots();
             panel.variants = state.panel_variants();
             panel.image_panel_view =
                 crate::widgets::property_panel_image_assets::image_panel_view(state, node);
@@ -395,6 +396,7 @@ impl PropertyPanel {
             instance_component_target: None,
             component_props: Default::default(),
             variants: Default::default(),
+            slots: Vec::new(),
             instance_component_picker_open: false,
             corner_expand_open,
             effect_add_picker_open: ui.effect_add_picker_open,

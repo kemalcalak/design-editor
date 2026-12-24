@@ -42,6 +42,8 @@ pub enum BindOffer {
     Visible,
     Ref,
     Fill,
+    /// A frame's children become a slot (#376).
+    Slot,
 }
 
 impl BindOffer {
@@ -51,6 +53,7 @@ impl BindOffer {
             Self::Visible => BindingField::Visible,
             Self::Ref => BindingField::Ref,
             Self::Fill => BindingField::Fill,
+            Self::Slot => de_editor_core::component_props::slot_field(),
         }
     }
 
@@ -60,6 +63,7 @@ impl BindOffer {
             BindingField::Visible => Self::Visible,
             BindingField::Ref => Self::Ref,
             BindingField::Fill => Self::Fill,
+            other if *other == de_editor_core::component_props::slot_field() => Self::Slot,
             _ => return None,
         })
     }
@@ -70,6 +74,7 @@ impl BindOffer {
             Self::Visible => labels.visibility_property,
             Self::Ref => labels.instance_property,
             Self::Fill => labels.color_property,
+            Self::Slot => labels.slot_property,
         }
     }
 }
@@ -160,9 +165,10 @@ pub fn buttons_y(button: ComponentButtonState, layout: PropRowsLayout, y: f32) -
 }
 
 /// Whether `action` is one of the component-property actions, or a
-/// variant action (#368), which dispatches the same way.
+/// variant (#368) or slot (#376) action, which dispatch the same way.
 pub fn is_action(action: &PropertyPanelAction) -> bool {
     crate::widgets::property_panel_variants::is_action(action)
+        || crate::widgets::property_panel_slots::is_action(action)
         || matches!(
             action,
             PropertyPanelAction::ToggleInstanceProp(_)
@@ -177,6 +183,9 @@ pub fn is_action(action: &PropertyPanelAction) -> bool {
 pub fn apply_action(state: &mut de_editor_core::EditorState, action: &PropertyPanelAction) -> bool {
     if crate::widgets::property_panel_variants::is_action(action) {
         return crate::widgets::property_panel_variants::apply_action(state, action);
+    }
+    if crate::widgets::property_panel_slots::is_action(action) {
+        return crate::widgets::property_panel_slots::apply_action(state, action);
     }
     match action {
         PropertyPanelAction::ToggleInstanceProp(index) => {
@@ -208,6 +217,16 @@ fn control_rect(row: Rect) -> Rect {
         origin: Point2D::new(row.origin.x + name_w, row.origin.y),
         size: Point2D::new(row.size.x - name_w, row.size.y),
     }
+}
+
+/// A row's name part and the value beside it.
+pub(crate) fn name_and_control(row: Rect) -> (Rect, Rect) {
+    let control = control_rect(row);
+    let name = Rect {
+        origin: row.origin,
+        size: Point2D::new(row.size.x - control.size.x - 6.0, row.size.y),
+    };
+    (name, control)
 }
 
 /// A master row's name field and remove button.
@@ -382,10 +401,7 @@ fn paint_name(
     row: &PanelPropRow,
     rect: Rect,
 ) {
-    let name_rect = Rect {
-        origin: rect.origin,
-        size: Point2D::new(rect.size.x - control_rect(rect).size.x - 6.0, rect.size.y),
-    };
+    let (name_rect, _) = name_and_control(rect);
     let color = if row.unbound {
         theme.muted_foreground
     } else {
@@ -454,7 +470,7 @@ fn paint_instance_control(
 }
 
 /// One line of 12px chrome text, fitted inside `rect` after `inset`.
-fn paint_label(cx: &mut PaintCx<'_>, text: &str, color: Color, rect: Rect, inset: f32) {
+pub(crate) fn paint_label(cx: &mut PaintCx<'_>, text: &str, color: Color, rect: Rect, inset: f32) {
     let budget = (rect.size.x - inset - 8.0).max(0.0);
     let fitted = text_metrics::fit_chrome(cx.backend, text, budget, 12.0);
     let layout = TextLayout::single_run(

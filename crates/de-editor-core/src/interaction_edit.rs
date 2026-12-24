@@ -128,6 +128,8 @@ pub enum InteractionMenuTarget {
     TransitionEasing,
     /// The values of axis `index` of the selected variant instance (#368).
     VariantAxis(usize),
+    /// The components slot `index` of the selected instance may add (#376).
+    SlotContent(usize),
     /// The frames `trigger`'s overlay can show (#372); `swap` writes a
     /// `swap_overlay`, else an `open_overlay`.
     OverlayTarget {
