@@ -26,6 +26,7 @@
 use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::ref_resolve::{first_nodes, root_has_refs, RefExpander};
 use de_editor_core::scene_vars::VariableTable;
+use de_editor_core::workers::on_workers;
 use de_editor_core::{share_nodes, EditorState};
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, SceneNode};
@@ -152,12 +153,19 @@ impl SceneBuildCache {
             self.forget_roots();
         }
         self.recheck = false;
-        self.rebuild(state, scene, &inputs);
+        self.rebuild(state, scene, &inputs, same_context);
         self.last = Some(inputs);
         true
     }
 
-    fn rebuild(&mut self, state: &EditorState, scene: &mut LayoutScene, inputs: &BuiltInputs) {
+    /// `edited`: the page is the one last built, so its nodes changed.
+    fn rebuild(
+        &mut self,
+        state: &EditorState,
+        scene: &mut LayoutScene,
+        inputs: &BuiltInputs,
+        edited: bool,
+    ) {
         let mut page = std::mem::take(&mut self.page);
         let patched = std::mem::take(&mut self.patched);
         #[cfg(test)]
@@ -174,9 +182,11 @@ impl SceneBuildCache {
         let active = next.active_page_index;
         // The first build of a page remembers its roots only where the undo
         // history already holds them: a page someone just looks at then
-        // costs no copy of its nodes.
+        // costs no copy of its nodes. Some edits record no undo step (an
+        // agent's property writes); the page being edited is remembered then
+        // too, or every one of them would lay out the whole page.
         let known = if page.roots.is_empty() {
-            history_roots(state, active)
+            history_roots(state, active).or(edited.then_some(&[]))
         } else {
             Some(page.roots.as_slice())
         };
@@ -204,15 +214,40 @@ impl SceneBuildCache {
                 .map(|(root, _)| root.as_ref()),
             &state.doc,
         );
+        #[cfg(test)]
+        self.kept_ids.extend(
+            roots
+                .iter()
+                .zip(&kept)
+                .filter(|(_, kept)| kept.is_some())
+                .map(|(root, _)| root.id_str().to_owned()),
+        );
+        // Every board of a page edited for the first time: worth the threads.
+        let missing = kept.iter().filter(|kept| kept.is_none()).count();
+        let work: Vec<_> = roots
+            .iter()
+            .zip(kept)
+            .map(|(root, kept)| match kept {
+                Some(kept) => RootWork::Kept(kept),
+                None if root_has_refs(root) => RootWork::Expanded(expander.expand(root)),
+                None => RootWork::Plain(root),
+            })
+            .collect();
+        let hasher = &self.hasher;
+        let done = on_workers(missing >= PARALLEL_BOARDS, work, |work| match work {
+            RootWork::Kept(kept) => kept,
+            RootWork::Expanded(nodes) => build_root(Cow::Owned(nodes), true, state, inputs, hasher),
+            RootWork::Plain(root) => build_root(
+                Cow::Borrowed(std::slice::from_ref(root.as_ref())),
+                false,
+                state,
+                inputs,
+                hasher,
+            ),
+        });
         let mut built = Vec::with_capacity(roots.len());
         let mut children = Vec::with_capacity(roots.len());
-        for (root, kept) in roots.iter().zip(kept) {
-            #[cfg(test)]
-            if kept.is_some() {
-                self.kept_ids.push(root.id_str().to_owned());
-            }
-            let (facts, nodes) =
-                kept.unwrap_or_else(|| build_root(root, state, inputs, &expander, &self.hasher));
+        for (facts, nodes) in done {
             built.push(facts);
             children.extend(nodes);
         }
@@ -305,20 +340,29 @@ impl KeptPage {
     }
 }
 
+/// From this many boards on, laying them out outweighs starting threads.
+const PARALLEL_BOARDS: usize = 8;
+
+/// What is left to do for one page root.
+enum RootWork<'a> {
+    /// Its scene nodes from the last build.
+    Kept((BuiltRoot, Vec<SceneNode>)),
+    /// Build it from its expansion (it holds instances).
+    Expanded(Vec<PenNode>),
+    /// Build it as authored.
+    Plain(&'a Arc<PenNode>),
+}
+
 /// One page root's scene nodes, as the whole-page builder makes them.
+/// `expanded` is the root with its instances expanded, `has_refs` whether it
+/// had any.
 fn build_root(
-    root: &PenNode,
+    expanded: Cow<'_, [PenNode]>,
+    has_refs: bool,
     state: &EditorState,
     inputs: &BuiltInputs,
-    expander: &RefExpander<'_>,
     hasher: &RandomState,
 ) -> (BuiltRoot, Vec<SceneNode>) {
-    let has_refs = root_has_refs(root);
-    let expanded = if has_refs {
-        Cow::Owned(expander.expand(root))
-    } else {
-        Cow::Borrowed(std::slice::from_ref(root))
-    };
     let prepared = resolve_tokens(state, expanded);
     let payload = crate::adapter::pen_roots_to_page_payload(
         "",

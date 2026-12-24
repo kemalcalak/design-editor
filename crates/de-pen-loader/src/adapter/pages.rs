@@ -2,6 +2,7 @@
 //! the taffy layout pass that harvests computed rects.
 
 use super::*;
+use de_editor_core::workers::on_workers;
 
 /// Resolve one page into the paint payload used by the editor scene.
 ///
@@ -23,21 +24,56 @@ pub(crate) fn pen_roots_to_page_payload(
 }
 
 pub(super) fn build_page(id: &str, name: &str, roots: &[PenNode], page_idx: usize) -> PagePayload {
-    let mut layout_rects: BTreeMap<String, [f32; 4]> = BTreeMap::new();
-    for root in roots {
-        compute_layout(root, &mut layout_rects);
-    }
     let _ = page_idx;
-    let mut children: Vec<NodePayload> = roots
-        .iter()
-        .map(|n| node_to_payload(n, &layout_rects))
-        .collect();
+    let mut children = if lays_out_apart(roots) {
+        on_workers(true, roots.iter().collect(), |root| {
+            let mut rects = BTreeMap::new();
+            compute_layout(root, &mut rects);
+            node_to_payload(root, &rects)
+        })
+    } else {
+        lay_out_together(roots)
+    };
     mark_root_frame_clips(roots, &mut children);
     PagePayload {
         id: id.to_string(),
         name: name.to_string(),
         children,
     }
+}
+
+/// Lay `roots` out one after another into one table of boxes.
+fn lay_out_together(roots: &[PenNode]) -> Vec<NodePayload> {
+    let mut layout_rects: BTreeMap<String, [f32; 4]> = BTreeMap::new();
+    for root in roots {
+        compute_layout(root, &mut layout_rects);
+    }
+    roots
+        .iter()
+        .map(|n| node_to_payload(n, &layout_rects))
+        .collect()
+}
+
+/// Below this many nodes one thread lays the page out before others started.
+const PARALLEL_NODES: usize = 1_500;
+
+/// Whether `roots` are worth laying out on several threads and can be: boxes
+/// are looked up by id across the page, so an id on two roots makes one
+/// root's boxes depend on the other's.
+fn lays_out_apart(roots: &[PenNode]) -> bool {
+    fn all_new<'a>(node: &'a PenNode, seen: &mut std::collections::HashSet<&'a str>) -> bool {
+        use de_editor_core::pen_node_ext::PenNodeExt;
+        let mut new = seen.insert(node.id_str());
+        for child in node.children().into_iter().flatten() {
+            new &= all_new(child, seen);
+        }
+        new
+    }
+    if roots.len() < 2 || cfg!(target_arch = "wasm32") {
+        return false;
+    }
+    let mut seen = std::collections::HashSet::new();
+    roots.iter().all(|root| all_new(root, &mut seen)) && seen.len() >= PARALLEL_NODES
 }
 
 pub(super) fn build_page_preserving_geometry(
@@ -176,3 +212,7 @@ pub fn layout_measure_backend() -> Rc<dyn MeasureBackend> {
 #[cfg(test)]
 #[path = "pages_wrap_width_tests.rs"]
 mod wrap_width_tests;
+
+#[cfg(test)]
+#[path = "pages_parallel_tests.rs"]
+mod parallel_tests;

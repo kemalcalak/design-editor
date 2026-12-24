@@ -7,22 +7,78 @@
 //! first write through `DerefMut` clones the state only while another
 //! holder still shares it (`Arc::make_mut`), so a read-only call costs no
 //! copy beyond the request's own and a write costs at most the one copy it
-//! cost before.
+//! cost before. A server that keeps a [`SpareCopy`] pays even that copy only
+//! for the nodes the last one changed.
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::spare_copy::SpareCopy;
 use crate::state::EditorState;
 
 /// Shared, copy-on-write [`EditorState`]. No `Default`: an empty state is
 /// never what a tool should be handed by accident.
 #[derive(Debug, Clone)]
-pub struct SharedState(Arc<EditorState>);
+pub struct SharedState(Arc<Held>);
+
+#[derive(Debug)]
+struct Held {
+    /// `None` only once [`SharedState::into_owned`] moved it out.
+    state: Option<EditorState>,
+    /// Where a copy made of this state comes from (see [`SpareCopy`]).
+    spare: Option<SpareCopy>,
+    /// This state is such a copy: its document goes back when it drops.
+    from_spare: bool,
+}
+
+impl Held {
+    fn new(state: EditorState, spare: Option<SpareCopy>, from_spare: bool) -> Self {
+        Self {
+            state: Some(state),
+            spare,
+            from_spare,
+        }
+    }
+
+    fn state(&self) -> &EditorState {
+        self.state.as_ref().expect("held until moved out")
+    }
+
+    /// An equal state of its own, made from the spare document if any.
+    fn copy(&self) -> Self {
+        let state = self.state();
+        match &self.spare {
+            Some(spare) => {
+                let copy = state.copy_with(spare.copy_of(&state.doc));
+                Self::new(copy, Some(spare.clone()), true)
+            }
+            None => Self::new(state.copy_on_workers(), None, false),
+        }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if !self.from_spare {
+            return;
+        }
+        if let (Some(spare), Some(state)) = (&self.spare, self.state.take()) {
+            spare.give_back(state.doc);
+        }
+    }
+}
 
 impl SharedState {
     /// Share an owned state.
     pub fn new(state: EditorState) -> Self {
-        Self(Arc::new(state))
+        Self(Arc::new(Held::new(state, None, false)))
+    }
+
+    /// [`Self::new`] whose copies are made from `spare` and go back there.
+    /// The first copy fills the spare, which then holds a whole document:
+    /// the caller decides when to let go of it.
+    pub fn with_spare(state: EditorState, spare: SpareCopy) -> Self {
+        Self(Arc::new(Held::new(state, Some(spare), false)))
     }
 
     /// Share a borrowed state: one copy, as the callers that cloned did.
@@ -46,7 +102,10 @@ impl SharedState {
 
     /// The owned state: moved out when nothing else shares it, else copied.
     pub fn into_owned(self) -> EditorState {
-        Arc::unwrap_or_clone(self.0)
+        match Arc::try_unwrap(self.0) {
+            Ok(mut held) => held.state.take().expect("held until moved out"),
+            Err(shared) => shared.state().copy_on_workers(),
+        }
     }
 
     /// Whether `self` and `other` are the same allocation (tests).
@@ -121,7 +180,7 @@ impl Deref for SharedState {
     type Target = EditorState;
 
     fn deref(&self) -> &EditorState {
-        &self.0
+        self.0.state()
     }
 }
 
@@ -129,9 +188,11 @@ impl DerefMut for SharedState {
     /// Copies the state first when another holder shares it.
     fn deref_mut(&mut self) -> &mut EditorState {
         if Arc::get_mut(&mut self.0).is_none() {
-            self.0 = Arc::new(self.0.copy_on_workers());
+            self.0 = Arc::new(self.0.copy());
         }
-        Arc::make_mut(&mut self.0)
+        Arc::get_mut(&mut self.0)
+            .and_then(|held| held.state.as_mut())
+            .expect("the only holder")
     }
 }
 

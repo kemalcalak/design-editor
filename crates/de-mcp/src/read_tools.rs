@@ -4,7 +4,7 @@
 //! Ported off shell-core's `Document` onto `de_editor_core::
 //! EditorState` (canonical `PenDocument`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::shared_state::SharedState;
@@ -15,6 +15,7 @@ use serde_json::{json, Map, Value};
 
 use super::layout_grid::{cell_json, grid_meta, grid_of, tracks_json, GridMeta, GridTracks};
 use super::layout_problems::{child_clip, clip_problem, Area};
+use super::read_tools_scope::root_deciding_layout_of;
 use super::tools::kind_label;
 use super::{McpTool, ToolErrorCode, ToolOutcome};
 use de_editor_core::grid_geometry::GridCell;
@@ -70,9 +71,8 @@ impl McpTool for SnapshotLayout {
         "snapshot_layout"
     }
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
-        // Only the page the call reads is laid out (#456).
-        let page = match page_layout(&self.state, args) {
-            Ok(page) => page,
+        let index = match target_page(&self.state, args) {
+            Ok(index) => index,
             Err((code, msg)) => return ToolOutcome::Err(code, msg),
         };
         let max_depth = match arg_alias(args, &["maxDepth", "depth"]) {
@@ -88,6 +88,8 @@ impl McpTool for SnapshotLayout {
             None => 1,
         };
         let parent_id = arg_alias(args, &["parentId", "parent_id", "parent"]);
+        // Only the page the call reads is laid out (#456).
+        let page = page_layout(&self.state, index, parent_id, max_depth);
         // TS calls `computeLayoutTree(parent.children, …)` with the default
         // `parentX/parentY = 0`, so a `parentId` query returns coords RELATIVE
         // to that parent (not document-absolute). Our records are page-rooted
@@ -127,6 +129,10 @@ impl McpTool for SnapshotLayout {
     }
 }
 
+/// The selected records by the id of their immediate parent (`""` for page
+/// roots), each list in document order.
+type ByParent<'a> = HashMap<&'a str, Vec<&'a LayoutRecord>>;
+
 /// Build the ordered list of `LayoutEntry` JSON objects whose immediate
 /// parent (in document order) is `parent_key` (`""` for page-roots), each
 /// recursively carrying its own children — mirrors TS `computeLayoutTree`.
@@ -138,10 +144,24 @@ fn layout_children_values(
     parent_key: &str,
     offset: (f64, f64),
 ) -> Vec<Value> {
-    selected
-        .iter()
-        .filter(|record| record.ancestors.last().map(String::as_str).unwrap_or("") == parent_key)
-        .map(|record| layout_entry_value(record, selected, offset))
+    let mut by_parent = ByParent::new();
+    for record in selected {
+        let parent = record.ancestors.last().map_or("", String::as_str);
+        by_parent.entry(parent).or_default().push(record);
+    }
+    layout_entry_values(&by_parent, parent_key, offset)
+}
+
+fn layout_entry_values(
+    by_parent: &ByParent<'_>,
+    parent_key: &str,
+    offset: (f64, f64),
+) -> Vec<Value> {
+    by_parent
+        .get(parent_key)
+        .into_iter()
+        .flatten()
+        .map(|record| layout_entry_value(record, by_parent, offset))
         .collect()
 }
 
@@ -158,7 +178,7 @@ fn js_number(v: f64) -> Value {
 
 fn layout_entry_value(
     record: &LayoutRecord,
-    selected: &[&LayoutRecord],
+    by_parent: &ByParent<'_>,
     offset: (f64, f64),
 ) -> Value {
     let mut obj = Map::new();
@@ -182,7 +202,7 @@ fn layout_entry_value(
     if let Some(cell) = &record.cell {
         obj.insert("cell".into(), cell_json(cell));
     }
-    let children = layout_children_values(selected, &record.id, offset);
+    let children = layout_entry_values(by_parent, &record.id, offset);
     if !children.is_empty() {
         obj.insert("children".into(), Value::Array(children));
     }
@@ -235,21 +255,54 @@ fn page_roots(state: &EditorState, index: usize) -> &[PenNode] {
     }
 }
 
-/// The layout records of the page a call reads, laying out that page only.
+/// The layout records a `snapshot_layout` selects from: of page `index`, no
+/// deeper than the call can show, and of `parent_id`'s root only where that
+/// root decides its layout alone.
 fn page_layout(
     state: &EditorState,
-    args: &BTreeMap<String, String>,
-) -> Result<PageLayout, ToolCallError> {
-    let index = target_page(state, args)?;
-    let scene = de_pen_loader::editor_state_to_page_layout_scene(state, index);
-    let mut meta = BTreeMap::new();
-    collect_node_meta(page_roots(state, index), &mut meta);
-    let records = scene
+    index: usize,
+    parent_id: Option<&str>,
+    max_depth: u32,
+) -> PageLayout {
+    let roots = page_roots(state, index);
+    let own_root = parent_id.and_then(|id| root_deciding_layout_of(roots, id));
+    let scene = match own_root {
+        Some(root) => de_pen_loader::editor_state_to_page_roots_layout_scene(
+            state,
+            index,
+            &HashSet::from([root.id_str().to_string()]),
+        ),
+        None => de_pen_loader::editor_state_to_page_layout_scene(state, index),
+    };
+    let children = scene
         .pages
         .get(index)
-        .map(|scene_page| scene_layout_records(&scene_page.children, &meta, None))
+        .map(|page| page.children.as_slice())
         .unwrap_or_default();
-    Ok(PageLayout { records })
+    // A parent can sit at any depth; look for it before the walk.
+    let depth = match parent_id {
+        Some(id) => depth_of(children, id, 0)
+            .unwrap_or(0)
+            .saturating_add(max_depth)
+            .saturating_add(1),
+        None => max_depth,
+    };
+    let mut meta = BTreeMap::new();
+    let read = own_root.map_or(roots, std::slice::from_ref);
+    collect_node_meta(read, &mut meta);
+    PageLayout {
+        records: scene_layout_records(children, &meta, None, depth),
+    }
+}
+
+/// The depth of the first node named `id`, in document order.
+fn depth_of(nodes: &[SceneNode], id: &str, depth: u32) -> Option<u32> {
+    nodes.iter().find_map(|node| {
+        if node.id == id {
+            return Some(depth);
+        }
+        depth_of(&node.children, id, depth + 1)
+    })
 }
 
 // --- find_empty_space -----------------------------------------------
@@ -369,11 +422,12 @@ fn collect_node_meta(nodes: &[PenNode], out: &mut BTreeMap<String, NodeMeta>) {
 }
 
 /// `clip` is the area the roots' clipping ancestors leave visible (`None` for
-/// page roots).
+/// page roots). Nodes deeper than `max_depth` below the roots are left out.
 fn scene_layout_records(
     roots: &[SceneNode],
     meta: &BTreeMap<String, NodeMeta>,
     clip: Option<Area>,
+    max_depth: u32,
 ) -> Vec<LayoutRecord> {
     #[allow(clippy::too_many_arguments)]
     fn walk(
@@ -384,6 +438,7 @@ fn scene_layout_records(
         ancestors: &[String],
         clip: Option<Area>,
         depth: u32,
+        max_depth: u32,
         out: &mut Vec<LayoutRecord>,
     ) {
         // Page roots are placed apart by #37; overlaps are checked inside them.
@@ -404,7 +459,9 @@ fn scene_layout_records(
             }
             let bounds = node.aggregate_bounds();
             let grid = grid_of(node, grid_meta).map(|(tracks, children)| {
-                cells.extend(children);
+                if depth < max_depth {
+                    cells.extend(children);
+                }
                 tracks
             });
             out.push(LayoutRecord {
@@ -423,6 +480,9 @@ fn scene_layout_records(
                 grid,
                 cell: cells.remove(&id),
             });
+            if depth >= max_depth {
+                continue;
+            }
             let mut child_ancestors = ancestors.to_vec();
             child_ancestors.push(id);
             let clip = child_clip(node, clip);
@@ -434,6 +494,7 @@ fn scene_layout_records(
                 &child_ancestors,
                 clip,
                 depth + 1,
+                max_depth,
                 out,
             );
         }
@@ -445,7 +506,17 @@ fn scene_layout_records(
         .collect();
     let mut cells = BTreeMap::new();
     let mut out = Vec::new();
-    walk(roots, meta, &grid_meta, &mut cells, &[], clip, 0, &mut out);
+    walk(
+        roots,
+        meta,
+        &grid_meta,
+        &mut cells,
+        &[],
+        clip,
+        0,
+        max_depth,
+        &mut out,
+    );
     out
 }
 
@@ -486,7 +557,7 @@ pub(crate) fn subtree_layout_value(page: &ScenePage, root: &PenNode, max_depth: 
     let mut meta = BTreeMap::new();
     collect_node_meta(std::slice::from_ref(root), &mut meta);
     let clip = clip_above(&page.children, root.id_str(), None).flatten();
-    let records = scene_layout_records(std::slice::from_ref(scene_root), &meta, clip);
+    let records = scene_layout_records(std::slice::from_ref(scene_root), &meta, clip, max_depth);
     let selected: Vec<&LayoutRecord> = records.iter().filter(|r| r.depth <= max_depth).collect();
     Value::Array(layout_children_values(&selected, "", (0.0, 0.0)))
 }
@@ -639,3 +710,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "read_tools_scope_tests.rs"]
+mod scope_tests;

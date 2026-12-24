@@ -229,6 +229,7 @@ pub mod shader_textures;
 pub mod shader_uniform_specs;
 pub mod shared_state;
 pub mod slide_transition;
+pub mod spare_copy;
 pub mod star_shape;
 pub mod state;
 pub mod statusbar_state;
@@ -278,6 +279,7 @@ pub mod variables_resolve;
 pub mod vector_edit;
 pub mod viewport;
 pub mod walkers;
+pub mod workers;
 mod write_run;
 pub mod write_scope;
 

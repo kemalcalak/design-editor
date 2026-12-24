@@ -278,7 +278,7 @@ impl EditorState {
                 return Ok(false);
             }
         }
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         // Clone the owned subtree before re-borrowing the tree mutably.
         let mut clone = {
             let children = self.active_children();
@@ -336,7 +336,7 @@ impl EditorState {
                 return Ok(false);
             }
         }
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let new_id = allocator.allocate(&mut taken)?;
         let Some(mut replacement) =
             build_leaf_node(kind, new_id.as_str(), name, x, y, width, height)
@@ -378,7 +378,7 @@ impl EditorState {
                 return Ok(false);
             }
         }
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let mut nodes = vec![node];
         remap_subtree_ids_with_allocator(&mut nodes, allocator, &mut taken)?;
         let mut slot = nodes.pop();
@@ -412,7 +412,7 @@ impl EditorState {
             }
         }
         // Allocate every fresh id up front; bail on id-space exhaustion.
-        let mut live: HashSet<NodeId> = self.collect_node_ids();
+        let mut live: HashSet<NodeId> = self.ids_to_avoid(allocator);
         let mut ids: Vec<NodeId> = Vec::with_capacity(items.len());
         for _ in 0..items.len() {
             ids.push(allocator.allocate(&mut live)?);
@@ -557,7 +557,7 @@ impl EditorState {
         if !self.accepts_children(parent_id, forest_depth(&nodes)) {
             return Ok(None);
         }
-        let mut taken: HashSet<NodeId> = self.collect_node_ids();
+        let mut taken: HashSet<NodeId> = self.ids_to_avoid(allocator);
         let mut nodes = nodes;
         let replacement = replace_empty_root
             .then(|| {

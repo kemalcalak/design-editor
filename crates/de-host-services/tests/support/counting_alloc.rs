@@ -6,8 +6,14 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
+/// A counter alone on its cache line (128 bytes on Apple silicon). Copy
+/// threads update both on every allocation; on a shared line that slows them
+/// down, and where the linker puts the two differs from build to build.
+#[repr(align(128))]
+struct Counter(AtomicUsize);
+
+static LIVE: Counter = Counter(AtomicUsize::new(0));
+static PEAK: Counter = Counter(AtomicUsize::new(0));
 
 /// Install with `#[global_allocator] static ALLOC: Counting = Counting;`.
 pub struct Counting;
@@ -33,7 +39,7 @@ unsafe impl GlobalAlloc for Counting {
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         System.dealloc(ptr, layout);
-        LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
+        LIVE.0.fetch_sub(layout.size(), Ordering::Relaxed);
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
@@ -42,7 +48,8 @@ unsafe impl GlobalAlloc for Counting {
             if new_size >= layout.size() {
                 grew(new_size - layout.size());
             } else {
-                LIVE.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
+                LIVE.0
+                    .fetch_sub(layout.size() - new_size, Ordering::Relaxed);
             }
         }
         new
@@ -50,23 +57,23 @@ unsafe impl GlobalAlloc for Counting {
 }
 
 fn grew(by: usize) {
-    let now = LIVE.fetch_add(by, Ordering::Relaxed) + by;
-    PEAK.fetch_max(now, Ordering::Relaxed);
+    let now = LIVE.0.fetch_add(by, Ordering::Relaxed) + by;
+    PEAK.0.fetch_max(now, Ordering::Relaxed);
 }
 
 /// Heap bytes allocated and not yet freed.
 pub fn live() -> usize {
-    LIVE.load(Ordering::Relaxed)
+    LIVE.0.load(Ordering::Relaxed)
 }
 
 /// The highest [`live`] since the last [`reset_peak`].
 pub fn peak() -> usize {
-    PEAK.load(Ordering::Relaxed)
+    PEAK.0.load(Ordering::Relaxed)
 }
 
 /// Start a new peak window at the current level; returns that level.
 pub fn reset_peak() -> usize {
     let now = live();
-    PEAK.store(now, Ordering::Relaxed);
+    PEAK.0.store(now, Ordering::Relaxed);
     now
 }

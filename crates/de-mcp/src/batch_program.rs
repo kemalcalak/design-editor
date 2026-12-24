@@ -301,16 +301,21 @@ impl ProgramCtx {
     }
 
     pub(crate) fn bind(&mut self, binding: &str, node_id: &str) {
-        self.bindings
-            .insert(binding.to_string(), node_id.to_string());
+        let rebound = self
+            .bindings
+            .insert(binding.to_string(), node_id.to_string())
+            .is_some();
         // A re-bound name (a redraft, or scratch reuse) updates its existing
         // results entry in place — consumers look bindings up by FIRST match,
         // which must never point at a superseded draft's deleted id.
-        if let Some(entry) = self
-            .results
-            .iter_mut()
-            .find(|r| r.get("binding").and_then(Value::as_str) == Some(binding))
-        {
+        let entry = if rebound {
+            self.results
+                .iter_mut()
+                .find(|r| r.get("binding").and_then(Value::as_str) == Some(binding))
+        } else {
+            None
+        };
+        if let Some(entry) = entry {
             entry["nodeId"] = json!(node_id);
         } else {
             self.results
@@ -355,9 +360,9 @@ pub(crate) fn execute_line(line: &str, ctx: &mut ProgramCtx) -> Result<()> {
     // carry literal newlines inside the arg list):
     //   binding=OP(args)  for I/C/K/R/M/G
     //   OP(args)          for I/C/K/R/G (auto-binding) and U/D/M (call)
-    let assign = regex(r"(?s)^(\w+)\s*=\s*([ICKRMG])\((.+)\)$");
-    let bindless = regex(r"(?s)^([ICKRG])\((.+)\)$");
-    let call = regex(r"(?s)^([UDM])\((.+)\)$");
+    let assign = regex!(r"(?s)^(\w+)\s*=\s*([ICKRMG])\((.+)\)$");
+    let bindless = regex!(r"(?s)^([ICKRG])\((.+)\)$");
+    let call = regex!(r"(?s)^([UDM])\((.+)\)$");
 
     if let Some(c) = assign.captures(line) {
         let binding = c.get(1).map_or("", |m| m.as_str()).to_string();

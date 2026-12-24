@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -47,29 +48,33 @@ impl EditorState {
         // Accept any container (matches `cmd_insert_subtree`), including an
         // empty one whose `children` is still `None` — the insert below
         // initializes it via `children_mut()` (`get_or_insert_with`).
-        if !self.accepts_children(parent_id, crate::nesting_depth::forest_depth(&nodes)) {
+        let mut parent_path = None;
+        if parent_id.is_real() {
+            let Some(path) = self.parent_path(parent_id) else {
+                return false;
+            };
+            match walkers::node_at(self.active_children(), &path) {
+                Some(parent) if parent.is_container() => parent_path = Some(path),
+                _ => return false,
+            }
+        }
+        // The path holds one index per level down to the parent (#464).
+        let level = parent_path.as_ref().map_or(0, Vec::len);
+        if check_node_depth(level + forest_depth(&nodes)).is_err() {
             return false;
         }
 
         let mut incoming = HashSet::new();
-        let mut ids_are_fresh = |live: &HashSet<NodeId>| {
-            nodes
-                .iter()
-                .all(|node| collect_authored_ids(node, live, &mut incoming))
-        };
-        let fresh = match (replacement.as_ref(), self.known_ids()) {
-            (None, Some(known)) => ids_are_fresh(&known.taken),
-            (replacement, _) => {
-                let mut live = self.collect_node_ids();
-                if let Some(replacement) = replacement {
-                    live.remove(crate::command_root_replace::replacement_node_id(
-                        replacement,
-                    ));
-                }
-                ids_are_fresh(&live)
-            }
-        };
-        if !fresh {
+        if !nodes
+            .iter()
+            .all(|node| collect_authored_ids(node, &mut incoming))
+        {
+            return false;
+        }
+        let leaving = replacement
+            .as_ref()
+            .map(crate::command_root_replace::replacement_node_id);
+        if !self.ids_are_free(&incoming, leaving) {
             return false;
         }
         match replacement {
@@ -78,8 +83,8 @@ impl EditorState {
             None => self.note_known_nodes(&nodes),
         }
 
-        if parent_id.is_real() {
-            let Some(parent) = walkers::find_node_mut(self.active_children_mut(), parent_id) else {
+        if let Some(path) = parent_path {
+            let Some(parent) = walkers::node_at_mut(self.active_children_mut(), &path) else {
                 return false;
             };
             let Some(children) = parent.children_mut_or_insert() else {
@@ -99,28 +104,19 @@ impl EditorState {
     }
 }
 
-fn collect_authored_ids(
-    node: &PenNode,
-    live: &HashSet<NodeId>,
-    incoming: &mut HashSet<NodeId>,
-) -> bool {
+fn collect_authored_ids<'a>(node: &'a PenNode, incoming: &mut HashSet<&'a str>) -> bool {
     // Every authored node MUST carry a valid (non-empty), doc-unique id — that
     // is the whole point of the authored path (vs `cmd_insert_subtree`, which
     // remaps ids and so tolerates an empty/garbage id). Callers that mint ids
     // (e.g. `batch_design`, which assigns a fresh `n{N}` to every node via
     // `remap_subtree_ids_mapping` before emitting `InsertAuthoredSubtree`)
     // always satisfy this; an empty id here is a malformed input and rejected.
-    let Some(id) = NodeId::new_opt(node.id_str()) else {
-        return false;
-    };
-    if live.contains(&id) || !incoming.insert(id) {
-        return false;
-    }
-    node.children()
-        .map(|children| {
-            children
-                .iter()
-                .all(|child| collect_authored_ids(child, live, incoming))
-        })
-        .unwrap_or(true)
+    let id = node.id_str();
+    !id.is_empty()
+        && incoming.insert(id)
+        && node
+            .children()
+            .into_iter()
+            .flatten()
+            .all(|child| collect_authored_ids(child, incoming))
 }

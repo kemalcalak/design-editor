@@ -55,6 +55,43 @@ pub fn find_node_mut<'a>(children: &'a mut [PenNode], id: &NodeId) -> Option<&'a
     None
 }
 
+/// The child indices leading to the node [`find_node`] finds.
+pub(crate) fn find_path(children: &[PenNode], id: &NodeId) -> Option<Vec<usize>> {
+    for (index, child) in children.iter().enumerate() {
+        if child.id_str() == id.as_str() {
+            return Some(vec![index]);
+        }
+        if let Some(mut path) = child.children().and_then(|grand| find_path(grand, id)) {
+            path.insert(0, index);
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// The node at `path` (see [`find_path`]).
+pub(crate) fn node_at<'a>(children: &'a [PenNode], path: &[usize]) -> Option<&'a PenNode> {
+    let (last, parents) = path.split_last()?;
+    let mut siblings = children;
+    for index in parents {
+        siblings = siblings.get(*index)?.children()?;
+    }
+    siblings.get(*last)
+}
+
+/// Mutable form of [`node_at`].
+pub(crate) fn node_at_mut<'a>(
+    children: &'a mut [PenNode],
+    path: &[usize],
+) -> Option<&'a mut PenNode> {
+    let (last, parents) = path.split_last()?;
+    let mut siblings = children;
+    for index in parents {
+        siblings = siblings.get_mut(*index)?.children_mut()?;
+    }
+    siblings.get_mut(*last)
+}
+
 /// True when `id` resolves to a node anywhere in the forest.
 pub fn contains_node(children: &[PenNode], id: &NodeId) -> bool {
     find_node(children, id).is_some()
@@ -263,6 +300,17 @@ pub fn collect_ids(children: &[PenNode], out: &mut HashSet<NodeId>) {
             collect_ids(grand, out);
         }
     }
+}
+
+/// Whether [`collect_ids`] would collect one of `ids`.
+pub(crate) fn uses_any_id(children: &[PenNode], ids: &HashSet<&str>) -> bool {
+    children.iter().any(|child| {
+        let mut hit = ids.contains(child.id_str());
+        crate::instance_ids::for_each_owned_id(child, &mut |id| hit |= ids.contains(id));
+        hit || child
+            .children()
+            .is_some_and(|grand| uses_any_id(grand, ids))
+    })
 }
 
 /// Parse the numeric suffix of an editor-minted `n{N}` id. `None`

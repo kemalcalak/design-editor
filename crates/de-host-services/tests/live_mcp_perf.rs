@@ -8,10 +8,12 @@
 //! `cargo test --release -p de-host-services --test live_mcp_perf -- --ignored --nocapture --test-threads=1`
 //!
 //! Per call: end-to-end milliseconds, how long the UI thread was blocked,
-//! the heap peak above the pre-call level, and where the time went
-//! (`de_host_services::call_phases`). Painting is not included: the UI
-//! thread here only pumps. `DE_MEM_PAGES` / `DE_MEM_BOARDS` / `DE_MEM_ROWS`
+//! the canvas scene rebuild after a write (`SceneBuildCache`, what the
+//! desktop does before its next frame), the heap peak above the pre-call
+//! level, and where the time went (`de_host_services::call_phases`).
+//! Painting itself is not included. `DE_MEM_PAGES` / `DE_MEM_BOARDS` / `DE_MEM_ROWS`
 //! resize the document, `DE_MCP_CALLS` the repeats per call,
+//! `DE_MCP_PAUSE_MS` waits before each (an agent that thinks in between),
 //! `DE_MCP_SCRIPT_WRITES` the bulk run and `DE_MCP_ONLY` picks sections
 //! (`calls`, `script`, `large`, `parallel`).
 
@@ -22,8 +24,10 @@ use std::net::TcpStream;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use de_editor_ui::layout_scene::LayoutScene;
 use de_host_services::call_phases::{self, Phase};
 use de_host_services::mcp_live::McpLiveServer;
+use de_pen_loader::SceneBuildCache;
 use serde_json::{json, Value};
 use support::counting_alloc::{self, Counting};
 use support::large_doc::{env_usize, Fixture};
@@ -67,6 +71,8 @@ struct Cost {
     wall: Duration,
     ui: Duration,
     ui_longest: Duration,
+    /// Rebuilding the canvas scene after the pumps that asked for it.
+    scene: Duration,
     peak: usize,
     phases: [u64; Phase::ALL.len()],
 }
@@ -77,6 +83,8 @@ struct Editor {
     server: McpLiveServer,
     wakes: mpsc::Receiver<()>,
     port: u16,
+    scene: LayoutScene,
+    scene_cache: SceneBuildCache,
 }
 
 impl Editor {
@@ -90,21 +98,27 @@ impl Editor {
         .expect("live server");
         server.note_editor(&state);
         let port = server.port();
+        let mut scene = LayoutScene::default();
+        let mut scene_cache = SceneBuildCache::new();
+        scene_cache.refresh(&state, &mut scene);
         Self {
             state,
             server,
             wakes,
             port,
+            scene,
+            scene_cache,
         }
     }
 
     /// Run `client` on its own thread while this one pumps like the UI
-    /// thread: asleep until woken, then one bounded pump per wake.
+    /// thread: asleep until woken, then one bounded pump per wake, and the
+    /// scene of the next frame when that pump changed the layout.
     fn measure<T: Send>(&mut self, client: impl FnOnce(u16) -> T + Send) -> (Cost, T) {
         let _ = call_phases::take();
         let before = counting_alloc::reset_peak();
         let port = self.port;
-        let (mut ui, mut ui_longest) = (Duration::ZERO, Duration::ZERO);
+        let [mut ui, mut ui_longest, mut scene] = [Duration::ZERO; 3];
         let started = Instant::now();
         let (out, wall) = std::thread::scope(|scope| {
             let client = scope.spawn(move || {
@@ -115,10 +129,15 @@ impl Editor {
                 match self.wakes.recv_timeout(Duration::from_millis(1)) {
                     Ok(()) => {
                         let pumping = Instant::now();
-                        self.server.pump(&mut self.state);
+                        let outcome = self.server.pump(&mut self.state);
                         let took = pumping.elapsed();
                         ui += took;
                         ui_longest = ui_longest.max(took);
+                        if outcome.layout_dirty {
+                            let building = Instant::now();
+                            self.scene_cache.refresh(&self.state, &mut self.scene);
+                            scene += building.elapsed();
+                        }
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => break,
@@ -130,6 +149,7 @@ impl Editor {
             wall,
             ui,
             ui_longest,
+            scene,
             peak: counting_alloc::peak().saturating_sub(before),
             phases: call_phases::take(),
         };
@@ -153,10 +173,11 @@ fn row(label: &str, mut costs: Vec<Cost>, calls: usize) {
         .map(|(phase, ns)| format!("{phase:?} {:.1}", ns as f64 / 1e6 / per))
         .collect();
     println!(
-        "{label:<34} {:>8.1} {:>8.1} {:>8.1} {:>8.0}   {}",
+        "{label:<34} {:>8.1} {:>8.1} {:>8.1} {:>8.1} {:>8.0}   {}",
         ms(cost.wall) / per,
         ms(cost.ui) / per,
         ms(cost.ui_longest),
+        ms(cost.scene) / per,
         cost.peak as f64 / 1048576.0,
         phases.join(", ")
     );
@@ -196,13 +217,14 @@ fn live_mcp_latency() {
     let mut editor = Editor::open(&fixture);
     let (first, _) = editor.measure(|port| call(port, "get_document_info", &json!({})));
     println!(
-        "document: {} nodes on {} pages\n{:<34} {:>8} {:>8} {:>8} {:>8}   ms per phase",
+        "document: {} nodes on {} pages\n{:<34} {:>8} {:>8} {:>8} {:>8} {:>8}   ms per phase",
         fixture.node_count(),
         fixture.pages,
         "call",
         "ms",
         "ui ms",
         "ui max",
+        "scene ms",
         "peak MB"
     );
     row("first call", vec![first], 1);
@@ -241,6 +263,16 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
             Box::new(|_| json!({"nodeIds": [board], "readDepth": 2})),
         ),
         ("snapshot_layout", "", Box::new(|_| json!({"maxDepth": 1}))),
+        (
+            "snapshot_layout",
+            "(one board)",
+            Box::new(|_| json!({"parentId": board, "maxDepth": 4})),
+        ),
+        (
+            "snapshot_layout",
+            "(whole page)",
+            Box::new(|_| json!({"maxDepth": 9})),
+        ),
         (
             "update_node",
             "",
@@ -285,6 +317,26 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
             }),
         ),
         (
+            "batch_design",
+            "(three lines)",
+            Box::new(|i| {
+                let board = fixture.board_id(0, i);
+                json!({"operations": format!(
+                    "a{i}=I(\"{board}\", {{\"type\":\"frame\",\"name\":\"Mixed {i}\",\"width\":320,\"height\":64}})\nU(\"{}\", {{\"name\":\"Mixed\"}})\nb{i}=I(a{i}, {{\"type\":\"text\",\"content\":\"Mixed {i}\"}})",
+                    fixture.row_id(0, i, 4)
+                )})
+            }),
+        ),
+        (
+            "batch_design",
+            "(page root)",
+            Box::new(|i| {
+                json!({"operations": format!(
+                    "p{i}=I(null, {{\"type\":\"frame\",\"name\":\"Screen {i}\",\"width\":320,\"height\":640,\"children\":[{{\"type\":\"text\",\"content\":\"Screen {i}\"}}]}})"
+                )})
+            }),
+        ),
+        (
             "execute",
             "(read)",
             Box::new(
@@ -298,6 +350,18 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
                 |i| json!({"script": format!("Update(\"{}\", {{name: \"Scripted {i}\"}});", fixture.row_id(0, i, 2))}),
             ),
         ),
+        (
+            "execute",
+            "(page root)",
+            Box::new(
+                |i| json!({"script": format!("Insert(null, {{type: \"frame\", name: \"Made {i}\", width: 200, height: 100}});")}),
+            ),
+        ),
+        (
+            "instantiate_component",
+            "(in a board)",
+            Box::new(|i| json!({"component_id": "card-master", "parent": fixture.board_id(0, i)})),
+        ),
         ("undo", "", Box::new(|_| json!({}))),
         (
             "save_document",
@@ -305,9 +369,12 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
             Box::new(|_| json!({"filePath": saved.to_string_lossy()})),
         ),
     ];
+    // A client that thinks between its calls finds the kept copies gone.
+    let pause = Duration::from_millis(env_usize("DE_MCP_PAUSE_MS", 0) as u64);
     for (tool, note, args) in &calls {
         let costs = (0..repeats)
             .map(|i| {
+                std::thread::sleep(pause);
                 let args = args(i);
                 editor.measure(|port| call(port, tool, &args)).0
             })

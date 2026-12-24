@@ -154,6 +154,19 @@ impl EditorState {
         out
     }
 
+    /// Whether a node or page of the document uses one of `ids`: what
+    /// [`Self::collect_node_ids`] answers for a few ids without copying the
+    /// rest.
+    pub fn uses_any_id(&self, ids: &HashSet<&str>) -> bool {
+        let pages = self.doc.pages.iter().flatten();
+        !ids.is_empty()
+            && (pages.clone().any(|page| ids.contains(page.id.as_str()))
+                || pages
+                    .map(|page| &page.children)
+                    .chain(std::iter::once(&self.doc.children))
+                    .any(|nodes| walkers::uses_any_id(nodes, ids)))
+    }
+
     /// Right-rail PropertyPanel visibility gate. Design and Interact require
     /// at least one live selected node. Code remains selection-independent on
     /// layouts where that tab is available; a retained Compact Code value is

@@ -9,8 +9,10 @@
 //! document, exactly as a fresh copy would.
 //!
 //! Calls get a [`SharedState`], so one that writes to its state copies it
-//! first and never touches the kept one. One request at a time asks for it
-//! (they hold the state lock).
+//! first and never touches the kept one. That second copy is kept too, as a
+//! [`SpareCopy`]: the next trial write brings it up to date instead of
+//! copying the document again. One request at a time asks for the state (they
+//! hold the state lock).
 
 use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
@@ -18,13 +20,18 @@ use std::time::{Duration, Instant};
 use de_editor_core::history_snapshot::SharedDoc;
 use de_editor_core::request_snapshot::SharedRequestSnapshot;
 use de_editor_core::shared_state::SharedState;
+use de_editor_core::spare_copy::SpareCopy;
 
 /// How long the copy outlives the last call: it is as large as the document,
 /// so it covers a burst of calls and not an idle client.
 const COPY_IDLE: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
-pub(super) struct DocumentCopy(Mutex<Option<Kept>>);
+pub(super) struct DocumentCopy {
+    kept: Mutex<Option<Kept>>,
+    /// What the calls' trial writes are made on.
+    spare: SpareCopy,
+}
 
 struct Kept {
     state: SharedState,
@@ -36,11 +43,11 @@ struct Kept {
 impl DocumentCopy {
     /// The state `snapshot` describes, reusing the kept copy.
     pub(super) fn materialize(&self, snapshot: SharedRequestSnapshot) -> SharedState {
-        let mut kept = self.0.lock().unwrap_or_else(|poison| {
+        let mut kept = self.kept.lock().unwrap_or_else(|poison| {
             // A panic may have left it half refreshed.
             let mut kept = poison.into_inner();
             *kept = None;
-            self.0.clear_poison();
+            self.kept.clear_poison();
             kept
         });
         let doc = snapshot.shared_doc().clone();
@@ -50,7 +57,7 @@ impl DocumentCopy {
             Some(old) => snapshot.refresh(old.state.into_owned(), &old.doc),
             None => snapshot.into_state(),
         };
-        let state = SharedState::new(state);
+        let state = SharedState::with_spare(state, self.spare.clone());
         *kept = Some(Kept {
             state: state.clone(),
             doc,
@@ -67,12 +74,14 @@ impl DocumentCopy {
 
     /// [`Self::expire_idle`] with its delay as a parameter (tests).
     pub(super) fn expire_after(&self, idle: Duration) {
-        let mut kept = match self.0.try_lock() {
+        let mut kept = match self.kept.try_lock() {
             Ok(kept) => kept,
             Err(TryLockError::WouldBlock | TryLockError::Poisoned(_)) => return,
         };
-        if kept.as_ref().is_some_and(|kept| kept.used.elapsed() > idle) {
-            let old = kept.take();
+        // A call that outlived the copy hands its trial back afterwards.
+        let expired = kept.as_ref().is_none_or(|kept| kept.used.elapsed() > idle);
+        let old = expired.then(|| (kept.take(), self.spare.take()));
+        if let Some(old @ ((Some(_), _) | (_, Some(_)))) = old {
             // A refused thread drops it here instead.
             let _ = std::thread::Builder::new()
                 .name("de-mcp-live-free".into())
@@ -82,7 +91,7 @@ impl DocumentCopy {
 
     #[cfg(test)]
     pub(super) fn is_kept(&self) -> bool {
-        self.0.lock().expect("copy").is_some()
+        self.kept.lock().expect("copy").is_some()
     }
 }
 

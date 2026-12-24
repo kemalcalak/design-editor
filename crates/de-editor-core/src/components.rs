@@ -473,7 +473,7 @@ impl EditorState {
             let template = template.clone();
             (template, component.name.clone())
         };
-        let mut taken = self.collect_node_ids();
+        let mut taken = self.ids_to_avoid(allocator);
         let mut clone = walkers::deep_clone_with_allocator(&template, allocator, &mut taken)?;
         set_reusable(&mut clone, false);
         walkers::translate_subtree(&mut clone, 20.0, 20.0);
@@ -553,7 +553,7 @@ impl EditorState {
 
         match &node {
             PenNode::Ref(_) => {
-                let mut taken = self.collect_node_ids();
+                let mut taken = self.ids_to_avoid(allocator);
                 let Some(detached) = self
                     .instance_view()
                     .detached_instance(&node, allocator, &mut taken)?

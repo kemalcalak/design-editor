@@ -169,6 +169,7 @@ mod read_nodes_resolve_tests;
 mod read_nodes_tests;
 pub mod read_tools;
 pub mod read_tools_extra;
+mod read_tools_scope;
 pub mod rename_layers_tool;
 pub mod repair_duplicate_ids_tool;
 pub mod reparent_tools;
@@ -220,6 +221,8 @@ mod theme_presets_tests;
 pub mod tools;
 #[cfg(test)]
 mod tools_tests;
+#[cfg(all(test, feature = "script"))]
+mod trial_copy_tests;
 pub mod ui_kit_tool;
 mod update_node_data;
 #[cfg(test)]

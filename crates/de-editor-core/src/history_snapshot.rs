@@ -552,7 +552,7 @@ fn share_lists_on_workers(
             for _ in 1..workers.min(left) {
                 // A refused spawn leaves its share to the others.
                 let _ = std::thread::Builder::new()
-                    .stack_size(crate::document_copy::WORKER_STACK)
+                    .stack_size(crate::workers::WORKER_STACK)
                     .spawn_scoped(scope, work);
             }
             work();
