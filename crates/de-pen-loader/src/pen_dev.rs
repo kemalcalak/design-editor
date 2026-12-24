@@ -47,7 +47,7 @@ mod variants;
 /// Reads a sibling asset (an image fill's relative `url`) for the document
 /// being converted. Returns `None` when the file is missing or unreadable;
 /// the path is already checked to stay inside the document's folder.
-pub type AssetReader<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
+pub type AssetReader<'a> = &'a (dyn Fn(&str) -> Option<Vec<u8>> + Sync);
 
 /// Reader for callers that have no document folder (a pasted source, a
 /// browser upload): every image fill is reported missing.
@@ -63,7 +63,7 @@ const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 /// symlink) are refused; the converter already rejects `..` and absolute
 /// paths before asking. A bare file name (`design.pen`) resolves against the
 /// current directory, like `./design.pen`.
-pub fn folder_assets(document: &std::path::Path) -> impl Fn(&str) -> Option<Vec<u8>> {
+pub fn folder_assets(document: &std::path::Path) -> impl Fn(&str) -> Option<Vec<u8>> + Sync {
     let folder = document
         .parent()
         .map(|folder| {

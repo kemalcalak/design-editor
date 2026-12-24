@@ -80,7 +80,7 @@ impl DocumentCopy {
         };
         // A call that outlived the copy hands its trial back afterwards.
         let expired = kept.as_ref().is_none_or(|kept| kept.used.elapsed() > idle);
-        let old = expired.then(|| (kept.take(), self.spare.take()));
+        let old = expired.then(|| (kept.take(), self.spare.take_all()));
         if let Some(old @ ((Some(_), _) | (_, Some(_)))) = old {
             // A refused thread drops it here instead.
             let _ = std::thread::Builder::new()

@@ -24,18 +24,18 @@
 //! rebuild: variables, themes, fonts, page, layout mode.
 
 use de_editor_core::pen_node_ext::PenNodeExt;
-use de_editor_core::ref_resolve::{first_nodes, root_has_refs, RefExpander};
-use de_editor_core::scene_vars::VariableTable;
-use de_editor_core::workers::on_workers;
 use de_editor_core::{share_nodes, EditorState};
 use jian_ops_schema::node::PenNode;
 use jian_scene::layout_scene::{LayoutScene, SceneNode};
-use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::hash::{BuildHasher, RandomState};
+use std::collections::HashMap;
+use std::hash::RandomState;
 use std::sync::Arc;
 
-use crate::editor_scene::{page_shell, resolve_tokens, PageShell};
+use crate::editor_scene::{page_shell, PageShell};
+use crate::root_builds::{
+    build_roots, components_unchanged, history_roots, keep_components, BuiltInputs, BuiltRoot,
+    Components,
+};
 
 /// The inputs of the last layout-scene build, retained so an unchanged refresh
 /// can skip the (taffy + reshape) rebuild.
@@ -66,52 +66,7 @@ struct KeptPage {
     /// What building each of `roots` gave.
     built: Vec<BuiltRoot>,
     /// Every component the roots' instances looked up, and the node it was.
-    components: Vec<(String, Option<Arc<PenNode>>)>,
-}
-
-struct BuiltRoot {
-    has_refs: bool,
-    /// Its top-level scene nodes: one, or none for an instance without a
-    /// component.
-    scene_nodes: usize,
-    /// Hash of every node id it holds once expanded.
-    ids: Vec<u64>,
-}
-
-/// Every value `editor_state_to_active_page_layout_scene` reads off the
-/// `EditorState`:
-/// the document, the authored-geometry latch (preview toggles it, changing the
-/// layout mode), the active page index, and the resolved variable table — which
-/// folds the active theme plus the transient fill / stroke ref caches, i.e. all
-/// the non-doc resolution inputs. Everything else on the state (selection /
-/// chat / hover / viewport) is dropped by the builder.
-struct BuiltInputs {
-    document_generation: u64,
-    document_revision: u64,
-    preserve_authored_geometry: bool,
-    active_page_index: usize,
-    var_table: VariableTable,
-    /// The definitions the tokens inside a root resolve against.
-    variables: Option<BTreeMap<String, jian_ops_schema::variable::VariableDefinition>>,
-    themes: Option<BTreeMap<String, Vec<String>>>,
-    /// Font-registry generation the scene was laid out against. A runtime
-    /// font import/removal advances it without touching the document, so it
-    /// must gate the rebuild — otherwise an already-open document keeps its
-    /// stale (fallback-font) layout after an import.
-    font_generation: u64,
-}
-
-impl BuiltInputs {
-    /// Whether everything but the document's content is the same.
-    fn same_context(&self, other: &Self) -> bool {
-        self.document_generation == other.document_generation
-            && self.preserve_authored_geometry == other.preserve_authored_geometry
-            && self.active_page_index == other.active_page_index
-            && self.font_generation == other.font_generation
-            && self.var_table == other.var_table
-            && self.variables == other.variables
-            && self.themes == other.themes
-    }
+    components: Components,
 }
 
 impl SceneBuildCache {
@@ -124,20 +79,7 @@ impl SceneBuildCache {
     /// `scene` must be the scene the previous call left, changed only
     /// through patches reported with [`Self::scene_patched`].
     pub fn refresh(&mut self, state: &EditorState, scene: &mut LayoutScene) -> bool {
-        let inputs = BuiltInputs {
-            document_generation: state.document_generation(),
-            document_revision: state.document_revision(),
-            preserve_authored_geometry: state.editor_ui.preserve_authored_geometry,
-            active_page_index: state.ui.active_page_index,
-            // Resolves the active theme + transient fill/stroke ref caches +
-            // the doc-defined variables — every non-doc input the builder
-            // consumes. Proportional to variable count, not node count, so
-            // cheap to rebuild per refresh purely for the comparison.
-            var_table: crate::editor_state_var_table(state),
-            variables: state.doc.variables.clone(),
-            themes: state.doc.themes.clone(),
-            font_generation: crate::current_font_generation(),
-        };
+        let inputs = BuiltInputs::of(state, state.ui.active_page_index);
         let same_context = self
             .last
             .as_ref()
@@ -206,14 +148,6 @@ impl SceneBuildCache {
             })
             .collect();
 
-        let expander = RefExpander::new(
-            roots
-                .iter()
-                .zip(&kept)
-                .filter(|(_, kept)| kept.is_none())
-                .map(|(root, _)| root.as_ref()),
-            &state.doc,
-        );
         #[cfg(test)]
         self.kept_ids.extend(
             roots
@@ -222,52 +156,21 @@ impl SceneBuildCache {
                 .filter(|(_, kept)| kept.is_some())
                 .map(|(root, _)| root.id_str().to_owned()),
         );
-        // Every board of a page edited for the first time: worth the threads.
-        let missing = kept.iter().filter(|kept| kept.is_none()).count();
-        let work: Vec<_> = roots
-            .iter()
-            .zip(kept)
-            .map(|(root, kept)| match kept {
-                Some(kept) => RootWork::Kept(kept),
-                None if root_has_refs(root) => RootWork::Expanded(expander.expand(root)),
-                None => RootWork::Plain(root),
-            })
-            .collect();
-        let hasher = &self.hasher;
-        let done = on_workers(missing >= PARALLEL_BOARDS, work, |work| match work {
-            RootWork::Kept(kept) => kept,
-            RootWork::Expanded(nodes) => build_root(Cow::Owned(nodes), true, state, inputs, hasher),
-            RootWork::Plain(root) => build_root(
-                Cow::Borrowed(std::slice::from_ref(root.as_ref())),
-                false,
-                state,
-                inputs,
-                hasher,
-            ),
-        });
+        let Some((done, looked_up)) =
+            build_roots(state, inputs, &roots, kept, &self.hasher, |nodes| nodes)
+        else {
+            #[cfg(test)]
+            self.kept_ids.clear();
+            *scene = crate::editor_state_to_active_page_layout_scene(state);
+            return;
+        };
         let mut built = Vec::with_capacity(roots.len());
         let mut children = Vec::with_capacity(roots.len());
         for (facts, nodes) in done {
             built.push(facts);
             children.extend(nodes);
         }
-        if has_id_on_two_roots(&built) {
-            // Boxes are looked up by id across the page, so a repeated id
-            // makes one root's scene depend on another's.
-            #[cfg(test)]
-            self.kept_ids.clear();
-            *scene = crate::editor_state_to_active_page_layout_scene(state);
-            return;
-        }
-        let mut components = page.components;
-        if !components_same {
-            components.clear();
-        }
-        for (id, node) in expander.looked_up() {
-            if !components.iter().any(|(known, _)| *known == id) {
-                components.push((id, node.cloned().map(Arc::new)));
-            }
-        }
+        let components = keep_components(page.components, components_same, looked_up);
         self.page = KeptPage {
             roots,
             built,
@@ -337,94 +240,6 @@ impl SceneBuildCache {
 impl KeptPage {
     fn scene_nodes(&self) -> usize {
         self.built.iter().map(|root| root.scene_nodes).sum()
-    }
-}
-
-/// From this many boards on, laying them out outweighs starting threads.
-const PARALLEL_BOARDS: usize = 8;
-
-/// What is left to do for one page root.
-enum RootWork<'a> {
-    /// Its scene nodes from the last build.
-    Kept((BuiltRoot, Vec<SceneNode>)),
-    /// Build it from its expansion (it holds instances).
-    Expanded(Vec<PenNode>),
-    /// Build it as authored.
-    Plain(&'a Arc<PenNode>),
-}
-
-/// One page root's scene nodes, as the whole-page builder makes them.
-/// `expanded` is the root with its instances expanded, `has_refs` whether it
-/// had any.
-fn build_root(
-    expanded: Cow<'_, [PenNode]>,
-    has_refs: bool,
-    state: &EditorState,
-    inputs: &BuiltInputs,
-    hasher: &RandomState,
-) -> (BuiltRoot, Vec<SceneNode>) {
-    let prepared = resolve_tokens(state, expanded);
-    let payload = crate::adapter::pen_roots_to_page_payload(
-        "",
-        "",
-        prepared.as_ref(),
-        inputs.active_page_index,
-        inputs.preserve_authored_geometry,
-    );
-    let nodes: Vec<SceneNode> = payload
-        .children
-        .iter()
-        .map(|node| crate::layout_scene::node_payload_to_scene(node, &inputs.var_table, 1.0))
-        .collect();
-    let mut ids = Vec::new();
-    for node in prepared.iter() {
-        hash_ids(node, hasher, &mut ids);
-    }
-    let facts = BuiltRoot {
-        has_refs,
-        scene_nodes: nodes.len(),
-        ids,
-    };
-    (facts, nodes)
-}
-
-fn hash_ids(node: &PenNode, hasher: &RandomState, out: &mut Vec<u64>) {
-    out.push(hasher.hash_one(node.id_str()));
-    for child in node.children().into_iter().flatten() {
-        hash_ids(child, hasher, out);
-    }
-}
-
-/// Whether two roots hold a node with the same id. Two ids with one hash
-/// read as the same id, which only costs a whole-page build.
-fn has_id_on_two_roots(roots: &[BuiltRoot]) -> bool {
-    let mut seen = HashMap::with_capacity(roots.iter().map(|root| root.ids.len()).sum());
-    roots.iter().enumerate().any(|(slot, root)| {
-        root.ids
-            .iter()
-            .any(|id| *seen.entry(*id).or_insert(slot) != slot)
-    })
-}
-
-/// Whether every component in `components` is still the same node.
-fn components_unchanged(
-    components: &[(String, Option<Arc<PenNode>>)],
-    state: &EditorState,
-) -> bool {
-    let ids: HashSet<&str> = components.iter().map(|(id, _)| id.as_str()).collect();
-    let now = first_nodes(&state.doc, &ids);
-    components
-        .iter()
-        .all(|(id, node)| now.get(id.as_str()).copied() == node.as_deref())
-}
-
-/// The active page's roots in the undo step next to the live document.
-fn history_roots(state: &EditorState, page: usize) -> Option<&[Arc<PenNode>]> {
-    let step = state.history.past.back().or(state.history.future.back())?;
-    if state.doc.pages.is_some() {
-        step.doc.page_children(page)
-    } else {
-        Some(step.doc.root_children())
     }
 }
 

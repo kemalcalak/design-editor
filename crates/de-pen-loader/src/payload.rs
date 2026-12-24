@@ -13,6 +13,7 @@
 
 use crate::load_error::DocumentLoadError;
 use de_editor_core::nesting_depth::{check_document, json_depth};
+use de_editor_core::workers::beside;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,9 @@ mod fast_load;
 mod legacy_normalize;
 mod missing_ids;
 mod paint_payloads;
+mod parallel_load;
+pub use parallel_load::PARALLEL_SOURCE_BYTES;
+mod source_split;
 mod video_alias;
 
 // Re-exported so every `crate::payload::…` import path stays stable across
@@ -415,10 +419,16 @@ fn load_canonical_inner(
 ) -> Result<CanonicalLoad, DocumentLoadError> {
     // Before anything recurses into the source (#464): past the limit no
     // stack is big enough, and below it the depth says how much is.
-    let brackets = json_depth(src)?;
+    let is_large = src.len() >= PARALLEL_SOURCE_BYTES;
+    let (split, brackets) = beside(
+        is_large,
+        || is_large.then(|| source_split::split(src)).flatten(),
+        || json_depth(src),
+    );
+    let brackets = brackets?;
     let needed = LOAD_RED_ZONE + brackets * LOAD_STACK_PER_BRACKET;
     stacker::maybe_grow(needed, needed.max(LOAD_STACK), || {
-        let loaded = load_canonical_on_stack(src, assets, brackets)?;
+        let loaded = load_canonical_on_stack(src, split, assets, brackets)?;
         // The scan leaves room for deep fields; the nodes themselves have
         // one exact limit, the one writes keep to.
         check_document(&loaded.loaded.value)?;
@@ -432,6 +442,7 @@ const SCHEMA_PARSE_DEPTH: usize = 120;
 
 fn load_canonical_on_stack(
     src: &str,
+    split: Option<source_split::SplitSource<'_>>,
     assets: Option<crate::pen_dev::AssetReader<'_>>,
     brackets: usize,
 ) -> Result<CanonicalLoad, DocumentLoadError> {
@@ -444,8 +455,9 @@ fn load_canonical_on_stack(
     // The fast path deserializes straight from the text, so a document that
     // names files in its asset folder takes the DOM path that resolves them.
     let names_files = folder_assets.is_some() && crate::asset_folder::mentions_asset_folder(src);
+    let split = split.filter(|_| brackets <= SCHEMA_PARSE_DEPTH && pen_dev_assets.is_none());
     if pen_dev_assets.is_none() && !names_files {
-        if let Some(loaded) = fast_load::try_load_preserve(src) {
+        if let Some(loaded) = fast_load::try_load_preserve(src, split.as_ref()) {
             return Ok(CanonicalLoad {
                 loaded,
                 compatibility: CompatibilityReport::default(),
@@ -454,6 +466,9 @@ fn load_canonical_on_stack(
     }
     if brackets > SCHEMA_PARSE_DEPTH {
         return load_canonical_deep(src, pen_dev_assets, folder_assets);
+    }
+    if let Some(loaded) = split.and_then(|split| parallel_load::load(&split, folder_assets)) {
+        return Ok(loaded);
     }
     let mut best_effort_version = None;
     let mut normalized_legacy = false;

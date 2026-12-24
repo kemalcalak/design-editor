@@ -21,9 +21,11 @@ pub use de_util::nesting_depth::{
 
 use crate::command::EditorCommand;
 use crate::command_apply::command_page_index;
+use crate::document_copy::PARALLEL_ROOTS;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
+use crate::workers::on_workers;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::Value;
@@ -46,11 +48,13 @@ pub fn forest_depth(nodes: &[PenNode]) -> usize {
 
 /// Levels of nodes in the deepest page of `doc`.
 pub fn document_depth(doc: &PenDocument) -> usize {
-    doc.pages
-        .iter()
-        .flatten()
-        .map(|page| forest_depth(&page.children))
-        .fold(forest_depth(&doc.children), usize::max)
+    let pages = doc.pages.iter().flatten().flat_map(|page| &page.children);
+    let roots: Vec<&PenNode> = doc.children.iter().chain(pages).collect();
+    let depth = |root| forest_depth(std::slice::from_ref(root));
+    on_workers(roots.len() >= PARALLEL_ROOTS, roots, depth)
+        .into_iter()
+        .max()
+        .unwrap_or(0)
 }
 
 /// Whether `doc` stays inside the nesting limit.

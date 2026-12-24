@@ -81,6 +81,19 @@ impl SharedState {
         Self(Arc::new(Held::new(state, Some(spare), false)))
     }
 
+    /// Run `work` on what an earlier call on this server left aside
+    /// ([`SpareCopy`]), or on a new `T`. Nothing says it describes this
+    /// state: `work` has to compare it.
+    pub fn with_aside<T: std::any::Any + Send + Default, R>(
+        &self,
+        work: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        match &self.0.spare {
+            Some(spare) => spare.with_aside(work),
+            None => work(&mut T::default()),
+        }
+    }
+
     /// Share a borrowed state: one copy, as the callers that cloned did.
     pub fn copied(state: &EditorState) -> Self {
         Self::new(state.copy_on_workers())

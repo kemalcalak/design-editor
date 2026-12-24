@@ -157,8 +157,13 @@ fn parse_editor_state_source(
     locale: de_editor_core::Locale,
     assets: de_pen_loader::pen_dev::AssetReader<'_>,
 ) -> Result<(EditorState, Option<EditorMeta>, DocumentLoadReport), DocIoError> {
-    let embedded = extract_editor_meta_with_report(src);
-    let canonical = match de_pen_loader::payload::load_canonical_with_assets(src, assets) {
+    // Finding the metadata scans the whole source.
+    let (embedded, canonical) = de_editor_core::workers::beside(
+        src.len() >= de_pen_loader::payload::PARALLEL_SOURCE_BYTES,
+        || extract_editor_meta_with_report(src),
+        || de_pen_loader::payload::load_canonical_with_assets(src, assets),
+    );
+    let canonical = match canonical {
         Ok(loaded) => loaded,
         Err(de_pen_loader::DocumentLoadError::TooDeep(error)) => {
             return Err(DocIoError::TooDeep(error));

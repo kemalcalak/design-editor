@@ -4,12 +4,11 @@
 //! both hosts maintain on [`EditorUiState`] (system fonts plus imported fonts),
 //! so native and web share the same detection logic.
 
+use crate::document_fonts::DocumentFonts;
 use crate::font_catalog::{
     is_generic_or_system_font_alias, primary_concrete_font_family, split_font_family_stack,
 };
 use crate::{EditorState, EditorUiState};
-use jian_ops_schema::font_plan::FontPlan;
-use jian_ops_schema::node::PenNode;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -148,60 +147,6 @@ fn add_missing_stack(
         });
 }
 
-/// Font-family stacks authored inside component-instance descendant overrides.
-///
-/// These values are not concrete `Text` nodes in the document tree, so hosts
-/// that register font bytes must include this list in addition to walking
-/// normal text nodes. Keeping the scanner shared with missing-font detection
-/// prevents an override from being declared available without being loaded.
-pub fn component_override_font_family_stacks(state: &EditorState) -> Vec<String> {
-    fn scan_json(value: &serde_json::Value, stacks: &mut Vec<String>) {
-        match value {
-            serde_json::Value::Object(object) => {
-                for (key, value) in object {
-                    if key == "fontFamily" {
-                        if let Some(family) = value.as_str() {
-                            stacks.push(family.to_string());
-                        }
-                    } else {
-                        scan_json(value, stacks);
-                    }
-                }
-            }
-            serde_json::Value::Array(values) => {
-                for value in values {
-                    scan_json(value, stacks);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn scan_nodes(nodes: &[PenNode], stacks: &mut Vec<String>) {
-        for node in nodes {
-            if let PenNode::Ref(reference) = node {
-                if let Some(descendants) = &reference.descendants {
-                    for value in descendants.values() {
-                        scan_json(value, stacks);
-                    }
-                }
-            }
-            if let Some(children) = crate::pen_node_ext::PenNodeExt::children(node) {
-                scan_nodes(children, stacks);
-            }
-        }
-    }
-
-    let mut stacks = Vec::new();
-    scan_nodes(&state.doc.children, &mut stacks);
-    if let Some(pages) = &state.doc.pages {
-        for page in pages {
-            scan_nodes(&page.children, &mut stacks);
-        }
-    }
-    stacks
-}
-
 /// Every concrete family name authored by the document, including fallback
 /// candidates and component-instance overrides.
 ///
@@ -222,12 +167,12 @@ pub fn document_concrete_font_families(state: &EditorState) -> Vec<String> {
         }
     }
 
-    let plan = FontPlan::scan(&state.doc);
+    let fonts = DocumentFonts::scan(&state.doc);
     let mut families = Vec::new();
-    for (stack, _) in plan.families().filter(|(family, _)| !family.is_empty()) {
+    for stack in fonts.runs.keys().filter(|family| !family.is_empty()) {
         add_stack(&mut families, stack);
     }
-    for stack in component_override_font_family_stacks(state) {
+    for stack in fonts.override_stacks {
         add_stack(&mut families, &stack);
     }
     families
@@ -255,12 +200,12 @@ pub fn missing_font_entries(
     state: &EditorState,
     available: &dyn Fn(&str) -> bool,
 ) -> Vec<MissingFontEntry> {
-    let plan = FontPlan::scan(&state.doc);
+    let fonts = DocumentFonts::scan(&state.doc);
     let mut missing = BTreeMap::<String, MissingFontEntry>::new();
-    for (stack, usage) in plan.families().filter(|(family, _)| !family.is_empty()) {
-        add_missing_stack(&mut missing, stack, usage.run_count, available);
+    for (stack, runs) in fonts.runs.iter().filter(|(family, _)| !family.is_empty()) {
+        add_missing_stack(&mut missing, stack, *runs, available);
     }
-    for stack in component_override_font_family_stacks(state) {
+    for stack in fonts.override_stacks {
         add_missing_stack(&mut missing, &stack, 1, available);
     }
     missing.into_values().collect()

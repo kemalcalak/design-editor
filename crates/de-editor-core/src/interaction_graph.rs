@@ -14,17 +14,21 @@
 //! every page, since the master only acts through its instances.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 
-use jian_ops_schema::events::Action;
+use jian_ops_schema::events::{Action, EventHandlers};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 
 use crate::interaction_edit::{open_url_of, unquote_literal, InteractionTrigger, NavigateVerb};
 use crate::overlay_action::OverlayAction;
 use crate::pen_node_ext::PenNodeExt;
-use crate::ref_resolve::{root_has_refs, RefExpander};
+use crate::ref_resolve::{first_nodes, root_has_refs, RefExpander};
 use crate::screen_marker_edit::route_slug;
+
+mod linking_boards;
+use linking_boards::linking_boards;
 
 /// A routed screen: a top-level frame with a `screen` marker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,15 +307,6 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
     let pages = pages_of(doc);
     let routes: Vec<PageRoutes> = pages.iter().map(|p| PageRoutes::of(p.roots)).collect();
     let mut graph = FlowGraph::default();
-    // Without a handler anywhere there is no link to find, and expanding
-    // the instances would copy every walked page for nothing: the canvas
-    // asks for this after each edit.
-    let linked = document_may_link(doc);
-    let authored_refs = if linked {
-        authored_ref_ids(doc)
-    } else {
-        HashSet::new()
-    };
     for (index, page) in pages.iter().enumerate() {
         if page_id.is_some_and(|wanted| wanted != page.id) {
             continue;
@@ -329,60 +324,112 @@ pub fn flow_graph(doc: &PenDocument, page_id: Option<&str>) -> FlowGraph {
                 }
             }
         }
-        if !linked {
-            continue;
-        }
-        // Only boards with an instance are copied to expand it.
-        let expander = RefExpander::new(page.roots, doc);
-        let mut expanded: Vec<Cow<'_, PenNode>> = Vec::with_capacity(page.roots.len());
-        for root in page.roots {
-            if root_has_refs(root) {
-                expanded.extend(expander.expand(root).into_iter().map(Cow::Owned));
-            } else {
-                expanded.push(Cow::Borrowed(root));
-            }
-        }
-        let mut ids = HashSet::new();
-        for node in &expanded {
-            collect_ids(std::slice::from_ref(node.as_ref()), &mut ids);
-        }
-        let walk = Walk {
-            doc,
-            pages: &pages,
-            routes: &routes,
-            page_index: index,
-            ids: &ids,
-            authored_refs: &authored_refs,
-            expanded: &expanded,
-        };
-        for node in &expanded {
-            walk.node(node, &Context::default(), &mut graph.links);
-        }
+        // The canvas asks for this after each edit, so only the boards that
+        // can hold a link are expanded and walked.
+        let boards = linking_boards(doc, page.roots);
+        graph
+            .links
+            .extend(links_of(doc, &pages, &routes, index, &boards));
     }
     graph
 }
 
-fn collect_ids<'a>(nodes: &'a [PenNode], out: &mut HashSet<&'a str>) {
+/// Every link that starts in `boards`, top-level nodes of page `index`.
+fn links_of(
+    doc: &PenDocument,
+    pages: &[PageView<'_>],
+    routes: &[PageRoutes],
+    index: usize,
+    boards: &[&PenNode],
+) -> Vec<FlowLink> {
+    let expanded = expand(doc, boards);
+    let mut handlers = Vec::new();
+    for board in &expanded {
+        find_handlers(board, &mut Vec::new(), &mut handlers);
+    }
+    let mut links = Vec::new();
+    if handlers.is_empty() {
+        return links;
+    }
+    let ids = handlers
+        .iter()
+        .flat_map(|handler| handler.path.iter().map(|node| node.id_str()))
+        .collect();
+    let page_nodes = OnceCell::new();
+    let page_ids = OnceCell::new();
+    let walk = Walk {
+        doc,
+        pages,
+        routes,
+        page_index: index,
+        authored: first_nodes(doc, &ids),
+        page_nodes: &page_nodes,
+        page_ids: &page_ids,
+    };
+    for handler in &handlers {
+        let cx = walk.context(handler);
+        let (node, _) = handler.node_and_parents();
+        for trigger in InteractionTrigger::ALL {
+            for action in trigger.actions(handler.events).into_iter().flatten() {
+                links.push(walk.link(node, &cx, trigger, action));
+            }
+        }
+    }
+    links
+}
+
+/// `boards` as the canvas shows them, their instances expanded.
+fn expand<'a>(doc: &'a PenDocument, boards: &[&'a PenNode]) -> Vec<Cow<'a, PenNode>> {
+    let expander = RefExpander::new(boards.iter().copied(), doc);
+    let mut expanded = Vec::with_capacity(boards.len());
+    for board in boards {
+        // Only boards with an instance are copied to expand it.
+        if root_has_refs(board) {
+            expanded.extend(expander.expand(board).into_iter().map(Cow::Owned));
+        } else {
+            expanded.push(Cow::Borrowed(*board));
+        }
+    }
+    expanded
+}
+
+/// A node with handlers and the nodes it is inside, outermost first and
+/// itself last.
+struct Handler<'a> {
+    path: Vec<&'a PenNode>,
+    events: &'a EventHandlers,
+}
+
+impl<'a> Handler<'a> {
+    fn node_and_parents(&self) -> (&'a PenNode, &[&'a PenNode]) {
+        let (node, parents) = self.path.split_last().expect("holds the node itself");
+        (node, parents)
+    }
+}
+
+fn find_handlers<'a>(node: &'a PenNode, path: &mut Vec<&'a PenNode>, out: &mut Vec<Handler<'a>>) {
+    path.push(node);
+    if let Some(events) = node.events() {
+        let path = path.clone();
+        out.push(Handler { path, events });
+    }
+    for child in node.children().into_iter().flatten() {
+        find_handlers(child, path, out);
+    }
+    path.pop();
+}
+
+/// The first node of each id, in page order.
+fn collect_ids<'a>(nodes: &'a [PenNode], out: &mut HashMap<&'a str, &'a PenNode>) {
     for node in nodes {
-        out.insert(node.id_str());
+        out.entry(node.id_str()).or_insert(node);
         if let Some(children) = node.children() {
             collect_ids(children, out);
         }
     }
 }
 
-fn find_expanded<'a>(nodes: &'a [PenNode], id: &str) -> Option<&'a PenNode> {
-    nodes.iter().find_map(|node| {
-        if node.id_str() == id {
-            Some(node)
-        } else {
-            node.children().and_then(|kids| find_expanded(kids, id))
-        }
-    })
-}
-
-/// What the walk carries down the tree.
-#[derive(Clone, Default)]
+/// Where a handler sits in the tree.
 struct Context {
     /// The outermost instance this node is inside: its id and name.
     instance: Option<(String, String)>,
@@ -391,39 +438,57 @@ struct Context {
     scope: Vec<String>,
 }
 
-struct Walk<'a> {
+struct Walk<'a, 'p> {
     doc: &'a PenDocument,
-    pages: &'a [PageView<'a>],
-    routes: &'a [PageRoutes],
+    pages: &'p [PageView<'a>],
+    routes: &'p [PageRoutes],
     page_index: usize,
-    ids: &'a HashSet<&'a str>,
-    /// Ids that name an instance in the authored document.
-    authored_refs: &'a HashSet<&'a str>,
-    expanded: &'a [Cow<'a, PenNode>],
+    /// The first authored node of every id on a handler's path. One pass
+    /// finds them all; looking each up on its own searches the document.
+    authored: HashMap<&'a str, &'a PenNode>,
+    /// The whole page expanded, and its nodes by id: only a `scroll_to`
+    /// looks beyond its own board.
+    page_nodes: &'p OnceCell<Vec<Cow<'a, PenNode>>>,
+    page_ids: &'p OnceCell<HashMap<&'p str, &'p PenNode>>,
 }
 
-impl Walk<'_> {
-    fn node(&self, node: &PenNode, parent: &Context, out: &mut Vec<FlowLink>) {
-        let id = node.id_str();
-        let base = node.base();
-        let mut cx = parent.clone();
-        cx.hidden |= base.visible == Some(false);
-        cx.in_master |= matches!(node, PenNode::Frame(f) if f.reusable == Some(true));
-        if cx.instance.is_none() && self.authored_refs.contains(id) {
-            let name = base.name.clone().unwrap_or_else(|| id.to_owned());
-            cx.instance = Some((id.to_owned(), name));
+impl<'a, 'p> Walk<'a, 'p> {
+    fn context(&self, handler: &Handler) -> Context {
+        let path = &handler.path;
+        // The outermost instance: an id whose first authored node is one.
+        let instance = path
+            .iter()
+            .find(|node| matches!(self.authored.get(node.id_str()), Some(PenNode::Ref(_))));
+        Context {
+            instance: instance.map(|node| {
+                let id = node.id_str().to_owned();
+                let name = node.base().name.clone().unwrap_or_else(|| id.clone());
+                (id, name)
+            }),
+            hidden: path.iter().any(|node| node.base().visible == Some(false)),
+            in_master: path
+                .iter()
+                .any(|node| matches!(node, PenNode::Frame(f) if f.reusable == Some(true))),
+            scope: path
+                .iter()
+                .rev()
+                .map(|node| node.id_str().to_owned())
+                .collect(),
         }
-        cx.scope.insert(0, id.to_owned());
-        if let Some(handlers) = node.events() {
-            for trigger in InteractionTrigger::ALL {
-                for action in trigger.actions(handlers).into_iter().flatten() {
-                    out.push(self.link(node, &cx, trigger, action));
-                }
+    }
+
+    /// The node `id` names on the expanded page.
+    fn on_page(&self, id: &str) -> Option<&'p PenNode> {
+        let ids = self.page_ids.get_or_init(|| {
+            let roots: Vec<&PenNode> = self.pages[self.page_index].roots.iter().collect();
+            let nodes = self.page_nodes.get_or_init(|| expand(self.doc, &roots));
+            let mut ids = HashMap::new();
+            for node in nodes {
+                collect_ids(std::slice::from_ref(node.as_ref()), &mut ids);
             }
-        }
-        for child in node.children().into_iter().flatten() {
-            self.node(child, &cx, out);
-        }
+            ids
+        });
+        ids.get(id).copied()
     }
 
     fn link(
@@ -475,20 +540,14 @@ impl Walk<'_> {
             "scroll_to" => {
                 link.action = FlowAction::ScrollTo;
                 let target = body.get("target").and_then(serde_json::Value::as_str);
-                match target {
-                    Some(target) if self.ids.contains(target) => {
+                match target.map(|target| (target, self.on_page(target))) {
+                    Some((target, Some(node))) => {
                         link.to = Some(self.path_of(target, cx));
                         link.target_id = Some(target.to_owned());
                         link.target_page_id = Some(page.id.clone());
-                        link.target_name = self
-                            .expanded
-                            .iter()
-                            .find_map(|root| {
-                                find_expanded(std::slice::from_ref(root.as_ref()), target)
-                            })
-                            .map(display_name);
+                        link.target_name = Some(display_name(node));
                     }
-                    Some(target) => {
+                    Some((target, None)) => {
                         link.to = Some(target.to_owned());
                         link.broken = Some(format!("no node {target} on this page"));
                     }
@@ -577,23 +636,23 @@ impl Walk<'_> {
     /// The MCP address of a canvas id: authored ids as they are, a node
     /// inside the instance in `cx` as `instance/child/…`.
     fn path_of(&self, anchor: &str, cx: &Context) -> String {
-        anchor_path(
-            self.doc,
-            anchor,
-            cx.instance.as_ref().map(|(id, _)| id.as_str()),
-        )
+        let Some((instance, _)) = cx.instance.as_ref() else {
+            return anchor.to_owned();
+        };
+        // A scroll target need not be on a handler's path.
+        if self.authored.contains_key(anchor)
+            || (cx.scope.first().is_none_or(|own| own != anchor)
+                && crate::instance_anchor::find_authored(self.doc, anchor).is_some())
+        {
+            return anchor.to_owned();
+        }
+        virtual_path(anchor, instance)
     }
 }
 
 /// `inst__a__b` → `inst/a/b` when `instance` is the outermost instance
 /// holding it; any other id is returned as is.
-fn anchor_path(doc: &PenDocument, anchor: &str, instance: Option<&str>) -> String {
-    let Some(instance) = instance else {
-        return anchor.to_owned();
-    };
-    if crate::instance_anchor::find_authored(doc, anchor).is_some() {
-        return anchor.to_owned();
-    }
+fn virtual_path(anchor: &str, instance: &str) -> String {
     let separator = crate::ref_resolve::instance_child_virtual_id("", "");
     match anchor.strip_prefix(&format!("{instance}{separator}")) {
         Some(rest) => format!(
@@ -606,66 +665,6 @@ fn anchor_path(doc: &PenDocument, anchor: &str, instance: Option<&str>) -> Strin
         ),
         None => anchor.to_owned(),
     }
-}
-
-/// Every authored node in document order: the pages, then the single-page
-/// root. The order `instance_anchor::find_authored` searches in.
-fn authored_nodes(doc: &PenDocument) -> impl Iterator<Item = &PenNode> {
-    let mut stack: Vec<std::slice::Iter<'_, PenNode>> = vec![doc.children.iter()];
-    let pages = doc.pages.as_deref().unwrap_or_default();
-    stack.extend(pages.iter().rev().map(|page| page.children.iter()));
-    std::iter::from_fn(move || loop {
-        let Some(node) = stack.last_mut()?.next() else {
-            stack.pop();
-            continue;
-        };
-        stack.extend(node.children().map(|children| children.iter()));
-        return Some(node);
-    })
-}
-
-/// Whether any interaction can exist: a handler on an authored node, or one
-/// an instance's `descendants` writes. False positives only cost the walk.
-fn document_may_link(doc: &PenDocument) -> bool {
-    fn names_events(value: &serde_json::Value) -> bool {
-        match value {
-            serde_json::Value::Object(map) => map
-                .iter()
-                .any(|(key, value)| key.contains("events") || names_events(value)),
-            serde_json::Value::Array(items) => items.iter().any(names_events),
-            _ => false,
-        }
-    }
-    authored_nodes(doc).any(|node| {
-        node.events().is_some()
-            || matches!(node, PenNode::Ref(reference) if reference
-                .descendants
-                .iter()
-                .flatten()
-                .any(|(key, value)| key.contains("events") || names_events(value)))
-    })
-}
-
-/// The ids whose first authored node is an instance. One pass for the whole
-/// walk: looking each node up on its own searched the document once per
-/// node, seconds on a large page.
-fn authored_ref_ids(doc: &PenDocument) -> HashSet<&str> {
-    let mut refs: HashSet<&str> = authored_nodes(doc)
-        .filter(|node| matches!(node, PenNode::Ref(_)))
-        .map(|node| node.id_str())
-        .collect();
-    if refs.is_empty() {
-        return refs;
-    }
-    // A repeated id belongs to the node that comes first.
-    let mut seen = HashSet::new();
-    for node in authored_nodes(doc) {
-        let id = node.id_str();
-        if refs.contains(id) && seen.insert(id) && !matches!(node, PenNode::Ref(_)) {
-            refs.remove(id);
-        }
-    }
-    refs
 }
 
 /// A node's layer name, else a text node's content, else its id.
