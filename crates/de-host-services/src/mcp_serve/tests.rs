@@ -20,7 +20,7 @@ fn tools_list_response_includes_all_registered_tools() {
     // let a new TOOL_SCHEMAS entry slip past the list below).
     assert_eq!(
         TOOL_SCHEMAS.len(),
-        179,
+        180,
         "add the new tool to this test (#388 path tools: boolean_op_tool's path_tests; #394 scale_nodes)"
     );
     // Plus 37 kit tools and pen.dev's 6 names (#392).

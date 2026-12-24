@@ -327,3 +327,21 @@ fn snapshot_copies_are_counted() {
     responder.join().expect("responder");
     assert!(snapshot_copy_stats().0 > copies_before);
 }
+
+/// #280: a client that lost its export asks what became of it while that
+/// very export, or a stuck UI, still holds the editor.
+#[test]
+fn export_status_answers_while_the_editor_is_held() {
+    let (req_tx, req_rx) = mpsc::channel();
+    let shared = LiveShared::default();
+    let _held = shared.lock_state("export_frames").expect("free");
+    let started = Instant::now();
+    let response = serve(
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"get_export_status","arguments":{"exportId":"exp-nobody"}}}"#,
+        &req_tx,
+        &shared,
+    );
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(response.contains("export exp-nobody"), "{response}");
+    assert!(req_rx.try_recv().is_err(), "it asks the UI thread nothing");
+}
