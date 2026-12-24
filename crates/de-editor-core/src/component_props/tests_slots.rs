@@ -644,3 +644,40 @@ fn only_components_outside_the_preferred_list_are_reported() {
         ]
     );
 }
+
+#[test]
+fn a_refused_drop_leaves_the_node_in_its_place() {
+    use super::SlotDrop;
+    use crate::drag_mutators::DragDropTarget;
+    let doc = serde_json::json!({"version":"1.0.0","children":[
+        {"type":"frame","id":"card","reusable":true,"width":100,"height":100,
+         "componentProperties":{"body":{"type":"slot",
+            "bind":[{"node":"hole","field":"children"}]}},
+         "children":[{"type":"frame","id":"hole"}]},
+        {"type":"frame","id":"box","width":300,"height":300,"children":[
+            {"type":"ref","id":"a","ref":"card"},
+            {"type":"ref","id":"b","ref":"card","x":7,"y":9}]}]});
+    let mut state =
+        EditorState::from_document(jian_ops_schema::load_str(&doc.to_string()).unwrap().value);
+    let before = serde_json::to_value(&state.doc).unwrap();
+    let target = |slot: &str| {
+        DragDropTarget::Slot(SlotDrop {
+            instance_id: NodeId::new("a"),
+            slot: slot.into(),
+            index: 0,
+            x: 0.0,
+            y: 0.0,
+        })
+    };
+    for slot in ["body", "nope"] {
+        assert!(!state.move_node_to_drop_target(
+            &NodeId::new("b"),
+            target(slot),
+            0.0,
+            0.0,
+            10.0,
+            10.0
+        ));
+        assert_eq!(serde_json::to_value(&state.doc).unwrap(), before);
+    }
+}

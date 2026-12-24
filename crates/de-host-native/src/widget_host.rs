@@ -53,6 +53,8 @@ mod canvas_scene_patch;
 mod canvas_select_drag;
 #[cfg(test)]
 mod canvas_select_drag_tests;
+#[cfg(test)]
+mod canvas_slot_drop_tests;
 mod chat_design_apply;
 #[cfg(test)]
 mod chat_design_apply_tests;

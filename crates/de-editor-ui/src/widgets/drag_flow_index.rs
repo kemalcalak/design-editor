@@ -3,6 +3,7 @@
 use super::drag_flow::DragCommitPlan;
 use crate::layout_scene::{LayoutScene, SceneNode};
 use crate::{Point2D, Rect};
+use de_editor_core::component_props::SlotDrop;
 use de_editor_core::drag_mutators::{auto_layout_direction, DragDropTarget, FlexDirection};
 use de_editor_core::editor_ui_state::{CanvasDropIndicator, CanvasOverlayLine, CanvasOverlayRect};
 use de_editor_core::{EditorState, NodeId, PenNodeExt};
@@ -26,7 +27,10 @@ struct SceneBounds {
 
 #[derive(Debug)]
 struct IndexedContainer {
+    /// The container, or the instance whose `slot` this is.
     id: NodeId,
+    /// A slot frame of an instance (#376).
+    slot: Option<String>,
     bounds: Rect,
     flex: Option<FlexDirection>,
     flex_children: Vec<Rect>,
@@ -35,6 +39,7 @@ struct IndexedContainer {
 
 struct ContainerDropCandidate {
     parent_id: NodeId,
+    slot: Option<String>,
     bounds: Rect,
     flex: Option<FlexDirection>,
     index: usize,
@@ -103,7 +108,7 @@ pub fn build_canvas_drop_index(
             collect_subtree_ids(node, &mut excluded);
         }
     }
-    let containers = index_containers(nodes, &scene_bounds, &excluded, dragged_id);
+    let containers = index_containers(state, nodes, &scene_bounds, &excluded, source);
     Some(CanvasDropIndex {
         key,
         current_parent,
@@ -135,7 +140,8 @@ pub fn plan_drag_commit_indexed(
     let candidate = container_drop_candidate(index, center, bounds);
     let mut indicator = None;
     let target = if let Some(candidate) = candidate {
-        let same_parent = index.current_parent.as_ref() == Some(&candidate.parent_id);
+        let same_parent =
+            candidate.slot.is_none() && index.current_parent.as_ref() == Some(&candidate.parent_id);
         if same_parent && candidate.flex.is_none() {
             None
         } else {
@@ -144,11 +150,21 @@ pub fn plan_drag_commit_indexed(
                 target: Some(overlay_rect(candidate.bounds)),
                 insertion: candidate.insertion,
             });
-            Some(DragDropTarget::Container {
-                parent_id: candidate.parent_id,
-                parent_abs_x: candidate.bounds.origin.x as f64,
-                parent_abs_y: candidate.bounds.origin.y as f64,
-                index: candidate.index,
+            let origin = candidate.bounds.origin;
+            Some(match candidate.slot {
+                Some(slot) => DragDropTarget::Slot(SlotDrop {
+                    instance_id: candidate.parent_id,
+                    slot,
+                    index: candidate.index,
+                    x: (bounds.origin.x - origin.x) as f64,
+                    y: (bounds.origin.y - origin.y) as f64,
+                }),
+                None => DragDropTarget::Container {
+                    parent_id: candidate.parent_id,
+                    parent_abs_x: origin.x as f64,
+                    parent_abs_y: origin.y as f64,
+                    index: candidate.index,
+                },
             })
         }
     } else if index.current_parent.is_some() {
@@ -229,20 +245,61 @@ fn collect_subtree_ids(node: &PenNode, out: &mut HashSet<String>) {
     }
 }
 
+/// The slot frames of `instance` the dragged node may fill, in its place
+/// among the containers.
+fn index_slots(
+    state: &EditorState,
+    instance: &PenNode,
+    scene_bounds: &HashMap<String, SceneBounds>,
+    dragged: &PenNode,
+) -> Vec<IndexedContainer> {
+    state
+        .slot_drop_frames(instance, dragged)
+        .into_iter()
+        .filter_map(|frame| {
+            let bounds = scene_bounds.get(frame.anchor.as_str())?.bounds;
+            // Content without a box (hidden, or dropped a moment ago) still
+            // counts, ahead of the drop, so the index stays the slot's own.
+            let boxless = Rect {
+                origin: bounds.origin,
+                size: Point2D::new(0.0, 0.0),
+            };
+            Some(IndexedContainer {
+                id: NodeId::new(instance.id_str()),
+                bounds,
+                flex: frame.direction,
+                flex_children: frame
+                    .content
+                    .iter()
+                    .map(|id| {
+                        scene_bounds
+                            .get(id.as_str())
+                            .map_or(boxless, |scene| scene.aggregate_bounds)
+                    })
+                    .collect(),
+                slot: Some(frame.slot),
+                children: Vec::new(),
+            })
+        })
+        .collect()
+}
+
 fn index_containers(
+    state: &EditorState,
     nodes: &[PenNode],
     scene_bounds: &HashMap<String, SceneBounds>,
     excluded: &HashSet<String>,
-    dragged_id: &NodeId,
+    dragged: &PenNode,
 ) -> Vec<IndexedContainer> {
     let mut indexed = Vec::new();
     for node in nodes {
-        let Some(children) = node.children() else {
-            continue;
-        };
         if excluded.contains(node.id_str()) {
             continue;
         }
+        let Some(children) = node.children() else {
+            indexed.extend(index_slots(state, node, scene_bounds, dragged));
+            continue;
+        };
         let Some(scene) = scene_bounds.get(node.id_str()) else {
             continue;
         };
@@ -250,7 +307,7 @@ fn index_containers(
         let flex_children = if flex.is_some() {
             children
                 .iter()
-                .filter(|child| child.id_str() != dragged_id.as_str())
+                .filter(|child| child.id_str() != dragged.id_str())
                 .filter_map(|child| {
                     scene_bounds
                         .get(child.id_str())
@@ -262,10 +319,11 @@ fn index_containers(
         };
         indexed.push(IndexedContainer {
             id: NodeId::new(node.id_str()),
+            slot: None,
             bounds: scene.bounds,
             flex,
             flex_children,
-            children: index_containers(children, scene_bounds, excluded, dragged_id),
+            children: index_containers(state, children, scene_bounds, excluded, dragged),
         });
     }
     indexed
@@ -284,6 +342,7 @@ fn container_drop_candidate(
     };
     Some(ContainerDropCandidate {
         parent_id: container.id.clone(),
+        slot: container.slot.clone(),
         bounds: container.bounds,
         flex: container.flex,
         index: insert_index,
