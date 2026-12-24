@@ -90,8 +90,9 @@ pub(super) fn rebuild_registry(
     register_tool!("browser", browser_tool_snapshot(doc));
     register_tool!("export_item", export_item_snapshot(doc));
     register_tool!("export_nodes", export_nodes_snapshot(doc));
-    register_tool!("export_deck", export_deck_snapshot(doc));
-    register_tool!("export_frames", export_frames_snapshot(doc));
+    register_tool!("export_deck", export_deck_shared(doc.clone()));
+    register_tool!("export_frames", export_frames_shared(doc.clone()));
+    register_tool!("get_export_status", export_job_tools::GetExportStatus);
     register_tool!("get_deck_boards", get_deck_boards_snapshot(doc));
     register_tool!("list_scene_templates", list_scene_templates_snapshot());
     register_tool!("use_scene_template", use_scene_template_snapshot());

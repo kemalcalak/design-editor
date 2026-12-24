@@ -11,6 +11,9 @@
 //! failures). Re-implementing any of that would drift from what the panel
 //! writes.
 //!
+//! It runs as an export job (#280, `export_job_tools`): `exportId` and `wait`
+//! are optional, and the reply also names the job.
+//!
 //! `get_deck_boards` is the read half. Slideshow *control* is deliberately not
 //! here: entering preview is a host mode transition, not document state, and a
 //! file-backed MCP session has no window to present in. What an agent can use
@@ -20,13 +23,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use de_editor_core::shared_state::SharedState;
 use de_editor_core::EditorState;
 use de_mcp::{McpTool, ToolErrorCode, ToolOutcome};
 
-use crate::export_batch::{export_frames_svg_to_dir, export_frames_to_dir};
+use crate::export_jobs::journal::{JobKind, PlannedOutput};
+use crate::export_jobs::ExportRequest;
 
 pub struct ExportFrames {
-    state: EditorState,
+    state: SharedState,
 }
 
 impl McpTool for ExportFrames {
@@ -35,12 +40,15 @@ impl McpTool for ExportFrames {
     }
 
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
-        super::capture_time::at_requested_time(args, |_| self.export(args))
+        match de_mcp::parse_time_ms_arg(args) {
+            Ok(time_ms) => self.export(args, time_ms.unwrap_or(0.0)),
+            Err((code, message)) => ToolOutcome::Err(code, message),
+        }
     }
 }
 
 impl ExportFrames {
-    fn export(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
+    fn export(&self, args: &BTreeMap<String, String>, time_ms: f64) -> ToolOutcome {
         let directory = match args.get("outputDir").map(|value| value.trim()) {
             Some(directory) if !directory.is_empty() => PathBuf::from(directory),
             _ => {
@@ -62,46 +70,37 @@ impl ExportFrames {
             );
         }
 
-        let targets = de_editor_core::export_batch::plan_frame_exports(&self.state, extension);
-        if targets.is_empty() {
-            return ToolOutcome::Err(
-                ToolErrorCode::InvalidArgument,
-                "the active page has no exportable top-level frames".into(),
-            );
+        let outputs: Vec<PlannedOutput> =
+            de_editor_core::export_batch::plan_frame_exports(&self.state, extension)
+                .into_iter()
+                .map(|target| PlannedOutput {
+                    id: target.node_id.to_string(),
+                    file: target.file_name,
+                })
+                .collect();
+        // Nothing to export is only an error for a new export, which the job
+        // decides: the id may name one that already ran.
+        if !outputs.is_empty() {
+            if let Err(error) = std::fs::create_dir_all(&directory) {
+                return ToolOutcome::Err(
+                    ToolErrorCode::Internal,
+                    format!("cannot create {}: {error}", directory.display()),
+                );
+            }
         }
-        if let Err(error) = std::fs::create_dir_all(&directory) {
-            return ToolOutcome::Err(
-                ToolErrorCode::Internal,
-                format!("cannot create {}: {error}", directory.display()),
-            );
-        }
-
-        let (report, warnings) = if extension == "svg" {
-            export_frames_svg_to_dir(&self.state, &directory, &targets)
-        } else {
-            (
-                export_frames_to_dir(&self.state, &directory, &targets),
-                Vec::new(),
-            )
-        };
-        // Partial success is reported, not raised: one unrenderable frame must
-        // not throw away the files that did land.
-        let failed: Vec<serde_json::Value> = report
-            .failed
-            .iter()
-            .map(|(file_name, detail)| serde_json::json!({ "file": file_name, "error": detail }))
-            .collect();
-        let mut result = serde_json::json!({
-            "directory": de_util::display_path::display_path(&directory),
-            "format": extension,
-            "attempted": report.attempted(),
-            "written": report.written,
-            "failed": failed,
-        });
-        if extension == "svg" {
-            result["warnings"] = serde_json::json!(warnings);
-        }
-        ToolOutcome::OkJson(result.to_string())
+        super::export_job_tools::run(
+            args,
+            ExportRequest {
+                export_id: None,
+                kind: JobKind::Frames,
+                format: extension.to_string(),
+                output: directory,
+                scale: self.state.editor_ui.export_scale,
+                time_ms,
+                outputs,
+            },
+            &self.state,
+        )
     }
 }
 
@@ -122,14 +121,19 @@ impl McpTool for GetDeckBoards {
     }
 }
 
-/// Registration is gated on the requested tool, so these clones happen only
-/// when the tool being invoked is this one.
-pub fn export_frames_snapshot(state: &EditorState) -> ExportFrames {
-    ExportFrames {
-        state: state.clone(),
-    }
+/// The tool on the request's shared state.
+pub fn export_frames_shared(state: SharedState) -> ExportFrames {
+    ExportFrames { state }
 }
 
+/// [`export_frames_shared`] on a copy of `state`.
+#[cfg(test)]
+pub fn export_frames_snapshot(state: &EditorState) -> ExportFrames {
+    export_frames_shared(SharedState::copied(state))
+}
+
+/// Registration is gated on the requested tool, so this clone happens only
+/// when the tool being invoked is this one.
 pub fn get_deck_boards_snapshot(state: &EditorState) -> GetDeckBoards {
     GetDeckBoards {
         state: state.clone(),

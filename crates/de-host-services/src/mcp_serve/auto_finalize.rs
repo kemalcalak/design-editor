@@ -23,6 +23,9 @@ const DEFAULT_IDLE_AFTER: Duration = Duration::from_secs(45);
 /// How long a file-backed session waits at stdin EOF for running
 /// generations before it exits.
 const GENERATION_DRAIN_WAIT: Duration = Duration::from_secs(120);
+/// The same for running exports; one cut short here can be finished later
+/// under its id (#280).
+const EXPORT_DRAIN_WAIT: Duration = Duration::from_secs(120);
 
 /// Tracks the last file-backed MCP write and prevents repeated finalization
 /// of the same document revision.
@@ -197,6 +200,8 @@ pub(super) fn run_stdio_session<R: BufRead, W: Write>(
         };
         if n == 0 {
             generate_tool::wait_and_land_generations(state, path, GENERATION_DRAIN_WAIT);
+            // An export started with `wait: false` ends with the session.
+            crate::export_jobs::ExportJobs::global().wait_idle(EXPORT_DRAIN_WAIT);
             run_auto_finalize_and_save(auto_finalize, state, path, "stdin-eof")?;
             return Ok(());
         }

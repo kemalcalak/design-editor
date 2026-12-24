@@ -2,7 +2,9 @@ use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::cli_error::CliError;
-use de_rpc_transport::{JsonRpcRequest, TcpJsonRpc, PING_TIMEOUT, POST_TIMEOUT, SHUTDOWN_TIMEOUT};
+use de_rpc_transport::{
+    HttpTransportError, JsonRpcRequest, TcpJsonRpc, PING_TIMEOUT, POST_TIMEOUT, SHUTDOWN_TIMEOUT,
+};
 
 /// Design Editor MCP identity marker reported in the `ping` reply's `result`
 /// (mirrors `de-host-desktop` `MCP_SERVER_NAME`). Used to confirm a port
@@ -96,6 +98,27 @@ pub(crate) fn http_request(body: &str) -> String {
     TcpJsonRpc::localhost(0, de_rpc_transport::MCP_PATH).http_post_request(body)
 }
 
+/// Why a call brought no result, told apart by what the server may have done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PostError {
+    /// Nothing was sent: no server listens there.
+    Unreachable(CliError),
+    /// The request went out and no reply came back, so the server may still
+    /// be working on it.
+    NoReply(String),
+    /// The server answered with an error.
+    Failed(CliError),
+}
+
+impl From<PostError> for CliError {
+    fn from(error: PostError) -> Self {
+        match error {
+            PostError::Unreachable(error) | PostError::Failed(error) => error,
+            PostError::NoReply(error) => CliError::Transport(error),
+        }
+    }
+}
+
 /// POST `body` to `127.0.0.1:port/mcp` with connect + read/write deadlines;
 /// return `(http_status, body)`. `http_status` is 0 when no recognizable
 /// status line was returned. The deadlines stop a stale port whose
@@ -105,15 +128,19 @@ fn post_raw(
     token: &str,
     body: &str,
     timeout: std::time::Duration,
-) -> Result<(u16, String), CliError> {
-    // `de_rpc_transport::HttpTransportError` is the transport's own typed
-    // failure domain; flatten it into the CLI's `Transport` variant, whose
-    // payload is the exact sentence `de:` prints.
+) -> Result<(u16, String), PostError> {
     TcpJsonRpc::local_mcp(port)
         .with_token(token)
         .post_raw(body, timeout)
         .map(|reply| (reply.status, reply.body))
-        .map_err(|e| CliError::Transport(e.to_string()))
+        .map_err(|e| match e {
+            HttpTransportError::Connect { .. } => {
+                PostError::Unreachable(CliError::Transport(e.to_string()))
+            }
+            HttpTransportError::Write(_) | HttpTransportError::Read(_) => {
+                PostError::NoReply(e.to_string())
+            }
+        })
 }
 
 /// POST `body` to the HTTP MCP server on `127.0.0.1:port` and return the
@@ -123,13 +150,29 @@ fn post_raw(
 /// `isError` tool result (or a JSON-RPC transport error) is surfaced as an
 /// error — so `de` exits non-zero on a failed tool, like the TS CLI.
 pub(crate) fn post(port: u16, token: &str, body: &str) -> Result<String, CliError> {
-    let (status, reply) = post_raw(port, token, body, POST_TIMEOUT)?;
-    if !(200..300).contains(&status) {
-        return Err(CliError::Transport(format!(
-            "MCP server on 127.0.0.1:{port} returned HTTP {status}: {reply}"
-        )));
+    Ok(post_within(port, token, body, POST_TIMEOUT)?)
+}
+
+/// [`post`] with its own deadline, and a failure the caller can tell apart.
+pub(crate) fn post_within(
+    port: u16,
+    token: &str,
+    body: &str,
+    timeout: std::time::Duration,
+) -> Result<String, PostError> {
+    let (status, reply) = post_raw(port, token, body, timeout)?;
+    // A server that died mid-reply closes the socket without a status line.
+    if status == 0 && reply.is_empty() {
+        return Err(PostError::NoReply(
+            "http read: the server closed the connection without an answer".into(),
+        ));
     }
-    unwrap_mcp_reply(&reply)
+    if !(200..300).contains(&status) {
+        return Err(PostError::Failed(CliError::Transport(format!(
+            "MCP server on 127.0.0.1:{port} returned HTTP {status}: {reply}"
+        ))));
+    }
+    unwrap_mcp_reply(&reply).map_err(PostError::Failed)
 }
 
 /// Unwrap an MCP JSON-RPC reply for human/agent-facing output, matching the
