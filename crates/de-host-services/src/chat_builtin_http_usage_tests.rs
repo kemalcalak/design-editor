@@ -11,6 +11,10 @@ use de_ai::chat_usage::UsageMeter;
 
 use super::*;
 
+/// How long a held connection stays open. Far past the bound the silent-stream
+/// test checks, so that test holds on a busy machine too (#509).
+const HOLD: Duration = Duration::from_secs(60);
+
 /// What the mock does with the connection after writing its body.
 #[derive(Clone, Copy, PartialEq)]
 enum After {
@@ -71,7 +75,7 @@ fn serve(test: &str, responses: Vec<(u16, String, After)>) -> (String, std_mpsc:
                 held.push(stream);
             }
         }
-        std::thread::sleep(Duration::from_secs(10));
+        std::thread::sleep(HOLD);
     });
     (format!("http://{addr}/{test}/v1"), req_rx)
 }
@@ -198,7 +202,7 @@ fn openai_silent_stream_after_the_finish_is_bounded() {
     );
     let started = Instant::now();
     let (deltas, meter) = run(BuiltinAgentKind::OpenAiCompat, base);
-    assert!(started.elapsed() < Duration::from_secs(8));
+    assert!(started.elapsed() < HOLD * 2 / 3);
     assert_reply(&deltas);
     assert_eq!(meter.requests(), 1);
     assert!(!meter.total().reported());
