@@ -423,6 +423,7 @@ mod command_palette_panel_tests;
 mod component_browser_kits;
 mod component_browser_libraries;
 pub mod component_browser_panel;
+mod component_browser_pills;
 pub mod deck_boards;
 pub(crate) mod design_md_line_cache;
 pub mod design_md_markdown;

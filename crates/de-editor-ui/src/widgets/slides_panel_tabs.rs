@@ -19,9 +19,13 @@ use super::{
     TAB_RADIUS, TAB_ROW_HEIGHT,
 };
 use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::text_metrics;
+use crate::widgets::label_widths::LabelWidths;
+use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout, Theme};
+
+/// Weight of the active tab's label.
+const TAB_WEIGHT: u16 = 600;
 
 /// Most tabs the row can show.
 const MAX_TABS: usize = 5;
@@ -107,11 +111,20 @@ impl SlidesPanelTabs {
     /// glyph. Each tab is capped at what its predecessors left, so even a
     /// very narrow rail never paints past its edge.
     ///
-    /// The label width uses [`estimated_text_width`], not the backend's
-    /// real shaper, because this rect has to be identical at paint time
-    /// and at hit-test time and the hit-test has no backend; paint fits
-    /// the real glyphs into it.
+    /// Reads the label widths [`paint`](Self::paint) measured, so the
+    /// hit-test resolves the painted rects without a backend.
     pub fn new(panel: Rect, active: LeftPanelTab, tabs: &SlidesTabRow<'_>) -> Self {
+        Self::with(panel, active, tabs, &mut LabelWidths::cached())
+    }
+
+    /// [`new`](Self::new) against `widths`: measuring at paint, cached at
+    /// hit-test.
+    fn with(
+        panel: Rect,
+        active: LeftPanelTab,
+        tabs: &SlidesTabRow<'_>,
+        widths: &mut LabelWidths<'_>,
+    ) -> Self {
         let row = Rect {
             origin: panel.origin,
             size: Point2D::new(panel.size.x, TAB_ROW_HEIGHT),
@@ -121,8 +134,8 @@ impl SlidesPanelTabs {
         let y = row.origin.y + TAB_INSET_Y;
         let h = (row.size.y - TAB_INSET_Y * 2.0).max(0.0);
         let icon_only_w = TAB_ICON_SIZE + TAB_PAD_X * 2.0;
-        let labelled_w = |label: &str| {
-            TAB_ICON_SIZE + TAB_ICON_GAP + estimated_text_width(label, TAB_FONT) + TAB_PAD_X * 2.0
+        let mut labelled_w = |label: &str| {
+            icon_only_w + TAB_ICON_GAP + widths.chrome_weighted(label, TAB_FONT, TAB_WEIGHT)
         };
         let mut rects = [None; MAX_TABS];
         let mut cursor = 0.0_f32;
@@ -177,6 +190,13 @@ impl SlidesPanelTabs {
     ///
     /// The labels MUST be the same set `new` was given — they decide
     /// the pill's width there and are drawn inside it here.
+    ///
+    /// The host resolves `self` before it has a backend, so on the first
+    /// frame that shows a label its pill is still an estimate. The row is
+    /// therefore laid out again here from measured widths: what is painted
+    /// is always what the next hit-test resolves. The other tabs' labels
+    /// are measured too, so the row is already right when one of them
+    /// becomes active.
     pub fn paint(
         &self,
         cx: &mut PaintCx<'_>,
@@ -185,7 +205,12 @@ impl SlidesPanelTabs {
         tabs: &SlidesTabRow<'_>,
     ) {
         cx.backend.fill_rect(self.row, theme.card);
-        for (tab, rect) in self.shown() {
+        let mut widths = LabelWidths::measuring(cx.backend);
+        for tab in tabs.tabs() {
+            widths.chrome_weighted(tabs.label(tab), TAB_FONT, TAB_WEIGHT);
+        }
+        let measured = Self::with(self.row, self.active, tabs, &mut widths);
+        for (tab, rect) in measured.shown() {
             if rect.size.x <= 0.0 {
                 continue;
             }
@@ -217,13 +242,15 @@ impl SlidesPanelTabs {
             }
             // The one labelled pill: glyph then label, the pair centred
             // together so the pill does not look left-heavy.
-            let label = text_metrics::fit_chrome(
-                cx.backend,
+            let mut widths = LabelWidths::measuring(cx.backend);
+            let label = widths.fit(
                 tabs.label(tab),
                 (rect.size.x - TAB_PAD_X * 2.0 - TAB_ICON_SIZE - TAB_ICON_GAP).max(0.0),
                 TAB_FONT,
+                CHROME_FONT_FAMILY,
+                TAB_WEIGHT,
             );
-            let label_w = text_metrics::measure_chrome_weighted(cx.backend, &label, TAB_FONT, 600);
+            let label_w = widths.chrome_weighted(&label, TAB_FONT, TAB_WEIGHT);
             let content_w = TAB_ICON_SIZE + TAB_ICON_GAP + label_w;
             let icon_x = rect.origin.x + (rect.size.x - content_w) / 2.0;
             draw_icon(
@@ -238,12 +265,12 @@ impl SlidesPanelTabs {
                 cx.backend.draw_text(
                     &TextLayout::single_run(
                         &label,
-                        text_metrics::CHROME_FONT_FAMILY,
+                        CHROME_FONT_FAMILY,
                         TAB_FONT,
                         color.to_jian(),
                         Point2D::ZERO,
                     )
-                    .with_font_weight(600),
+                    .with_font_weight(TAB_WEIGHT),
                     Point2D::new(
                         icon_x + TAB_ICON_SIZE + TAB_ICON_GAP,
                         jian_widgets::centered_text_baseline_y(rect, TAB_FONT),
@@ -252,22 +279,4 @@ impl SlidesPanelTabs {
             }
         }
     }
-}
-
-/// Backend-free width estimate, deliberately conservative: ASCII is
-/// charged 0.68 em and everything else a full em, so the answer runs a
-/// little wide of what the shaper will produce. The row needs the SAME
-/// number at paint time and at hit-test time and has no backend at
-/// hit-test time — over-estimating drops the row to icons a few pixels
-/// early rather than clipping a label.
-pub(crate) fn estimated_text_width(text: &str, font_size: f32) -> f32 {
-    text.chars()
-        .map(|c| {
-            if c.is_ascii() {
-                font_size * 0.68
-            } else {
-                font_size
-            }
-        })
-        .sum()
 }

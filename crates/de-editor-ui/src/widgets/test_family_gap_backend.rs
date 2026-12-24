@@ -192,6 +192,8 @@ pub(crate) struct FamilyGapBackend {
     pub(crate) measured: Vec<MeasuredRun>,
     /// Every `fill_rect`, in paint order (a text input's caret is one).
     pub(crate) rect_fills: Vec<Rect>,
+    /// Every `fill_round_rect`, in paint order (a pill's painted box).
+    pub(crate) round_fills: Vec<Rect>,
     /// Live clip stack — `save` / `restore` / `clip_rect` are modelled so a
     /// run's recorded clip is the one actually in effect when it was drawn.
     clip_stack: Vec<Option<Rect>>,
@@ -204,6 +206,7 @@ impl Default for FamilyGapBackend {
             runs: Vec::new(),
             measured: Vec::new(),
             rect_fills: Vec::new(),
+            round_fills: Vec::new(),
             clip_stack: vec![None],
             faces: Faces {
                 family_ascii_ratio: FAMILY_ASCII_RATIO,
@@ -304,7 +307,9 @@ impl RenderBackend for FamilyGapBackend {
         }
     }
     fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
-    fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
+    fn fill_round_rect(&mut self, rect: Rect, _: f32, _: Color) {
+        self.round_fills.push(rect);
+    }
     fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
     fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
     fn measure_text(&mut self, text: &str, font_size: f32) -> f32 {

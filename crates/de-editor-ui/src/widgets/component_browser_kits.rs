@@ -11,9 +11,9 @@
 
 use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::component_browser_panel::{
-    truncate, ComponentBrowserHit, ComponentBrowserPanel, CHAR_W, HEADER_H, IMPORTED_ROW_H,
-    KIT_ROW_H, PAD,
+    ComponentBrowserHit, ComponentBrowserPanel, HEADER_H, IMPORTED_ROW_H, KIT_ROW_H, PAD,
 };
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::{draw_icon, Icon, PaintCx};
 use crate::{Point2D, Rect};
 use de_editor_core::ComponentBrowserButton as Btn;
@@ -29,6 +29,13 @@ const TRASH_BTN: f32 = 18.0;
 /// Inline confirm-button height (TS `text-[10px] px-1.5 py-0.5`).
 const CONFIRM_H: f32 = 16.0;
 const CONFIRM_PAD_X: f32 = 6.0;
+pub(in crate::widgets) const CONFIRM_FONT: f32 = 10.0;
+/// The "Kit:" label's font size.
+pub(in crate::widgets) const KIT_LABEL_FONT: f32 = 11.0;
+/// Gap between a row's name and what follows it.
+const ROW_NAME_GAP: f32 = 8.0;
+/// Popover option label inset.
+const OPTION_PAD_X: f32 = 6.0;
 const CONFIRM_GAP: f32 = 4.0;
 
 impl ComponentBrowserPanel<'_> {
@@ -58,7 +65,7 @@ impl ComponentBrowserPanel<'_> {
 
     /// The kit-filter dropdown control on the "Kit:" row.
     pub(in crate::widgets) fn kit_dropdown_rect(&self, panel: Rect) -> Rect {
-        let label_w = self.t("componentBrowser.kit").chars().count() as f32 * CHAR_W;
+        let label_w = LabelWidths::cached().chrome(self.t("componentBrowser.kit"), KIT_LABEL_FONT);
         let x = panel.origin.x + PAD + label_w + 8.0;
         let w = KIT_DROPDOWN_W.min(panel.size.x - (x - panel.origin.x) - PAD);
         Rect {
@@ -71,7 +78,7 @@ impl ComponentBrowserPanel<'_> {
     }
 
     /// One full-width rect per imported kit, in load order.
-    fn imported_row_rects(&self, panel: Rect) -> Vec<Rect> {
+    pub(in crate::widgets) fn imported_row_rects(&self, panel: Rect) -> Vec<Rect> {
         let top = Self::kit_row_top(panel) + KIT_ROW_H;
         (0..self.imported_kits().len())
             .map(|i| Rect {
@@ -92,11 +99,11 @@ impl ComponentBrowserPanel<'_> {
     }
 
     /// `(delete_rect, cancel_rect)` for an armed confirmation row.
-    fn confirm_rects(&self, panel: Rect, row: Rect) -> (Rect, Rect) {
-        let delete_label = self.t("common.delete");
-        let cancel_label = self.t("common.cancel");
-        let delete_w = delete_label.chars().count() as f32 * 5.0 + CONFIRM_PAD_X * 2.0;
-        let cancel_w = cancel_label.chars().count() as f32 * 5.0 + CONFIRM_PAD_X * 2.0;
+    pub(in crate::widgets) fn confirm_rects(&self, panel: Rect, row: Rect) -> (Rect, Rect) {
+        let button_w =
+            |label| LabelWidths::cached().chrome(label, CONFIRM_FONT) + CONFIRM_PAD_X * 2.0;
+        let delete_w = button_w(self.t("common.delete"));
+        let cancel_w = button_w(self.t("common.cancel"));
         let y = row.origin.y + (IMPORTED_ROW_H - CONFIRM_H) / 2.0;
         let cancel_x = panel.origin.x + panel.size.x - PAD - cancel_w;
         let delete_x = cancel_x - CONFIRM_GAP - delete_w;
@@ -248,7 +255,7 @@ impl ComponentBrowserPanel<'_> {
             self.t("componentBrowser.kit"),
             panel.origin.x + PAD,
             row_top + KIT_ROW_H / 2.0 + 4.0,
-            11.0,
+            KIT_LABEL_FONT,
             self.theme.muted_foreground,
         );
         // Dropdown control: current filter label + chevron.
@@ -286,16 +293,12 @@ impl ComponentBrowserPanel<'_> {
         let imported = self.imported_kits();
         for (i, row) in self.imported_row_rects(panel).into_iter().enumerate() {
             let kit = imported[i];
-            self.text(
-                cx,
-                &truncate(&kit.name, 28),
-                panel.origin.x + PAD,
-                row.origin.y + IMPORTED_ROW_H / 2.0 + 4.0,
-                11.0,
-                self.theme.foreground,
-            );
+            // Where the row's right-hand controls start: the name is cut
+            // to end before them.
+            let controls_x;
             if confirm_id == Some(kit.id.as_str()) {
                 let (delete, cancel) = self.confirm_rects(panel, row);
+                controls_x = delete.origin.x;
                 let delete_hovered = self.hover == Some(Btn::KitConfirmDelete(i));
                 cx.backend
                     .fill_round_rect(delete, 4.0, self.theme.destructive);
@@ -312,7 +315,7 @@ impl ComponentBrowserPanel<'_> {
                     self.t("common.delete"),
                     delete.origin.x + CONFIRM_PAD_X,
                     delete.origin.y + CONFIRM_H / 2.0 + 3.5,
-                    10.0,
+                    CONFIRM_FONT,
                     self.theme.primary_foreground,
                 );
                 cx.backend.fill_round_rect(cancel, 4.0, self.theme.muted);
@@ -329,7 +332,7 @@ impl ComponentBrowserPanel<'_> {
                     self.t("common.cancel"),
                     cancel.origin.x + CONFIRM_PAD_X,
                     cancel.origin.y + CONFIRM_H / 2.0 + 3.5,
-                    10.0,
+                    CONFIRM_FONT,
                     self.theme.muted_foreground,
                 );
             } else {
@@ -340,11 +343,12 @@ impl ComponentBrowserPanel<'_> {
                     self.t("componentBrowser.components")
                 );
                 let trash = Self::trash_rect(panel, row);
-                let count_w = count_label.chars().count() as f32 * 5.0;
+                let count_w = LabelWidths::measuring(cx.backend).chrome(&count_label, 10.0);
+                controls_x = trash.origin.x - 8.0 - count_w;
                 self.text(
                     cx,
                     &count_label,
-                    trash.origin.x - 8.0 - count_w,
+                    controls_x,
                     row.origin.y + IMPORTED_ROW_H / 2.0 + 3.5,
                     10.0,
                     self.theme.muted_foreground,
@@ -366,6 +370,20 @@ impl ComponentBrowserPanel<'_> {
                     1.4,
                 );
             }
+            let name_x = panel.origin.x + PAD;
+            let name = LabelWidths::measuring(cx.backend).fit_chrome(
+                &kit.name,
+                controls_x - ROW_NAME_GAP - name_x,
+                11.0,
+            );
+            self.text(
+                cx,
+                &name,
+                name_x,
+                row.origin.y + IMPORTED_ROW_H / 2.0 + 4.0,
+                11.0,
+                self.theme.foreground,
+            );
             cx.backend.fill_rect(
                 Rect {
                     origin: Point2D::new(panel.origin.x, row.origin.y + IMPORTED_ROW_H),
@@ -397,10 +415,15 @@ impl ComponentBrowserPanel<'_> {
                 Some(kit_id) => self.option_label(kit_id),
             };
             let selected = id.as_deref() == active;
+            let label = LabelWidths::measuring(cx.backend).fit_chrome(
+                &label,
+                rect.size.x - OPTION_PAD_X * 2.0,
+                11.0,
+            );
             self.text(
                 cx,
-                &truncate(&label, ((rect.size.x - 12.0) / CHAR_W) as usize),
-                rect.origin.x + 6.0,
+                &label,
+                rect.origin.x + OPTION_PAD_X,
                 rect.origin.y + OPTION_H / 2.0 + 4.0,
                 11.0,
                 if selected {
@@ -671,7 +694,6 @@ mod tests {
         state.editor_ui.pressed_button = Some(ButtonPressTarget::ComponentBrowser(Btn::KitFilter));
         let panel = ComponentBrowserPanel::for_editor(&state).expect("open");
         let rect = panel_rect();
-        let dropdown = panel.kit_dropdown_rect(rect);
         let expected = panel
             .theme
             .button_hover
@@ -682,6 +704,8 @@ mod tests {
         };
 
         panel.paint(&mut cx, rect);
+        // Read after paint, as a press does: paint measured the label.
+        let dropdown = panel.kit_dropdown_rect(rect);
 
         assert!(
             backend
