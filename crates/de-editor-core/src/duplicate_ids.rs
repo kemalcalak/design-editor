@@ -16,11 +16,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::{BuildHasher, RandomState};
 
+use crate::document_copy::PARALLEL_ROOTS;
 use crate::id_allocator::IdAllocError;
 use crate::instance_ids::{for_each_owned_node, json_node_id};
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
+use crate::workers::on_workers;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::{Map, Value};
@@ -162,36 +165,61 @@ impl Use<'_> {
 /// Visit every use of an id in counting order (see the module docs) with
 /// the index of its page (the document's root list comes after the pages).
 fn for_each_use<'a>(doc: &'a PenDocument, visit: &mut dyn FnMut(&'a str, usize, Use<'a>)) {
-    fn walk<'a>(nodes: &'a [PenNode], page: usize, visit: &mut dyn FnMut(&'a str, usize, Use<'a>)) {
-        for node in nodes {
-            if !node.id_str().is_empty() {
-                visit(node.id_str(), page, Use::Tree(node));
-            }
-            if let PenNode::Ref(reference) = node {
-                if let Some(descendants) = reference.descendants.as_ref() {
-                    for_each_owned_node(descendants, &mut |owned, keeps_slot_id| {
-                        if let (false, Some(id)) = (keeps_slot_id, json_node_id(owned)) {
-                            visit(id, page, Use::Owned(owned));
-                        }
-                    });
-                }
-            }
-            if let Some(children) = node.children() {
-                walk(children, page, visit);
-            }
-        }
-    }
     let pages = doc.pages.as_deref().unwrap_or_default();
     for (index, page) in pages.iter().enumerate() {
-        walk(&page.children, index, visit);
+        for_each_use_in(&page.children, index, visit);
     }
-    walk(&doc.children, pages.len(), visit);
+    for_each_use_in(&doc.children, pages.len(), visit);
+}
+
+fn for_each_use_in<'a>(
+    nodes: &'a [PenNode],
+    page: usize,
+    visit: &mut dyn FnMut(&'a str, usize, Use<'a>),
+) {
+    for node in nodes {
+        if !node.id_str().is_empty() {
+            visit(node.id_str(), page, Use::Tree(node));
+        }
+        if let PenNode::Ref(reference) = node {
+            if let Some(descendants) = reference.descendants.as_ref() {
+                for_each_owned_node(descendants, &mut |owned, keeps_slot_id| {
+                    if let (false, Some(id)) = (keeps_slot_id, json_node_id(owned)) {
+                        visit(id, page, Use::Owned(owned));
+                    }
+                });
+            }
+        }
+        if let Some(children) = node.children() {
+            for_each_use_in(children, page, visit);
+        }
+    }
+}
+
+/// Whether every id is used once, going by their hashes, which are taken on
+/// several cores. `false` may also be two ids with one hash.
+fn ids_are_surely_unique(doc: &PenDocument) -> bool {
+    let pages = doc.pages.iter().flatten().flat_map(|page| &page.children);
+    let roots: Vec<&PenNode> = doc.children.iter().chain(pages).collect();
+    let hasher = RandomState::new();
+    let hashes = on_workers(roots.len() >= PARALLEL_ROOTS, roots, |root| {
+        let mut hashes = Vec::new();
+        for_each_use_in(std::slice::from_ref(root), 0, &mut |id, _, _| {
+            hashes.push(hasher.hash_one(id));
+        });
+        hashes
+    });
+    let mut all: Vec<u64> = hashes.concat();
+    all.sort_unstable();
+    all.windows(2).all(|pair| pair[0] != pair[1])
 }
 
 /// Every id more than one node uses, in the order of its first use.
 pub fn find_duplicate_ids(doc: &PenDocument) -> Vec<DuplicateIdReport> {
-    // Count first, so a document without duplicates (the usual case on
-    // open) allocates nothing per node.
+    // A document without duplicates is the usual case on open.
+    if ids_are_surely_unique(doc) {
+        return Vec::new();
+    }
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for_each_use(doc, &mut |id, _, _| *counts.entry(id).or_default() += 1);
     if counts.values().all(|count| *count < 2) {
