@@ -131,6 +131,7 @@ impl FrameBatch {
                 names,
                 target.node_id.as_str(),
             )
+            .map_err(|e| ExportError::SvgSerialize(e.to_string()))
             .and_then(|export| {
                 let bytes = export.svg.len() as u64;
                 std::fs::write(directory.join(&target.file_name), export.svg)
