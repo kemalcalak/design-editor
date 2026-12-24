@@ -39,8 +39,10 @@ use std::sync::{atomic::AtomicBool, Arc};
 use std::time::Duration;
 
 use de_ai::chat_provider::{ChatDelta, ChatProvider, ChatRequest, EffortLevel, StopReason};
+use de_ai::chat_usage::UsageMeter;
 use tokio::sync::mpsc;
 
+use crate::chat_cli_usage::OpenCodeUsage;
 use crate::chat_runtime::{shared_runtime, BlockingRecvIter};
 use crate::chat_spawn::find_binary;
 
@@ -78,6 +80,8 @@ pub struct OpenCodeProvider {
     /// available for a future settings override.
     base_url_override: Option<String>,
     label: String,
+    /// Where each send reports its tokens and cost (#463).
+    usage: Option<Arc<UsageMeter>>,
 }
 
 impl OpenCodeProvider {
@@ -88,7 +92,14 @@ impl OpenCodeProvider {
             binary: find_binary("opencode"),
             base_url_override: None,
             label: "OpenCode".into(),
+            usage: None,
         }
+    }
+
+    /// Report each send's tokens and cost into `meter`.
+    pub fn with_usage_meter(mut self, meter: Arc<UsageMeter>) -> Self {
+        self.usage = Some(meter);
+        self
     }
 
     /// Bind the provider to an explicit server base URL (no probe, no
@@ -99,6 +110,7 @@ impl OpenCodeProvider {
             binary: "opencode".into(),
             base_url_override: Some(url.into()),
             label: "OpenCode".into(),
+            usage: None,
         }
     }
 }
@@ -201,6 +213,7 @@ impl OpenCodeProvider {
             );
         }
         let system_prompt = request.system_prompt.clone();
+        let mut usage = self.usage.as_ref().map(OpenCodeUsage::new);
 
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         shared_runtime().spawn(async move {
@@ -213,6 +226,7 @@ impl OpenCodeProvider {
                 parts,
                 parsed_model,
                 &mut spawned,
+                &mut usage,
             )
             .await;
             // TS finally: releaseOpencodeServer — only servers we
@@ -243,6 +257,7 @@ async fn fail(tx: &mpsc::Sender<ChatDelta>, msg: String) {
 /// One full OpenCode turn. `spawned` receives the server child when
 /// this turn had to start one, so the caller can kill it in every
 /// exit path.
+#[allow(clippy::too_many_arguments)]
 async fn run_opencode_turn(
     tx: &mpsc::Sender<ChatDelta>,
     binary: &str,
@@ -251,6 +266,7 @@ async fn run_opencode_turn(
     parts: Vec<serde_json::Value>,
     parsed_model: Option<(String, String)>,
     spawned: &mut Option<tokio::process::Child>,
+    usage: &mut Option<OpenCodeUsage>,
 ) {
     // Control-plane client. TS disables fetch timeouts; the 120s cap
     // is a documented divergence so a wedged server can't hang the
@@ -500,6 +516,19 @@ async fn run_opencode_turn(
                             break;
                         }
                     }
+                    // A message's tokens and cost, filled in as each of
+                    // its steps ends.
+                    "message.updated" => {
+                        if let (Some(usage), Some(info)) =
+                            (usage.as_mut(), props.and_then(|p| p.get("info")))
+                        {
+                            if info.get("sessionID").and_then(|v| v.as_str())
+                                == Some(session_id.as_str())
+                            {
+                                usage.observe(info);
+                            }
+                        }
+                    }
                     // Session went idle — response complete.
                     "session.idle" => {
                         if prop_session == Some(session_id.as_str()) {
@@ -562,6 +591,12 @@ async fn run_opencode_turn(
         result = get_json(&ops, &messages_url) => result,
     };
     if let Ok(messages) = final_messages {
+        if let Some(usage) = usage.as_mut() {
+            let infos = messages.as_array().into_iter().flatten();
+            infos
+                .filter_map(|message| message.get("info"))
+                .for_each(|info| usage.observe(info));
+        }
         if let Some(final_text) = latest_assistant_text(&messages) {
             if streamed_text.is_empty() {
                 if tx

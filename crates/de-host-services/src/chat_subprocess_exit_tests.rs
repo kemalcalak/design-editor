@@ -505,3 +505,37 @@ fn a_nonzero_exit_on_the_unfinished_path_is_a_failure() {
         Some(&bad)
     ));
 }
+
+#[test]
+fn a_completed_codex_turn_has_reported_its_tokens_by_the_time_it_is_done() {
+    let body = r#"#!/bin/sh
+cat >/dev/null
+echo '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"done"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"output_tokens":122,"reasoning_output_tokens":0}}'
+"#;
+    let (dir, binary) = stub_cli(body);
+    let meter = Arc::new(UsageMeter::new());
+    let provider = SubprocessProvider::for_cli(CliName::Codex)
+        .expect("codex subprocess template")
+        .with_test_binary(binary.to_string_lossy().into_owned())
+        .with_usage_meter(Arc::clone(&meter));
+    let request = ChatRequest {
+        user_message: "inspect the canvas".into(),
+        ..Default::default()
+    };
+    let done = provider
+        .send(request.clone())
+        .find(|delta| matches!(delta, ChatDelta::Done { .. }));
+    assert_eq!(
+        done,
+        Some(ChatDelta::Done {
+            stop_reason: StopReason::EndTurn
+        })
+    );
+    assert_eq!(meter.total().input_tokens, Some(24_763));
+    assert_eq!(meter.total().output_tokens, Some(122));
+    // A second request of the same turn adds to it.
+    let _ = provider.send(request).count();
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(meter.total().input_tokens, Some(2 * 24_763));
+}

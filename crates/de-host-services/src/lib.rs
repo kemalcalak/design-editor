@@ -31,6 +31,7 @@ pub mod chat_builtin_http;
 mod chat_builtin_http_wire;
 pub mod chat_canvas_tools;
 pub mod chat_claude;
+mod chat_cli_usage;
 pub mod chat_copilot;
 pub mod chat_grok_stream;
 pub mod chat_http_server;

@@ -120,6 +120,14 @@ pub fn price_for(model: &str) -> Option<ModelPrice> {
 /// `base_url` (an empty URL is the Anthropic default). A proxy, gateway or
 /// other vendor bills at its own rates, so it gets no price.
 pub fn first_party_price(base_url: &str, model: &str) -> Option<ModelPrice> {
+    if !is_first_party_url(base_url) {
+        return None;
+    }
+    price_for(model)
+}
+
+/// Whether `base_url` is Anthropic's own API (empty is its default).
+pub fn is_first_party_url(base_url: &str) -> bool {
     let url = base_url.trim();
     let host = url
         .split_once("://")
@@ -128,10 +136,7 @@ pub fn first_party_price(base_url: &str, model: &str) -> Option<ModelPrice> {
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !(url.is_empty() || host == "api.anthropic.com") {
-        return None;
-    }
-    price_for(model)
+    url.is_empty() || host == "api.anthropic.com"
 }
 
 impl ModelPrice {

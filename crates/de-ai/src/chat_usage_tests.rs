@@ -112,3 +112,27 @@ fn a_refused_request_costs_nothing_rather_than_an_unknown() {
     let cost = meter.total_cost_usd().expect("still priced");
     assert!((cost - 0.01).abs() < 1e-9, "{cost}");
 }
+
+#[test]
+fn a_run_total_replaces_itself_and_runs_add_up() {
+    let usage = |input, output| TokenUsage {
+        input_tokens: Some(input),
+        output_tokens: Some(output),
+        ..Default::default()
+    };
+    let meter = std::sync::Arc::new(UsageMeter::new());
+    let classify = meter.begin_run();
+    let reply = meter.begin_run();
+    assert_eq!(meter.total(), TokenUsage::default());
+    classify.set(usage(100, 5), Some(0.01));
+    reply.set(usage(1_000, 10), None);
+    assert_eq!(meter.total(), usage(1_100, 15));
+    assert_eq!(meter.total_cost_usd(), None, "one run has no cost yet");
+    reply.set(usage(1_200, 40), Some(0.02));
+    assert_eq!(meter.total(), usage(1_300, 45));
+    assert!((meter.total_cost_usd().unwrap() - 0.03).abs() < 1e-12);
+    // Another turn's meter is untouched, even by a run that outlives it.
+    let next = std::sync::Arc::new(UsageMeter::new());
+    reply.set(usage(5_000, 50), None);
+    assert_eq!(next.total(), TokenUsage::default());
+}

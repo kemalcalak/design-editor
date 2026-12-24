@@ -23,6 +23,7 @@ use std::sync::{
 use std::time::Duration;
 
 use de_ai::chat_provider::{ChatDelta, ChatProvider, ChatRequest, EffortLevel, StopReason};
+use de_ai::chat_usage::UsageMeter;
 use github_copilot_sdk::subscription::RecvErrorKind;
 use github_copilot_sdk::types::{
     Attachment, MessageOptions, SessionConfig, SessionEvent, SessionId,
@@ -30,6 +31,7 @@ use github_copilot_sdk::types::{
 use github_copilot_sdk::{Client, Error, ErrorKind};
 use tokio::sync::mpsc;
 
+use crate::chat_cli_usage::copilot_usage;
 use crate::chat_runtime::{prompt_with_system_prompt, BlockingRecvIter};
 
 /// How long to let a single Copilot turn run before the SDK times
@@ -48,6 +50,8 @@ pub fn reset_copilot_chat_session() {}
 /// official `github-copilot-sdk`.
 pub struct CopilotProvider {
     label: String,
+    /// Where each send reports its tokens (#463).
+    usage: Option<Arc<UsageMeter>>,
 }
 
 impl CopilotProvider {
@@ -57,7 +61,14 @@ impl CopilotProvider {
     pub fn new() -> Self {
         Self {
             label: "GitHub Copilot".into(),
+            usage: None,
         }
+    }
+
+    /// Report each send's tokens into `meter`.
+    pub fn with_usage_meter(mut self, meter: Arc<UsageMeter>) -> Self {
+        self.usage = Some(meter);
+        self
     }
 
     /// Build the chat-panel provider. Context is supplied by `ChatRequest`
@@ -125,6 +136,7 @@ impl CopilotProvider {
         );
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         let worker_tx = tx.clone();
+        let usage = self.usage.clone();
         let worker = std::thread::Builder::new()
             .name("design-editor-copilot-turn".to_string())
             .spawn(move || {
@@ -133,7 +145,7 @@ impl CopilotProvider {
                     .build();
                 match runtime {
                     Ok(runtime) => runtime.block_on(async move {
-                        match run_turn(request, guard, worker_tx.clone()).await {
+                        match run_turn(request, guard, worker_tx.clone(), usage.as_deref()).await {
                             Ok(()) => {
                                 let _ = worker_tx
                                     .send(ChatDelta::Done {
@@ -295,6 +307,7 @@ async fn run_turn(
     request: ChatRequest,
     guard: Option<crate::chat_attachment::TempGuard>,
     tx: mpsc::Sender<ChatDelta>,
+    usage: Option<&UsageMeter>,
 ) -> Result<(), github_copilot_sdk::Error> {
     let exe = crate::model_discovery::resolve_cli("copilot").ok_or_else(|| {
         Error::with_message(
@@ -309,7 +322,7 @@ async fn run_turn(
         .await
         .map_err(|error| Error::with_message(ErrorKind::Io, error.to_string()))?;
     let client = server.client().clone();
-    let result = run_turn_on_client(&client, request, guard, tx).await;
+    let result = run_turn_on_client(&client, request, guard, tx, usage).await;
     let _ = tokio::time::timeout(COPILOT_GRACEFUL_STOP_TIMEOUT, client.stop()).await;
     server.shutdown().await;
     result
@@ -320,6 +333,7 @@ async fn run_turn_on_client(
     request: ChatRequest,
     guard: Option<crate::chat_attachment::TempGuard>,
     tx: mpsc::Sender<ChatDelta>,
+    usage: Option<&UsageMeter>,
 ) -> Result<(), github_copilot_sdk::Error> {
     let session_id = new_turn_session_id();
     let cancel = tx.clone();
@@ -329,7 +343,7 @@ async fn run_turn_on_client(
             _ = cancel.closed() => return Err(cancellation_error()),
             result = client.verify_protocol_version() => result?,
         }
-        run_turn_with_client(client, request, guard, tx, &session_id).await
+        run_turn_with_client(client, request, guard, tx, &session_id, usage).await
     })
     .await
     {
@@ -349,6 +363,7 @@ async fn run_turn_with_client(
     guard: Option<crate::chat_attachment::TempGuard>,
     tx: mpsc::Sender<ChatDelta>,
     session_id: &SessionId,
+    usage: Option<&UsageMeter>,
 ) -> Result<(), github_copilot_sdk::Error> {
     let session = tokio::select! {
         biased;
@@ -387,7 +402,14 @@ async fn run_turn_with_client(
                 biased;
                 _ = tx.closed() => break Err(cancellation_error()),
                 event = events.recv(), if events_open => match event {
-                    Ok(event) => forward_session_event(&event, &tx).await,
+                    Ok(event) => {
+                        if let ("assistant.usage", Some(usage)) =
+                            (event.event_type.as_str(), usage)
+                        {
+                            usage.record(copilot_usage(&event.data));
+                        }
+                        forward_session_event(&event, &tx).await;
+                    }
                     Err(error) => match error.kind() {
                         RecvErrorKind::Lagged(lagged) => {
                             break Err(Error::with_message(
@@ -524,7 +546,7 @@ mod tests {
         let (tx, rx) = mpsc::channel(1);
         let turn_client = client.clone();
         let turn = tokio::spawn(async move {
-            run_turn_on_client(&turn_client, ChatRequest::default(), None, tx).await
+            run_turn_on_client(&turn_client, ChatRequest::default(), None, tx, None).await
         });
 
         let connect = read_frame(&mut server_reader).await;

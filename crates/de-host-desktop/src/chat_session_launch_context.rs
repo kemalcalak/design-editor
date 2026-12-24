@@ -32,3 +32,9 @@ pub(super) fn compose_turn_text(host: &mut WidgetHostNative, routing_text: &str)
     host.editor_state_mut().chat.pending_attachments = prepared.send;
     format!("{routing_text}{mention_block}{}", prepared.captions)
 }
+
+/// The `@`-mention context block `user_text` carries after `routing_text`
+/// (empty when there is none).
+pub(super) fn mention_suffix<'a>(routing_text: &str, user_text: &'a str) -> &'a str {
+    user_text.strip_prefix(routing_text).unwrap_or("")
+}

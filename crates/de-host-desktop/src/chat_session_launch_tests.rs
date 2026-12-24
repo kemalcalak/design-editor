@@ -443,3 +443,125 @@ fn builtin_design_keyword_with_existing_target_prefers_modify_route() {
             "selected existing design + modify wording should update in place, not start a new orchestrator design"
         );
 }
+
+/// A host with one selected API-key model.
+fn host_with_builtin(kind: BuiltinAgentKind, base_url: &str, model: &str) -> WidgetHostNative {
+    let mut host = WidgetHostNative::new();
+    let state = host.editor_state_mut();
+    state
+        .editor_ui
+        .agent_settings
+        .builtin_agents
+        .push(BuiltinAgentConfig {
+            id: "builtin-1".into(),
+            preset: BuiltinAgentPresetKey::Custom,
+            display_name: "Provider".into(),
+            kind,
+            api_key: "sk-test".into(),
+            models: vec![model.into()],
+            base_url: base_url.into(),
+            enabled: true,
+        });
+    state.chat.available_models = vec![ModelEntry::builtin(
+        AgentProvider::ClaudeCode,
+        "builtin-1",
+        format!("builtin:builtin-1:{model}"),
+        model,
+    )];
+    state.chat.selected_model = 0;
+    host
+}
+
+/// Answer every request on a loopback port with one short metered reply.
+fn serve_metered_replies() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+    let addr = listener.local_addr().expect("local addr");
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut seen = Vec::new();
+            let mut chunk = [0_u8; 4096];
+            loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                seen.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&seen).to_ascii_lowercase();
+                let whole = text.split_once("\r\n\r\n").is_some_and(|(head, _)| {
+                    let body = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|len| len.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    seen.len() >= head.len() + 4 + body
+                });
+                if n == 0 || whole {
+                    break;
+                }
+            }
+            let body = concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1200,\"completion_tokens\":34}}\n\n",
+                "data: [DONE]\n\n",
+            );
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    format!("http://{addr}/v1")
+}
+
+#[test]
+fn a_direct_modify_turn_shows_its_api_key_models_usage_on_the_reply() {
+    let base_url = serve_metered_replies();
+    let mut host = host_with_builtin(BuiltinAgentKind::OpenAiCompat, &base_url, "test-model");
+    let state = host.editor_state_mut();
+    state.active_children_mut().clear();
+    state.active_children_mut().push(frame(
+        "screen",
+        "Food App Home",
+        vec![frame("popular-card", "Bella Napoli Pizzeria", Vec::new())],
+    ));
+    state.set_single_selection(de_editor_core::NodeId::new("popular-card"));
+    let prompt = "修改成饺子";
+    assert!(should_launch_direct_modify(state, prompt));
+    state.chat.set_input_text(prompt);
+    assert!(state.chat.begin_send());
+
+    let (mut chat, mut design) = (None, None);
+    assert!(launch_if_pending(&mut host, &mut chat, &mut design));
+    assert!(design.is_none(), "the direct modify route starts no design");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while chat.is_some() && std::time::Instant::now() < deadline {
+        super::super::pump(&mut host, &mut chat, None, None, (1200.0, 800.0));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(chat.is_none(), "the turn ends");
+    let reply = host.editor_state().chat.messages.last().unwrap();
+    let usage = reply.usage.expect("the reply carries its usage");
+    // The reply drew nothing, so the turn asks once more: both count.
+    assert_eq!(usage.tokens.input_tokens, Some(2 * 1200));
+    assert_eq!(usage.tokens.output_tokens, Some(2 * 34));
+    assert_eq!(usage.cost_usd(), None, "no price for this endpoint");
+}
+
+#[test]
+fn a_direct_modify_turn_is_priced_like_a_chat_turn() {
+    let model = "claude-opus-5-5";
+    for (base_url, priced) in [
+        ("https://api.anthropic.com", true),
+        ("https://gateway.example.test", false),
+    ] {
+        let host = host_with_builtin(BuiltinAgentKind::Anthropic, base_url, model);
+        let (_, meter) = providers::direct_modify_provider(&host).expect("ready provider");
+        meter.record(de_ai::chat_usage::TokenUsage {
+            input_tokens: Some(1_000),
+            output_tokens: Some(10),
+            ..Default::default()
+        });
+        assert_eq!(meter.total_cost_usd().is_some(), priced, "{base_url}");
+    }
+}

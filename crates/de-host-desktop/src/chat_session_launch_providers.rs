@@ -8,6 +8,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
 use de_ai::chat_provider::{ChatProvider, CliName};
+use de_ai::chat_usage::UsageMeter;
 use de_editor_core::{BuiltinAgentConfig, EditorState, ModelEntry};
 use de_host_native::WidgetHostNative;
 
@@ -33,17 +34,34 @@ use de_host_services::chat_subprocess::SubprocessProvider;
 /// paths pass `false`, so their sub-requests stay independent from chat-panel
 /// context. OpenCode opens a fresh server session per turn (TS parity:
 /// `streamViaOpenCode` never resumes), so it has no chat/non-chat split.
-fn provider_for_agent(agent_idx: usize, chat_session: bool) -> Option<Box<dyn ChatProvider>> {
+///
+/// `usage` is the chat turn's meter; Antigravity, Grok Build and DeepSeek
+/// Harness report nothing to put in it (`de_host_services::chat_cli_usage`).
+fn provider_for_agent(
+    agent_idx: usize,
+    chat_session: bool,
+    usage: Option<&Arc<UsageMeter>>,
+) -> Option<Box<dyn ChatProvider>> {
+    /// Hand `provider` the turn's meter, when there is one.
+    macro_rules! metered {
+        ($provider:expr) => {{
+            let provider = $provider;
+            Box::new(match usage {
+                Some(meter) => provider.with_usage_meter(Arc::clone(meter)),
+                None => provider,
+            }) as Box<dyn ChatProvider>
+        }};
+    }
+
     match agent_idx {
-        0 => Some(Box::new(if chat_session {
+        0 => Some(metered!(if chat_session {
             ClaudeCodeProvider::for_chat()
         } else {
             ClaudeCodeProvider::new()
         })),
-        1 => SubprocessProvider::for_cli(CliName::Codex)
-            .map(|p| Box::new(p) as Box<dyn ChatProvider>),
-        2 => Some(Box::new(OpenCodeProvider::new())),
-        3 => Some(Box::new(if chat_session {
+        1 => SubprocessProvider::for_cli(CliName::Codex).map(|provider| metered!(provider)),
+        2 => Some(metered!(OpenCodeProvider::new())),
+        3 => Some(metered!(if chat_session {
             CopilotProvider::for_chat()
         } else {
             CopilotProvider::new()
@@ -70,20 +88,50 @@ fn subprocess_provider(cli: CliName, chat: bool) -> Option<Box<dyn ChatProvider>
 pub(crate) fn provider_for_selected_model(
     host: &WidgetHostNative,
 ) -> Option<Box<dyn ChatProvider>> {
-    provider_for_selected_model_impl(host, false)
+    provider_for_selected_model_impl(host, false, None)
 }
 
 /// Provider for the chat panel's own turns. Claude Code and Copilot both keep
 /// context isolated per request/tab through `ChatRequest` history.
 pub(super) fn chat_provider_for_selected_model(
     host: &WidgetHostNative,
+    usage: &Arc<UsageMeter>,
 ) -> Option<Box<dyn ChatProvider>> {
-    provider_for_selected_model_impl(host, true)
+    provider_for_selected_model_impl(host, true, Some(usage))
+}
+
+/// [`provider_for_selected_model`] for a request that is part of an agent
+/// CLI's chat turn (classifying it, modifying or drawing the design it asks
+/// for): its tokens go into that turn's `usage`. API-key and ACP models
+/// ignore `usage`; [`direct_modify_provider`] is their route.
+pub(super) fn turn_provider_for_selected_model(
+    host: &WidgetHostNative,
+    usage: &Arc<UsageMeter>,
+) -> Option<Box<dyn ChatProvider>> {
+    provider_for_selected_model_impl(host, false, Some(usage))
+}
+
+/// Provider and usage meter of a direct modify turn, which only API-key and
+/// ACP models take. An API-key model's requests are priced like its chat
+/// turns ([`turn_usage_meter`]); an ACP agent reports nothing.
+pub(super) fn direct_modify_provider(
+    host: &WidgetHostNative,
+) -> Option<(Box<dyn ChatProvider>, Arc<UsageMeter>)> {
+    let state = host.editor_state();
+    if let Some(entry) = state.chat.selected_model_entry() {
+        if entry.builtin_provider_id.is_some() {
+            let (provider, meter) = metered_builtin_provider(state, entry)?;
+            return Some((Box::new(provider), meter));
+        }
+    }
+    let provider = provider_for_selected_model(host)?;
+    Some((provider, Arc::new(UsageMeter::new())))
 }
 
 fn provider_for_selected_model_impl(
     host: &WidgetHostNative,
     chat_session: bool,
+    usage: Option<&Arc<UsageMeter>>,
 ) -> Option<Box<dyn ChatProvider>> {
     if let Some(entry) = host.editor_state().chat.selected_model_entry() {
         if entry.builtin_provider_id.is_some() {
@@ -96,6 +144,7 @@ fn provider_for_selected_model_impl(
     provider_for_agent(
         host.editor_state().editor_ui.chat_selected_agent,
         chat_session,
+        usage,
     )
 }
 
@@ -134,10 +183,7 @@ pub(crate) fn turn_usage_meter(
 pub(crate) fn builtin_provider_with_tools(host: &WidgetHostNative) -> Option<BuiltinToolTurn> {
     let state = host.editor_state();
     let entry = state.chat.selected_model_entry()?;
-    let config = selected_builtin_agent_config(state, entry)?;
-    let meter = turn_usage_meter(entry, &config);
-    let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
-        .with_usage_meter(Arc::clone(&meter));
+    let (provider, meter) = metered_builtin_provider(state, entry)?;
     let (executor, tool_rx) = chat_tool_channel();
     // Issue #209: the full CRUD set is advertised regardless of the current
     // canvas selection. Gating write tools on a selected Frame made the
@@ -202,6 +248,18 @@ pub(super) fn selected_builtin_agent_config(
     // cloned request config without mutating the persisted provider.
     config.models = vec![selected_model.to_string()];
     config.ready().then_some(config)
+}
+
+/// The ready API-key provider of `entry`, reporting into a fresh meter.
+fn metered_builtin_provider(
+    state: &EditorState,
+    entry: &ModelEntry,
+) -> Option<(ConfiguredBuiltinProvider, Arc<UsageMeter>)> {
+    let config = selected_builtin_agent_config(state, entry)?;
+    let meter = turn_usage_meter(entry, &config);
+    let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
+        .with_usage_meter(Arc::clone(&meter));
+    Some((provider, meter))
 }
 
 fn provider_for_builtin(state: &EditorState, entry: &ModelEntry) -> Option<Box<dyn ChatProvider>> {
@@ -291,14 +349,14 @@ mod routing_tests {
             de_editor_core::AgentProvider::ALL[6],
             de_editor_core::AgentProvider::DeepSeekHarness
         );
-        let design = provider_for_agent(6, false).expect("DSH routes to a provider");
+        let design = provider_for_agent(6, false, None).expect("DSH routes to a provider");
         assert_eq!(design.provider_label(), "DeepSeek Harness");
         // The chat-session path routes the same CLI (single-shot
         // subprocess — there is no session-resume slot to join).
-        let chat = provider_for_agent(6, true).expect("chat DSH routes too");
+        let chat = provider_for_agent(6, true, None).expect("chat DSH routes too");
         assert_eq!(chat.provider_label(), "DeepSeek Harness");
         // Out-of-range agent indices stay unrouted (fail-closed).
-        assert!(provider_for_agent(7, false).is_none());
+        assert!(provider_for_agent(7, false, None).is_none());
     }
 
     #[test]
@@ -307,7 +365,7 @@ mod routing_tests {
         // it: a new tail entry with no route arm would silently fall
         // through to `None` and strand the user's agent picker.
         for index in 0..de_editor_core::AgentProvider::ALL.len() {
-            let provider = provider_for_agent(index, false);
+            let provider = provider_for_agent(index, false, None);
             assert!(
                 provider.is_some(),
                 "AgentProvider::ALL index {index} has no provider route"
