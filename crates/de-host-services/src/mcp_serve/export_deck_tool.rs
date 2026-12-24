@@ -93,8 +93,11 @@ impl McpTool for ExportDeck {
             .iter()
             .map(|file| {
                 let file = file.strip_prefix(folder).unwrap_or(file);
-                // Forward slashes, so a record reads the same on every OS.
-                let file = file.to_string_lossy().replace('\\', "/");
+                let mut file = file.to_string_lossy().into_owned();
+                if cfg!(windows) {
+                    // A record reads the same on every OS.
+                    file = file.replace('\\', "/");
+                }
                 PlannedOutput {
                     id: file.clone(),
                     file,
