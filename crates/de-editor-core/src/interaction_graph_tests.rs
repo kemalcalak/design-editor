@@ -134,10 +134,24 @@ fn a_hidden_node_is_still_listed() {
     assert!(link(&graph, "old-link", InteractionTrigger::Tap).hidden);
 }
 
-/// `authored_ref_ids` answers like the per-node search it replaced, also
-/// when an instance and another node share an id.
+/// The links of the chosen boards are the links of all of them.
+fn assert_no_board_is_missed(doc: &PenDocument, label: &str) -> usize {
+    let pages = pages_of(doc);
+    let routes: Vec<_> = pages
+        .iter()
+        .map(|page| PageRoutes::of(page.roots))
+        .collect();
+    let mut all = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        let boards: Vec<_> = page.roots.iter().collect();
+        all.extend(links_of(doc, &pages, &routes, index, &boards));
+    }
+    assert_eq!(flow_graph(doc, None).links, all, "{label}");
+    all.len()
+}
+
 #[test]
-fn authored_refs_match_a_search_of_the_document() {
+fn a_repeated_id_reads_as_the_node_that_comes_first() {
     let mut doc = document();
     let pages = doc.pages.as_mut().expect("pages");
     // The copies come after (page 1) and before (page 0) the originals.
@@ -154,17 +168,80 @@ fn authored_refs_match_a_search_of_the_document() {
     frame.base_mut().id = "cta-3".into();
     pages[1].children.push(frame);
 
-    let refs = authored_ref_ids(&doc);
-    assert!(refs.contains("cta") && refs.contains("cta-3") && !refs.contains("cta-2"));
-    for node in authored_nodes(&doc) {
-        let id = node.id_str();
-        let found = crate::instance_anchor::find_authored(&doc, id);
-        assert_eq!(
-            refs.contains(id),
-            matches!(found, Some(PenNode::Ref(_))),
-            "{id}"
-        );
+    assert_no_board_is_missed(&doc, "repeated ids");
+    // Only an id whose first node is an instance reads as one.
+    let graph = flow_graph(&doc, Some(APP_PAGE));
+    let icon = link(&graph, "cta-2__btn-icon", InteractionTrigger::Tap);
+    assert_eq!(icon.via, None);
+    let icon = link(&graph, "cta-3/btn-icon", InteractionTrigger::Tap);
+    assert_eq!(icon.via.as_deref(), Some("instance cta-3 (Button)"));
+}
+
+/// Small documents of frames, instances of anything (each other included),
+/// overrides and handlers, on up to three pages.
+fn random_document(seed: u64) -> PenDocument {
+    use serde_json::{json, Value};
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut below = move |count: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % count as u64) as usize
+    };
+    fn random_node(below: &mut dyn FnMut(usize) -> usize, depth: usize, next: &mut usize) -> Value {
+        *next += 1;
+        let id = format!("n{next}");
+        let other = |below: &mut dyn FnMut(usize) -> usize| format!("n{}", below(30) + 1);
+        let events = json!({"onTap": [{"scroll_to": {"target": other(below)}}, {"push": "/a"}]});
+        let mut node = match below(5) {
+            0 => json!({"type": "text", "content": "T"}),
+            1 | 2 => {
+                let mut node = json!({"type": "ref", "ref": other(below)});
+                let key = other(below);
+                match below(7) {
+                    0 => node["descendants"] = json!({key: {"events": events}}),
+                    1 => node["descendants"] = json!({key: {"name": "renamed"}}),
+                    2 => node["descendants"] = json!({key: {"type": "ref", "ref": other(below)}}),
+                    3 => node["children"] = json!([random_node(below, 0, next)]),
+                    _ => {}
+                }
+                node
+            }
+            _ => {
+                let count = if depth == 0 { 0 } else { below(4) };
+                let children: Vec<Value> = (0..count)
+                    .map(|_| random_node(below, depth - 1, next))
+                    .collect();
+                json!({"type": "frame", "width": 9, "height": 9, "children": children,
+                       "reusable": below(3) == 0})
+            }
+        };
+        node["id"] = json!(if below(20) == 0 { other(below) } else { id });
+        if below(9) == 0 {
+            node["events"] = events;
+        }
+        node
     }
+    let mut next = 0;
+    let pages: Vec<Value> = (0..1 + below(3))
+        .map(|page| {
+            let count = below(6);
+            let children: Vec<Value> = (0..count)
+                .map(|_| random_node(&mut below, 2, &mut next))
+                .collect();
+            json!({"id": format!("p{page}"), "name": "P", "children": children})
+        })
+        .collect();
+    serde_json::from_value(json!({"version": "1.0.0", "children": [], "pages": pages}))
+        .expect("document")
+}
+
+#[test]
+fn no_board_with_a_link_is_left_out() {
+    let links: usize = (1..=1500)
+        .map(|seed| assert_no_board_is_missed(&random_document(seed), &format!("seed {seed}")))
+        .sum();
+    assert!(links > 1000, "{links}");
 }
 
 #[test]
@@ -182,11 +259,12 @@ fn a_document_without_handlers_has_screens_and_no_links() {
         }
     }
     let mut doc = document();
-    assert!(document_may_link(&doc));
     for page in doc.pages.as_mut().expect("pages") {
         strip(&mut page.children);
     }
-    assert!(!document_may_link(&doc));
+    for page in doc.pages.iter().flatten() {
+        assert!(linking_boards(&doc, &page.children).is_empty());
+    }
     let graph = flow_graph(&doc, None);
     assert!(graph.links.is_empty());
     assert_eq!(graph.screens, flow_graph(&document(), None).screens);
@@ -201,5 +279,5 @@ fn a_document_without_handlers_has_screens_and_no_links() {
         "btn-label".to_owned(),
         serde_json::json!({"events": {"onTap": [{"pop": null}]}}),
     )]));
-    assert!(document_may_link(&doc));
+    assert!(!flow_graph(&doc, None).links.is_empty());
 }
