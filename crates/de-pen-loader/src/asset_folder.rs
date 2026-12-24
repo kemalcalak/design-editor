@@ -24,11 +24,13 @@ use crate::pen_dev::AssetReader;
 pub const FOLDER_SUFFIX: &str = ".assets";
 
 /// Top-level image table (`jian_ops_schema::image_table`).
-const IMAGES_KEY: &str = "images";
+pub(crate) const IMAGES_KEY: &str = "images";
 /// Reference into [`IMAGES_KEY`] (`jian_ops_schema::image_table`).
 pub(crate) const IMAGE_REF_PREFIX: &str = "op-image:";
 /// Top-level blur-up thumbnail table (`jian_ops_schema::image_thumbs`).
 pub(crate) const IMAGE_THUMBS_KEY: &str = "imageThumbs";
+/// What the ids [`reference_files`] gives start with.
+pub(crate) const FILE_ID_PREFIX: &str = "asset-folder-";
 
 /// Distinguishes the temp files of overlapping saves in one process.
 static NEXT_TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -221,52 +223,18 @@ pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 /// Returns the paths that could not be read.
 pub fn resolve(root: &mut Value, assets: AssetReader<'_>) -> Vec<String> {
     let mut missing = Vec::new();
-    let mut table = Map::new();
-    let mut refs: HashMap<String, Option<String>> = HashMap::new();
-    jian_ops_schema::image_table::visit_image_src_strings_mut(root, &mut |slot| {
-        if !is_asset_folder_path(slot) {
-            return;
-        }
-        let reference = refs
-            .entry(slot.clone())
-            .or_insert_with(|| {
-                let relative = slot.trim_start_matches("./");
-                let data_url = data_url(mime_type(relative)?, &assets(relative)?);
-                let id = format!("asset-folder-{}", table.len());
-                table.insert(id.clone(), Value::String(data_url));
-                Some(format!("{IMAGE_REF_PREFIX}{id}"))
-            })
-            .clone();
-        match reference {
-            Some(reference) => *slot = reference,
-            None => missing.push(slot.clone()),
-        }
-    });
-    // Shader image uniforms are plain strings in the schema, so they take
-    // the `data:` URL itself rather than an `op-image:` reference.
-    let mut inline: HashMap<String, Option<String>> = HashMap::new();
-    crate::asset_folder_shader::visit_shader_image_uniforms_mut(root, &mut |slot| {
-        if !is_asset_folder_path(slot) {
-            return;
-        }
-        let resolved = inline
-            .entry(slot.clone())
-            .or_insert_with(|| {
-                let relative = slot.trim_start_matches("./");
-                Some(data_url(mime_type(relative)?, &assets(relative)?))
-            })
-            .clone();
-        match resolved {
-            Some(data_url) => *slot = data_url,
-            None => missing.push(slot.clone()),
-        }
-    });
+    let read = |path: &str| file_data_url(path, assets);
+    let table = reference_files(root, read, &mut missing);
+    inline_shader_files(root, read, &mut missing);
     if let Some(map) = root.as_object_mut() {
         if !table.is_empty() {
+            let table = table
+                .into_iter()
+                .map(|(id, data_url)| (id, Value::String(data_url)));
             match map.get_mut(IMAGES_KEY) {
                 Some(Value::Object(existing)) => existing.extend(table),
                 _ => {
-                    map.insert(IMAGES_KEY.to_owned(), Value::Object(table));
+                    map.insert(IMAGES_KEY.to_owned(), Value::Object(table.collect()));
                 }
             }
         }
@@ -292,10 +260,71 @@ pub fn resolve(root: &mut Value, assets: AssetReader<'_>) -> Vec<String> {
     missing
 }
 
+/// The `data:` URL of the folder image at `path`.
+pub(crate) fn file_data_url(path: &str, assets: AssetReader<'_>) -> Option<String> {
+    Some(data_url(mime_type(path)?, &assets(path)?))
+}
+
+/// Turn every image slot naming a folder file into an `op-image:` reference,
+/// one id per file. Returns what `read` gave for each id; a path it gives
+/// nothing for stays and goes into `missing`.
+pub(crate) fn reference_files<P>(
+    root: &mut Value,
+    read: impl Fn(&str) -> Option<P>,
+    missing: &mut Vec<String>,
+) -> Vec<(String, P)> {
+    let mut table = Vec::new();
+    let mut refs: HashMap<String, Option<String>> = HashMap::new();
+    jian_ops_schema::image_table::visit_image_src_strings_mut(root, &mut |slot| {
+        if !is_asset_folder_path(slot) {
+            return;
+        }
+        let reference = refs
+            .entry(slot.clone())
+            .or_insert_with(|| {
+                let payload = read(slot.trim_start_matches("./"))?;
+                let id = format!("{FILE_ID_PREFIX}{}", table.len());
+                let reference = format!("{IMAGE_REF_PREFIX}{id}");
+                table.push((id, payload));
+                Some(reference)
+            })
+            .clone();
+        match reference {
+            Some(reference) => *slot = reference,
+            None => missing.push(slot.clone()),
+        }
+    });
+    table
+}
+
+/// Put the `data:` URL in place of every folder file a shader image uniform
+/// names. Those are plain strings in the schema, so an `op-image:` reference
+/// would not resolve there.
+pub(crate) fn inline_shader_files(
+    root: &mut Value,
+    read: impl Fn(&str) -> Option<String>,
+    missing: &mut Vec<String>,
+) {
+    let mut inline: HashMap<String, Option<String>> = HashMap::new();
+    crate::asset_folder_shader::visit_shader_image_uniforms_mut(root, &mut |slot| {
+        if !is_asset_folder_path(slot) {
+            return;
+        }
+        let resolved = inline
+            .entry(slot.clone())
+            .or_insert_with(|| read(slot.trim_start_matches("./")))
+            .clone();
+        match resolved {
+            Some(data_url) => *slot = data_url,
+            None => missing.push(slot.clone()),
+        }
+    });
+}
+
 /// Whether `src` may name a folder-layout file, a cheap probe that lets
 /// loaders keep their fast path for documents without an asset folder.
 pub fn mentions_asset_folder(src: &str) -> bool {
-    src.contains(".assets/")
+    contains(src.as_bytes(), b".assets/")
 }
 
 /// Write `files` into `folder`, creating it when needed. Content-addressed

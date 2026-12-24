@@ -8,6 +8,14 @@
 /// asking jian-ops-schema to parse it again used to build two full DOMs for
 /// every canonical document.
 pub(super) fn normalize_legacy_value(value: &mut serde_json::Value) -> bool {
+    let (mut changed, _) = normalize_document(value);
+    changed |= super::missing_ids::assign_missing_ids(value);
+    changed
+}
+
+/// The repairs that need no other node, and the number variables they
+/// resolved against, for [`normalize_nodes`] of a document's nodes apart.
+pub(super) fn normalize_document(value: &mut serde_json::Value) -> (bool, NumberVariables) {
     let mut changed = super::normalize_video_alias(value);
     let repair_legacy_figma_child_order = is_legacy_figma_child_order_candidate(value)
         && auto_layout_order_evidence(value).strongly_indicates_flow_order();
@@ -22,15 +30,24 @@ pub(super) fn normalize_legacy_value(value: &mut serde_json::Value) -> bool {
         repair_legacy_figma_child_order,
         &mut changed,
     );
-    changed |= super::missing_ids::assign_missing_ids(value);
+    (changed, radius_vars)
+}
+
+/// [`normalize_document`] for some of its nodes, held under `value`.
+pub(super) fn normalize_nodes(value: &mut serde_json::Value, numbers: &NumberVariables) -> bool {
+    let mut changed = super::normalize_video_alias(value);
+    normalize_node_value(value, numbers, false, &mut changed);
     changed
 }
+
+/// `$name` to number.
+pub(super) type NumberVariables = std::collections::HashMap<String, f64>;
 
 /// Detect the short-lived Figma Preserve writer format that omitted the
 /// geometry-mode bit and serialized auto-layout children in flow order.
 /// Every condition is required so ordinary documents and explicit false are
 /// byte-semantically untouched by the order repair.
-fn is_legacy_figma_child_order_candidate(root: &serde_json::Value) -> bool {
+pub(super) fn is_legacy_figma_child_order_candidate(root: &serde_json::Value) -> bool {
     use serde_json::Value;
 
     let Some(meta) = root.get("editorMeta").and_then(Value::as_object) else {
@@ -133,7 +150,7 @@ fn auto_layout_order_evidence(root: &serde_json::Value) -> ChildOrderEvidence {
 /// number the canonical `CornerRadius` enum can actually hold. Theme-keyed
 /// arrays collapse to their first entry's value — corner radius is rarely
 /// theme-varied, and a constant fallback beats refusing the whole file.
-fn collect_number_variables(root: &serde_json::Value) -> std::collections::HashMap<String, f64> {
+fn collect_number_variables(root: &serde_json::Value) -> NumberVariables {
     use serde_json::Value;
     let mut out = std::collections::HashMap::new();
     let Some(vars) = root.get("variables").and_then(Value::as_object) else {
@@ -181,7 +198,7 @@ fn collect_number_variables(root: &serde_json::Value) -> std::collections::HashM
 /// being a PenNode (`type` key) or a stroke (`thickness` key).
 fn normalize_node_value(
     root: &mut serde_json::Value,
-    number_vars: &std::collections::HashMap<String, f64>,
+    number_vars: &NumberVariables,
     repair_legacy_figma_child_order: bool,
     changed: &mut bool,
 ) {
@@ -471,7 +488,7 @@ fn normalize_gradient_fill(
 fn resolve_spacing_ref_array(
     map: &mut serde_json::Map<String, serde_json::Value>,
     key: &str,
-    number_vars: &std::collections::HashMap<String, f64>,
+    number_vars: &NumberVariables,
     changed: &mut bool,
 ) {
     use serde_json::Value;
@@ -500,7 +517,7 @@ fn resolve_spacing_ref_array(
 /// back to `0.0` so the file still loads (an unresolved radius is cosmetic).
 fn normalize_corner_radius(
     map: &mut serde_json::Map<String, serde_json::Value>,
-    number_vars: &std::collections::HashMap<String, f64>,
+    number_vars: &NumberVariables,
     changed: &mut bool,
 ) {
     use serde_json::Value;

@@ -21,6 +21,8 @@ mod fast_load;
 mod legacy_normalize;
 mod missing_ids;
 mod paint_payloads;
+mod parallel_load;
+mod source_split;
 mod video_alias;
 
 // Re-exported so every `crate::payload::…` import path stays stable across
@@ -444,8 +446,16 @@ fn load_canonical_on_stack(
     // The fast path deserializes straight from the text, so a document that
     // names files in its asset folder takes the DOM path that resolves them.
     let names_files = folder_assets.is_some() && crate::asset_folder::mentions_asset_folder(src);
+    let split = if brackets <= SCHEMA_PARSE_DEPTH
+        && pen_dev_assets.is_none()
+        && src.len() >= parallel_load::PARALLEL_SOURCE_BYTES
+    {
+        source_split::split(src)
+    } else {
+        None
+    };
     if pen_dev_assets.is_none() && !names_files {
-        if let Some(loaded) = fast_load::try_load_preserve(src) {
+        if let Some(loaded) = fast_load::try_load_preserve(src, split.as_ref()) {
             return Ok(CanonicalLoad {
                 loaded,
                 compatibility: CompatibilityReport::default(),
@@ -454,6 +464,9 @@ fn load_canonical_on_stack(
     }
     if brackets > SCHEMA_PARSE_DEPTH {
         return load_canonical_deep(src, pen_dev_assets, folder_assets);
+    }
+    if let Some(loaded) = split.and_then(|split| parallel_load::load(&split, folder_assets)) {
+        return Ok(loaded);
     }
     let mut best_effort_version = None;
     let mut normalized_legacy = false;
