@@ -566,11 +566,11 @@ mod execute_gate_tests;
 #[path = "mcp_live_file_path_tests.rs"]
 mod file_path_tests;
 #[cfg(test)]
-#[path = "mcp_live_nesting_tests.rs"]
-mod nesting_tests;
-#[cfg(test)]
 #[path = "mcp_live_memory_tests.rs"]
 mod memory_tests;
+#[cfg(test)]
+#[path = "mcp_live_nesting_tests.rs"]
+mod nesting_tests;
 #[cfg(test)]
 #[path = "mcp_live_pages_tests.rs"]
 mod pages_tests;

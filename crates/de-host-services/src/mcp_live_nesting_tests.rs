@@ -162,6 +162,7 @@ fn the_deepest_document_survives_a_live_session() {
             script(format!("b10-{}", MAX_NODE_DEPTH - 1)),
         );
         assert_eq!(live.doc, scripted, "{reply}");
+        assert!(reply.contains("nests deeper"), "{reply}");
         assert_eq!(document_depth(&live.doc), MAX_NODE_DEPTH);
 
         // An edit on the canvas, back and forth.
