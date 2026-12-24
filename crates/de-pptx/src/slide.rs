@@ -123,6 +123,8 @@ pub fn build_slide(
         master: master_root,
         default_text: input.default_text,
         targets: HashMap::new(),
+        depth: 0,
+        too_deep: None,
     };
 
     let empty = Relationships::new();
@@ -166,6 +168,10 @@ pub fn build_slide(
     }
     if shows(Some(slide_root)) && shows(layout_root) {
         add_tree(&mut ctx, master_root, master_rels, Scope::Decoration);
+    }
+
+    if let Some(error) = ctx.too_deep {
+        return Err(PptxError::TooDeep(error));
     }
 
     let (width, height) = input.size;

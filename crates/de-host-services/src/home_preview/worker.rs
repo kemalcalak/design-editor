@@ -90,6 +90,7 @@ fn worker() -> &'static Mutex<Sender<Job>> {
         let (tx, rx) = mpsc::channel::<Job>();
         let spawned = std::thread::Builder::new()
             .name("home-preview".into())
+            .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
             .spawn(move || run(rx));
         if let Err(error) = spawned {
             eprintln!("[home-preview] worker: {error}");

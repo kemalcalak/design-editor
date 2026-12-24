@@ -93,7 +93,15 @@ pub(super) fn compute_root_scale(root_attrs: &[(String, String)]) -> (f64, Style
 /// `parse_svg_elements`. Each opening tag pairs with its matching
 /// `</tag>` so `<g>` children land under the right parent. Skip
 /// tags (`defs` / `style` / …) are filtered out before recursion.
+/// Empty when the markup nests deeper than a document may (#464).
 pub(super) fn parse_svg_tree(body: &str) -> Vec<SvgTree> {
+    parse_svg_level(body, 1).unwrap_or_default()
+}
+
+/// `None` when `level` or a level below it does not fit a document whose
+/// root group wraps the import.
+fn parse_svg_level(body: &str, level: usize) -> Option<Vec<SvgTree>> {
+    crate::nesting_depth::check_node_depth(level + 1).ok()?;
     let bytes = body.as_bytes();
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -155,7 +163,7 @@ pub(super) fn parse_svg_tree(body: &str) -> Vec<SvgTree> {
         out.push(SvgTree {
             tag: tag_lower,
             attrs,
-            children: parse_svg_tree(inner_body),
+            children: parse_svg_level(inner_body, level + 1)?,
         });
         // Advance past the close tag itself.
         i = match body[body_end..].find('>') {
@@ -163,7 +171,7 @@ pub(super) fn parse_svg_tree(body: &str) -> Vec<SvgTree> {
             None => body.len(),
         };
     }
-    out
+    Some(out)
 }
 
 /// Index just past the `</tag>` that closes the given open tag at

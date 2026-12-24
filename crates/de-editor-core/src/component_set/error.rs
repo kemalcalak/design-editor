@@ -46,6 +46,8 @@ pub enum VariantError {
     IdsExhausted,
     /// A master sits inside another component; it cannot move into a set.
     NestedMaster(String),
+    /// The set would nest its masters deeper than a document may.
+    TooDeep(crate::nesting_depth::NestingDepthError),
 }
 
 impl fmt::Display for VariantError {
@@ -89,6 +91,7 @@ impl fmt::Display for VariantError {
             Self::LastValue { axis } => write!(f, "axis {axis} must keep at least one value"),
             Self::IdTaken(id) => write!(f, "id {id} is already used in the document"),
             Self::IdsExhausted => f.write_str("the document has no free node ids left"),
+            Self::TooDeep(error) => error.fmt(f),
             Self::NestedMaster(id) => write!(
                 f,
                 "component {id} sits inside another component and cannot move into a set"

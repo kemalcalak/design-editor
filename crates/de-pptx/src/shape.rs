@@ -4,6 +4,7 @@
 //! graphic frames and placeholders for what cannot be expressed live in
 //! [`crate::frame`].
 
+use de_util::nesting_depth::check_node_depth;
 use roxmltree::Node;
 use serde_json::{json, Map, Value};
 
@@ -89,7 +90,23 @@ fn record_target(ctx: &mut Ctx<'_, '_, '_>, el: Node<'_, '_>, node: &Value, orig
     });
 }
 
+/// Node levels one shape needs around its groups: the slide's board, and a
+/// table's frame, rows and cell texts.
+const SHAPE_LEVELS: usize = 4;
+
 fn convert(ctx: &mut Ctx<'_, '_, '_>, walk: &Walk<'_>, el: Node<'_, '_>) -> Option<Value> {
+    // Groups recurse through here, so this is where a file stops them.
+    if let Err(error) = check_node_depth(ctx.depth + 1 + SHAPE_LEVELS) {
+        ctx.too_deep = Some(error);
+        return None;
+    }
+    ctx.depth += 1;
+    let node = convert_kind(ctx, walk, el);
+    ctx.depth -= 1;
+    node
+}
+
+fn convert_kind(ctx: &mut Ctx<'_, '_, '_>, walk: &Walk<'_>, el: Node<'_, '_>) -> Option<Value> {
     match el.tag_name().name() {
         "sp" | "cxnSp" => shape(ctx, walk, el),
         "grpSp" => group(ctx, walk, el),

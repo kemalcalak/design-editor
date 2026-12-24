@@ -6,6 +6,7 @@
 //! namespaces share a local name (`p:txBody` vs `a:txBody` never appear in
 //! the same parent) do not collide.
 
+use de_util::nesting_depth::{NestingDepthError, MAX_NODE_DEPTH};
 use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::error::PptxError;
@@ -13,7 +14,15 @@ use crate::error::PptxError;
 /// Relationship-id attribute namespace (`r:embed`, `r:id`, `r:link`).
 pub const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+/// Elements a part may nest. The XML parser recurses per element, so this is
+/// checked before it runs (#464). A group is one element level, or three
+/// inside `mc:AlternateContent`; the rest is room for what a shape holds.
+const MAX_XML_DEPTH: usize = 2 * MAX_NODE_DEPTH;
+
 pub fn parse<'a>(src: &'a str, part: &str) -> Result<Document<'a>, PptxError> {
+    if element_depth(src) > MAX_XML_DEPTH {
+        return Err(PptxError::TooDeep(NestingDepthError));
+    }
     let options = ParsingOptions {
         allow_dtd: false,
         ..ParsingOptions::default()
@@ -21,6 +30,52 @@ pub fn parse<'a>(src: &'a str, part: &str) -> Result<Document<'a>, PptxError> {
     Document::parse_with_options(src, options).map_err(|e| PptxError::Xml {
         part: part.to_string(),
         detail: e.to_string(),
+    })
+}
+
+/// Deepest element nesting in `src`, without recursing. Malformed markup
+/// gets some answer; rejecting it is the parser's job.
+fn element_depth(src: &str) -> usize {
+    let (mut depth, mut deepest) = (0usize, 0);
+    let mut rest = src;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at..];
+        let end = if rest.starts_with("<!--") {
+            rest.find("-->")
+        } else if rest.starts_with("<![CDATA[") {
+            rest.find("]]>")
+        } else if rest.starts_with("<?") {
+            rest.find("?>")
+        } else {
+            let end = tag_end(rest);
+            if rest.starts_with("</") {
+                depth = depth.saturating_sub(1);
+            } else if !rest.starts_with("<!") {
+                deepest = deepest.max(depth + 1);
+                if end.is_some_and(|end| !rest[..end].ends_with('/')) {
+                    depth += 1;
+                }
+            }
+            end
+        };
+        let Some(end) = end else { break };
+        rest = &rest[end..];
+    }
+    deepest
+}
+
+/// Index of the `>` that closes the tag `src` starts with; one inside a
+/// quoted attribute value does not.
+fn tag_end(src: &str) -> Option<usize> {
+    let mut quote = None;
+    src.bytes().position(|byte| {
+        match quote {
+            Some(open) if byte == open => quote = None,
+            None if byte == b'"' || byte == b'\'' => quote = Some(byte),
+            None => return byte == b'>',
+            Some(_) => {}
+        }
+        false
     })
 }
 
@@ -91,4 +146,42 @@ pub fn anim_attribute(behaviour: Node<'_, '_>) -> String {
         .unwrap_or("")
         .trim()
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn element_depth_counts_open_elements_only() {
+        assert_eq!(element_depth(""), 0);
+        assert_eq!(element_depth("<?xml version='1.0'?><a/>"), 1);
+        assert_eq!(element_depth("<a><b/><b></b><b><c/></b></a>"), 3);
+        assert_eq!(element_depth(r#"<a t="/>" u='>'><b v="<"/></a>"#), 2);
+        assert_eq!(
+            element_depth("<a><!-- <x><y> --><![CDATA[<x><y>]]><b/></a>"),
+            2
+        );
+        assert_eq!(element_depth("<a><b"), 2);
+    }
+
+    /// The deepest accepted part parses on the desktop's main thread.
+    #[test]
+    fn a_part_at_the_limit_parses_and_a_deeper_one_is_refused() {
+        let nested = |depth: usize| "<a>".repeat(depth) + &"</a>".repeat(depth);
+        std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || {
+                assert!(parse(&nested(MAX_XML_DEPTH), "part").is_ok());
+                for depth in [MAX_XML_DEPTH + 1, 200_000] {
+                    assert_eq!(
+                        parse(&nested(depth), "part").map(|_| ()),
+                        Err(PptxError::TooDeep(NestingDepthError))
+                    );
+                }
+            })
+            .expect("spawn")
+            .join()
+            .expect("must not overflow the stack");
+    }
 }

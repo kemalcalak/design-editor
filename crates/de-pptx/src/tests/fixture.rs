@@ -505,10 +505,44 @@ fn presentation() -> String {
 
 /// The fixture deck as `.pptx` bytes.
 pub fn deck() -> Vec<u8> {
+    zip_parts(&deck_parts())
+}
+
+/// The fixture deck whose third slide holds one shape inside `groups`
+/// nested groups.
+pub fn grouped_deck(groups: usize) -> Vec<u8> {
+    let open = "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"7\" name=\"Nest\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\
+<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"952500\" cy=\"952500\"/>\
+<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"952500\" cy=\"952500\"/></a:xfrm></p:grpSpPr>";
+    let shape = sp(
+        8,
+        "Leaf",
+        &format!(
+            "{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>",
+            xfrm(0, 0, 952_500, 952_500)
+        ),
+        "",
+    );
+    let shapes = format!(
+        "{}{shape}{}",
+        open.repeat(groups),
+        "</p:grpSp>".repeat(groups)
+    );
+    let slide = format!("<p:sld {}><p:cSld>{}</p:cSld></p:sld>", ns(), tree(&shapes));
+    let mut parts = deck_parts();
+    for (name, bytes) in &mut parts {
+        if name == "ppt/slides/slide3.xml" {
+            *bytes = slide.clone().into_bytes();
+        }
+    }
+    zip_parts(&parts)
+}
+
+fn deck_parts() -> Vec<(String, Vec<u8>)> {
     let png = base64::engine::general_purpose::STANDARD
         .decode(PNG_B64)
         .expect("png");
-    let parts: Vec<(String, Vec<u8>)> = vec![
+    vec![
         ("[Content_Types].xml".into(), b"<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>".to_vec()),
         ("_rels/.rels".into(), rels(&[("rId1", "officeDocument", "ppt/presentation.xml")]).into_bytes()),
         ("ppt/presentation.xml".into(), presentation().into_bytes()),
@@ -554,8 +588,7 @@ pub fn deck() -> Vec<u8> {
         ("ppt/notesSlides/notesSlide1.xml".into(), notes1().into_bytes()),
         ("ppt/media/image1.png".into(), png),
         ("ppt/media/clip.mp4".into(), vec![0; 64]),
-    ];
-    zip_parts(&parts)
+    ]
 }
 
 pub fn zip_parts(parts: &[(String, Vec<u8>)]) -> Vec<u8> {

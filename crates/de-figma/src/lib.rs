@@ -561,6 +561,8 @@ pub enum FigParseError {
     Binary(String),
     /// A prepared file was asked to convert a page it does not have.
     PageOutOfBounds { index: usize, page_count: usize },
+    /// The converted layers nest deeper than a document may.
+    TooDeep(de_editor_core::nesting_depth::NestingDepthError),
 }
 
 impl std::fmt::Display for FigParseError {
@@ -568,6 +570,7 @@ impl std::fmt::Display for FigParseError {
         match self {
             FigParseError::UnknownFormat => write!(f, "unrecognised .fig format"),
             FigParseError::Binary(e) => write!(f, "{e}"),
+            FigParseError::TooDeep(error) => error.fmt(f),
             FigParseError::PageOutOfBounds { index, page_count } => {
                 write!(
                     f,
