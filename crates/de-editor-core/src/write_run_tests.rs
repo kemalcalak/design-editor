@@ -315,3 +315,63 @@ fn random_programs_find_the_parents_a_search_finds() {
         }
     }
 }
+
+/// The remembered parent stands at the level a search finds, so the nesting
+/// limit (#464) refuses the same inserts, also after the parent moved.
+#[test]
+fn a_remembered_parent_keeps_the_nesting_limit() {
+    // Copying a document this deep needs the stack its threads have.
+    std::thread::Builder::new()
+        .stack_size(crate::nesting_depth::DOCUMENT_STACK_BYTES)
+        .spawn(inserts_around_the_nesting_limit)
+        .expect("thread")
+        .join()
+        .expect("no panic");
+}
+
+fn inserts_around_the_nesting_limit() {
+    use crate::nesting_depth::{document_depth, MAX_NODE_DEPTH};
+    let chain = |id: &str, levels: usize| {
+        (0..levels).fold(None, |inner, level| {
+            let children = Vec::from_iter(inner);
+            let id = format!("{id}-{level}");
+            Some(frame(&id, "Level", 0.0, 0.0, 9.0, 9.0, children))
+        })
+    };
+    let add =
+        |id: &str, levels, parent: &str| EditorCommand::InsertAuthoredSubtreePreservingRoots {
+            nodes: Vec::from_iter(chain(id, levels)),
+            parent_id: NodeId::new_opt(parent).unwrap_or(NodeId::NONE),
+            page_id: None,
+        };
+    let mut single = sample();
+    let mut run = sample();
+    run.begin_write_run();
+    let program = [
+        (add("deep", MAX_NODE_DEPTH - 1, ""), true),
+        (add("a", 1, "deep-0"), true),
+        (add("b", 2, "deep-0"), false),
+        (add("c", 1, "deep-0"), true),
+        (add("d", 1, "a-0"), false),
+        (add("e", 3, "deep-2"), true),
+        (add("f", 4, "deep-2"), false),
+        (add("g", MAX_NODE_DEPTH + 1, ""), false),
+        (
+            EditorCommand::MoveNode {
+                node_id: NodeId::new("deep-2"),
+                target_parent: NodeId::NONE,
+                page_id: None,
+                index: None,
+            },
+            true,
+        ),
+        (add("h", 4, "deep-2"), true),
+        (add("i", MAX_NODE_DEPTH, "deep-2"), false),
+    ];
+    for (step, (cmd, lands)) in program.into_iter().enumerate() {
+        assert_eq!(single.apply(cmd.clone()), lands, "step {step}");
+        assert_eq!(run.apply(cmd), lands, "step {step}");
+        assert_eq!(single.doc, run.doc, "step {step}");
+        assert!(document_depth(&run.doc) <= MAX_NODE_DEPTH, "step {step}");
+    }
+}

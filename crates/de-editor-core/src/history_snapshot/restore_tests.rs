@@ -123,3 +123,69 @@ fn a_node_shared_twice_is_moved_once_and_cloned_once() {
     let restored = wanted.materialize_reusing(live.clone(), &shared);
     assert_eq!(restored, live);
 }
+
+/// Enough boards that a step changing all of them copies on workers.
+fn many_boards() -> EditorState {
+    let mut state = paged_state();
+    *page_nodes(&mut state, 0) = (0..90).map(|b| board(&format!("many{b}"))).collect();
+    state
+}
+
+fn rename_all(state: &mut EditorState, name: &str) {
+    for page in 0..2 {
+        for node in page_nodes(state, page) {
+            node.base_mut().name = Some(name.into());
+        }
+    }
+}
+
+#[test]
+fn a_step_that_changed_every_board_round_trips() {
+    let mut state = many_boards();
+    let before = state.doc.clone();
+    state.commit_history();
+    rename_all(&mut state, "All");
+    // One untouched board between copied ones keeps its place.
+    page_nodes(&mut state, 0)[40] = before.pages.as_ref().expect("pages")[0].children[40].clone();
+    page_nodes(&mut state, 0).swap(3, 70);
+    let after = state.doc.clone();
+    let kept = child_ptr(&page_nodes(&mut state, 0)[40]);
+    for _ in 0..2 {
+        assert!(state.undo());
+        assert_eq!(state.doc, before);
+        assert!(state.redo());
+        assert_eq!(state.doc, after);
+    }
+    assert_eq!(child_ptr(&page_nodes(&mut state, 0)[40]), kept);
+}
+
+#[test]
+fn every_step_at_the_history_cap_restores_its_document() {
+    let mut state = many_boards();
+    let mut docs = vec![state.doc.clone()];
+    for step in 0..crate::HISTORY_CAP + 5 {
+        state.commit_history();
+        let name = format!("Step {step}");
+        match step % 25 {
+            0 => rename_all(&mut state, &name),
+            1 => page_nodes(&mut state, 0).rotate_left(7),
+            2 => page_nodes(&mut state, 1).push(board(&name)),
+            _ => page_nodes(&mut state, 0)[step % 90].base_mut().name = Some(name),
+        }
+        docs.push(state.doc.clone());
+    }
+    assert_eq!(state.history.past.len(), crate::HISTORY_CAP);
+    // The oldest five steps were dropped.
+    let docs = &docs[5..];
+    for want in docs.iter().rev().skip(1) {
+        assert!(state.undo());
+        assert!(state.doc == *want);
+    }
+    assert!(!state.undo());
+    assert_eq!(state.history.future.len(), crate::HISTORY_CAP);
+    for want in &docs[1..] {
+        assert!(state.redo());
+        assert!(state.doc == *want);
+    }
+    assert!(!state.redo());
+}

@@ -187,3 +187,14 @@ pub fn busy_error_response(
         super::json_escape(reason),
     ))
 }
+
+/// JSON-RPC error for a write the editor has started and not finished
+/// (#503). Unlike [`busy_error_response`] it carries no retry hint: sending
+/// the write again could apply it twice.
+pub fn write_pending_error_response(line: &str, message: &str) -> Option<String> {
+    let id = sniff_id_raw(line.trim())?;
+    Some(format!(
+        r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32000,"message":"{}","data":{{"reason":"write-in-progress"}}}}}}"#,
+        super::json_escape(message),
+    ))
+}

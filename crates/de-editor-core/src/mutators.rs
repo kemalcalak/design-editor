@@ -589,7 +589,10 @@ impl EditorState {
         // make `prepend_into` bounce the payload (`Err`) AFTER the node was
         // already removed, silently dropping it from the document.
         let parent_accepts = find_node(children, &parent).is_some_and(PenNodeExt::is_container);
-        if walkers::descendant_contains(source_ref, &parent) || !parent_accepts {
+        if walkers::descendant_contains(source_ref, &parent)
+            || !parent_accepts
+            || !self.fits_under(Some(&parent), std::slice::from_ref(source_ref))
+        {
             return false;
         }
         let children = self.active_children_mut();
@@ -613,7 +616,10 @@ impl EditorState {
         if walkers::descendant_contains(source_ref, &anchor) {
             return false;
         }
-        if !walkers::contains_node(children, &anchor) {
+        let Some((parent, _)) = walkers::find_parent_and_index(children, &anchor) else {
+            return false;
+        };
+        if !self.fits_under(parent.as_ref(), std::slice::from_ref(source_ref)) {
             return false;
         }
         let children = self.active_children_mut();

@@ -163,6 +163,9 @@ impl EditorState {
         else {
             return false;
         };
+        if !self.fits_in_place_of(instance_id, &updated) {
+            return false;
+        }
         let Some(slot) = find_node_mut(self.active_children_mut(), instance_id) else {
             return false;
         };

@@ -102,6 +102,9 @@ impl EditorState {
             // Nothing selected (or stale id): top-level append.
             None => (None, None),
         };
+        if !self.fits_under(parent.as_ref(), &originals) {
+            return Ok(Vec::new());
+        }
         let mut new_ids: Vec<NodeId> = Vec::with_capacity(originals.len());
         for original in &originals {
             // TS quirk ported verbatim (use-clipboard-shortcuts.ts:

@@ -227,12 +227,20 @@ impl DesktopApp {
         // IO and no loop, so it always returns. The epoch guard below (not a
         // thread signal) is what discards a stale result; a dropped `rx` just
         // makes the send a no-op.
-        std::thread::spawn(move || {
-            let nodes = de_figma::extract_figma_clipboard_data(&html)
-                .map(|data| de_figma::figma_clipboard_to_nodes(&data.buffer, Some(&html)).nodes)
-                .unwrap_or_default();
-            let _ = tx.send(nodes);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("de-figma-paste".into())
+            .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
+            .spawn(move || {
+                let nodes = de_figma::extract_figma_clipboard_data(&html)
+                    .map(|data| de_figma::figma_clipboard_to_nodes(&data.buffer, Some(&html)).nodes)
+                    .unwrap_or_default();
+                let _ = tx.send(nodes);
+            });
+        if let Err(error) = spawned {
+            // The sender went with the closure, so the paste ends as an
+            // empty decode.
+            eprintln!("[paste] could not start the decode worker: {error}");
+        }
         // Capture the document epoch so a decode that finishes after
         // the user opens / creates / imports another document is
         // dropped instead of landing in the wrong document.
@@ -281,11 +289,19 @@ impl DesktopApp {
         let (tx, rx) = std::sync::mpsc::channel();
         // Detached one-shot; same contract as `try_figma_clipboard_paste` — a
         // self-terminating CPU decode, staleness handled by the epoch guard.
-        std::thread::spawn(move || {
-            let result = de_html::import_html(&html, &de_html::HtmlImportOptions::default());
-            // TYPED diagnostics travel: the overlay localizes each row.
-            let _ = tx.send((result.nodes, result.diagnostics));
-        });
+        let spawned = std::thread::Builder::new()
+            .name("de-html-paste".into())
+            .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
+            .spawn(move || {
+                let result = de_html::import_html(&html, &de_html::HtmlImportOptions::default());
+                // TYPED diagnostics travel: the overlay localizes each row.
+                let _ = tx.send((result.nodes, result.diagnostics));
+            });
+        if let Err(error) = spawned {
+            // The sender went with the closure, so the paste ends as an
+            // empty decode.
+            eprintln!("[paste] could not start the decode worker: {error}");
+        }
         // Epoch-guard the decode (see `try_figma_clipboard_paste`).
         self.pending_html_paste = Some((self.host.document_epoch(), rx));
         // Consumed — the paste lands asynchronously (or decodes to

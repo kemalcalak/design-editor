@@ -289,7 +289,12 @@ impl ProgramCtx {
         // One line after another on a simulation whose undo nobody reads.
         self.sim.begin_write_run();
         if !self.sim.apply(cmd.clone()) {
-            return Err(ProgramError::ApplyRejected(failure.to_string()));
+            // `failure` guesses a wrong target; too deep is another problem.
+            let reason = match self.sim.nesting_refusal(&cmd) {
+                Some(too_deep) => too_deep.to_string(),
+                None => failure.to_string(),
+            };
+            return Err(ProgramError::ApplyRejected(reason));
         }
         self.commands.push(cmd);
         Ok(())

@@ -77,6 +77,13 @@ impl EditorState {
             Err(ConvertError::IdAllocation(error)) => return Err(error),
             Err(_) => return Ok(None),
         };
+        if !plan
+            .converted
+            .iter()
+            .all(|member| self.fits_in_place_of(&member.id, &member.instance))
+        {
+            return Ok(None);
+        }
         let snap = self.snapshot_for_history();
         for member in &plan.converted {
             let mut replacement = Some(member.instance.clone());

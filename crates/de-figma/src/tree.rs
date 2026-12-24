@@ -7,8 +7,10 @@ use crate::kiwi::FigValue;
 use std::collections::{HashMap, HashSet};
 
 /// Recursion ceiling for `materialize` — guards a malformed file with
-/// a cyclic parent chain.
-const MAX_TREE_DEPTH: u32 = 1024;
+/// a cyclic parent chain, and the converters that recurse over the tree.
+/// Well past the nesting limit of a document, so a tree cut here is still
+/// too deep and its import is refused rather than silently shortened (#464).
+const MAX_TREE_DEPTH: u32 = 2 * de_editor_core::nesting_depth::MAX_NODE_DEPTH as u32;
 
 /// One node of the built document tree — a decoded node change plus
 /// its ordered children.

@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -44,13 +45,11 @@ impl EditorState {
                 )
             })
             .flatten();
+        // Accept any container (matches `cmd_insert_subtree`), including an
+        // empty one whose `children` is still `None` — the insert below
+        // initializes it via `children_mut()` (`get_or_insert_with`).
         let mut parent_path = None;
         if parent_id.is_real() {
-            // Accept any container (matches `cmd_insert_subtree`), including an
-            // empty one whose `children` is still `None` — the insert below
-            // initializes it via `children_mut()` (`get_or_insert_with`). Using
-            // `children().is_some()` here would wrongly REJECT a valid insert
-            // under an empty Frame/Group.
             let Some(path) = self.parent_path(parent_id) else {
                 return false;
             };
@@ -58,6 +57,11 @@ impl EditorState {
                 Some(parent) if parent.is_container() => parent_path = Some(path),
                 _ => return false,
             }
+        }
+        // The path holds one index per level down to the parent (#464).
+        let level = parent_path.as_ref().map_or(0, Vec::len);
+        if check_node_depth(level + forest_depth(&nodes)).is_err() {
+            return false;
         }
 
         let mut incoming = HashSet::new();

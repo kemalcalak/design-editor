@@ -37,6 +37,7 @@ mod legacy_payload_repair;
 mod library;
 pub mod library_files;
 mod library_files_error;
+mod load_error;
 // Only the real-shaper (`skia-measure`) build benefits from caching; the
 // estimate backend is already cheap, so the module is gated to avoid dead code
 // under the CanvasKit (no-skia-measure) web build.
@@ -140,6 +141,7 @@ pub use library_files::{
     links_for_document, read_library_content, rebase_library_links, resolve_library_path,
     sync_libraries, LibraryReadError,
 };
+pub use load_error::DocumentLoadError;
 pub use payload::{
     load_canonical, normalize_video_alias, write_normalized_source_with_current_schema, DocPayload,
     NodePayload, NormalizedWriteError, PagePayload, StrokePayload,

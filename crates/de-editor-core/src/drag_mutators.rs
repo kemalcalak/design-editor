@@ -375,7 +375,9 @@ impl EditorState {
                     let Some(parent) = walkers::find_node(children, parent_id) else {
                         return false;
                     };
-                    if parent.children().is_none() {
+                    if parent.children().is_none()
+                        || !self.fits_under(Some(parent_id), std::slice::from_ref(source))
+                    {
                         return false;
                     }
                     (

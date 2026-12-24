@@ -157,6 +157,7 @@ pub(crate) fn spawn_approved(
     let worker_tx = tx.clone();
     let spawned = thread::Builder::new()
         .name("de-figma-import".into())
+        .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
         .spawn(move || {
             let Some(_permit) = worker_cancellation.worker_permit() else {
                 return;
@@ -278,6 +279,7 @@ fn conversion_receiver(
     let worker_tx = tx.clone();
     let spawned = thread::Builder::new()
         .name("de-figma-convert".into())
+        .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
         .spawn(move || {
             let Some(_permit) = cancellation.worker_permit() else {
                 return;

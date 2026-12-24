@@ -99,16 +99,15 @@ pub fn reorder_target_index(from: usize, slot: usize) -> Option<usize> {
 /// the boards stay exactly where they are on the canvas and only the page
 /// sequence — which is what presenting and exporting read — changes.
 ///
-/// The snapshot is taken first and dropped again if the move is refused,
-/// so a rejected reorder leaves no empty entry on the undo stack for the
-/// user to step through.
+/// The snapshot is taken first and recorded only once the move is accepted,
+/// so a rejected reorder leaves the undo and redo stacks alone.
 pub fn apply_reorder(state: &mut EditorState, board_id: &str, to: usize) -> bool {
-    state.commit_history();
-    if state.apply(reorder_command(board_id, to)) {
-        return true;
+    let before = state.snapshot_for_history();
+    let moved = state.apply(reorder_command(board_id, to));
+    if moved {
+        state.history_push_past(before);
     }
-    state.history.past.pop_back();
-    false
+    moved
 }
 
 /// The `EditorCommand` a deck reorder issues. Public so the reorder can be

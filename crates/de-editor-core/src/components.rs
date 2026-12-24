@@ -560,6 +560,9 @@ impl EditorState {
                 else {
                     return Ok(None);
                 };
+                if !self.fits_in_place_of(node_id, &detached) {
+                    return Ok(None);
+                }
                 let snap = self.snapshot_for_history();
                 if !replace_node_in_children(self.active_children_mut(), node_id, detached) {
                     return Ok(None);

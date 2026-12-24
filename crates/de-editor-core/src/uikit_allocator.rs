@@ -161,6 +161,9 @@ impl EditorState {
         if let PenNode::Frame(frame) = &mut clone {
             frame.reusable = None;
         }
+        if !self.fits_under(Some(parent_id), std::slice::from_ref(&clone)) {
+            return Ok(None);
+        }
         let new_id = NodeId::new(clone.base().id.clone());
         let snap = self.snapshot_for_history();
 

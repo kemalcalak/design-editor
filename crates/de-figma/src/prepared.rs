@@ -12,6 +12,7 @@ use crate::node_mapper::{
 };
 use crate::tree::{build_tree_owned, guid_to_string, is_user_page, TreeNode};
 use crate::{detect_kind, FigFileKind, FigImport, FigParseError};
+use de_editor_core::nesting_depth::check_document;
 use std::collections::HashMap;
 
 /// A decoded and indexed `.fig` file awaiting page conversion.
@@ -109,7 +110,7 @@ impl PreparedFig {
         // before image transforms/base64 can allocate another large
         // document-sized payload.
         drop(tree);
-        Ok(resolve_images(result, image_files, image_transform))
+        resolve_images(result, image_files, image_transform)
     }
 
     /// Convert every user-visible page without a host image transform.
@@ -139,7 +140,7 @@ impl PreparedFig {
             }
             None => empty_import_result(&file_name, "No document root found", blobs),
         };
-        Ok(resolve_images(result, image_files, image_transform))
+        resolve_images(result, image_files, image_transform)
     }
 }
 
@@ -159,14 +160,15 @@ fn resolve_images(
     result: FigmaImportResult,
     image_files: HashMap<String, Vec<u8>>,
     image_transform: Option<&ImageTransform<'_>>,
-) -> FigImport {
+) -> Result<FigImport, FigParseError> {
     let FigmaImportResult {
         mut document,
         warnings,
         image_blobs,
     } = result;
+    check_document(&document).map_err(FigParseError::TooDeep)?;
     resolve_image_blobs_owned_with(&mut document, image_blobs, image_files, image_transform);
-    FigImport { document, warnings }
+    Ok(FigImport { document, warnings })
 }
 
 #[cfg(test)]
@@ -252,5 +254,41 @@ mod tests {
                 page_count: 2
             }
         ));
+    }
+
+    /// Layers past the document limit refuse the import (#464).
+    #[test]
+    fn layers_nested_too_deep_refuse_the_file() {
+        use de_editor_core::nesting_depth::{NestingDepthError, MAX_NODE_DEPTH};
+        let import = |frames: u32| {
+            let mut node_changes = vec![
+                node(1, "DOCUMENT", "Doc", None),
+                node(2, "CANVAS", "Page", Some(1)),
+            ];
+            node_changes.extend((3..3 + frames).map(|id| node(id, "FRAME", "F", Some(id - 1))));
+            let decoded = FigmaDecodedFile {
+                node_changes,
+                blobs: Vec::new(),
+                image_files: HashMap::new(),
+            };
+            let depths = std::thread::Builder::new()
+                // The desktop runs its import workers on this much.
+                .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
+                .spawn(move || {
+                    PreparedFig::from_decoded(decoded, "Deep", FigLayoutMode::Preserve)
+                        .into_all_pages()
+                        .map(|i| de_editor_core::nesting_depth::document_depth(&i.document))
+                })
+                .expect("spawn");
+            depths.join().expect("must not overflow the stack")
+        };
+        let limit = MAX_NODE_DEPTH as u32;
+        assert_eq!(import(limit), Ok(MAX_NODE_DEPTH));
+        for frames in [limit + 1, 3_000] {
+            assert_eq!(
+                import(frames),
+                Err(FigParseError::TooDeep(NestingDepthError))
+            );
+        }
     }
 }

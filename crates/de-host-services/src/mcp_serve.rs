@@ -643,6 +643,8 @@ mod import_pptx_tool_tests;
 #[cfg(test)]
 mod kit_insert_tools_tests;
 #[cfg(test)]
+mod nesting_limit_tests;
+#[cfg(test)]
 mod pen_dev_alias_tests;
 #[cfg(test)]
 mod root_placement_tests;

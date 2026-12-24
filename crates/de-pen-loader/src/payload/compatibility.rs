@@ -167,7 +167,9 @@ mod tests {
         .expect("future schema major must fail");
         assert!(matches!(
             error,
-            jian_ops_schema::OpsSchemaError::UnsupportedFormatVersion { .. }
+            crate::DocumentLoadError::Schema(
+                jian_ops_schema::OpsSchemaError::UnsupportedFormatVersion { .. }
+            )
         ));
     }
 
@@ -190,7 +192,9 @@ mod tests {
             .expect("deep future schema major must fail");
         assert!(matches!(
             error,
-            jian_ops_schema::OpsSchemaError::UnsupportedFormatVersion { .. }
+            crate::DocumentLoadError::Schema(
+                jian_ops_schema::OpsSchemaError::UnsupportedFormatVersion { .. }
+            )
         ));
     }
 

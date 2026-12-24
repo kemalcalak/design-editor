@@ -223,6 +223,10 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
             "503 Service Unavailable",
             crate::mcp_serve::rest_error_body(&busy.to_string()),
         ),
+        Err(e @ McpLiveError::WritePending { .. }) => (
+            "504 Gateway Timeout",
+            crate::mcp_serve::rest_error_body(&e.to_string()),
+        ),
         Err(e) => return Err(e),
     };
     // Written with the lock released, like the JSON-RPC path.
@@ -240,24 +244,15 @@ fn import_locked(
 ) -> Result<String, McpLiveError> {
     let _guard = shared.lock_state("web snapshot import")?;
     let (mut state, _) = request_shared_snapshot(req_tx, wake_ui, shared)?;
-    Ok(crate::mcp_serve::process_message_with_remote_applier(
+    let mut writes = RemoteWrites::new(req_tx, wake_ui, shared);
+    let response = crate::mcp_serve::process_message_with_remote_applier(
         &mut state,
         call,
-        |tool_name, write| match request_apply(
-            req_tx,
-            wake_ui,
-            tool_name.to_string(),
-            write.command.clone(),
-            unplaced_write(write),
-        ) {
-            Ok(ack) => ack.applied,
-            Err(e) => {
-                eprintln!("design-editor mcp: snapshot ingest apply failed: {e}");
-                false
-            }
-        },
+        |tool_name, write| writes.apply(tool_name, write.command, unplaced_write(write)),
     )?
-    .unwrap_or_default())
+    .unwrap_or_default();
+    writes.finish()?;
+    Ok(response)
 }
 
 #[cfg(test)]

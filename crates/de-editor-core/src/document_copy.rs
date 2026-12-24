@@ -38,7 +38,8 @@ pub(crate) fn fill_document(mut skeleton: PenDocument, lists: &[Vec<&PenNode>]) 
     skeleton
 }
 
-fn copy_lists(lists: &[Vec<&PenNode>]) -> Vec<Vec<PenNode>> {
+/// Copies of `lists`, on several cores once there are enough nodes.
+pub(crate) fn copy_lists(lists: &[Vec<&PenNode>]) -> Vec<Vec<PenNode>> {
     let nodes: Vec<&PenNode> = lists.iter().flatten().copied().collect();
     let mut copies = on_workers(nodes.len() >= PARALLEL_ROOTS, nodes, PenNode::clone).into_iter();
     lists

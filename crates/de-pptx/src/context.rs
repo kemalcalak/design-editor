@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use de_util::nesting_depth::NestingDepthError;
 use roxmltree::Node;
 use serde_json::{json, Map, Value};
 
@@ -31,6 +32,11 @@ pub struct Ctx<'a, 'i, 'p> {
     pub default_text: Option<Node<'a, 'i>>,
     /// Slide shapes by `cNvPr id`, for the timing's `spTgt spid`.
     pub targets: HashMap<String, Target>,
+    /// Groups the shape being converted sits in, itself included.
+    pub depth: usize,
+    /// Set when a shape sat too deep for a document (#464): it was left
+    /// out, and the import is refused.
+    pub too_deep: Option<NestingDepthError>,
 }
 
 /// Node ids are `s<slide>` for a board and `s<slide>-<n>` inside it, so
