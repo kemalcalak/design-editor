@@ -11,6 +11,156 @@
 # Write for users: short, plain, no issue numbers or technical terms.
 
 [[note]]
+version = "0.6.5"
+locale = "en-US"
+title = "Large documents, without the wait"
+item = "Editing, selecting, dragging and undoing in very large documents no longer freezes the editor."
+item = "AI agents connected over MCP read and change large documents many times faster, and use far less memory."
+item = "Agent changes to the document you have open now always appear on the canvas, and a slow change is no longer added twice."
+item = "Undo stays correct after a large AI change, even with a long history."
+item = "Also fixed: files with extremely deep nesting no longer crash the editor, images show a soft preview while they load, and more chats report their token use."
+
+[[note]]
+version = "0.6.5"
+locale = "tr"
+title = "Büyük belgelerde beklemek yok"
+item = "Çok büyük belgelerde düzenlemek, seçmek, sürüklemek ve geri almak artık editörü dondurmuyor."
+item = "MCP ile bağlanan yapay zekâ ajanları büyük belgeleri kat kat hızlı okuyup değiştiriyor ve çok daha az bellek kullanıyor."
+item = "Ajanın açık belgende yaptığı değişiklikler artık her zaman tuvalde görünüyor, yavaş süren bir değişiklik iki kez eklenmiyor."
+item = "Büyük bir yapay zekâ değişikliğinden sonra, geçmiş uzun olsa da geri alma doğru çalışıyor."
+item = "Ayrıca düzeltildi: aşırı derin iç içe dosyalar editörü çökertmiyor, görseller yüklenirken yumuşak bir önizleme görünüyor ve daha çok sohbet token kullanımını gösteriyor."
+
+[[note]]
+version = "0.6.5"
+locale = "zh-CN"
+title = "大型文档，无需等待"
+item = "在超大文档中编辑、选择、拖动和撤销时，编辑器不再卡住。"
+item = "通过 MCP 连接的 AI 智能体读取和修改大型文档的速度快了许多倍，占用的内存也少得多。"
+item = "智能体对当前打开文档的修改现在始终显示在画布上，较慢的修改也不会再重复添加。"
+item = "即使历史记录很长，在 AI 大幅修改之后撤销也始终正确。"
+item = "其他修复：嵌套极深的文件不再导致编辑器崩溃，图片加载时显示柔和的预览，更多聊天会显示 token 用量。"
+
+[[note]]
+version = "0.6.5"
+locale = "zh-TW"
+title = "大型文件，無需等待"
+item = "在超大文件中編輯、選取、拖曳和復原時，編輯器不再卡住。"
+item = "透過 MCP 連線的 AI 代理讀取和修改大型文件的速度快了許多倍，佔用的記憶體也少得多。"
+item = "代理對目前開啟文件的修改現在一律會顯示在畫布上，較慢的修改也不會再重複加入。"
+item = "即使歷史記錄很長，在 AI 大幅修改之後復原也始終正確。"
+item = "其他修正：巢狀極深的檔案不再導致編輯器當機，圖片載入時顯示柔和的預覽，更多聊天會顯示 token 用量。"
+
+[[note]]
+version = "0.6.5"
+locale = "ja"
+title = "大きなドキュメントも待たずに"
+item = "とても大きなドキュメントでも、編集、選択、ドラッグ、取り消しでエディターが固まらなくなりました。"
+item = "MCP で接続した AI エージェントが、大きなドキュメントを何倍も速く、ずっと少ないメモリで読み書きします。"
+item = "開いているドキュメントへのエージェントの変更は必ずキャンバスに表示され、時間のかかる変更が二重に追加されることもなくなりました。"
+item = "履歴が長くても、AI の大きな変更のあとの取り消しが正しく動作します。"
+item = "その他の修正: 極端に深い入れ子のファイルでクラッシュしなくなり、画像の読み込み中にぼかしたプレビューを表示し、より多くのチャットでトークン使用量を表示します。"
+
+[[note]]
+version = "0.6.5"
+locale = "ko"
+title = "큰 문서도 기다림 없이"
+item = "아주 큰 문서에서 편집, 선택, 드래그, 실행 취소를 해도 더 이상 편집기가 멈추지 않습니다."
+item = "MCP로 연결된 AI 에이전트가 큰 문서를 몇 배 더 빠르게 읽고 수정하며 메모리도 훨씬 적게 씁니다."
+item = "열려 있는 문서에 대한 에이전트의 변경이 항상 캔버스에 표시되고, 느린 변경이 두 번 추가되지 않습니다."
+item = "기록이 길어도 AI가 크게 변경한 뒤의 실행 취소가 정확합니다."
+item = "기타 수정: 지나치게 깊게 중첩된 파일로 편집기가 종료되지 않고, 이미지를 불러오는 동안 부드러운 미리보기가 보이며, 더 많은 채팅에서 토큰 사용량을 표시합니다."
+
+[[note]]
+version = "0.6.5"
+locale = "fr"
+title = "Les grands documents, sans attendre"
+item = "Modifier, sélectionner, déplacer et annuler dans de très grands documents ne fige plus l'éditeur."
+item = "Les agents IA connectés via MCP lisent et modifient les grands documents bien plus vite, avec beaucoup moins de mémoire."
+item = "Les changements d'un agent dans le document ouvert apparaissent toujours sur le canevas, et un changement lent n'est plus ajouté deux fois."
+item = "L'annulation reste correcte après un gros changement de l'IA, même avec un long historique."
+item = "Aussi corrigé : les fichiers aux imbrications extrêmes ne font plus planter l'éditeur, les images affichent un aperçu flou pendant le chargement et davantage de chats indiquent leurs tokens."
+
+[[note]]
+version = "0.6.5"
+locale = "es"
+title = "Documentos grandes, sin esperas"
+item = "Editar, seleccionar, arrastrar y deshacer en documentos muy grandes ya no congela el editor."
+item = "Los agentes de IA conectados por MCP leen y modifican documentos grandes mucho más rápido y con mucha menos memoria."
+item = "Los cambios de un agente en el documento abierto aparecen siempre en el lienzo, y un cambio lento ya no se añade dos veces."
+item = "Deshacer funciona bien tras un gran cambio de la IA, incluso con un historial largo."
+item = "También corregido: los archivos con anidamiento extremo ya no cierran el editor, las imágenes muestran una vista previa suave al cargar y más chats indican su uso de tokens."
+
+[[note]]
+version = "0.6.5"
+locale = "de"
+title = "Große Dokumente ohne Warten"
+item = "Bearbeiten, Auswählen, Ziehen und Rückgängigmachen in sehr großen Dokumenten friert den Editor nicht mehr ein."
+item = "Über MCP verbundene KI-Agenten lesen und ändern große Dokumente um ein Vielfaches schneller und mit deutlich weniger Speicher."
+item = "Änderungen eines Agenten am geöffneten Dokument erscheinen immer auf der Leinwand, und eine langsame Änderung wird nicht mehr doppelt eingefügt."
+item = "Rückgängig bleibt nach großen KI-Änderungen korrekt, auch bei langem Verlauf."
+item = "Ebenfalls behoben: Extrem tief verschachtelte Dateien bringen den Editor nicht mehr zum Absturz, Bilder zeigen beim Laden eine weiche Vorschau und mehr Chats zeigen ihren Token-Verbrauch."
+
+[[note]]
+version = "0.6.5"
+locale = "pt"
+title = "Documentos grandes, sem espera"
+item = "Editar, selecionar, arrastar e desfazer em documentos muito grandes não trava mais o editor."
+item = "Agentes de IA conectados por MCP leem e alteram documentos grandes muito mais rápido e com bem menos memória."
+item = "As alterações de um agente no documento aberto sempre aparecem na tela, e uma alteração lenta não é mais adicionada duas vezes."
+item = "Desfazer continua correto após uma grande alteração da IA, mesmo com um histórico longo."
+item = "Também corrigido: arquivos com aninhamento extremo não fecham mais o editor, imagens mostram uma prévia suave ao carregar e mais chats informam o uso de tokens."
+
+[[note]]
+version = "0.6.5"
+locale = "ru"
+title = "Большие документы без ожидания"
+item = "Правка, выделение, перетаскивание и отмена в очень больших документах больше не подвешивают редактор."
+item = "ИИ-агенты, подключённые по MCP, читают и меняют большие документы во много раз быстрее и с меньшим расходом памяти."
+item = "Изменения агента в открытом документе всегда видны на холсте, а медленное изменение больше не добавляется дважды."
+item = "Отмена работает верно после крупных изменений ИИ, даже при длинной истории."
+item = "Также исправлено: файлы с очень глубокой вложенностью не роняют редактор, при загрузке изображений видно мягкое превью, а расход токенов показывают больше чатов."
+
+[[note]]
+version = "0.6.5"
+locale = "hi"
+title = "बड़े दस्तावेज़, बिना इंतज़ार"
+item = "बहुत बड़े दस्तावेज़ों में संपादन, चयन, खींचना और पूर्ववत करना अब एडिटर को नहीं रोकता।"
+item = "MCP से जुड़े AI एजेंट बड़े दस्तावेज़ कई गुना तेज़ी से पढ़ते और बदलते हैं, और बहुत कम मेमोरी लेते हैं।"
+item = "खुले दस्तावेज़ में एजेंट के बदलाव अब हमेशा कैनवास पर दिखते हैं, और धीमा बदलाव दो बार नहीं जुड़ता।"
+item = "लंबे इतिहास में भी AI के बड़े बदलाव के बाद पूर्ववत करना सही रहता है।"
+item = "अन्य सुधार: बहुत गहरी नेस्टिंग वाली फ़ाइलें एडिटर को क्रैश नहीं करतीं, लोड होते चित्रों का हल्का पूर्वावलोकन दिखता है, और अधिक चैट टोकन उपयोग बताती हैं।"
+
+[[note]]
+version = "0.6.5"
+locale = "th"
+title = "เอกสารขนาดใหญ่ ไม่ต้องรอ"
+item = "การแก้ไข เลือก ลาก และเลิกทำในเอกสารขนาดใหญ่มากไม่ทำให้โปรแกรมค้างอีกต่อไป"
+item = "เอเจนต์ AI ที่เชื่อมต่อผ่าน MCP อ่านและแก้ไขเอกสารขนาดใหญ่ได้เร็วขึ้นหลายเท่า และใช้หน่วยความจำน้อยลงมาก"
+item = "การแก้ไขของเอเจนต์ในเอกสารที่เปิดอยู่จะแสดงบนแคนวาสเสมอ และการแก้ไขที่ช้าจะไม่ถูกเพิ่มซ้ำ"
+item = "การเลิกทำถูกต้องหลัง AI แก้ไขครั้งใหญ่ แม้มีประวัติยาว"
+item = "แก้ไขเพิ่มเติม: ไฟล์ที่ซ้อนลึกมากไม่ทำให้โปรแกรมปิดตัว รูปภาพแสดงตัวอย่างแบบเบลอขณะโหลด และแชตแสดงการใช้โทเค็นได้มากขึ้น"
+
+[[note]]
+version = "0.6.5"
+locale = "vi"
+title = "Tài liệu lớn, không phải chờ"
+item = "Chỉnh sửa, chọn, kéo và hoàn tác trong tài liệu rất lớn không còn làm treo trình chỉnh sửa."
+item = "Tác nhân AI kết nối qua MCP đọc và thay đổi tài liệu lớn nhanh hơn nhiều lần và dùng ít bộ nhớ hơn hẳn."
+item = "Thay đổi của tác nhân trong tài liệu đang mở luôn hiện trên canvas, và một thay đổi chậm không còn bị thêm hai lần."
+item = "Hoàn tác vẫn đúng sau một thay đổi lớn của AI, kể cả khi lịch sử dài."
+item = "Cũng đã sửa: tệp lồng nhau quá sâu không còn làm sập trình chỉnh sửa, ảnh hiện bản xem trước mờ khi đang tải, và nhiều cuộc trò chuyện hơn hiển thị lượng token."
+
+[[note]]
+version = "0.6.5"
+locale = "id"
+title = "Dokumen besar, tanpa menunggu"
+item = "Mengedit, memilih, menyeret, dan mengurungkan di dokumen yang sangat besar tidak lagi membuat editor macet."
+item = "Agen AI yang terhubung lewat MCP membaca dan mengubah dokumen besar berkali-kali lebih cepat dengan memori jauh lebih sedikit."
+item = "Perubahan agen pada dokumen yang terbuka selalu tampil di kanvas, dan perubahan yang lambat tidak lagi ditambahkan dua kali."
+item = "Urungkan tetap benar setelah perubahan besar dari AI, bahkan dengan riwayat panjang."
+item = "Juga diperbaiki: file dengan susunan sangat dalam tidak lagi membuat editor berhenti, gambar menampilkan pratinjau lembut saat dimuat, dan lebih banyak chat menampilkan pemakaian token."
+
+[[note]]
 version = "0.6.4"
 locale = "en-US"
 title = "Pen-style strokes, richer AI chat, safer memory"
