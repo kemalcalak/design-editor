@@ -48,7 +48,8 @@ unsafe impl GlobalAlloc for Counting {
             if new_size >= layout.size() {
                 grew(new_size - layout.size());
             } else {
-                LIVE.0.fetch_sub(layout.size() - new_size, Ordering::Relaxed);
+                LIVE.0
+                    .fetch_sub(layout.size() - new_size, Ordering::Relaxed);
             }
         }
         new
