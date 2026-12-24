@@ -127,3 +127,53 @@ fn bad_arguments_are_refused() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The files hold the format that was asked for, not just its name (#522).
+#[test]
+fn every_accepted_frame_format_writes_that_format() {
+    let formats: [(&str, &[u8]); 4] = [
+        ("png", b"\x89PNG\r\n\x1a\n"),
+        ("jpeg", b"\xFF\xD8\xFF"),
+        ("jpg", b"\xFF\xD8\xFF"),
+        ("svg", b"<"),
+    ];
+    for (format, magic) in formats {
+        let dir = temp_dir(&format!("format-{format}"));
+        let reply = call("export_frames", json!({"outputDir": dir, "format": format}));
+        assert_eq!(reply["failed"], json!([]), "{format}: {reply}");
+        let written = reply["written"].as_array().expect("written");
+        assert_eq!(written.len(), 3, "{format}: {reply}");
+        for file in written {
+            let file = file.as_str().expect("file name");
+            assert!(file.ends_with(&format!(".{format}")), "{file}");
+            let bytes = std::fs::read(dir.join(file)).expect("file");
+            assert!(bytes.starts_with(magic), "{file} is not {format}");
+            if format == "svg" {
+                assert!(String::from_utf8_lossy(&bytes).contains("<svg"), "{file}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Skia only encodes WebP when it is built with that feature. Without it the
+/// frames fail with the encoder's error; a `.webp` never holds another format.
+#[test]
+fn a_webp_file_is_webp_or_not_written() {
+    let dir = temp_dir("format-webp");
+    let reply = call("export_frames", json!({"outputDir": dir, "format": "webp"}));
+    let written = reply["written"].as_array().expect("written");
+    let failed = reply["failed"].as_array().expect("failed");
+    assert_eq!(written.len() + failed.len(), 3, "{reply}");
+    for file in written {
+        let bytes = std::fs::read(dir.join(file.as_str().expect("file name"))).expect("file");
+        assert!(bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP");
+    }
+    for frame in failed {
+        assert_eq!(frame["error"], "encode WEBP failed");
+        assert!(!dir
+            .join(frame["file"].as_str().expect("file name"))
+            .exists());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

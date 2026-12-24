@@ -147,7 +147,12 @@ fn write_frames(
     if targets.is_empty() {
         return Ok(());
     }
-    let batch = FrameBatch::new(&state, &spec.format);
+    let batch = FrameBatch::new(&state, &spec.format).ok_or_else(|| {
+        ExportJobError::record(
+            &store.journal_path(),
+            format!("unknown frame format {:?}", spec.format),
+        )
+    })?;
     // The layout is all the painter needs: let go of the document.
     drop(state);
     let unrecorded: Mutex<Option<ExportJobError>> = Mutex::new(None);

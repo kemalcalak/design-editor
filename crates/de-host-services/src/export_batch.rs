@@ -21,8 +21,8 @@ use de_editor_core::EditorState;
 use crate::export::{paint_node_pixels, ExportError, RasterFormat, RasterPixels};
 use std::path::{Path, PathBuf};
 
-/// Batch export always writes PNG. The export dialog's format applies
-/// to the single-frame path only — a deck of screenshots wants lossless
+/// File ▸ "Export all frames" always writes PNG. The export dialog's format
+/// applies to the single-frame path only — a deck of screenshots wants lossless
 /// alpha, and PDF/SVG have page-level (not per-frame) semantics here.
 pub const BATCH_EXTENSION: &str = "png";
 
@@ -61,7 +61,7 @@ pub fn export_frames_to_dir(
     }
     let scale = state.editor_ui.export_scale;
     let results =
-        FrameBatch::new(state, BATCH_EXTENSION).write(directory, targets, scale, &|_, _| {});
+        FrameBatch::raster(state, RasterFormat::Png).write(directory, targets, scale, &|_, _| {});
     collect_report(targets, results).0
 }
 
@@ -82,24 +82,39 @@ pub type FrameLanded<'a> = &'a (dyn Fn(usize, &Result<FrameFile, ExportError>) +
 /// every frame on the page.
 pub struct FrameBatch {
     scene: de_editor_ui::layout_scene::LayoutScene,
-    /// Layer names for SVG ids; `None` for a raster batch.
-    svg_names: Option<de_pen_loader::SceneLayerNames>,
+    format: BatchFormat,
+}
+
+/// What the files of a batch contain.
+enum BatchFormat {
+    Raster(RasterFormat),
+    /// With the layer names its ids are made of.
+    Svg(de_pen_loader::SceneLayerNames),
 }
 
 impl FrameBatch {
-    /// Lay out the active page for files of `extension`.
-    pub fn new(state: &EditorState, extension: &str) -> Self {
+    /// Lay out the active page for files of `extension`; `None` when no
+    /// frame exporter writes that format.
+    pub fn new(state: &EditorState, extension: &str) -> Option<Self> {
         if extension == "svg" {
-            let (scene, names) =
-                de_pen_loader::editor_state_to_active_page_layout_scene_with_names(state);
-            return Self {
-                scene,
-                svg_names: Some(names),
-            };
+            return Some(Self::svg(state));
         }
+        RasterFormat::from_extension(extension).map(|format| Self::raster(state, format))
+    }
+
+    fn raster(state: &EditorState, format: RasterFormat) -> Self {
         Self {
             scene: de_pen_loader::editor_state_to_active_page_layout_scene(state),
-            svg_names: None,
+            format: BatchFormat::Raster(format),
+        }
+    }
+
+    fn svg(state: &EditorState) -> Self {
+        let (scene, names) =
+            de_pen_loader::editor_state_to_active_page_layout_scene_with_names(state);
+        Self {
+            scene,
+            format: BatchFormat::Svg(names),
         }
     }
 
@@ -114,15 +129,18 @@ impl FrameBatch {
         if targets.is_empty() {
             return Vec::new();
         }
-        let Some(names) = &self.svg_names else {
-            return write_frames(
-                &self.scene,
-                scale,
-                directory,
-                targets,
-                MAX_HANDED_OVER_BYTES,
-                landed,
-            );
+        let names = match &self.format {
+            BatchFormat::Raster(format) => {
+                return write_frames(
+                    &self.scene,
+                    (*format, scale),
+                    directory,
+                    targets,
+                    MAX_HANDED_OVER_BYTES,
+                    landed,
+                );
+            }
+            BatchFormat::Svg(names) => names,
         };
         let mut results = Vec::with_capacity(targets.len());
         for (index, target) in targets.iter().enumerate() {
@@ -186,7 +204,7 @@ const MAX_HANDED_OVER_BYTES: usize = 64 * 1024 * 1024;
 /// bytes is encoded here. One result per target, in order.
 fn write_frames(
     scene: &de_editor_ui::layout_scene::LayoutScene,
-    scale: f32,
+    (format, scale): (RasterFormat, f32),
     directory: &Path,
     targets: &[FrameExportTarget],
     max_handed_over: usize,
@@ -209,7 +227,7 @@ fn write_frames(
     };
     let paint = |index: usize| {
         let id = targets[index].node_id.as_str();
-        let painted = paint_node_pixels(scene, id, RasterFormat::Png, scale);
+        let painted = paint_node_pixels(scene, id, format, scale);
         if let Err(error) = &painted {
             landed(index, &Err(error.clone()));
         }
@@ -290,7 +308,7 @@ pub fn export_frames_svg_to_dir(
     if targets.is_empty() {
         return (BatchExportReport::default(), Vec::new());
     }
-    let results = FrameBatch::new(state, "svg").write(directory, targets, 1.0, &|_, _| {});
+    let results = FrameBatch::svg(state).write(directory, targets, 1.0, &|_, _| {});
     collect_report(targets, results)
 }
 
@@ -448,7 +466,14 @@ mod tests {
         let dir = temp_dir("over-limit");
         let targets = plan_frame_exports(&state, BATCH_EXTENSION);
 
-        let results = write_frames(&scene, 1.0, &dir, &targets, limit, &|_, _| {});
+        let results = write_frames(
+            &scene,
+            (RasterFormat::Png, 1.0),
+            &dir,
+            &targets,
+            limit,
+            &|_, _| {},
+        );
 
         assert_eq!(results.len(), 3);
         for (target, result) in targets.iter().zip(results) {
@@ -461,6 +486,53 @@ mod tests {
             assert!(written == single, "{id} differs");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The left half of the frame paints nothing: JPEG has no alpha, so it
+    /// must come out on the single export's white, not black.
+    #[test]
+    fn a_transparent_area_is_white_in_a_jpeg() {
+        let doc = jian_ops_schema::load_str(
+            r##"{"version":"1.0.0","children":[
+                {"type":"frame","id":"f","name":"F","x":0,"y":0,"width":80,"height":40,
+                 "children":[{"type":"rectangle","id":"r","x":40,"y":0,"width":40,"height":40,
+                  "fill":[{"type":"solid","color":"#ff0000"}]},
+                 {"type":"rectangle","id":"l","x":0,"y":0,"width":4,"height":4,
+                  "fill":[{"type":"solid","color":"#ff0000"}]}]}
+            ]}"##,
+        )
+        .expect("fixture JSON parses")
+        .value;
+        let state = EditorState::from_document(doc);
+        let dir = temp_dir("jpeg-background");
+        let targets = plan_frame_exports(&state, "jpeg");
+
+        let batch = FrameBatch::new(&state, "jpeg").expect("known format");
+        for result in batch.write(&dir, &targets, 1.0, &|_, _| {}) {
+            result.expect("written");
+        }
+
+        let file = std::fs::read(dir.join(&targets[0].file_name)).expect("batch file");
+        assert!(file.starts_with(&[0xFF, 0xD8, 0xFF]), "not a JPEG");
+        let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&file))
+            .expect("decodes")
+            .make_raster_image(None, None)
+            .expect("raster");
+        let pixels = image.peek_pixels().expect("pixels");
+        assert_eq!((image.width(), image.height()), (80, 40));
+        let empty = pixels.get_color((20, 24));
+        assert!(
+            empty.r() > 250 && empty.g() > 250 && empty.b() > 250,
+            "{empty:?}"
+        );
+        let filled = pixels.get_color((64, 24));
+        assert!(filled.r() > 200 && filled.g() < 60, "{filled:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unknown_format_is_refused() {
+        assert!(FrameBatch::new(&deck_state(), "gif").is_none());
     }
 
     #[test]
