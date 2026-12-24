@@ -117,18 +117,19 @@ impl McpTool for GetExportStatus {
     }
 
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
-        let number = |key: &str| match text(args, key) {
-            None => Ok(None),
-            Some(raw) => raw.parse::<usize>().map(Some).map_err(|_| {
-                ToolOutcome::Err(
-                    ToolErrorCode::InvalidArgument,
-                    format!("{key} must be a whole number, got {raw:?}"),
-                )
-            }),
+        let number = |key: &str| {
+            text(args, key)
+                .map(|raw| {
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("{key} must be a whole number, got {raw:?}"))
+                })
+                .transpose()
         };
         let (cursor, limit) = match (number("cursor"), number("limit")) {
             (Ok(cursor), Ok(limit)) => (cursor, limit),
-            (Err(refused), _) | (_, Err(refused)) => return refused,
+            (Err(message), _) | (_, Err(message)) => {
+                return ToolOutcome::Err(ToolErrorCode::InvalidArgument, message)
+            }
         };
         let query = StatusQuery {
             export_id: text(args, "exportId").map(str::to_string),
