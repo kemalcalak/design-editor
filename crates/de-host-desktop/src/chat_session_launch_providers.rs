@@ -100,14 +100,32 @@ pub(super) fn chat_provider_for_selected_model(
     provider_for_selected_model_impl(host, true, Some(usage))
 }
 
-/// [`provider_for_selected_model`] for a request that is part of a chat
-/// turn (classifying it, modifying or drawing the design it asks for): its
-/// tokens go into that turn's `usage`.
+/// [`provider_for_selected_model`] for a request that is part of an agent
+/// CLI's chat turn (classifying it, modifying or drawing the design it asks
+/// for): its tokens go into that turn's `usage`. API-key and ACP models
+/// ignore `usage`; [`direct_modify_provider`] is their route.
 pub(super) fn turn_provider_for_selected_model(
     host: &WidgetHostNative,
     usage: &Arc<UsageMeter>,
 ) -> Option<Box<dyn ChatProvider>> {
     provider_for_selected_model_impl(host, false, Some(usage))
+}
+
+/// Provider and usage meter of a direct modify turn, which only API-key and
+/// ACP models take. An API-key model's requests are priced like its chat
+/// turns ([`turn_usage_meter`]); an ACP agent reports nothing.
+pub(super) fn direct_modify_provider(
+    host: &WidgetHostNative,
+) -> Option<(Box<dyn ChatProvider>, Arc<UsageMeter>)> {
+    let state = host.editor_state();
+    if let Some(entry) = state.chat.selected_model_entry() {
+        if entry.builtin_provider_id.is_some() {
+            let (provider, meter) = metered_builtin_provider(state, entry)?;
+            return Some((Box::new(provider), meter));
+        }
+    }
+    let provider = provider_for_selected_model(host)?;
+    Some((provider, Arc::new(UsageMeter::new())))
 }
 
 fn provider_for_selected_model_impl(
@@ -165,10 +183,7 @@ pub(crate) fn turn_usage_meter(
 pub(crate) fn builtin_provider_with_tools(host: &WidgetHostNative) -> Option<BuiltinToolTurn> {
     let state = host.editor_state();
     let entry = state.chat.selected_model_entry()?;
-    let config = selected_builtin_agent_config(state, entry)?;
-    let meter = turn_usage_meter(entry, &config);
-    let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
-        .with_usage_meter(Arc::clone(&meter));
+    let (provider, meter) = metered_builtin_provider(state, entry)?;
     let (executor, tool_rx) = chat_tool_channel();
     // Issue #209: the full CRUD set is advertised regardless of the current
     // canvas selection. Gating write tools on a selected Frame made the
@@ -233,6 +248,18 @@ pub(super) fn selected_builtin_agent_config(
     // cloned request config without mutating the persisted provider.
     config.models = vec![selected_model.to_string()];
     config.ready().then_some(config)
+}
+
+/// The ready API-key provider of `entry`, reporting into a fresh meter.
+fn metered_builtin_provider(
+    state: &EditorState,
+    entry: &ModelEntry,
+) -> Option<(ConfiguredBuiltinProvider, Arc<UsageMeter>)> {
+    let config = selected_builtin_agent_config(state, entry)?;
+    let meter = turn_usage_meter(entry, &config);
+    let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
+        .with_usage_meter(Arc::clone(&meter));
+    Some((provider, meter))
 }
 
 fn provider_for_builtin(state: &EditorState, entry: &ModelEntry) -> Option<Box<dyn ChatProvider>> {

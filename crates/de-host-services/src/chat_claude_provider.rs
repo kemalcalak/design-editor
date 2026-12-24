@@ -1,6 +1,7 @@
 //! `ChatProvider` adapter and transport-level cancellation for Claude Code.
 
 use super::*;
+use crate::chat_cli_usage::{claude_base_url, ClaudeRunUsage};
 
 pub(super) fn unexpected_stream_end_deltas() -> [ChatDelta; 2] {
     [
@@ -16,6 +17,15 @@ impl ClaudeCodeProvider {
     pub fn with_usage_meter(mut self, meter: Arc<UsageMeter>) -> Self {
         self.usage = Some(meter);
         self
+    }
+
+    /// The meter place of one send that runs with `options`.
+    pub(crate) fn run_usage(&self, options: Option<&ClaudeAgentOptions>) -> Option<ClaudeRunUsage> {
+        let meter = self.usage.as_ref()?;
+        let base_url = options
+            .and_then(|options| options.env.get("ANTHROPIC_BASE_URL").cloned())
+            .or_else(claude_base_url);
+        Some(ClaudeRunUsage::new(meter, base_url.as_deref()))
     }
 }
 

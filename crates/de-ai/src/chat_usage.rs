@@ -132,7 +132,7 @@ impl TokenUsage {
     pub fn add(&mut self, other: TokenUsage) {
         fn sum(slot: &mut Option<u64>, part: Option<u64>) {
             if let Some(part) = part {
-                *slot = Some(slot.unwrap_or(0) + part);
+                *slot = Some(slot.unwrap_or(0).saturating_add(part));
             }
         }
         sum(&mut self.input_tokens, other.input_tokens);

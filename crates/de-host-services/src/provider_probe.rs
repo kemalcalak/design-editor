@@ -393,7 +393,7 @@ fn connect_claude_code(locale: Locale) -> ProbeOutcome {
 /// builder resolves them (resolve-claude-agent-env.ts:110-136),
 /// including the `ANTHROPIC_AUTH_TOKEN` → `ANTHROPIC_API_KEY`
 /// compat rule applied when no API key is set.
-fn claude_env_var(name: &str) -> Option<String> {
+pub(crate) fn claude_env_var(name: &str) -> Option<String> {
     if let Some(value) = claude_env_var_resolved(name) {
         return Some(value);
     }

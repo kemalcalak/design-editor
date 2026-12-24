@@ -25,7 +25,7 @@ use de_process_io::LineStreamChild;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
 
-use crate::chat_cli_usage::SubprocessUsage;
+use crate::chat_cli_usage::{claude_base_url, SubprocessUsage};
 use crate::chat_runtime::{prompt_with_system_prompt, shared_runtime, BlockingRecvIter};
 use crate::chat_spawn::{build_command, find_binary, runtime_path_for_binary};
 use crate::chat_subprocess_lifecycle::{
@@ -413,7 +413,7 @@ impl SubprocessProvider {
         let mut env_pairs = child_env_for_cli(cli);
         safety::append_isolated_env(&mut env_pairs, isolation.as_ref());
         let turn_timeout = turn_timeout_for_cli(cli);
-        let mut usage = SubprocessUsage::new(cli, self.usage.as_ref());
+        let mut usage = SubprocessUsage::new(cli, self.usage.as_ref(), claude_base_url);
         let label = self.label.clone();
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         shared_runtime().spawn(async move {

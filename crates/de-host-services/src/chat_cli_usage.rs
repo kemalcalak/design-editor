@@ -35,6 +35,7 @@ use std::sync::Arc;
 use anthropic_agent_sdk::types::Message;
 use de_ai::chat_provider::CliName;
 use de_ai::chat_usage::{RunUsage, TokenUsage, UsageMeter};
+use de_ai::model_pricing::is_first_party_url;
 use serde_json::Value;
 
 use crate::chat_subprocess::SubprocessProvider;
@@ -44,6 +45,12 @@ use crate::chat_subprocess::SubprocessProvider;
 const NO_API_KEY: &str = "none";
 /// The value the SDK documents for the same login.
 const OAUTH: &str = "oauth";
+
+/// The `ANTHROPIC_BASE_URL` a Claude Code child runs with: this process's or
+/// the login shell's environment, then the user's Claude settings files.
+pub(crate) fn claude_base_url() -> Option<String> {
+    crate::provider_probe::claude_env_var("ANTHROPIC_BASE_URL")
+}
 
 /// Usage of one Claude Code run.
 pub(crate) struct ClaudeRunUsage {
@@ -55,14 +62,20 @@ pub(crate) struct ClaudeRunUsage {
     /// spent. With a subscription the CLI still prints a list-price
     /// estimate, which is not what the user pays.
     billed_by_key: bool,
+    /// Whether the run talks to Anthropic's own API. The CLI prices every
+    /// run at Anthropic's list price, which a proxy or gateway does not
+    /// charge.
+    first_party: bool,
 }
 
 impl ClaudeRunUsage {
-    pub(crate) fn new(meter: &Arc<UsageMeter>) -> Self {
+    /// `base_url` is the run's `ANTHROPIC_BASE_URL`, `None` when unset.
+    pub(crate) fn new(meter: &Arc<UsageMeter>, base_url: Option<&str>) -> Self {
         Self {
             run: meter.begin_run(),
             messages: Vec::new(),
             billed_by_key: false,
+            first_party: is_first_party_url(base_url.unwrap_or_default()),
         }
     }
 
@@ -191,14 +204,14 @@ impl ClaudeRunUsage {
         if spent_nothing(&total) {
             return;
         }
-        let cost = cost.filter(|cost| self.billed_by_key && *cost > 0.0);
+        let cost = cost.filter(|cost| self.billed_by_key && self.first_party && *cost > 0.0);
         self.run.set(total, cost);
     }
 }
 
 fn claude_model_usage(input: u64, output: u64, cache_read: u64, cache_write: u64) -> TokenUsage {
     TokenUsage {
-        input_tokens: Some(input + cache_read + cache_write),
+        input_tokens: Some(input.saturating_add(cache_read).saturating_add(cache_write)),
         output_tokens: Some(output),
         cache_read_tokens: Some(cache_read),
         cache_write_tokens: Some(cache_write),
@@ -227,9 +240,17 @@ pub(crate) enum SubprocessUsage {
 }
 
 impl SubprocessUsage {
-    pub(crate) fn new(cli: Option<CliName>, meter: Option<&Arc<UsageMeter>>) -> Self {
+    /// `base_url` resolves `ANTHROPIC_BASE_URL`, asked only for a metered
+    /// Claude Code run.
+    pub(crate) fn new(
+        cli: Option<CliName>,
+        meter: Option<&Arc<UsageMeter>>,
+        base_url: impl FnOnce() -> Option<String>,
+    ) -> Self {
         match (cli, meter) {
-            (Some(CliName::ClaudeCode), Some(meter)) => Self::Claude(ClaudeRunUsage::new(meter)),
+            (Some(CliName::ClaudeCode), Some(meter)) => {
+                Self::Claude(ClaudeRunUsage::new(meter, base_url().as_deref()))
+            }
             (Some(CliName::Codex), Some(meter)) => Self::Codex(meter.begin_run()),
             _ => Self::Silent,
         }
@@ -306,8 +327,8 @@ impl OpenCodeUsage {
         let count = |path| tokens.pointer(path).and_then(Value::as_u64).unwrap_or(0);
         let (read, write) = (count("/cache/read"), count("/cache/write"));
         let usage = TokenUsage {
-            input_tokens: Some(count("/input") + read + write),
-            output_tokens: Some(count("/output") + count("/reasoning")),
+            input_tokens: Some(count("/input").saturating_add(read).saturating_add(write)),
+            output_tokens: Some(count("/output").saturating_add(count("/reasoning"))),
             cache_read_tokens: Some(read),
             cache_write_tokens: Some(write),
             cache_write_1h_tokens: None,

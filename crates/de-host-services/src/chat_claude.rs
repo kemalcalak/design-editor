@@ -45,7 +45,6 @@ use de_ai::chat_provider::{ChatDelta, ChatProvider, ChatRequest, StopReason, Thi
 use de_ai::chat_usage::UsageMeter;
 use tokio::sync::mpsc;
 
-use crate::chat_cli_usage::ClaudeRunUsage;
 use crate::chat_runtime::{shared_runtime, BlockingRecvIter};
 
 /// Upper bounds for a routed Claude turn. The idle deadline resets after
@@ -148,7 +147,7 @@ impl ClaudeCodeProvider {
             Err(e) => return crate::chat_attachment::attachment_error_turn(e),
         };
         prompt = prompt_with_request_history(&request, prompt);
-        let mut usage = self.usage.as_ref().map(ClaudeRunUsage::new);
+        let mut usage = self.run_usage(options.as_ref());
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         let task = shared_runtime().spawn(async move {
             let _guard = guard;

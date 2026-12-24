@@ -424,8 +424,7 @@ fn launch_direct_modify_turn(
     current_chat: &mut Option<ChatSession>,
     current_design: &mut Option<DesignSession>,
 ) -> bool {
-    let usage = Arc::new(UsageMeter::new());
-    let Some(provider) = turn_provider_for_selected_model(host, &usage) else {
+    let Some((provider, usage)) = direct_modify_provider(host) else {
         return false;
     };
     let Some(plan) =
@@ -788,7 +787,8 @@ pub(crate) use providers::{
     builtin_provider_with_tools, provider_for_selected_model, selected_cli_model_id,
 };
 use providers::{
-    chat_provider_for_selected_model, selected_provider_label, turn_provider_for_selected_model,
+    chat_provider_for_selected_model, direct_modify_provider, selected_provider_label,
+    turn_provider_for_selected_model,
 };
 
 #[cfg(test)]

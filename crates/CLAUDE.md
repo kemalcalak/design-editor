@@ -1298,14 +1298,17 @@ CLI side (`crates/de-cli/src/agent_*.rs`, dispatched in `main` before the generi
   only without a price). Agent CLIs
   (#463, `de_host_services::chat_cli_usage`, which names the source of each
   format): the launch path makes one unpriced meter per chat turn and hands it
-  to every provider the turn uses (classifier, chat, modify, design). Each CLI
+  to every provider the turn uses (classifier, chat, modify, design; an
+  API-key model's direct modify turn gets its priced `turn_usage_meter` from
+  `direct_modify_provider`). Each CLI
   run opens a `RunUsage` in it, whose latest total replaces the one before, so
   running counts and a final total are never added together, and a stopped run
   keeps what it had reported. Claude Code: `stream_event` usage per message id,
   replaced by the `result`'s `modelUsage` (subagents included; `usage` when it
   is empty; a crash's zeroed result is ignored), with `total_cost_usd` only
   when the init message's `apiKeySource` names an API key (a subscription's
-  figure is a list-price estimate). Codex: `turn.completed`, tokens only.
+  figure is a list-price estimate) and `ANTHROPIC_BASE_URL` is unset or
+  Anthropic's own (`model_pricing::is_first_party_url`). Codex: `turn.completed`, tokens only.
   OpenCode: assistant messages' `tokens` / `cost` (0 means no price). Copilot:
   `assistant.usage` per model call, tokens only. Grok Build, Antigravity,
   DeepSeek Harness and ACP agents show nothing: their output has no confirmed
