@@ -8,9 +8,14 @@
 //! ones that differ are copied. Nothing is assumed about what the last trial
 //! changed or which document it started from, so a spare is never stale; a
 //! wrong guess only costs copies.
+//!
+//! Beside the document it keeps one thing a tool worked out about it (root
+//! placement: the boards it measured), under the same rule: whoever uses it
+//! compares it with the document at hand first.
 
+use std::any::Any;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
@@ -23,7 +28,10 @@ use crate::workers::on_workers;
 /// One slot for a document nobody uses, shared by the states of one server
 /// ([`crate::shared_state::SharedState::with_spare`]).
 #[derive(Debug, Clone, Default)]
-pub struct SpareCopy(Arc<Mutex<Option<PenDocument>>>);
+pub struct SpareCopy {
+    doc: Arc<Mutex<Option<PenDocument>>>,
+    aside: Arc<Mutex<Option<Box<dyn Any + Send>>>>,
+}
 
 impl SpareCopy {
     /// A copy of `doc`, made from the spare when there is one.
@@ -41,15 +49,42 @@ impl SpareCopy {
         drop(old);
     }
 
-    /// Take the spare out, to free it or to use it.
-    pub fn take(&self) -> Option<PenDocument> {
+    fn take(&self) -> Option<PenDocument> {
         self.slot().take()
     }
 
-    fn slot(&self) -> std::sync::MutexGuard<'_, Option<PenDocument>> {
+    /// Everything kept, for the caller to free.
+    pub fn take_all(&self) -> Option<Box<dyn Any + Send>> {
+        let (doc, aside) = (self.take(), self.aside().take());
+        (doc.is_some() || aside.is_some()).then(|| Box::new((doc, aside)) as _)
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<PenDocument>> {
         // Only whole documents are ever stored, so a panic elsewhere leaves
         // the slot usable.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.doc.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn aside(&self) -> MutexGuard<'_, Option<Box<dyn Any + Send>>> {
+        self.aside.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Run `work` on the `T` the last call left aside, else on a new one,
+    /// and keep it for the next. It is out of the slot meanwhile: a second
+    /// caller starts from a new one, and a panic loses it.
+    pub(crate) fn with_aside<T: Any + Send + Default, R>(
+        &self,
+        work: impl FnOnce(&mut T) -> R,
+    ) -> R {
+        let held = self.aside().take();
+        let mut held = held
+            .and_then(|held| held.downcast::<T>().ok())
+            .unwrap_or_default();
+        let result = work(&mut held);
+        let old = self.aside().replace(held);
+        // Freed after the lock is released.
+        drop(old);
+        result
     }
 }
 
