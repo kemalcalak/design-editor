@@ -5,6 +5,15 @@
 
 use super::*;
 
+/// Font size of the footer actions.
+const FOOTER_FONT: f32 = 12.0;
+/// Click padding left and right of a footer label.
+pub(in crate::widgets) const FOOTER_PAD_X: f32 = 6.0;
+/// From the popover's side edges to the footer labels.
+const FOOTER_INSET: f32 = 12.0;
+/// Between the two footer labels.
+const FOOTER_GAP: f32 = 16.0;
+
 impl GitPanel<'_> {
     // ── Branch picker ────────────────────────────────────────────────
 
@@ -62,23 +71,33 @@ impl GitPanel<'_> {
             .collect()
     }
 
-    /// (新建分支, 合并分支) footer button rects (List mode). A CJK-aware
-    /// width heuristic keeps paint + hit aligned without a backend.
-    fn branch_footer_rects(&self, panel: Rect) -> (Rect, Rect) {
+    /// (新建分支, 合并分支) footer button rects (List mode), at the label
+    /// widths the last paint measured.
+    pub(in crate::widgets) fn branch_footer_rects(&self, panel: Rect) -> (Rect, Rect) {
+        self.branch_footer_rects_with(panel, &mut LabelWidths::cached())
+    }
+
+    /// [`branch_footer_rects`](Self::branch_footer_rects) against `widths`:
+    /// measuring at paint, cached at hit-test. When both labels do not fit
+    /// the popover, the merge label gives way.
+    fn branch_footer_rects_with(&self, panel: Rect, widths: &mut LabelWidths<'_>) -> (Rect, Rect) {
         let y = panel.origin.y + panel.size.y - MENU_PAD - PICKER_FOOTER_H
             + (PICKER_FOOTER_H - 22.0) / 2.0;
-        let create_w = label_px(self.t("git.branch.createAction"));
-        let merge_w = label_px(self.t("git.branch.mergeAction"));
-        let merge_x = panel.origin.x + panel.size.x - 12.0 - merge_w;
-        let create_x = merge_x - 16.0 - create_w;
+        let create_w = widths.chrome(self.t("git.branch.createAction"), FOOTER_FONT);
+        let room = panel.size.x - FOOTER_INSET * 2.0 - FOOTER_GAP - create_w;
+        let merge_w = widths
+            .chrome(self.t("git.branch.mergeAction"), FOOTER_FONT)
+            .min(room.max(0.0));
+        let merge_x = panel.origin.x + panel.size.x - FOOTER_INSET - merge_w;
+        let create_x = merge_x - FOOTER_GAP - create_w;
         (
             Rect {
-                origin: Point2D::new(create_x - 6.0, y),
-                size: Point2D::new(create_w + 12.0, 22.0),
+                origin: Point2D::new(create_x - FOOTER_PAD_X, y),
+                size: Point2D::new(create_w + FOOTER_PAD_X * 2.0, 22.0),
             },
             Rect {
-                origin: Point2D::new(merge_x - 6.0, y),
-                size: Point2D::new(merge_w + 12.0, 22.0),
+                origin: Point2D::new(merge_x - FOOTER_PAD_X, y),
+                size: Point2D::new(merge_w + FOOTER_PAD_X * 2.0, 22.0),
             },
         )
     }
@@ -279,7 +298,8 @@ impl GitPanel<'_> {
             // List-mode footer: divider + 新建分支 / 合并分支 actions. The
             // labels paint at the shared `branch_footer_rects` so paint and
             // hit-test stay aligned. Labels resolve through de-i18n.
-            let (create_r, merge_r) = self.branch_footer_rects(panel);
+            let (create_r, merge_r) =
+                self.branch_footer_rects_with(panel, &mut LabelWidths::measuring(cx.backend));
             cx.backend.fill_rect(
                 Rect {
                     origin: Point2D::new(panel.origin.x + MENU_PAD, create_r.origin.y - 5.0),
@@ -287,22 +307,24 @@ impl GitPanel<'_> {
                 },
                 alpha(t.border, 0.60),
             );
-            self.text(
-                cx,
-                self.t("git.branch.createAction"),
-                create_r.origin.x + 6.0,
-                create_r.origin.y + 16.0,
-                12.0,
-                t.foreground,
-            );
-            self.text(
-                cx,
-                self.t("git.branch.mergeAction"),
-                merge_r.origin.x + 6.0,
-                merge_r.origin.y + 16.0,
-                12.0,
-                t.foreground,
-            );
+            for (rect, key) in [
+                (create_r, "git.branch.createAction"),
+                (merge_r, "git.branch.mergeAction"),
+            ] {
+                let label = LabelWidths::measuring(cx.backend).fit_chrome(
+                    self.t(key),
+                    rect.size.x - FOOTER_PAD_X * 2.0,
+                    FOOTER_FONT,
+                );
+                self.text(
+                    cx,
+                    &label,
+                    rect.origin.x + FOOTER_PAD_X,
+                    rect.origin.y + 16.0,
+                    FOOTER_FONT,
+                    t.foreground,
+                );
+            }
         }
     }
 

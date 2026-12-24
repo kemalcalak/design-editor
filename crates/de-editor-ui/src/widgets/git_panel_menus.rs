@@ -13,6 +13,7 @@
 use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::git_panel::{truncate, GitPanel, GitPanelHit, PAD};
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
 use de_editor_core::{GitBranchPickerMode, GitOverflowView};
@@ -74,7 +75,7 @@ struct OverflowItem {
 /// `<Separator className="my-1">` ≈ 1px line + 8px margins).
 const OVERFLOW_DIVIDER_H: f32 = 9.0;
 
-mod branch_picker;
+pub(in crate::widgets) mod branch_picker;
 mod overflow;
 mod remote_settings;
 
@@ -104,13 +105,4 @@ impl GitPanel<'_> {
 /// A colour at `factor` of its current alpha (Tailwind `/NN`).
 fn alpha(c: Color, factor: f32) -> Color {
     crate::util::alpha(c, factor)
-}
-
-/// Rough rendered width of a 12px label without a backend — CJK glyphs
-/// count as ~13px, ASCII as ~6.5px. Lets the footer button hit rects
-/// match paint without measuring text.
-fn label_px(s: &str) -> f32 {
-    s.chars()
-        .map(|c| if (c as u32) >= 0x1100 { 13.0 } else { 6.5 })
-        .sum()
 }

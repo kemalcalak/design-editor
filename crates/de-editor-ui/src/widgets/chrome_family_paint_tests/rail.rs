@@ -1,6 +1,6 @@
 //! The chrome #476 moved off per-character estimates: the left rail's tab
-//! row, the Git panel's branch pill and the Components tab's pills and
-//! buttons, in all 15 locales. Paint starts from an empty label cache, as
+//! row, the Git panel's branch pill and branch-menu footer, and the
+//! Components tab's pills and buttons, in all 15 locales. Paint starts from an empty label cache, as
 //! the first frame does; each painted box and label is then checked against
 //! the rect the backend-less hit-test resolves.
 
@@ -13,6 +13,7 @@ use crate::widgets::component_browser_panel::{ComponentBrowserHit, ComponentBrow
 use crate::widgets::component_browser_pills::PILL_PAD_X;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::git_panel::{GitPanel, GitPanelHit};
+use crate::widgets::git_panel_menus::branch_picker::FOOTER_PAD_X;
 use crate::widgets::label_fit_test_support::{assert_centred, assert_inside, run_in};
 use crate::widgets::label_widths::reset;
 use crate::widgets::slides_panel_flow::{tab_row, tab_row_desc};
@@ -21,12 +22,25 @@ use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
 
-const TABS: [LeftPanelTab; 4] = [
+/// Every tab, in row order; Slides only exists on a page with a frame.
+const TABS: [LeftPanelTab; 5] = [
     LeftPanelTab::Chat,
     LeftPanelTab::Layers,
     LeftPanelTab::Components,
     LeftPanelTab::Images,
+    LeftPanelTab::Slides,
 ];
+
+/// A document whose page holds one frame, so all five tabs are offered.
+fn five_tab_state(locale: Locale) -> EditorState {
+    let source = r#"{"version":"1.0.0","children":[
+        {"type":"frame","id":"slide-1","name":"Cover","x":0,"y":0,"width":1920,"height":1080}
+    ]}"#;
+    let document = jian_ops_schema::load_str(source).expect("fixture").value;
+    let mut state = EditorState::from_document(document);
+    state.editor_ui.locale = locale;
+    state
+}
 
 /// `rect` was painted as a filled box, to the pixel.
 #[track_caller]
@@ -52,12 +66,12 @@ fn the_active_tab_is_hit_where_it_is_painted_from_the_first_frame() {
     for locale in Locale::ALL {
         for active in TABS {
             for width in [240.0, 440.0] {
-                let mut state = EditorState::new();
-                state.editor_ui.locale = locale;
+                let mut state = five_tab_state(locale);
                 state.editor_ui.slides_panel.tab = active;
                 let rail = Rect::xywh(0.0, 48.0, width, 600.0);
                 let what = format!("rail tabs {locale:?} {active:?} at {width}");
                 let desc = tab_row_desc(&state);
+                assert!(desc.slides_available, "{what}");
                 let theme = theme_for(&state.editor_ui);
                 let backend = assert_drawn_as_measured(&what, &[], |cx| {
                     // Resolved before anything is measured, as the host does.
@@ -74,6 +88,20 @@ fn the_active_tab_is_hit_where_it_is_painted_from_the_first_frame() {
                 }
                 let label = &backend.runs[0];
                 assert_inside(label, pill, 0.0, &what);
+                // Each tab takes what its predecessors left, so behind a
+                // long active label at 240 px the last tabs can shrink to
+                // nothing. That is older than #476 and kept: such a tab is
+                // neither painted nor hit, and none passes the rail's edge.
+                for tab in TABS {
+                    let rect = tabs.rect_of(tab);
+                    assert!(rect.origin.x + rect.size.x <= width, "{what} {tab:?}");
+                    if rect.size.x > 0.0 {
+                        assert_eq!(tabs.hit(edges(rect)[0]), Some(tab.target()), "{what}");
+                    } else {
+                        assert_eq!(width, 240.0, "{what}: {tab:?} has no room");
+                        assert_ne!(tabs.hit(rect.origin), Some(tab.target()), "{what}");
+                    }
+                }
                 if width == 440.0 {
                     assert_eq!(label.text, desc.label(tabs.active), "{what}");
                 }
@@ -170,6 +198,75 @@ fn the_branch_pill_is_sized_from_its_painted_label() {
             assert!(pill.origin.x + pill.size.x <= pull.origin.x, "{what}");
             if branch.is_some_and(|name| name.len() < 20) {
                 assert_eq!(Some(label.text.as_str()), branch, "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_branch_menus_footer_is_hit_where_it_is_painted() {
+    for locale in Locale::ALL {
+        let mut state = EditorState::new();
+        state.editor_ui.locale = locale;
+        state.editor_ui.git_panel = GitPanelState {
+            open: true,
+            in_repo: true,
+            branch: Some("main".into()),
+            branches: vec!["main".into(), "feature".into()],
+            branch_picker_open: true,
+            ..GitPanelState::default()
+        };
+        let panel = GitPanel::for_editor(&state).expect("open");
+        let rect = Rect::xywh(0.0, 0.0, panel.panel_width(), panel.height());
+        let what = format!("branch menu footer {locale:?}");
+        reset();
+        let mut backend = FamilyGapBackend::chrome_strict();
+        panel.paint_branch_picker(
+            &mut PaintCx {
+                backend: &mut backend,
+            },
+            rect,
+        );
+        let menu = panel.branch_picker_panel(rect);
+        let (create, merge) = panel.branch_footer_rects(menu);
+        assert!(create.origin.x >= menu.origin.x, "{what}: {create:?}");
+        assert!(create.origin.x + create.size.x <= merge.origin.x, "{what}");
+        for (button, key, hit) in [
+            (
+                create,
+                "git.branch.createAction",
+                GitPanelHit::BranchCreateMode,
+            ),
+            (
+                merge,
+                "git.branch.mergeAction",
+                GitPanelHit::BranchMergeMode,
+            ),
+        ] {
+            let text = crate::i18n::translate(locale, key);
+            // No box is painted: the click area is the label plus an even
+            // padding.
+            let label = backend
+                .runs
+                .iter()
+                .find(|run| (run.origin.x - button.origin.x - FOOTER_PAD_X).abs() < 0.01)
+                .unwrap_or_else(|| panic!("{what}: {key} is not painted in {button:?}"));
+            assert_inside(label, button, FOOTER_PAD_X, &what);
+            if label.text == text {
+                assert_centred(label, button, &what);
+            } else {
+                // Only a merge label the popover has no room for is cut.
+                assert_eq!(key, "git.branch.mergeAction", "{what}");
+                assert!(label.text.ends_with('…'), "{what}: {label:?}");
+                assert!(create.origin.x < menu.origin.x + 12.0, "{what}");
+            }
+            assert_eq!(
+                backend.styles_measured_for(&label.text),
+                [(CHROME_FONT_FAMILY, label.font_weight)],
+                "{what}"
+            );
+            for point in edges(button) {
+                assert_eq!(panel.hit_test(rect, point), Some(hit), "{what}");
             }
         }
     }
