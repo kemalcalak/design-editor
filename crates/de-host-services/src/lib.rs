@@ -85,9 +85,11 @@ pub mod design_session;
 pub mod doc_io;
 pub mod export;
 pub mod export_batch;
+pub mod export_deck;
 #[cfg(test)]
 mod export_deck_roundtrip_tests;
 pub mod export_html;
+pub mod export_jobs;
 mod export_html_motion;
 mod export_html_structured;
 mod export_html_template;

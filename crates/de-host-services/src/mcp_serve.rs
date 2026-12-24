@@ -590,9 +590,10 @@ pub(crate) mod execute_tool;
 pub(crate) mod export_item_tool;
 use export_item_tool::export_item_snapshot;
 pub(crate) mod export_deck_tool;
-use export_deck_tool::export_deck_snapshot;
+use export_deck_tool::export_deck_shared;
 pub(crate) mod export_frames_tool;
-use export_frames_tool::{export_frames_snapshot, get_deck_boards_snapshot};
+use export_frames_tool::{export_frames_shared, get_deck_boards_snapshot};
+pub(crate) mod export_job_tools;
 pub(crate) mod scene_template_tools;
 use scene_template_tools::{list_scene_templates_snapshot, use_scene_template_snapshot};
 

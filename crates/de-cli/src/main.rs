@@ -36,6 +36,7 @@ mod codegen_cli;
 mod command_helpers;
 mod command_mappers;
 mod export_cli;
+mod export_follow;
 mod figma_cli;
 mod html_cli;
 mod mcp_http_cli;
@@ -127,6 +128,11 @@ fn run(args: &[String]) -> Result<String, CliError> {
         app_control_cli::discover_running_endpoint()
             .unwrap_or_else(|| (port, app_control_cli::token_for_port(port)))
     };
+    let server = export_follow::Server {
+        port: target_port,
+        token: &target_token,
+        port_explicit,
+    };
     let out = match command {
         Command::Help => USAGE.to_string(),
         Command::Version => version_json(),
@@ -184,8 +190,18 @@ fn run(args: &[String]) -> Result<String, CliError> {
             &target_token,
             &tool_call_body(&tool, &args_json),
         )?,
-        Command::ExportDeck { output, format } => {
-            export_cli::run_export_deck(target_port, &target_token, &output, &format)?
+        Command::ExportDeck {
+            output,
+            format,
+            job,
+        } => export_cli::run_export_deck(server, &output, &format, &job)?,
+        Command::ExportStatus {
+            export_id,
+            output,
+            follow,
+            wait_secs,
+        } => {
+            export_cli::run_export_status(server, export_id, output.as_deref(), follow, wait_secs)?
         }
         Command::Templates { scene, tag } => template_cli::run_templates(
             target_port,
@@ -200,12 +216,13 @@ fn run(args: &[String]) -> Result<String, CliError> {
             output_dir,
             format,
             time_ms,
+            job,
         } => export_cli::run_export_frames(
-            target_port,
-            &target_token,
+            server,
             &output_dir,
             &format,
             time_ms.as_deref(),
+            &job,
         )?,
         Command::Styles { id, tag, platform } => template_cli::run_styles(
             target_port,
@@ -248,6 +265,7 @@ fn command_needs_server(command: &Command) -> bool {
             | Command::ToolCallJson { .. }
             | Command::ExportDeck { .. }
             | Command::ExportFrames { .. }
+            | Command::ExportStatus { .. }
             | Command::Templates { .. }
             | Command::UseTemplate { .. }
             | Command::Styles { .. }
@@ -335,6 +353,14 @@ enum Command {
     ExportDeck {
         output: String,
         format: String,
+        job: export_cli::JobFlags,
+    },
+    /// Report or follow an export the server runs (#280).
+    ExportStatus {
+        export_id: Option<String>,
+        output: Option<String>,
+        follow: bool,
+        wait_secs: Option<u64>,
     },
     Templates {
         scene: Option<String>,
@@ -353,6 +379,7 @@ enum Command {
         format: String,
         /// Shader clock for every frame, in ms (`--time-ms`, #8).
         time_ms: Option<String>,
+        job: export_cli::JobFlags,
     },
 }
 
@@ -495,6 +522,7 @@ fn command_from_positionals(positionals: &[String], flags: &Flags) -> Result<Com
         "stop" => Ok(Command::StopMcp),
         "export" => export_cli::map_export(flags),
         "export-deck" => export_cli::map_export_deck(flags),
+        "export-status" => export_cli::map_export_status(positionals, flags),
         "templates" => template_cli::map_templates(flags),
         "use-template" => template_cli::map_use_template(flags, positionals),
         "styles" => template_cli::map_styles(flags, positionals),

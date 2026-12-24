@@ -28,22 +28,23 @@
 //! Unlike `export_item` / `export_nodes` this tool always writes to disk
 //! (a file, or the hyperframes directory) rather than returning base64. A deck is a multi-megabyte artifact and the
 //! caller's goal is a shareable file; base64 stays the node-scoped answer.
+//!
+//! The write runs as an export job (#280, `export_job_tools`): `exportId`
+//! and `wait` are optional, and the reply also names the job.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use de_editor_core::EditorState;
+use de_editor_core::shared_state::SharedState;
 use de_mcp::{McpTool, ToolErrorCode, ToolOutcome};
 
-use crate::export_html::export_deck_html;
-use crate::export_hyperframes::{
-    export_deck_hyperframes, HyperframesExport, COMPOSITION_FILE, FPS, TICKS_PER_SECOND,
-};
-use crate::export_pdf::export_deck_pdf;
-use crate::export_pptx::export_deck_pptx;
+use crate::export_deck::{deck_files, names_an_html_file, DECK_FORMATS};
+use crate::export_hyperframes::COMPOSITION_FILE;
+use crate::export_jobs::journal::{JobKind, PlannedOutput};
+use crate::export_jobs::ExportRequest;
 
 pub struct ExportDeck {
-    state: EditorState,
+    state: SharedState,
 }
 
 impl McpTool for ExportDeck {
@@ -71,133 +72,60 @@ impl McpTool for ExportDeck {
             }
         };
 
-        match format {
-            "pptx" => match export_deck_pptx(&self.state, &output_path) {
-                Ok(summary) => {
-                    let mut result = deck_result(
-                        "pptx",
-                        &output_path,
-                        summary.slides,
-                        Some((summary.structured_nodes, summary.raster_fallbacks)),
-                    );
-                    if !summary.warnings.is_empty() {
-                        result["warnings"] = summary.warnings.into();
-                    }
-                    ToolOutcome::OkJson(result.to_string())
-                }
-                Err(error) => export_failed(error),
-            },
-            "html" => match export_deck_html(&self.state, &output_path) {
-                Ok(summary) => ToolOutcome::OkJson(
-                    deck_result(
-                        "html",
-                        &output_path,
-                        summary.slides,
-                        Some((summary.structured_nodes, summary.raster_fallbacks)),
-                    )
-                    .to_string(),
-                ),
-                Err(error) => export_failed(error),
-            },
-            // The PDF writer reports success by returning, not by counting:
-            // its slide total is the board count it just walked.
-            "pdf" => match export_deck_pdf(&self.state, &output_path) {
-                Ok(()) => {
-                    let slides =
-                        de_editor_core::preview_slideshow::active_page_boards(&self.state).len();
-                    ToolOutcome::OkJson(deck_result("pdf", &output_path, slides, None).to_string())
-                }
-                Err(error) => export_failed(error),
-            },
-            "hyperframes" => {
-                if names_an_html_file(&output_path) {
-                    return ToolOutcome::Err(
-                        ToolErrorCode::InvalidArgument,
-                        format!(
-                            "outputPath for hyperframes is a directory: the composition is \
-                             written as <outputPath>/{COMPOSITION_FILE}"
-                        ),
-                    );
-                }
-                match export_deck_hyperframes(&self.state, &output_path) {
-                    Ok(written) => {
-                        ToolOutcome::OkJson(hyperframes_result(&output_path, &written).to_string())
-                    }
-                    Err(error) => export_failed(error),
-                }
-            }
-            other => ToolOutcome::Err(
+        if !DECK_FORMATS.contains(&format) {
+            return ToolOutcome::Err(
                 ToolErrorCode::InvalidArgument,
-                format!("unknown format {other:?}: must be one of pptx, html, pdf, hyperframes"),
-            ),
+                format!("unknown format {format:?}: must be one of pptx, html, pdf, hyperframes"),
+            );
         }
+        if format == "hyperframes" && names_an_html_file(&output_path) {
+            return ToolOutcome::Err(
+                ToolErrorCode::InvalidArgument,
+                format!(
+                    "outputPath for hyperframes is a directory: the composition is \
+                     written as <outputPath>/{COMPOSITION_FILE}"
+                ),
+            );
+        }
+        // Named relative to the folder the deck sits in.
+        let folder = output_path.parent().unwrap_or(&output_path);
+        let outputs = deck_files(format, &output_path)
+            .iter()
+            .map(|file| {
+                let file = file.strip_prefix(folder).unwrap_or(file);
+                // Forward slashes, so a record reads the same on every OS.
+                let file = file.to_string_lossy().replace('\\', "/");
+                PlannedOutput {
+                    id: file.clone(),
+                    file,
+                }
+            })
+            .collect();
+        super::export_job_tools::run(
+            args,
+            ExportRequest {
+                export_id: None,
+                kind: JobKind::Deck,
+                format: format.to_string(),
+                output: output_path.clone(),
+                scale: 1.0,
+                time_ms: 0.0,
+                outputs,
+            },
+            &self.state,
+        )
     }
 }
 
-/// Snapshot constructor. Registration is per-call and gated on the requested
-/// tool (`should_register`), so this clone happens only when `export_deck` is
-/// the tool being invoked — never on unrelated calls.
-pub fn export_deck_snapshot(state: &EditorState) -> ExportDeck {
-    ExportDeck {
-        state: state.clone(),
-    }
+/// The tool on the request's shared state.
+pub fn export_deck_shared(state: SharedState) -> ExportDeck {
+    ExportDeck { state }
 }
 
-fn deck_result(
-    format: &str,
-    path: &Path,
-    slides: usize,
-    structured: Option<(usize, usize)>,
-) -> serde_json::Value {
-    let mut result = serde_json::json!({
-        "format": format,
-        "path": de_util::display_path::display_path(path),
-        "slides": slides,
-    });
-    // The PDF writer reports no structural split, so those keys are absent
-    // rather than zero — a zero would claim every node rasterized.
-    if let Some((structured_nodes, raster_fallbacks)) = structured {
-        result["structuredNodes"] = structured_nodes.into();
-        result["rasterFallbacks"] = raster_fallbacks.into();
-    }
-    result
-}
-
-/// The deck summary plus where the composition landed and how long it
-/// runs, so the caller can hand `path` straight to `hyperframes render`.
-fn hyperframes_result(dir: &Path, written: &HyperframesExport) -> serde_json::Value {
-    let composition = &written.composition;
-    let mut result = deck_result(
-        "hyperframes",
-        dir,
-        composition.scenes,
-        Some((composition.structured_nodes, composition.raster_fallbacks)),
-    );
-    result["compositionPath"] =
-        de_util::display_path::display_path(&written.composition_path).into();
-    result["renderNotesPath"] =
-        de_util::display_path::display_path(&written.render_notes_path).into();
-    // From the integer tick count in f64, not `total_seconds()`: an f32
-    // 6.6 widens to 6.599999904632568 on the wire.
-    result["durationSeconds"] =
-        (f64::from(composition.total_ticks) / f64::from(TICKS_PER_SECOND)).into();
-    result["fps"] = FPS.into();
-    result["width"] = composition.width.into();
-    result["height"] = composition.height.into();
-    result
-}
-
-/// Whether `path` names an HTML file rather than a directory.
-fn names_an_html_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm")
-        })
-}
-
-fn export_failed(error: crate::export::ExportError) -> ToolOutcome {
-    ToolOutcome::Err(ToolErrorCode::Internal, error.to_string())
+/// [`export_deck_shared`] on a copy of `state`.
+#[cfg(test)]
+pub fn export_deck_snapshot(state: &de_editor_core::EditorState) -> ExportDeck {
+    export_deck_shared(SharedState::copied(state))
 }
 
 #[cfg(test)]

@@ -1,12 +1,92 @@
 use std::path::Path;
+use std::time::Duration;
 
 use base64::Engine as _;
 use serde_json::Value;
 
 use crate::cli_error::CliError;
 use crate::command_helpers::flag_value;
-use crate::mcp_http_cli::{post, tool_call_body};
+use crate::export_follow::{absolute, export_and_follow, export_status, Follow, Server};
+use crate::mcp_http_cli::{post_within, tool_call_body, PostError};
 use crate::{Command, Flags};
+
+/// `de export` gets the file in the reply, so it has nothing to follow; it
+/// waits this long for it.
+const EXPORT_ITEM_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// How a job export (`export-frames`, `export-deck`) is waited for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct JobFlags {
+    /// `--export-id`: join or finish that export instead of a new one.
+    pub(crate) export_id: Option<String>,
+    /// `--wait`: stop waiting after so many seconds.
+    pub(crate) wait_secs: Option<u64>,
+}
+
+fn job_flags(flags: &Flags) -> Result<JobFlags, CliError> {
+    let export_id = flag_value(flags, "export-id");
+    if export_id.is_none() && flags.contains_key("export-id") {
+        return Err(CliError::usage("--export-id needs an export's id"));
+    }
+    Ok(JobFlags {
+        export_id,
+        wait_secs: wait_flag(flags)?,
+    })
+}
+
+/// `--wait N`: whole seconds, up to a day.
+fn wait_flag(flags: &Flags) -> Result<Option<u64>, CliError> {
+    let Some(raw) = flags.get("wait") else {
+        return Ok(None);
+    };
+    raw.as_deref()
+        .and_then(|raw| raw.parse::<u64>().ok())
+        .filter(|secs| (1..=86_400).contains(secs))
+        .map(Some)
+        .ok_or_else(|| CliError::usage("--wait needs whole seconds from 1 to 86400"))
+}
+
+pub(crate) fn map_export_status(
+    positionals: &[String],
+    flags: &Flags,
+) -> Result<Command, CliError> {
+    let export_id = positionals
+        .get(1)
+        .cloned()
+        .or_else(|| flag_value(flags, "export-id"));
+    let output = flag_value(flags, "output").or_else(|| flag_value(flags, "output-dir"));
+    if export_id.is_none() && output.is_none() {
+        return Err(CliError::usage(
+            "Usage: de export-status [<export-id>] [--output DIR|FILE] [--follow] [--wait SECONDS]",
+        ));
+    }
+    let wait_secs = wait_flag(flags)?;
+    Ok(Command::ExportStatus {
+        export_id,
+        output,
+        follow: flags.contains_key("follow") || wait_secs.is_some(),
+        wait_secs,
+    })
+}
+
+pub(crate) fn run_export_status(
+    server: Server,
+    export_id: Option<String>,
+    output: Option<&str>,
+    follow: bool,
+    wait_secs: Option<u64>,
+) -> Result<String, CliError> {
+    let location = output
+        .map(|output| absolute(output, "--output"))
+        .transpose()?;
+    let target = Follow {
+        server,
+        export_id,
+        location,
+        limit: wait_secs.map(Duration::from_secs),
+    };
+    export_status(target, follow)
+}
 
 pub(crate) fn map_export(flags: &Flags) -> Result<Command, CliError> {
     let item_id = flag_value(flags, "item");
@@ -110,11 +190,19 @@ pub(crate) fn run_export(
         arguments.insert("scale".into(), Value::from(scale));
     }
     insert_time_ms(&mut arguments, time_ms)?;
-    let response = post(
+    let response = post_within(
         port,
         token,
         &tool_call_body("export_item", &Value::Object(arguments).to_string()),
-    )?;
+        EXPORT_ITEM_TIMEOUT,
+    )
+    .map_err(|error| match error {
+        PostError::NoReply(error) => CliError::Transport(format!(
+            "client stopped waiting for the export ({error}); nothing was written to {output}, \
+             so it is safe to run it again"
+        )),
+        other => other.into(),
+    })?;
     write_export_response(&response, Path::new(output))
 }
 
@@ -127,7 +215,11 @@ pub(crate) fn map_export_deck(flags: &Flags) -> Result<Command, CliError> {
     }
     let output =
         flag_value(flags, "output").ok_or_else(|| CliError::usage("--output is required"))?;
-    Ok(Command::ExportDeck { output, format })
+    Ok(Command::ExportDeck {
+        output,
+        format,
+        job: job_flags(flags)?,
+    })
 }
 
 /// Export the active page's boards as a deck.
@@ -137,30 +229,25 @@ pub(crate) fn map_export_deck(flags: &Flags) -> Result<Command, CliError> {
 /// directory is not the caller's — so a relative `--output` is made absolute
 /// here, against the shell the user actually typed in.
 pub(crate) fn run_export_deck(
-    port: u16,
-    token: &str,
+    server: Server,
     output: &str,
     format: &str,
+    job: &JobFlags,
 ) -> Result<String, CliError> {
-    let output_path = Path::new(output);
-    let absolute = if output_path.is_absolute() {
-        output_path.to_path_buf()
-    } else {
-        std::env::current_dir()
-            .map_err(|error| CliError::Usage(format!("cannot resolve --output: {error}")))?
-            .join(output_path)
-    };
+    let output = absolute(output, "--output")?;
     let mut arguments = serde_json::Map::new();
-    arguments.insert("format".into(), Value::String(format.into()));
-    arguments.insert(
-        "outputPath".into(),
-        Value::String(absolute.display().to_string()),
-    );
-    post(
-        port,
-        token,
-        &tool_call_body("export_deck", &Value::Object(arguments).to_string()),
-    )
+    arguments.insert("format".into(), format.into());
+    arguments.insert("outputPath".into(), output.as_str().into());
+    export_and_follow(follow(server, output, job), "export_deck", arguments)
+}
+
+fn follow<'a>(server: Server<'a>, location: String, job: &JobFlags) -> Follow<'a> {
+    Follow {
+        server,
+        export_id: job.export_id.clone(),
+        location: Some(location),
+        limit: job.wait_secs.map(Duration::from_secs),
+    }
 }
 
 pub(crate) fn write_export_response(response: &str, output: &Path) -> Result<String, CliError> {
@@ -210,6 +297,7 @@ pub(crate) fn map_export_frames(flags: &Flags) -> Result<Command, CliError> {
         output_dir,
         format,
         time_ms: time_ms_flag(flags)?,
+        job: job_flags(flags)?,
     })
 }
 
@@ -217,30 +305,16 @@ pub(crate) fn map_export_frames(flags: &Flags) -> Result<Command, CliError> {
 /// does the writing, so a relative directory is resolved against the caller's
 /// shell rather than the daemon's working directory.
 pub(crate) fn run_export_frames(
-    port: u16,
-    token: &str,
+    server: Server,
     output_dir: &str,
     format: &str,
     time_ms: Option<&str>,
+    job: &JobFlags,
 ) -> Result<String, CliError> {
-    let directory = Path::new(output_dir);
-    let absolute = if directory.is_absolute() {
-        directory.to_path_buf()
-    } else {
-        std::env::current_dir()
-            .map_err(|error| CliError::Usage(format!("cannot resolve --output-dir: {error}")))?
-            .join(directory)
-    };
+    let directory = absolute(output_dir, "--output-dir")?;
     let mut arguments = serde_json::Map::new();
-    arguments.insert("format".into(), Value::String(format.into()));
-    arguments.insert(
-        "outputDir".into(),
-        Value::String(absolute.display().to_string()),
-    );
+    arguments.insert("format".into(), format.into());
+    arguments.insert("outputDir".into(), directory.as_str().into());
     insert_time_ms(&mut arguments, time_ms)?;
-    post(
-        port,
-        token,
-        &tool_call_body("export_frames", &Value::Object(arguments).to_string()),
-    )
+    export_and_follow(follow(server, directory, job), "export_frames", arguments)
 }

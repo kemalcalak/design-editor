@@ -30,6 +30,9 @@ pub(crate) enum CliError {
     /// Talking to a running MCP server over HTTP failed (connect, timeout,
     /// or a non-2xx status).
     Transport(String),
+    /// The client stopped waiting for work the server may still be doing
+    /// (#280): not a failure of that work.
+    StillRunning(String),
     /// The remote MCP tool ran and reported its own failure. The payload is
     /// the tool's verbatim text — never reworded, so agents parsing `de`
     /// output see exactly what the server said.
@@ -48,6 +51,7 @@ impl std::fmt::Display for CliError {
             | CliError::Io(m)
             | CliError::Daemon(m)
             | CliError::Transport(m)
+            | CliError::StillRunning(m)
             | CliError::Tool(m)
             | CliError::Document(m) => f.write_str(m),
             CliError::Skill(e) => write!(f, "{e}"),

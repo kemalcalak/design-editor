@@ -104,6 +104,7 @@ fn tools_list_response_includes_all_registered_tools() {
         "remove_interaction",
         "list_interactions",
         "set_slide_transition",
+        "get_export_status",
         "export_item",
         "export_nodes",
         "get_active_theme",

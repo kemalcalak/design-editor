@@ -302,6 +302,11 @@ pub(super) fn serve_stateful(
     shared: &LiveShared,
     wake_ui: &UiWake,
 ) -> Result<String, McpLiveError> {
+    // An export's status is read from its record (#280): no lock and no
+    // snapshot, so it answers while an export or a stuck UI holds the editor.
+    if let Some(response) = crate::mcp_serve::export_job_tools::answer(body) {
+        return Ok(response?);
+    }
     // Gate 2 (see `admission.rs`): everything from here down reads or writes
     // the live document — every `tools/call`, not just the write ones. The
     // `Host`/`Origin` boundary above is the only gate the local desktop
