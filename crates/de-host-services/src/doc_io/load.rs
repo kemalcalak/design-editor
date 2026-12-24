@@ -152,9 +152,6 @@ pub fn load_editor_state_from_source_beside(
     Ok(finish_loaded_state(state, embedded_meta))
 }
 
-/// From here on a thread costs less than a scan of the source.
-const LARGE_SOURCE_BYTES: usize = 512 * 1024;
-
 fn parse_editor_state_source(
     src: &str,
     locale: de_editor_core::Locale,
@@ -162,7 +159,7 @@ fn parse_editor_state_source(
 ) -> Result<(EditorState, Option<EditorMeta>, DocumentLoadReport), DocIoError> {
     // Finding the metadata scans the whole source.
     let (embedded, canonical) = de_editor_core::workers::beside(
-        src.len() >= LARGE_SOURCE_BYTES,
+        src.len() >= de_pen_loader::payload::PARALLEL_SOURCE_BYTES,
         || extract_editor_meta_with_report(src),
         || de_pen_loader::payload::load_canonical_with_assets(src, assets),
     );

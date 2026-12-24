@@ -172,7 +172,7 @@ pub fn folder_source(
         || mentions_images(&meta.text);
 
     let mut out = Externalized::default();
-    let mut chunks = if externalize {
+    let chunks = if externalize {
         name_images(chunks, &tables.images, &prefix, &mut out)
     } else {
         chunks
@@ -182,27 +182,9 @@ pub fn folder_source(
                 splices: Vec::new(),
             })
             .collect()
-    }
-    .into_iter();
+    };
 
-    let mut parts = Vec::new();
-    let mut at = 0;
-    for (list, insert_at) in document.lists_in_text_order().zip(&skeleton.lists) {
-        parts.push(cut(&skeleton, at..*insert_at, externalize));
-        at = *insert_at;
-        let indent = if list.is_page { 4 } else { 2 };
-        let count = list.nodes.len();
-        for index in 0..count {
-            let lead = if index == 0 { "\n" } else { ",\n" };
-            parts.push(Part::literal(&format!("{lead}{:1$}", "", indent * 2)));
-            parts.extend(chunks.next());
-        }
-        if count > 0 {
-            parts.push(Part::literal(&format!("\n{:1$}", "", (indent - 1) * 2)));
-        }
-    }
-    // The root object closes after the fields below: "\n}" is left out.
-    parts.push(cut(&skeleton, at..skeleton.text.len() - 2, externalize));
+    let mut parts = join(document, &skeleton, chunks, externalize)?;
     parts.push(Part::literal(",\n  \"editorMeta\": "));
     parts.push(cut(&meta, 0..meta.text.len(), externalize));
     if !tables.thumbs.is_empty() {
@@ -213,6 +195,45 @@ pub fn folder_source(
         parts,
         externalized: out,
     })
+}
+
+/// The skeleton's text, still without its closing "\n}", with every node's
+/// text back in its list. An error when the lists the skeleton shows are not
+/// the document's or a node would be left out: such a text must not be saved.
+fn join(
+    document: &DocumentNodes<'_>,
+    skeleton: &Scan,
+    chunks: Vec<Part>,
+    externalize: bool,
+) -> serde_json::Result<Vec<Part>> {
+    let counts = document.lists_in_text_order().map(|list| list.nodes.len());
+    let expected = counts.fold((0, 0), |(lists, nodes), count| (lists + 1, nodes + count));
+    let found = (skeleton.lists.len(), chunks.len());
+    if found != expected {
+        return Err(serde::ser::Error::custom(format!(
+            "the document has {} node lists and {} top-level nodes, but {} and {} were serialized",
+            expected.0, expected.1, found.0, found.1
+        )));
+    }
+    let mut chunks = chunks.into_iter();
+    let mut parts = Vec::new();
+    let mut at = 0;
+    for (list, insert_at) in document.lists_in_text_order().zip(&skeleton.lists) {
+        parts.push(cut(skeleton, at..*insert_at, externalize));
+        at = *insert_at;
+        let indent = if list.is_page { 4 } else { 2 };
+        let count = list.nodes.len();
+        for (index, chunk) in chunks.by_ref().take(count).enumerate() {
+            let lead = if index == 0 { "\n" } else { ",\n" };
+            parts.push(Part::literal(&format!("{lead}{:1$}", "", indent * 2)));
+            parts.push(chunk);
+        }
+        if count > 0 {
+            parts.push(Part::literal(&format!("\n{:1$}", "", (indent - 1) * 2)));
+        }
+    }
+    parts.push(cut(skeleton, at..skeleton.text.len() - 2, externalize));
+    Ok(parts)
 }
 
 /// Save `document` at `path` with `meta` under `editorMeta`: its images

@@ -80,9 +80,24 @@ impl McpTool for SaveDocument {
 }
 
 impl SaveDocument {
-    /// One self-contained file, streamed from the typed document.
+    /// One self-contained file, streamed from the typed document. An
+    /// existing file is replaced only once the new one is complete, and
+    /// otherwise treated as by a plain write: links are written through, a
+    /// read-only file is refused and the permissions stay.
     fn write_single_file(&self, path: &Path) -> Result<(), AssetFolderError> {
-        replace_document(path, |file| {
+        let path = follow_links(path)?;
+        let permissions = match std::fs::OpenOptions::new().write(true).open(&path) {
+            Ok(existing) => Some(existing.metadata()?.permissions()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        replace_document(&path, |file| {
+            // Before the content, which the old file may have kept private.
+            if let Some(permissions) = permissions {
+                if file.get_ref().metadata()?.permissions() != permissions {
+                    file.get_ref().set_permissions(permissions)?;
+                }
+            }
             jian_ops_schema::image_table::write_document_with_extension(
                 file,
                 &self.state.doc,
@@ -93,6 +108,19 @@ impl SaveDocument {
             Ok(())
         })
     }
+}
+
+/// The file a write to `path` lands in, which need not exist yet.
+fn follow_links(path: &Path) -> std::io::Result<PathBuf> {
+    let mut path = path.to_path_buf();
+    // As many as Linux follows.
+    for _ in 0..40 {
+        match std::fs::read_link(&path) {
+            Ok(target) => path = path.parent().unwrap_or(Path::new("")).join(target),
+            Err(_) => return Ok(path),
+        }
+    }
+    Err(std::io::Error::other("too many symbolic links"))
 }
 
 /// The `save_document` snapshot for a call that will write `file_path` (the

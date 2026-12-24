@@ -26,7 +26,7 @@ use crate::asset_folder::{self, FILE_ID_PREFIX, IMAGES_KEY};
 use crate::pen_dev::AssetReader;
 
 /// A shorter source is parsed as fast on one thread.
-pub(super) const PARALLEL_SOURCE_BYTES: usize = 512 * 1024;
+pub const PARALLEL_SOURCE_BYTES: usize = 512 * 1024;
 
 /// Enough batches that one with heavy boards does not hold up the rest.
 const BATCHES: usize = MAX_WORKERS * 4;

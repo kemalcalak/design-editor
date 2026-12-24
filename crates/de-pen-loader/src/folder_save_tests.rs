@@ -210,6 +210,28 @@ fn document(seed: u64, rich: bool, roots: usize) -> PenDocument {
     serde_json::from_value(source).expect("document")
 }
 
+/// A document wide enough to be saved on several cores.
+fn large_document(seed: u64) -> PenDocument {
+    let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let sources = sources();
+    let mut next = 0;
+    let mut nodes = |count: usize| -> Vec<Value> {
+        (0..count)
+            .map(|_| node(&mut random, &sources, true, 1, &mut next))
+            .collect()
+    };
+    serde_json::from_value(json!({
+        "version": "1.0.0", "name": "large",
+        "children": nodes(500),
+        "pages": [
+            {"id": "p0", "name": "Page 0", "children": nodes(700)},
+            {"id": "p1", "name": "Page 1", "children": []},
+            {"id": "p2", "name": "Page 2", "children": nodes(300)}
+        ]
+    }))
+    .expect("document")
+}
+
 /// Thumbnails for some of the document's images, as a load seeds them.
 fn thumbnails(random: &mut Random) -> ImageThumbSnapshot {
     let table: serde_json::Map<String, Value> = sources()
@@ -294,6 +316,56 @@ fn random_documents_are_written_as_the_parsed_rewrite_wrote_them() {
     }
     assert!(changed > 100, "the documents name files: {changed}");
     assert!(numbers > 100, "and hold something to replace: {numbers}");
+}
+
+#[test]
+fn a_document_saved_on_several_cores_is_written_the_same() {
+    for seed in 1..=3 {
+        let document = large_document(seed);
+        assert!(DocumentNodes::from(&document).is_large(), "seed {seed}");
+        let thumbnails = thumbnails(&mut Random(seed));
+        assert!(!thumbnails.is_empty(), "seed {seed}");
+        let meta = json!({"activePageIndex": 1});
+        let want = as_before(&document, &thumbnails, &meta);
+        assert!(!want.1.files.is_empty(), "seed {seed}");
+        let got = folder_source(&(&document).into(), &thumbnails, &meta, "doc.assets");
+        assert_same(&got.expect("serializes"), &want, &format!("seed {seed}"));
+        let shared = SharedDoc::capture(&document, None);
+        let shared = DocumentNodes::from(&shared);
+        assert!(shared.is_large(), "seed {seed}, shared");
+        let got = folder_source(&shared, &thumbnails, &meta, "doc.assets");
+        assert_same(
+            &got.expect("serializes"),
+            &want,
+            &format!("seed {seed}, shared"),
+        );
+    }
+}
+
+#[test]
+fn a_text_that_would_miss_a_node_is_refused() {
+    let document: PenDocument = serde_json::from_value(json!({
+        "version": "1.0.0",
+        "children": [{"type": "rectangle", "id": "a"}],
+        "pages": [{"id": "p", "name": "Page", "children": [
+            {"type": "rectangle", "id": "b"}, {"type": "rectangle", "id": "c"}
+        ]}]
+    }))
+    .expect("document");
+    let nodes = DocumentNodes::from(&document);
+    let joined = |lists: usize, chunks: usize| {
+        let mut skeleton = serialize(nodes.skeleton(), Place::Document, 0).expect("skeleton");
+        assert_eq!(skeleton.lists.len(), 2);
+        let end = skeleton.text.len() - 2;
+        skeleton.lists.resize(lists, end);
+        let chunks = (0..chunks).map(|_| Part::literal("{}")).collect();
+        join(&nodes, &skeleton, chunks, false).map(|_| ())
+    };
+    assert!(joined(2, 3).is_ok());
+    for (lists, chunks) in [(1, 3), (3, 3), (2, 2), (2, 4), (0, 0)] {
+        let error = joined(lists, chunks).expect_err("refused").to_string();
+        assert!(error.contains("2 node lists and 3 top-level"), "{error}");
+    }
 }
 
 #[test]

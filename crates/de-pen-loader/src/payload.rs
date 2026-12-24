@@ -23,6 +23,7 @@ mod legacy_normalize;
 mod missing_ids;
 mod paint_payloads;
 mod parallel_load;
+pub use parallel_load::PARALLEL_SOURCE_BYTES;
 mod source_split;
 mod video_alias;
 
@@ -418,7 +419,7 @@ fn load_canonical_inner(
 ) -> Result<CanonicalLoad, DocumentLoadError> {
     // Before anything recurses into the source (#464): past the limit no
     // stack is big enough, and below it the depth says how much is.
-    let is_large = src.len() >= parallel_load::PARALLEL_SOURCE_BYTES;
+    let is_large = src.len() >= PARALLEL_SOURCE_BYTES;
     let (split, brackets) = beside(
         is_large,
         || is_large.then(|| source_split::split(src)).flatten(),
