@@ -46,6 +46,28 @@ pub enum PropsError {
     },
     /// The type changes while instances still set the property.
     TypeChangeInUse { name: String, instances: usize },
+    /// The component has no slot with this name (#376).
+    UnknownSlot {
+        component: String,
+        name: String,
+        allowed: String,
+    },
+    /// The slot's frame left the component.
+    SlotUnbound(String),
+    /// A slot was set like a value, through `props`.
+    SlotValue(String),
+    /// A slot's binding does not fit.
+    SlotBinding { name: String, reason: String },
+    /// A slot moves to another frame while instances still fill it.
+    SlotInUse { name: String, instances: usize },
+    /// Slot content that would show a component inside itself.
+    SlotCycle { component: String, instance: String },
+    /// Slot content that is no list of nodes, or nests too deep.
+    InvalidSlotContent { name: String, reason: String },
+    /// Slot content brings an id that another node uses.
+    SlotIdTaken(String),
+    /// The document has no free ids left.
+    IdsExhausted,
 }
 
 impl fmt::Display for PropsError {
@@ -82,11 +104,11 @@ impl fmt::Display for PropsError {
             Self::NameTaken(name) => write!(f, "the component already has a property {name:?}"),
             Self::MissingType(name) => write!(
                 f,
-                "property {name:?} is new: give a type (text, boolean, instance or color)"
+                "property {name:?} is new: give a type (text, boolean, instance, color or slot)"
             ),
             Self::UnknownType(kind) => write!(
                 f,
-                "unknown property type {kind:?}; allowed: text, boolean, instance, color"
+                "unknown property type {kind:?}; allowed: text, boolean, instance, color, slot"
             ),
             Self::BindNodeNotFound { node, component } => {
                 write!(f, "node {node} is not inside component {component}")
@@ -104,6 +126,43 @@ impl fmt::Display for PropsError {
                 f,
                 "property {name:?} is set on {instances} instance(s); remove it before changing its type"
             ),
+            Self::UnknownSlot {
+                component,
+                name,
+                allowed,
+            } => write!(
+                f,
+                "component {component} has no slot {name:?}; slots: {allowed}"
+            ),
+            Self::SlotUnbound(name) => write!(
+                f,
+                "slot {name:?} has lost its frame; bind it to a frame inside the component again"
+            ),
+            Self::SlotValue(name) => write!(
+                f,
+                "property {name:?} is a slot: fill it with slots:{{{name:?}:[nodes]}}, not props"
+            ),
+            Self::SlotBinding { name, reason } => {
+                write!(f, "slot {name:?} cannot be bound: {reason}")
+            }
+            Self::SlotInUse { name, instances } => write!(
+                f,
+                "slot {name:?} is filled on {instances} instance(s); reset them before binding it to another frame"
+            ),
+            Self::SlotCycle {
+                component,
+                instance,
+            } => write!(
+                f,
+                "component {component} cannot go inside {instance}: it would contain itself"
+            ),
+            Self::InvalidSlotContent { name, reason } => {
+                write!(f, "invalid content for slot {name:?}: {reason}")
+            }
+            Self::IdsExhausted => write!(f, "the document has no free node ids left"),
+            Self::SlotIdTaken(id) => {
+                write!(f, "slot content needs ids of its own, and {id:?} is taken")
+            }
         }
     }
 }
