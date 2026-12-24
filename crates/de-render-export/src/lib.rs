@@ -1,6 +1,6 @@
 //! Raster, SVG, and PDF export.
 //!
-//! Raster (PNG/JPEG/WEBP) renders through the SAME scene painter the
+//! Raster (PNG/JPEG/lossless WEBP) renders through the SAME scene painter the
 //! live editor canvas uses — `canvas_viewport_paint::paint_node`
 //! driven over an offscreen `skia_safe::Surface` via
 //! `de_host_native::NativeFrameBackend` (see `scene_painter.rs`). The
@@ -35,6 +35,7 @@ pub mod pdf;
 mod pixels;
 mod scene_painter;
 mod svg;
+mod webp;
 
 pub use editor::{
     default_export_file_name, export_editor_state, export_editor_state_to_path, write_html_export,
@@ -67,20 +68,14 @@ pub enum RasterFormat {
 }
 
 impl RasterFormat {
-    /// Skia encoder format.
-    fn skia(self) -> EncodedImageFormat {
+    /// Skia's encoder and quality; `None` for WebP, which Skia does not
+    /// write here (see `webp.rs`). PNG ignores the quality (lossless);
+    /// JPEG lands on 92 to match TS (quality 0.92 in canvas.toDataURL).
+    fn skia(self) -> Option<(EncodedImageFormat, u32)> {
         match self {
-            RasterFormat::Png => EncodedImageFormat::PNG,
-            RasterFormat::Jpeg => EncodedImageFormat::JPEG,
-            RasterFormat::Webp => EncodedImageFormat::WEBP,
-        }
-    }
-    /// Encoder quality. PNG ignores it (lossless); JPEG/WEBP land on
-    /// 92 to match TS (quality 0.92 in canvas.toDataURL).
-    fn quality(self) -> u32 {
-        match self {
-            RasterFormat::Png => 100,
-            RasterFormat::Jpeg | RasterFormat::Webp => 92,
+            RasterFormat::Png => Some((EncodedImageFormat::PNG, 100)),
+            RasterFormat::Jpeg => Some((EncodedImageFormat::JPEG, 92)),
+            RasterFormat::Webp => None,
         }
     }
     /// True when the format supports transparency. JPEG doesn't, so
@@ -297,8 +292,11 @@ pub fn render_raster_bytes(
 
 /// Compress `image` into `format`'s file bytes.
 fn encode_image(image: &skia_safe::Image, format: RasterFormat) -> Result<Vec<u8>, ExportError> {
+    let Some((encoder, quality)) = format.skia() else {
+        return webp::encode(image);
+    };
     let data = image
-        .encode(None, format.skia(), format.quality())
+        .encode(None, encoder, quality)
         .ok_or(ExportError::Encode {
             format: format.user_label(),
         })?;
@@ -337,6 +335,12 @@ fn paint_raster_surface(
         || width_px.saturating_mul(height_px) > MAX_RASTER_TOTAL_PX
     {
         return Err(ExportError::OutputTooLarge {
+            width_px,
+            height_px,
+        });
+    }
+    if format == RasterFormat::Webp && width_px.max(height_px) > webp::MAX_SIDE_PX {
+        return Err(ExportError::WebpTooLarge {
             width_px,
             height_px,
         });

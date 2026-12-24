@@ -544,7 +544,7 @@ fn a_resumed_export_drops_its_old_manifest_first() {
 
 #[test]
 fn a_resumed_export_keeps_its_format() {
-    for (format, magic) in [("jpeg", &b"\xFF\xD8\xFF"[..]), ("svg", &b"<"[..])] {
+    for (format, magic) in [("jpeg", &b"\xFF\xD8\xFF"[..]), ("webp", &b"RIFF"[..])] {
         let dir = TempDir::new("resumed-format");
         let id = "exp-format";
         let begin = |jobs: &Arc<ExportJobs>| {

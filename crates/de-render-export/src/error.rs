@@ -21,7 +21,7 @@
 
 use std::fmt;
 
-use super::{MAX_RASTER_SIDE_PX, MAX_RASTER_TOTAL_PX};
+use super::{webp, MAX_RASTER_SIDE_PX, MAX_RASTER_TOTAL_PX};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportError {
@@ -52,9 +52,11 @@ pub enum ExportError {
     /// [`MAX_RASTER_TOTAL_PX`] in total — the guard against a giant
     /// UI-thread allocation.
     OutputTooLarge { width_px: i64, height_px: i64 },
+    /// The surface fits the caps above but not a WebP file.
+    WebpTooLarge { width_px: i64, height_px: i64 },
     /// Skia refused to allocate the offscreen raster surface.
     SurfaceAlloc,
-    /// Skia's encoder failed for the requested format ("PNG" / "JPEG" /
+    /// The encoder failed for the requested format ("PNG" / "JPEG" /
     /// "WEBP").
     Encode { format: &'static str },
     /// Skia's PDF backend closed the document without emitting any bytes.
@@ -106,6 +108,15 @@ impl fmt::Display for ExportError {
                 "raster output {width_px}x{height_px} px exceeds the size cap \
                  ({MAX_RASTER_SIDE_PX} px per side, {MAX_RASTER_TOTAL_PX} px total) — \
                  lower the scale / padding or export a smaller node"
+            ),
+            ExportError::WebpTooLarge {
+                width_px,
+                height_px,
+            } => write!(
+                f,
+                "raster output {width_px}x{height_px} px does not fit in a WEBP file \
+                 ({} px per side) — lower the scale or export as PNG",
+                webp::MAX_SIDE_PX
             ),
             ExportError::SurfaceAlloc => f.write_str("alloc surface"),
             ExportError::Encode { format } => write!(f, "encode {format} failed"),
