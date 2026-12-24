@@ -488,6 +488,7 @@ fn receiver_drop_cancels_pending_session_create_and_cleans_reused_server() {
             vec![serde_json::json!({ "type": "text", "text": "hi" })],
             None,
             &mut spawned,
+            &mut None,
         )
         .await;
         assert!(spawned.is_none());
@@ -667,4 +668,40 @@ fn provider_constructs_as_chat_provider_trait_object() {
     let p: Arc<dyn ChatProvider> = Arc::new(OpenCodeProvider::new());
     assert_eq!(p.provider_label(), "OpenCode");
     assert!(p.supports_cancellable_send());
+}
+
+#[test]
+fn opencode_turn_reports_its_own_sessions_tokens_and_cost_once() {
+    let message = |id: &str, session: &str| {
+        format!(
+            r#"{{"id":"{id}","sessionID":"{session}","role":"assistant","cost":0.0123,"tokens":{{"input":100,"output":40,"reasoning":5,"cache":{{"read":900,"write":0}}}}}}"#
+        )
+    };
+    let updated =
+        |info: String| format!(r#"{{"type":"message.updated","properties":{{"info":{info}}}}}"#);
+    let server = start_mock(Scenario {
+        sse_events: vec![
+            updated(message("msg_other", "ses_other")),
+            r#"{"type":"message.part.delta","properties":{"sessionID":"ses_mock","field":"text","delta":"ok"}}"#.into(),
+            updated(message("msg_1", "ses_mock")),
+            r#"{"type":"session.idle","properties":{"sessionID":"ses_mock"}}"#.into(),
+        ],
+        messages_fallback: format!(
+            r#"[{{"info":{},"parts":[{{"type":"text","text":"ok"}}]}}]"#,
+            message("msg_1", "ses_mock")
+        ),
+        session_create_gate: None,
+    });
+    let meter = Arc::new(UsageMeter::new());
+    let provider =
+        OpenCodeProvider::with_base_url(server.base.clone()).with_usage_meter(Arc::clone(&meter));
+    let _ = provider
+        .send(ChatRequest {
+            user_message: "hi".into(),
+            ..Default::default()
+        })
+        .count();
+    assert_eq!(meter.total().input_tokens, Some(1_000));
+    assert_eq!(meter.total().output_tokens, Some(45));
+    assert_eq!(meter.total_cost_usd(), Some(0.0123));
 }

@@ -110,7 +110,7 @@ pub struct ChatMessage {
     /// until a design-turn summary reports a failure.
     pub failed_subtasks: Vec<PendingSubtaskRetry>,
     /// What the provider reported this assistant turn used (#398), written
-    /// when the turn ends; `None` when it reported nothing (CLI agents).
+    /// when the turn ends; `None` when it reported nothing (some CLI agents).
     pub usage: Option<TurnUsage>,
 }
 
@@ -119,8 +119,8 @@ pub struct ChatMessage {
 pub struct TurnUsage {
     pub tokens: de_ai::chat_usage::TokenUsage,
     /// Cost in billionths of a US dollar (kept integral so the message stays
-    /// `Eq`); `None` for a model without a published price
-    /// (`de_ai::model_pricing`).
+    /// `Eq`): priced here (`de_ai::model_pricing`) or an agent CLI's own
+    /// figure; `None` without either.
     pub cost_nano_usd: Option<u64>,
 }
 

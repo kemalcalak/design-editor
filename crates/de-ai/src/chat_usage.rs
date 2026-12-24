@@ -13,8 +13,13 @@
 //! is recorded (`crate::model_pricing`), because a price can depend on the
 //! request's own size (Haiku 5.5's long-prompt tier) and a sum of requests
 //! no longer says which side of the tier each one was on.
+//!
+//! An agent CLI (#463) reports running totals of its own run instead, some
+//! with a cost: each run gets a [`RunUsage`], whose latest total replaces
+//! the one before, and the meter adds the runs up.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
@@ -122,6 +127,20 @@ impl TokenUsage {
         take(&mut self.cache_write_tokens, later.cache_write_tokens);
         take(&mut self.cache_write_1h_tokens, later.cache_write_1h_tokens);
     }
+
+    /// Add another request's counts; a count neither reported stays `None`.
+    pub fn add(&mut self, other: TokenUsage) {
+        fn sum(slot: &mut Option<u64>, part: Option<u64>) {
+            if let Some(part) = part {
+                *slot = Some(slot.unwrap_or(0) + part);
+            }
+        }
+        sum(&mut self.input_tokens, other.input_tokens);
+        sum(&mut self.output_tokens, other.output_tokens);
+        sum(&mut self.cache_read_tokens, other.cache_read_tokens);
+        sum(&mut self.cache_write_tokens, other.cache_write_tokens);
+        sum(&mut self.cache_write_1h_tokens, other.cache_write_1h_tokens);
+    }
 }
 
 /// One side of a meter: a running sum plus whether any request reported it.
@@ -162,6 +181,27 @@ pub struct UsageMeter {
     /// Set once a request could not be priced: the total cost is then
     /// unknown rather than an undercount.
     cost_unknown: AtomicBool,
+    /// Latest total of each CLI run ([`RunUsage`]); `None` until the run
+    /// reported one.
+    runs: Mutex<Vec<Option<RunTotal>>>,
+}
+
+/// What one CLI run reported so far: its tokens and its own cost figure.
+type RunTotal = (TokenUsage, Option<f64>);
+
+/// One CLI run's place in a [`UsageMeter`].
+#[derive(Debug)]
+pub struct RunUsage {
+    meter: Arc<UsageMeter>,
+    slot: usize,
+}
+
+impl RunUsage {
+    /// The run's total so far, replacing what it reported before.
+    /// `cost_usd` is the CLI's own figure, `None` when it gave none.
+    pub fn set(&self, usage: TokenUsage, cost_usd: Option<f64>) {
+        self.meter.lock_runs()[self.slot] = Some((usage, cost_usd));
+    }
 }
 
 impl UsageMeter {
@@ -200,20 +240,57 @@ impl UsageMeter {
         }
     }
 
+    /// Open a place for one CLI run's own running total.
+    pub fn begin_run(self: &Arc<Self>) -> RunUsage {
+        let mut runs = self.lock_runs();
+        runs.push(None);
+        RunUsage {
+            meter: Arc::clone(self),
+            slot: runs.len() - 1,
+        }
+    }
+
+    fn lock_runs(&self) -> MutexGuard<'_, Vec<Option<RunTotal>>> {
+        // A plain replace cannot leave the list half-written.
+        self.runs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The total so far; a side no request reported stays `None`.
     pub fn total(&self) -> TokenUsage {
-        TokenUsage {
+        let mut total = TokenUsage {
             input_tokens: self.input.get(),
             output_tokens: self.output.get(),
             cache_read_tokens: self.cache_read.get(),
             cache_write_tokens: self.cache_write.get(),
             cache_write_1h_tokens: self.cache_write_1h.get(),
+        };
+        for (usage, _) in self.lock_runs().iter().flatten() {
+            total.add(*usage);
         }
+        total
     }
 
     /// The summed cost in US dollars: `None` when the meter has no price,
-    /// recorded nothing, or any request could not be priced.
+    /// recorded nothing, or any request could not be priced. CLI runs add
+    /// the cost they reported; one that reported none makes it `None`.
     pub fn total_cost_usd(&self) -> Option<f64> {
+        let runs = self.lock_runs();
+        let mut reported = runs.iter().flatten().peekable();
+        if reported.peek().is_none() {
+            return self.recorded_cost_usd();
+        }
+        let recorded = if self.requests() == 0 {
+            Some(0.0)
+        } else {
+            self.recorded_cost_usd()
+        };
+        reported.fold(recorded, |sum, (_, cost)| {
+            sum.zip(*cost).map(|(sum, cost)| sum + cost)
+        })
+    }
+
+    /// The cost of the requests priced here.
+    fn recorded_cost_usd(&self) -> Option<f64> {
         self.price?;
         if self.requests() == 0 || self.cost_unknown.load(Ordering::Relaxed) {
             return None;

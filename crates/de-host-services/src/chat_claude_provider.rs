@@ -11,6 +11,14 @@ pub(super) fn unexpected_stream_end_deltas() -> [ChatDelta; 2] {
     ]
 }
 
+impl ClaudeCodeProvider {
+    /// Report each send's tokens (and cost, when billed by key) into `meter`.
+    pub fn with_usage_meter(mut self, meter: Arc<UsageMeter>) -> Self {
+        self.usage = Some(meter);
+        self
+    }
+}
+
 impl ChatProvider for ClaudeCodeProvider {
     fn provider_label(&self) -> &str {
         &self.label

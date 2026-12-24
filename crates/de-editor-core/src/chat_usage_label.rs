@@ -1,7 +1,8 @@
 //! The context panel's usage readout (#398): "12.4k in · 830 out · $0.0412".
 //!
 //! Counts are what the provider reported (`de_ai::chat_usage`); the cost is
-//! shown only for a model with a published price (`de_ai::model_pricing`),
+//! shown only for a model with a published price (`de_ai::model_pricing`)
+//! or when an agent CLI reported its own (`de_host_services::chat_cli_usage`),
 //! so an unpriced model reads as tokens only, never as a guessed cost.
 
 use de_ai::chat_usage::TokenUsage;
@@ -53,28 +54,10 @@ pub fn usage_label(locale: Locale, usage: &TurnUsage) -> String {
 /// Sum replies: a token side is known when any reply reported it; the cost
 /// is known only when every reply was priced.
 pub fn sum_usage(replies: &mut dyn Iterator<Item = &TurnUsage>) -> TurnUsage {
-    fn add(total: &mut Option<u64>, part: Option<u64>) {
-        if let Some(part) = part {
-            *total = Some(total.unwrap_or(0) + part);
-        }
-    }
     let mut tokens = TokenUsage::default();
     let mut cost: Option<u64> = Some(0);
     for reply in replies {
-        add(&mut tokens.input_tokens, reply.tokens.input_tokens);
-        add(&mut tokens.output_tokens, reply.tokens.output_tokens);
-        add(
-            &mut tokens.cache_read_tokens,
-            reply.tokens.cache_read_tokens,
-        );
-        add(
-            &mut tokens.cache_write_tokens,
-            reply.tokens.cache_write_tokens,
-        );
-        add(
-            &mut tokens.cache_write_1h_tokens,
-            reply.tokens.cache_write_1h_tokens,
-        );
+        tokens.add(reply.tokens);
         cost = cost.zip(reply.cost_nano_usd).map(|(a, b)| a + b);
     }
     TurnUsage {

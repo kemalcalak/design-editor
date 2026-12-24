@@ -20,13 +20,17 @@ use std::time::Duration;
 use de_ai::chat_provider::{
     ChatDelta, ChatProvider, ChatRequest, CliName, EffortLevel, StopReason,
 };
+use de_ai::chat_usage::UsageMeter;
 use de_process_io::LineStreamChild;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
 
+use crate::chat_cli_usage::SubprocessUsage;
 use crate::chat_runtime::{prompt_with_system_prompt, shared_runtime, BlockingRecvIter};
 use crate::chat_spawn::{build_command, find_binary, runtime_path_for_binary};
-use crate::chat_subprocess_lifecycle::{child_env_for_cli, wait_for_terminal_exit};
+use crate::chat_subprocess_lifecycle::{
+    child_env_for_cli, turn_timeout_for_cli, wait_for_terminal_exit,
+};
 use crate::chat_subprocess_quirks as quirks;
 use crate::chat_subprocess_quirks::codex_reasoning_effort;
 use crate::chat_subprocess_safety as safety;
@@ -85,6 +89,8 @@ pub struct SubprocessProvider {
     /// `None` for custom `with_binary` providers — generic behavior.
     cli: Option<CliName>,
     turn_purpose: safety::TurnPurpose,
+    /// Where each send reports its tokens (#463).
+    pub(crate) usage: Option<Arc<UsageMeter>>,
 }
 
 impl SubprocessProvider {
@@ -179,6 +185,7 @@ impl SubprocessProvider {
             tail_args,
             cli: Some(cli),
             turn_purpose,
+            usage: None,
         })
     }
 
@@ -214,6 +221,7 @@ impl SubprocessProvider {
             tail_args: Vec::new(),
             cli: None,
             turn_purpose: safety::TurnPurpose::Generation,
+            usage: None,
         }
     }
 
@@ -368,10 +376,6 @@ impl SubprocessProvider {
         if let Some(turn) = &isolation {
             turn.append_cli_args(&mut args_with_prompt);
         }
-        // PromptMode::PositionalArg: append `-- <prompt>` so the CLI
-        // picks up the message as a CLI argument (Claude Code mode).
-        // PromptMode::Stdin (default): leave argv untouched; the
-        // prompt is written to stdin after spawn.
         match self.prompt_mode {
             PromptMode::PositionalArg => {
                 args_with_prompt.push("--".into());
@@ -408,13 +412,8 @@ impl SubprocessProvider {
         // binaries keep the scrub-the-dangerous-vars policy.
         let mut env_pairs = child_env_for_cli(cli);
         safety::append_isolated_env(&mut env_pairs, isolation.as_ref());
-        let turn_timeout = match cli {
-            Some(CliName::Codex) => Some(quirks::CODEX_TURN_TIMEOUT),
-            Some(CliName::Antigravity) => Some(safety::ANTIGRAVITY_TIMEOUT),
-            Some(CliName::GrokBuild) => Some(safety::GROK_TIMEOUT),
-            Some(CliName::Dsh) => Some(crate::chat_subprocess_dsh::DSH_TIMEOUT),
-            _ => None,
-        };
+        let turn_timeout = turn_timeout_for_cli(cli);
+        let mut usage = SubprocessUsage::new(cli, self.usage.as_ref());
         let label = self.label.clone();
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         shared_runtime().spawn(async move {
@@ -584,6 +583,7 @@ impl SubprocessProvider {
                     result = lines.next_line() => match result {
                         Ok(Some(line)) => {
                             stdout_tail.push_line(&line);
+                            usage.observe(&line);
                             let codex_terminal_error = cli == Some(CliName::Codex)
                                 && quirks::is_codex_terminal_error(&line);
                             if let Some(message) = safety::friendly_stdout_error(cli, &line) {

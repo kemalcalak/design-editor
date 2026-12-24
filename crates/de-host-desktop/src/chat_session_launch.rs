@@ -9,6 +9,7 @@ use std::thread;
 
 use de_ai::chat_history::{trim_chat_history, DEFAULT_MAX_CHARS, DEFAULT_MAX_MESSAGES};
 use de_ai::chat_provider::{ChatDelta, ChatProvider, ChatRequest};
+use de_ai::chat_usage::UsageMeter;
 use de_editor_core::EditorState;
 use de_host_native::WidgetHostNative;
 use de_orchestrator::{classify_intent, AbortFlag, Intent};
@@ -284,7 +285,8 @@ fn launch_if_pending_inner(
         );
         return true;
     }
-    let Some(provider) = chat_provider_for_selected_model(host) else {
+    let usage = Arc::new(UsageMeter::new());
+    let Some(provider) = chat_provider_for_selected_model(host, &usage) else {
         // Selected agent has no `ChatProvider` bridge (all fixed CLI
         // agents are wired today, so this is a stale-index / not-ready
         // builtin/ACP guard). Surface that honestly in the assistant
@@ -342,14 +344,8 @@ fn launch_if_pending_inner(
         model,
     };
     super::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
-    *current_chat = Some(ChatSession::start(provider, req));
+    *current_chat = Some(ChatSession::start(provider, req).with_usage_meter(usage));
     true
-}
-
-/// The `@`-mention context block `user_text` carries after `routing_text`
-/// (empty when there is none).
-fn mention_suffix<'a>(routing_text: &str, user_text: &'a str) -> &'a str {
-    user_text.strip_prefix(routing_text).unwrap_or("")
 }
 
 fn resolve_turn_user_text(state: &EditorState, user_text: &str) -> String {
@@ -428,7 +424,8 @@ fn launch_direct_modify_turn(
     current_chat: &mut Option<ChatSession>,
     current_design: &mut Option<DesignSession>,
 ) -> bool {
-    let Some(provider) = provider_for_selected_model(host) else {
+    let usage = Arc::new(UsageMeter::new());
+    let Some(provider) = turn_provider_for_selected_model(host, &usage) else {
         return false;
     };
     let Some(plan) =
@@ -439,7 +436,7 @@ fn launch_direct_modify_turn(
     let target_frame_ids = plan.target_frame_ids;
     let request = ChatRequest {
         system_prompt: plan.system_prompt,
-        user_message: plan.user_message + mention_suffix(routing_text, user_text),
+        user_message: plan.user_message + turn_context::mention_suffix(routing_text, user_text),
         max_output_tokens: 8192,
         model: selected_cli_model_id(host),
         // Structured-JSON turn: reasoning models (MiniMax-M3, GLM-5.x)
@@ -454,11 +451,10 @@ fn launch_direct_modify_turn(
     let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
     *current_design = None;
     super::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
-    *current_chat = Some(ChatSession::from_channels_with_cancel(
-        chat_rx,
-        Some(tool_rx),
-        Arc::clone(&cancel),
-    ));
+    *current_chat = Some(
+        ChatSession::from_channels_with_cancel(chat_rx, Some(tool_rx), Arc::clone(&cancel))
+            .with_usage_meter(usage),
+    );
     let spawned = thread::Builder::new()
         .name("de-chat-modify".into())
         .stack_size(de_editor_core::nesting_depth::DOCUMENT_STACK_BYTES)
@@ -502,10 +498,11 @@ fn launch_cli_standard_turn(
     // All three transports up front: classification + design run without
     // transcript history (TS classify/generate calls never join the chat
     // conversation); the chat route receives only its owning tab's history.
+    let usage = Arc::new(UsageMeter::new());
     let (Some(classify_provider), Some(chat_provider), Some(design_provider)) = (
-        provider_for_selected_model(host),
-        chat_provider_for_selected_model(host),
-        provider_for_selected_model(host),
+        turn_provider_for_selected_model(host, &usage),
+        chat_provider_for_selected_model(host, &usage),
+        turn_provider_for_selected_model(host, &usage),
     ) else {
         return false;
     };
@@ -571,7 +568,7 @@ fn launch_cli_standard_turn(
     // history, no attachments, provider-default thinking.
     let modify_request = modify_plan.map(|plan| ChatRequest {
         system_prompt: plan.system_prompt,
-        user_message: plan.user_message + mention_suffix(routing_text, user_text),
+        user_message: plan.user_message + turn_context::mention_suffix(routing_text, user_text),
         max_output_tokens: 8192,
         model: model.clone(),
         ..Default::default()
@@ -586,11 +583,14 @@ fn launch_cli_standard_turn(
     let indicator_epoch = de_editor_core::agent_indicators::begin();
     let design_abort = AbortFlag::new();
     super::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
-    *current_chat = Some(ChatSession::from_channels_with_cancel(
-        chat_rx,
-        Some(tool_rx),
-        design_abort.shared_atomic(),
-    ));
+    *current_chat = Some(
+        ChatSession::from_channels_with_cancel(
+            chat_rx,
+            Some(tool_rx),
+            design_abort.shared_atomic(),
+        )
+        .with_usage_meter(usage),
+    );
     *current_design = Some(DesignSession::from_channels_with_epoch_and_abort(
         delta_rx,
         cmd_rx,
@@ -787,7 +787,9 @@ mod providers;
 pub(crate) use providers::{
     builtin_provider_with_tools, provider_for_selected_model, selected_cli_model_id,
 };
-use providers::{chat_provider_for_selected_model, selected_provider_label};
+use providers::{
+    chat_provider_for_selected_model, selected_provider_label, turn_provider_for_selected_model,
+};
 
 #[cfg(test)]
 #[path = "chat_session_launch_tests.rs"]

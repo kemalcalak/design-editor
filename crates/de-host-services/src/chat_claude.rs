@@ -42,8 +42,10 @@ use anthropic_agent_sdk::{
     ClaudeAgentOptions, StreamExt,
 };
 use de_ai::chat_provider::{ChatDelta, ChatProvider, ChatRequest, StopReason, ThinkingMode};
+use de_ai::chat_usage::UsageMeter;
 use tokio::sync::mpsc;
 
+use crate::chat_cli_usage::ClaudeRunUsage;
 use crate::chat_runtime::{shared_runtime, BlockingRecvIter};
 
 /// Upper bounds for a routed Claude turn. The idle deadline resets after
@@ -67,6 +69,8 @@ pub struct ClaudeCodeProvider {
     /// Cloned per-`send`; `None` falls through to the SDK's defaults.
     options: Option<ClaudeAgentOptions>,
     label: String,
+    /// Where each send reports its tokens and cost (#463).
+    usage: Option<Arc<UsageMeter>>,
 }
 
 impl ClaudeCodeProvider {
@@ -78,6 +82,7 @@ impl ClaudeCodeProvider {
         Self {
             options: None,
             label: "Claude Code".into(),
+            usage: None,
         }
     }
 
@@ -102,6 +107,7 @@ impl ClaudeCodeProvider {
         Self {
             options: Some(options),
             label: "Claude Code".into(),
+            usage: None,
         }
     }
 }
@@ -142,6 +148,7 @@ impl ClaudeCodeProvider {
             Err(e) => return crate::chat_attachment::attachment_error_turn(e),
         };
         prompt = prompt_with_request_history(&request, prompt);
+        let mut usage = self.usage.as_ref().map(ClaudeRunUsage::new);
         let (tx, rx) = mpsc::channel::<ChatDelta>(64);
         let task = shared_runtime().spawn(async move {
             let _guard = guard;
@@ -214,6 +221,9 @@ impl ClaudeCodeProvider {
                         break;
                     }
                 };
+                if let Some(usage) = &mut usage {
+                    usage.observe(&msg);
+                }
                 out.clear();
                 let terminal = map_message(msg, &mut state, &mut out);
                 for delta in out.drain(..) {

@@ -1,5 +1,7 @@
 //! Environment selection and terminal cleanup shared by subprocess CLIs.
 
+use std::time::Duration;
+
 use de_ai::chat_provider::{ChatDelta, CliName};
 use de_process_io::LineStreamChild;
 use tokio::sync::mpsc;
@@ -14,6 +16,17 @@ pub(crate) fn child_env_for_cli(cli: Option<CliName>) -> Vec<(String, String)> {
             safety::child_env(cli).unwrap_or_default()
         }
         _ => crate::chat_spawn::scrubbed_child_env(),
+    }
+}
+
+/// Wall-clock budget of one turn; `None` leaves the CLI unbounded.
+pub(crate) fn turn_timeout_for_cli(cli: Option<CliName>) -> Option<Duration> {
+    match cli {
+        Some(CliName::Codex) => Some(quirks::CODEX_TURN_TIMEOUT),
+        Some(CliName::Antigravity) => Some(safety::ANTIGRAVITY_TIMEOUT),
+        Some(CliName::GrokBuild) => Some(safety::GROK_TIMEOUT),
+        Some(CliName::Dsh) => Some(crate::chat_subprocess_dsh::DSH_TIMEOUT),
+        _ => None,
     }
 }
 
