@@ -64,6 +64,7 @@ use super::batch_design::{find_top_level_char, normalize_node_shape, split_opera
 use super::batch_direct_ops::{split_top_level_args, update_command_from_value};
 use super::batch_page::optional_page_id;
 use super::batch_program_error::ProgramError;
+use super::batch_program_slots as slots;
 use super::{EditorCommand, ToolOutcome};
 
 // The DSL machinery lives in flat siblings carved off for the 800-line
@@ -345,6 +346,10 @@ impl ProgramCtx {
 /// TS `executeLine` — one DSL operation. Also the write path of the
 /// `execute` script tool (`script_execute.rs`), one call per operation.
 pub(crate) fn execute_line(line: &str, ctx: &mut ProgramCtx) -> Result<()> {
+    slots::whole_line(line, ctx, run_line)
+}
+
+fn run_line(line: &str, ctx: &mut ProgramCtx) -> Result<()> {
     // Strip a trailing statement/list separator before the grammar sees the
     // line: the patterns below all anchor on `\)$`, so one stray `,` makes
     // the operation unparsable. A model that reaches for a separator writes
@@ -526,15 +531,17 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
         resolve_parent_ref(parent_raw, &ctx.bindings)
     };
     let mut node = parse_node_json(&args[comma + 1..], ctx.post_process, parent.is_none())?;
-    if let Some(hit) = parent
-        .as_deref()
-        .filter(|path| {
-            path.contains('/')
-                && find_node_by_path(ctx.sim.active_children(), path, &ctx.alias).is_none()
-        })
-        .and_then(|path| find_instance_descendant(&ctx.sim, path, &ctx.alias))
-    {
-        return execute_instance_insert(binding, node, &hit, ctx);
+    if let Some(path) = parent.as_deref().filter(|path| {
+        path.contains('/')
+            && find_node_by_path(ctx.sim.active_children(), path, &ctx.alias).is_none()
+    }) {
+        if let Some(hit) = find_instance_descendant(&ctx.sim, path, &ctx.alias) {
+            return execute_instance_insert(binding, node, &hit, ctx);
+        }
+        // `instance/slotName` (#376).
+        if let Some((instance, slot)) = slots::instance_path(path, ctx) {
+            return slots::execute_slot_insert(binding, node, &instance, &slot, ctx);
+        }
     }
     delete_superseded_draft(binding, parent.as_deref(), &node, ctx);
 
@@ -573,10 +580,9 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
     }
 
     let mut nodes = vec![node];
+    let fills = slots::take_slots(&mut nodes);
     let map = ctx.remap(&mut nodes)?;
-    super::batch_program_instance::retarget_program_instances(&mut nodes, &map, ctx);
-    super::batch_program_instance::normalize_program_variants(&mut nodes, ctx)?;
-    super::batch_program_instance::check_program_props(&nodes, ctx)?;
+    super::batch_program_instance::settle_program_instances(&mut nodes, &map, ctx)?;
     let root_id = map
         .first()
         .map(|(_, new)| new.clone())
@@ -617,6 +623,7 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
         let n = ctx.commands.len();
         ctx.commands.swap(n - 1, n - 2);
     }
+    slots::fill_taken(fills, &map, ctx)?;
     ctx.bind(binding, &root_id);
     Ok(())
 }
@@ -637,6 +644,10 @@ fn execute_update(args: &str, ctx: &mut ProgramCtx) -> Result<()> {
                 "Update target not found: {path}"
             )));
         };
+        let node_path = hit.target.path();
+        if slots::emit_slots_update(hit.ref_id.as_str(), &node_path, &mut value, ctx)? {
+            return Ok(());
+        }
         let edit = de_editor_core::InstanceEdit::Patch {
             patch_json: value.to_string(),
         };
@@ -646,9 +657,10 @@ fn execute_update(args: &str, ctx: &mut ProgramCtx) -> Result<()> {
     let node_id = NodeId::new(target.id_str());
     let variant_only =
         super::batch_program_instance::emit_variant_update(node_id.as_str(), &mut value, ctx)?;
-    if super::batch_program_instance::emit_props_update(node_id.as_str(), &mut value, ctx)?
-        || variant_only
-    {
+    let props_only =
+        super::batch_program_instance::emit_props_update(node_id.as_str(), &mut value, ctx)?;
+    let slots_only = slots::emit_slots_update(node_id.as_str(), "", &mut value, ctx)?;
+    if variant_only || props_only || slots_only {
         return Ok(());
     }
     // `batch_direct_ops` is shared with the non-program write paths and is

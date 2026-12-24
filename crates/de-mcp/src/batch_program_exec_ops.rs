@@ -20,6 +20,7 @@ use super::batch_program_resolve::{
     find_instance_descendant, find_node_by_path, lookup_id, parent_node_id,
     resolve_kit_component_id, resolve_parent_ref, resolve_path_expr, resolve_ref,
 };
+use super::batch_program_slots as slots;
 use super::EditorCommand;
 
 /// `binding=C(sourceId, parent[, overrides])` — clone with fresh ids.
@@ -126,6 +127,7 @@ pub(crate) fn execute_kit_instantiate(
         .map(|resolved| NodeId::new(lookup_id(resolved, &ctx.alias)))
         .unwrap_or(NodeId::NONE);
     let mut detach = false;
+    let mut fills = json!({});
     let overrides_json = match parts.get(2) {
         None => None,
         Some(raw) => {
@@ -144,6 +146,15 @@ pub(crate) fn execute_kit_instantiate(
                     return Err(ProgramError::Syntax(
                         "K() detach must be true or false".into(),
                     ))
+                }
+            }
+            // `slots` fill the inserted instance (#376); a copy has none.
+            if let Some(raw) = object.remove("slots") {
+                fills["slots"] = raw;
+                if detach {
+                    return Err(ProgramError::Rejected(
+                        "K() slots need a linked instance; leave detach out".into(),
+                    ));
                 }
             }
             // A `variant` must name the kit set's axes and values (#368).
@@ -193,6 +204,7 @@ pub(crate) fn execute_kit_instantiate(
             "{kit_component_id}: this document holds it as a single master from before the kit set, so variant was ignored"
         ));
     }
+    slots::emit_slots_update(node_id.as_str(), "", &mut fills, ctx)?;
     ctx.bind(binding, node_id.as_str());
     Ok(())
 }
@@ -226,6 +238,7 @@ pub(crate) fn execute_replace(binding: &str, args: &str, ctx: &mut ProgramCtx) -
     // `$app` state command into `ctx.commands` if the replace then
     // fails; state from a line that never landed must not ship).
     let merge = super::batch_design::hoist_generation_state(std::slice::from_mut(&mut node));
+    let fills = slots::take_slots(std::slice::from_mut(&mut node));
 
     // Predict the ids `cmd_replace_subtree` will assign: it remaps off
     // the live seed/taken BEFORE removing the old subtree — identical
@@ -259,6 +272,7 @@ pub(crate) fn execute_replace(binding: &str, args: &str, ctx: &mut ProgramCtx) -
         let n = ctx.commands.len();
         ctx.commands.swap(n - 1, n - 2);
     }
+    slots::fill_taken(fills, &map, ctx)?;
     ctx.bind(binding, &new_id);
     Ok(())
 }

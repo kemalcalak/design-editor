@@ -5,7 +5,7 @@ phase: [maintenance]
 trigger:
   keywords: [linked component, component instance, reusable master]
 priority: 20
-budget: 5200
+budget: 5900
 category: knowledge
 ---
 
@@ -23,7 +23,8 @@ changes every instance.
   `count` and `components` as `name|id` pairs (plus `|label:text,…` when the
   master declares properties); `get_component {component_id}` returns
   `descendants` as `id|name|kind` records of every node inside the master
-  (the keys an instance's `descendants` overrides use) and `properties`.
+  (the keys an instance's `descendants` overrides use), `properties` and
+  `slots`.
 - New master: a frame with `"reusable": true` and a slash name
   (`Button/Primary`, `Card/Product`) in a `batch_design` script; it is listed
   at once. An existing frame or group on the active page:
@@ -49,7 +50,7 @@ with 12 entries. A key into a nested instance is `nestedId/childId`
 (`[cta + "/" + label]`).
 
 The instance node itself takes only position (`x`, `y`), `name`, `theme`,
-`props` and `descendants`; its look and size come from the master.
+`props`, `slots` and `descendants`; its look and size come from the master.
 
 ## Properties: set instances by name
 
@@ -70,6 +71,30 @@ explicit `descendants` entry for the same field still wins. A binding field
   `update_node {nodeId, data:{props:{…}}}` (merged; `null` clears a value).
 - `batch_get` on an instance returns `ref` + `props`, not the expanded tree. Every field an
 instance does not override follows the master.
+
+## Slots: content each instance brings
+
+A card, list or dialog needs a place for its own content. A `slot` property
+is that place: it binds one frame inside the master (`field: "children"`).
+The frame's children are the default content; its `slot` list names the
+preferred components.
+
+- Fill by name when inserting: `"slots":{"actions":[{"type":"ref",
+  "ref":<button>,"props":{"label":"Buy"}}]}` (example 7). `[]` leaves the
+  slot empty. Content may be any nodes, and may fill slots of its own.
+- Add one more node: `I("<instanceId>/actions", {...})`. The first one
+  replaces the default content, later ones follow it.
+- Set or reset later: `U("<instanceId>", {"slots":{"actions":[…]}})` (`null`:
+  the default again), or `update_node {data:{slots:{…}}}`.
+- Look before filling: `get_component` returns `slots` with each name, its
+  preferred components and its default. A wrong name is refused with the
+  list; a component never goes into its own slot.
+- Declare one later: `upsert_component_property {component_id, name,
+  type:"slot", bind:[{"node":<frameId>,"field":"children"}], preferred?,
+  default?}`.
+- Content stays with the instance while the master changes around the slot.
+  `lint_document` lists components outside `preferred` as `info`
+  `slot-content` findings: a hint, not an error.
 
 ## Variants: one set, named axes
 
@@ -275,6 +300,27 @@ The three instances share the `label` property across variants, so a switch
 `state` axis later is `add_variant_axis {set_id, axis: "state", value:
 "default"}` plus one `add_variant` per new state. Cost: about 520 tokens for
 the four variants and three instances.
+
+### 7. Slots ("two cards, each with its own buttons")
+
+```js
+// Example 7: a card with an actions slot, filled by name
+const button = I(null, {"type":"frame","name":"Button","reusable":true,"layout":"horizontal","padding":10,"cornerRadius":8,"width":"fit_content","height":"fit_content","fill":[{"type":"solid","color":"#2563EB"}],
+  "componentProperties":{"label":{"type":"text","bind":[{"node":"btn-text","field":"content"}]}},
+  "children":[{"type":"text","id":"btn-text","name":"Label","content":"Button","fontSize":14,"fill":[{"type":"solid","color":"#FFFFFF"}]}]});
+const card = I(null, {"type":"frame","name":"Card/Action","reusable":true,"width":260,"height":"fit_content","layout":"vertical","padding":16,"gap":12,"cornerRadius":12,"fill":[{"type":"solid","color":"#FFFFFF"}],
+  "componentProperties":{"title":{"type":"text","bind":[{"node":"card-title","field":"content"}]},"actions":{"type":"slot","bind":[{"node":"card-actions","field":"children"}]}},
+  "children":[{"type":"text","id":"card-title","name":"Title","content":"Title","fontSize":18,"fill":[{"type":"solid","color":"#111827"}]},{"type":"frame","id":"card-actions","name":"Actions","slot":[button],"layout":"horizontal","gap":8,"width":"fill_container","height":"fit_content"}]});
+const row = I(null, {"type":"frame","name":"Plans","layout":"horizontal","gap":16,"width":"fit_content","height":"fit_content"});
+const cards = [["Starter", ["Buy"]], ["Team", ["Buy", "Contact us"]]];
+for (const [title, actions] of cards) {
+  I(row, {"type":"ref","ref":card,"props":{"title":title},"slots":{"actions":actions.map(label => ({"type":"ref","ref":button,"props":{"label":label}}))}});
+}
+```
+
+One more button on the first card is `I("<cardId>/actions", {"type":"ref",
+"ref":"<buttonId>","props":{"label":"Details"}})`. Cost: about 20 tokens per
+button, and the card master stays one component whatever its cards hold.
 
 ## Existing copies → instances
 

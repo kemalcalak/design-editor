@@ -34,10 +34,21 @@ pub(crate) fn parse_node_json(
     post_process: bool,
     document_root: bool,
 ) -> Result<PenNode> {
-    let mut value = parse_json_arg(raw)?;
+    parse_node_value(parse_json_arg(raw)?, post_process, document_root)
+}
+
+/// [`parse_node_json`] for a body that is JSON already. An instance's
+/// `slots` (#376) travel in the node, see `batch_program_slots.rs`: the
+/// caller takes them out again and fills them.
+pub(crate) fn parse_node_value(
+    mut value: Value,
+    post_process: bool,
+    document_root: bool,
+) -> Result<PenNode> {
     if !value.is_object() {
         return Err(ProgramError::Json("node data must be a JSON object".into()));
     }
+    super::batch_program_slots::carry_slots(&mut value);
     normalize_node_shape(&mut value);
     prepare_insert_payload(&mut value).map_err(|e| ProgramError::InvalidNode(e.to_string()))?;
     let mut tmp = 1usize;

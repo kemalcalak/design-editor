@@ -15,6 +15,7 @@ use jian_ops_schema::node::PenNode;
 use serde_json::Value;
 
 use super::{EditorCommand, McpTool, ToolErrorCode, ToolOutcome};
+use crate::batch_program_slots::update_node_slots;
 use crate::insert_node_args::{insert_node_params, InsertNodeParams};
 use crate::insert_node_data::ts_data_node;
 use crate::update_node_data::ts_update_patch_json;
@@ -255,6 +256,11 @@ impl McpTool for UpdateNode {
             Ok(v) => v,
             Err(e) => return e,
         };
+        if let Some(outcome) =
+            update_node_slots(self.props.as_ref(), &node_id, args, |rest| self.call(rest))
+        {
+            return outcome;
+        }
         if let Some((instance, path)) = node_id.as_str().split_once('/') {
             return update_instance_descendant(args, instance, path);
         }

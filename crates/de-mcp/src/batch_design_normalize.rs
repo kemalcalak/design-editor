@@ -536,6 +536,9 @@ pub(crate) fn find_path_without_outline(value: &serde_json::Value) -> Option<Mis
 pub(crate) fn prepare_insert_payload(
     value: &mut serde_json::Value,
 ) -> Result<(), InsertPayloadError> {
+    if let Some(instance) = crate::batch_program_slots::unresolved_slots(value) {
+        return Err(InsertPayloadError::Slots(instance));
+    }
     crate::local_image::inline_local_images(value)?;
     de_editor_core::motion_guard::prepare_motion_json(value).map_err(InsertPayloadError::Motion)?;
     match find_path_without_outline(value) {
