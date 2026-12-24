@@ -235,7 +235,7 @@ fn component_pills_and_buttons_hold_their_labels() {
             let (delete, cancel) = panel.confirm_rects(rail, row);
             for (button, key) in [(delete, "common.delete"), (cancel, "common.cancel")] {
                 assert_painted_box(&backend, button, &what);
-                assert_centred(&run_in(&backend, t(key), button, &what), button, &what);
+                assert_centred(run_in(&backend, t(key), button, &what), button, &what);
             }
             // The kit's name gives way to the buttons.
             let name = backend
