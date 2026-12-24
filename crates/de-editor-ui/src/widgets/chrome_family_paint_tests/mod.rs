@@ -34,6 +34,7 @@ mod chips;
 mod modals;
 mod overlays;
 mod preview;
+mod rail;
 
 /// Paint `f` into `backend` from an empty label cache and hand the backend
 /// back with everything it drew, plus the box `f` reports as its surface.

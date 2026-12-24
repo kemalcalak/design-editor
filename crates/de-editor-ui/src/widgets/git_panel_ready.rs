@@ -8,11 +8,13 @@
 //! the TS popover layout here.
 //!
 //! Geometry is shared by paint + hit-test through the `ready_*` rect
-//! helpers, and the branch button uses a char-width heuristic (not text
-//! measurement) so the pure-geometry hit-test agrees with paint.
+//! helpers. The branch button is sized from its label's painted width:
+//! paint measures it into the shared `label_widths` cache, the
+//! backend-less hit-test reads it back.
 
 use crate::widgets::git_panel::{truncate, GitPanel, GitPanelHit, PAD};
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
@@ -64,9 +66,12 @@ const RAIL_X: f32 = 20.0;
 /// dot with a small gutter. `pub(super)` — the commit-detail card
 /// anchors its own left edge relative to this same column.
 pub(super) const MSG_X: f32 = 40.0;
-/// Per-char advance heuristic for the branch label (keeps paint +
-/// hit-test aligned without measuring text).
-const BRANCH_CHAR_W: f32 = 7.5;
+/// Font size of the branch label.
+const BRANCH_FONT: f32 = 12.0;
+/// From the branch button's left edge to its label: the glyph + a gap.
+const BRANCH_LABEL_X: f32 = 18.0;
+/// Right of the branch label: a gap + the chevron.
+const BRANCH_CHEVRON_ZONE: f32 = 16.0;
 
 impl GitPanel<'_> {
     /// `true` when the panel shows the TS ready layout — a clean,
@@ -119,8 +124,14 @@ impl GitPanel<'_> {
     /// Width is clamped so a long branch name can never push the
     /// pull / push / overflow icon cluster past the right edge.
     pub(super) fn ready_branch_rect(&self, rect: Rect) -> Rect {
-        let label = self.ready_branch_label();
-        let raw_w = 18.0 + label.chars().count() as f32 * BRANCH_CHAR_W + 16.0;
+        self.ready_branch_rect_with(rect, &mut LabelWidths::cached())
+    }
+
+    /// [`ready_branch_rect`](Self::ready_branch_rect) against `widths`:
+    /// measuring at paint, cached at hit-test.
+    fn ready_branch_rect_with(&self, rect: Rect, widths: &mut LabelWidths<'_>) -> Rect {
+        let label_w = widths.chrome(&self.ready_branch_label(), BRANCH_FONT);
+        let raw_w = BRANCH_LABEL_X + label_w + BRANCH_CHEVRON_ZONE;
         // Reserve room for pull + push + overflow (3 ICON_BTN) + the
         // inter-button gaps (2px ×3) + both READY_PAD insets.
         let reserved = 3.0 * ICON_BTN + 6.0 + READY_PAD * 2.0;
@@ -320,7 +331,7 @@ impl GitPanel<'_> {
 
         // Branch button — `⎇ <branch> ▾`, with a `hover:bg-accent` wash
         // (TS the branch trigger is a ghost button).
-        let branch_r = self.ready_branch_rect(rect);
+        let branch_r = self.ready_branch_rect_with(rect, &mut LabelWidths::measuring(cx.backend));
         if self.state.branch_button_hovered {
             cx.backend.fill_round_rect(branch_r, 6.0, t.accent);
         }
@@ -333,16 +344,19 @@ impl GitPanel<'_> {
             t.foreground,
             1.5,
         );
-        // Truncate to the clamped button width (label area = button
-        // width minus the 18px icon gutter and the 12px chevron).
-        let max_chars = ((branch_r.size.x - 30.0) / BRANCH_CHAR_W).max(1.0) as usize;
-        let label = truncate(&self.ready_branch_label(), max_chars);
+        // Ellipsized to what the clamped button leaves the label.
+        let branch_label = self.ready_branch_label();
+        let label = LabelWidths::measuring(cx.backend).fit_chrome(
+            &branch_label,
+            branch_r.size.x - BRANCH_LABEL_X - BRANCH_CHEVRON_ZONE,
+            BRANCH_FONT,
+        );
         self.text(
             cx,
             &label,
-            branch_r.origin.x + 18.0,
+            branch_r.origin.x + BRANCH_LABEL_X,
             cy + 4.0,
-            12.0,
+            BRANCH_FONT,
             t.foreground,
         );
         draw_icon(

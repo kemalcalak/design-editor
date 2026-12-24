@@ -11,7 +11,9 @@
 
 use crate::theme::Theme;
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::component_browser_pills::CATEGORIES;
 use crate::widgets::editor_state_ext::theme_for;
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::property_panel_text_input::paint_text_input_view;
 use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
 use crate::widgets::{draw_icon, Icon, PaintCx};
@@ -24,7 +26,6 @@ use de_editor_core::{
 pub(in crate::widgets) const PAD: f32 = 14.0;
 pub(in crate::widgets) const HEADER_H: f32 = 40.0;
 const SEARCH_H: f32 = 42.0;
-const PILL_ROW_H: f32 = 36.0;
 /// The "Kit:" filter row below the header (TS kit-selector row).
 pub(in crate::widgets) const KIT_ROW_H: f32 = 28.0;
 /// One imported-kit management row (name / count / delete).
@@ -37,12 +38,8 @@ const CARD_COLS: usize = 2;
 const CARD_H: f32 = 96.0;
 /// Card preview-rect inset from the card edges.
 const PREVIEW_INSET: f32 = 10.0;
-/// Pill rect height + horizontal padding.
-const PILL_H: f32 = 22.0;
-const PILL_PAD_X: f32 = 10.0;
-const PILL_GAP: f32 = 6.0;
-/// Approximate glyph advance at the 11 px body size.
-pub(in crate::widgets) const CHAR_W: f32 = 6.0;
+/// Least gap between a card's edge and its name.
+const CARD_LABEL_INSET: f32 = 4.0;
 
 // Test-only call counter for `ComponentBrowserPanel::filtered` — lets
 // tests prove a single `hit_test` / `paint` pass filters the kit set
@@ -58,45 +55,6 @@ thread_local! {
 pub(crate) fn filtered_call_count() -> u64 {
     FILTERED_CALL_COUNT.with(std::cell::Cell::get)
 }
-
-/// The 6 categories actually shipped by the built-in starter kit
-/// plus "All" — paint walks this in order and skips a category with
-/// no matching components in the active kit set.
-const CATEGORIES: [(Option<ComponentCategory>, &str); 9] = [
-    (None, "componentBrowser.category.all"),
-    (
-        Some(ComponentCategory::Buttons),
-        "componentBrowser.category.buttons",
-    ),
-    (
-        Some(ComponentCategory::Inputs),
-        "componentBrowser.category.inputs",
-    ),
-    (
-        Some(ComponentCategory::Cards),
-        "componentBrowser.category.cards",
-    ),
-    (
-        Some(ComponentCategory::Navigation),
-        "componentBrowser.category.nav",
-    ),
-    (
-        Some(ComponentCategory::Layout),
-        "componentBrowser.category.layout",
-    ),
-    (
-        Some(ComponentCategory::Feedback),
-        "componentBrowser.category.feedback",
-    ),
-    (
-        Some(ComponentCategory::DataDisplay),
-        "componentBrowser.category.data",
-    ),
-    (
-        Some(ComponentCategory::Other),
-        "componentBrowser.category.other",
-    ),
-];
 
 /// What a click landed on inside the Component-Browser panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,7 +98,7 @@ pub struct ComponentBrowserPanel<'a> {
     pub(in crate::widgets) theme: Theme,
     pub(in crate::widgets) locale: Locale,
     /// Currently-active category filter (`None` = All).
-    active_category: Option<ComponentCategory>,
+    pub(in crate::widgets) active_category: Option<ComponentCategory>,
     /// Which target the cursor is over — drives the hover wash.
     pub(in crate::widgets) hover: Option<ComponentBrowserButton>,
     /// Which Component-Browser button is actively pressed.
@@ -239,7 +197,7 @@ impl<'a> ComponentBrowserPanel<'a> {
     }
 
     /// The kit strip plus the Libraries section below it.
-    fn strips_height(&self) -> f32 {
+    pub(in crate::widgets) fn strips_height(&self) -> f32 {
         self.kit_strip_height() + self.library_strip_height()
     }
 
@@ -257,7 +215,9 @@ impl<'a> ComponentBrowserPanel<'a> {
     /// Categories actually present across the in-scope kits — pills
     /// for empty categories are hidden. "All" is always shown. The
     /// active kit filter narrows the scope when set.
-    fn visible_categories(&self) -> &[(Option<ComponentCategory>, &'static str)] {
+    pub(in crate::widgets) fn visible_categories(
+        &self,
+    ) -> &[(Option<ComponentCategory>, &'static str)] {
         self.categories.get_or_init(|| self.scan_categories())
     }
 
@@ -375,47 +335,6 @@ impl<'a> ComponentBrowserPanel<'a> {
             ),
             size: Point2D::new(CLOSE_BTN, CLOSE_BTN),
         }
-    }
-
-    /// The pills' rects + their categories, in paint order, wrapped onto
-    /// as many lines as the rail's width needs. They sit below the kit
-    /// strip (panel order: header / kit selector / imported kits / pills /
-    /// search / grid).
-    fn pill_rects(&self, panel: Rect) -> Vec<(Rect, Option<ComponentCategory>)> {
-        let pills = self.visible_categories();
-        let mut out = Vec::with_capacity(pills.len());
-        let left = panel.origin.x + PAD;
-        let right = panel.origin.x + panel.size.x - PAD;
-        let mut x = left;
-        let mut y = panel.origin.y + HEADER_H + self.strips_height() + (PILL_ROW_H - PILL_H) / 2.0;
-        for &(cat, label_key) in pills {
-            let label = self.t(label_key);
-            let w = label.chars().count() as f32 * CHAR_W + PILL_PAD_X * 2.0;
-            if x > left && x + w > right {
-                x = left;
-                y += PILL_H + PILL_GAP;
-            }
-            out.push((
-                Rect {
-                    origin: Point2D::new(x, y),
-                    size: Point2D::new(w, PILL_H),
-                },
-                cat,
-            ));
-            x += w + PILL_GAP;
-        }
-        out
-    }
-
-    /// Height of the pill block — one [`PILL_ROW_H`] line, plus a line
-    /// per wrap.
-    fn pills_height(&self, panel: Rect) -> f32 {
-        let lines = self.pill_rects(panel).last().map_or(1.0, |(last, _)| {
-            let first_y =
-                panel.origin.y + HEADER_H + self.strips_height() + (PILL_ROW_H - PILL_H) / 2.0;
-            ((last.origin.y - first_y) / (PILL_H + PILL_GAP)).round() + 1.0
-        });
-        PILL_ROW_H + (lines - 1.0) * (PILL_H + PILL_GAP)
     }
 
     /// The search box.
@@ -538,6 +457,9 @@ impl<'a> ComponentBrowserPanel<'a> {
 
     /// Paint the tab into the rail body `rect`.
     pub fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        // Every rect below is resolved from the widths this keeps, here
+        // and in the hit-test.
+        self.measure_labels(cx.backend);
         cx.backend.fill_rect(rect, self.theme.card);
 
         // Header: title + kit actions.
@@ -636,34 +558,7 @@ impl<'a> ComponentBrowserPanel<'a> {
             search_focused,
         );
 
-        // Category pills.
-        for (pill, cat) in self.pill_rects(rect) {
-            let active = cat == self.active_category;
-            let (fill, fg) = if active {
-                (self.theme.primary, self.theme.primary_foreground)
-            } else {
-                (self.theme.muted, self.theme.muted_foreground)
-            };
-            cx.backend.fill_round_rect(pill, PILL_H / 2.0, fill);
-            let target = ComponentBrowserButton::Category(cat);
-            paint_button_feedback_wash(
-                cx.backend,
-                &self.theme,
-                pill,
-                PILL_H / 2.0,
-                self.hover == Some(target),
-                self.is_pressed(target),
-            );
-            let label = self.label_for(cat);
-            self.text(
-                cx,
-                label,
-                pill.origin.x + PILL_PAD_X,
-                pill.origin.y + PILL_H / 2.0 + 4.0,
-                11.0,
-                fg,
-            );
-        }
+        self.paint_pills(cx, rect);
         let clip_top = self.grid_clip_top(rect);
         cx.backend.fill_rect(
             Rect {
@@ -715,15 +610,6 @@ impl<'a> ComponentBrowserPanel<'a> {
         }
     }
 
-    /// Translated label for a category — `None` = "All".
-    fn label_for(&self, cat: Option<ComponentCategory>) -> &'static str {
-        let key = CATEGORIES
-            .iter()
-            .find_map(|(c, k)| if *c == cat { Some(*k) } else { None })
-            .unwrap_or("componentBrowser.category.all");
-        self.t(key)
-    }
-
     /// Paint one component card — surface fill + a tinted preview rect
     /// hinting at the component's footprint + the component name.
     fn paint_card(
@@ -758,8 +644,9 @@ impl<'a> ComponentBrowserPanel<'a> {
         // footprint takes the border tone to stay visible.
         cx.backend.fill_round_rect(preview, 4.0, self.theme.border);
         // Component name.
-        let label = truncate(name, 22);
-        let label_w = label.chars().count() as f32 * CHAR_W;
+        let mut widths = LabelWidths::measuring(cx.backend);
+        let label = widths.fit_chrome(name, rect.size.x - CARD_LABEL_INSET * 2.0, 11.0);
+        let label_w = widths.chrome(&label, 11.0);
         self.text(
             cx,
             &label,
@@ -789,8 +676,6 @@ impl<'a> ComponentBrowserPanel<'a> {
         cx.backend.draw_text(&layout, Point2D::new(x, baseline));
     }
 }
-
-pub(in crate::widgets) use crate::util::truncate_ellipsis as truncate;
 
 #[cfg(test)]
 #[path = "component_browser_panel_tests.rs"]

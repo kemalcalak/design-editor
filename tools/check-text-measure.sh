@@ -43,6 +43,14 @@
 #       measurement can be seen to name the same one. A paint run may name
 #       `""` (the backend's default face: canvas mock-widget labels, measured
 #       blind under R1's allowlist).
+#   R4  no width estimated per character: a per-character advance constant
+#       (`CHAR_W`, `*_CHAR_WIDTH`, `CHAR_UNIT_PX`, `ADVANCE_EM`,
+#       `TEXT_WIDTH_FACTOR`, …), a character count times a number, a byte
+#       length times a literal number, an `is_ascii()` or code-point split
+#       between widths (em fractions or pixels), or a box width divided by
+#       `font_size * 0.x`. A label-sized box reads `LabelWidths` (measuring at
+#       paint, cached at hit-test). True monospace grids and test code are
+#       allowed, see R4_ALLOWED.
 #
 # Exit semantics:
 #   0   PASS — no violation in widget code.
@@ -221,6 +229,103 @@ both use, so they cannot drift apart:
   hex / code readouts       text_metrics::MONO_FONT_FAMILY
   a jian component s face   a local const naming it, with a comment
                             (e.g. SELECT_TRIGGER_FAMILY in text_metrics.rs)'
+fi
+
+# ---------------------------------------------------------------------
+# R4 — widths estimated per character (#476).
+#
+# Scans the files R3 does, less `tests.rs` / `tests/` and each file's trailing
+# `#[cfg(test)] mod … {` block (clippy keeps test modules last) and comment
+# lines. Whitespace in a pattern may span lines, as rustfmt breaks chains.
+r4_files=()
+for file in "${r3_files[@]}"; do
+  case "${file}" in
+    */tests.rs | */tests/*) ;;
+    *) r4_files+=("${file}") ;;
+  esac
+done
+
+r4_hits="$(perl -0777 -ne '
+  my $src = $_;
+  $src =~ s/^#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{.*//ms;
+  $src =~ s{^([ \t]*)//[^\n]*}{$1}mg;
+  my $em = qr/0?\.\d+/;
+  my $value = qr/[\w.:]+/;
+  # A width a branch yields: an em fraction of a size, or literal pixels.
+  my $width = qr/(?:$value\s*\*\s*$em|$em\s*\*\s*$value|\d+\.\d+)/;
+  # A field or constant named after a font or its size ("rect.size.x" is not).
+  my $size = qr/(?:\w+(?:\.|::))*\w*(?i:font|size)\w*/;
+  my %seen;
+  for my $pattern (
+    qr/\bconst\s+\w*(?:CHAR_?W|CHAR_?WIDTH|CHAR_?ADV|CHAR_?ADVANCE|(?:CHAR|GLYPH|UNIT)\w*_PX|CHAR_?UNITS?|(?:CHAR|GLYPH|TEXT)_?EM|ADVANCE_?(?:EM|PX)|GLYPH_?(?:W|WIDTH|ADVANCE)|WIDTH_FACTOR|WIDTH_RATIO)\s*:\s*f32[^;]*;/,
+    qr/[\w.()]*\.chars\(\)\s*\.count\(\)\s*as\s+f32\s*\)?\s*\*\s*$value(?:\s*\*\s*$value)?/,
+    qr/$value\s*\*\s*\(?\s*$value\.chars\(\)\s*\.count\(\)\s*as\s+f32/,
+    qr/[\w.()]*\.len\(\)\s*as\s+f32\s*\)?\s*\*\s*\d+(?:\.\d+)?/,
+    qr/\b\d+(?:\.\d+)?\s*\*\s*\(?\s*$value\.len\(\)\s*as\s+f32/,
+    qr/is_ascii\w*\(\)[^;{}]*\{\s*$width\s*\}(?:\s*else\s*\{[^{}]*\})?/,
+    qr/is_ascii\w*\(\)\s*=>\s*$width/,
+    qr/(?:as\s+u32\s*\)?\s*[<>]=?\s*(?:0x[0-9A-Fa-f_]+|\d+)|[<>]=?\s*\x27\\u\{[0-9A-Fa-f]+\}\x27)[^;{}]*(?:\{|=>)\s*$width/,
+    qr{/\s*\(\s*(?:$size\s*\*\s*$em|$em\s*\*\s*$size)\s*\)},
+  ) {
+    while ($src =~ /$pattern/g) {
+      my ($start, $text) = ($-[0], $&);
+      my $line = 1 + (substr($src, 0, $start) =~ tr/\n//);
+      $text =~ s/\s+/ /g;
+      print "$ARGV:$line: $text\n" unless $seen{$line}++;
+    }
+  }
+' "${r4_files[@]}" || true)"
+
+# Each entry names the file and the whole estimate, and excuses ONE hit, so a
+# second estimate in an allowed file is rejected even when it reads the same.
+R4_ALLOWED=(
+  # True monospace: every glyph of the face has the same advance, so a
+  # column count times that advance is the width, not an estimate.
+  'shader_source_editor\.rs:[0-9]+: const CHAR_W: f32 = CODE_FONT_SIZE \* 0\.6;'
+  'property_panel_code_complete\.rs:[0-9]+: const CODE_CHAR_W: f32 = CODE_FONT_SIZE \* 0\.55;'
+  'agent_settings_mcp\.rs:[0-9]+: endpoint\.chars\(\)\.count\(\) as f32 \* ENDPOINT_FONT \* 0\.6'
+  'agent_settings_mcp\.rs:[0-9]+: / \(SNIPPET_FONT \* 0\.6\)'
+  'agent_settings_install_command\.rs:[0-9]+: const ADVANCE_EM: f32 = 0\.6;'
+  'home_surface_mcp_popover\.rs:[0-9]+: / \(size \* 0\.6\)'
+  # The Git diff scrolls and tints by column. Its lines are painted in the
+  # chrome face, so its column is only nominal; no hit box is sized by it.
+  'git_panel_diff\.rs:[0-9]+: const CHAR_W: f32 = 6\.0;'
+  # The one sanctioned estimate: what a run nothing has measured yet reads.
+  'label_widths\.rs:[0-9]+: is_ascii_uppercase\(\) \|\| c\.is_ascii_digit\(\) \{ size \* 0\.64 \}'
+  'label_widths\.rs:[0-9]+: is_ascii\(\) \{ size \* 0\.54 \}'
+  # A list height: rows times the row pitch.
+  'tree\.rs:[0-9]+: self\.items\.len\(\) as f32 \* 28\.0'
+  # Estimates older than this rule, still to be moved to LabelWidths. Do
+  # not add to this group.
+  'property_panel_code_framework\.rs:[0-9]+: is_ascii\(\) \{ CHIP_FONT_SIZE \* 0\.55 \} else \{ CHIP_FONT_SIZE \}'
+  'property_panel_code_chips\.rs:[0-9]+: s\.chars\(\)\.count\(\) as f32 \* CHIP_FONT \* 0\.6'
+  'ai_chat_transcript_tools\.rs:[0-9]+: \(source\.chars\(\)\.count\(\) as f32 \* 5\.5'
+  # Drives the chat's wrapping and selection offsets, not only a box.
+  'ai_chat_transcript\.rs:[0-9]+: const CHAR_UNIT_PX: f32 = 6\.3;'
+  'variables_panel/geometry\.rs:[0-9]+: is_ascii\(\) \{ size \* 0\.55 \} else \{ size \}'
+  'layer_panel_metrics\.rs:[0-9]+: const TEXT_WIDTH_FACTOR: f32 = 0\.56;'
+  'layer_panel_paint\.rs:[0-9]+: s\.chars\(\)\.count\(\) as f32 \* font_size \* TEXT_WIDTH_FACTOR'
+)
+for allowed in "${R4_ALLOWED[@]}"; do
+  excused="$(printf '%s\n' "${r4_hits}" | grep -nE "/${allowed}$" | head -n 1 | cut -d: -f1 || true)"
+  if [ -n "${excused}" ]; then
+    r4_hits="$(printf '%s\n' "${r4_hits}" | sed "${excused}d")"
+  fi
+done
+
+if [ -n "${r4_hits}" ]; then
+  report "width estimated per character in widget code" "${r4_hits}" \
+'A box sized from a character count is not the box its label needs: Manrope
+is proportional, CJK and Thai advance differently, and the hit area drifts
+from what is painted. Write the layout once against
+crate::widgets::label_widths::LabelWidths:
+
+  paint     LabelWidths::measuring(cx.backend)
+  hit-test  LabelWidths::cached()
+  a label too wide for its box   LabelWidths::fit / fit_chrome
+
+A monospace grid (code, an endpoint URL) may keep its column width: add it
+to R4_ALLOWED with the reason.'
 fi
 
 if [ "${status}" -ne 0 ]; then
