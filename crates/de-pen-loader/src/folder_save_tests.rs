@@ -35,7 +35,7 @@ impl Random {
             1 => json!(self.below(2000) as f64 / 8.0),
             // Every bit of the mantissa in use: read back inexactly.
             2 => json!(f64::from_bits(
-                (self.next() >> 12) | (0x3fe0_0000_0000_0000 + (self.next() % 40 << 52))
+                (self.next() >> 12) | (0x3fe0_0000_0000_0000 + ((self.next() % 40) << 52))
             )),
             3 => json!(f64::from_bits(self.next() >> 2) % 1e6),
             4 => json!(-1.0 / (1.0 + self.below(97) as f64)),

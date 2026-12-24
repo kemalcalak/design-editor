@@ -209,10 +209,13 @@ fn take_images(root: &mut Value) -> ImageTable {
     jian_ops_schema::image_table::take_image_table(&mut table)
 }
 
+/// The `data:` URL of a file, `None` for a missing one, once it was read.
+type FileUrl = OnceLock<Option<Arc<str>>>;
+
 /// The image files of the asset folder, each read once for all workers.
 struct FolderImages<'a> {
     reader: AssetReader<'a>,
-    read: Mutex<HashMap<String, Arc<OnceLock<Option<Arc<str>>>>>>,
+    read: Mutex<HashMap<String, Arc<FileUrl>>>,
 }
 
 impl<'a> FolderImages<'a> {

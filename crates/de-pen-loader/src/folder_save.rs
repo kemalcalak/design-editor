@@ -121,6 +121,17 @@ enum Source {
     File(String),
 }
 
+impl Source {
+    /// The payload it names, `referenced` being those of the references.
+    fn payload<'a>(&'a self, referenced: &'a HashMap<&str, Payload>) -> Option<&'a Payload> {
+        match self {
+            Source::Payload(payload) => Some(payload),
+            Source::Reference(id) => referenced.get(id.as_str()),
+            Source::File(_) => None,
+        }
+    }
+}
+
 /// One serialized piece of the document and what was found in it.
 #[derive(Default)]
 struct Chunk {
@@ -434,16 +445,11 @@ fn name_images(
             _ => None,
         })
         .collect();
-    let named = |source| match source {
-        &Source::Payload(ref payload) => Some(payload),
-        Source::Reference(id) => referenced.get(id.as_str()),
-        Source::File(_) => None,
-    };
     for (_, source) in chunks.iter().flat_map(|chunk| &chunk.sources) {
         if let Source::File(name) = source {
             out.names.insert(name.clone());
         }
-        if let Some(payload) = named(source) {
+        if let Some(payload) = source.payload(&referenced) {
             index.entry(payload).or_insert_with(|| {
                 payloads.push(payload);
                 payloads.len() - 1
@@ -465,7 +471,7 @@ fn name_images(
         .map(|chunk| {
             let mut splices = chunk.numbers.clone();
             for (range, source) in &chunk.sources {
-                let Some(payload) = named(source) else {
+                let Some(payload) = source.payload(&referenced) else {
                     continue;
                 };
                 let text = match (&paths[index[payload]], payload) {

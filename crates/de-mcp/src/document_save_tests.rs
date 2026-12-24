@@ -39,7 +39,7 @@ fn save_document_writes_current_pen_document_to_target_path() {
 
 #[test]
 fn save_document_requires_file_path() {
-    let tool = save_document_snapshot_to(&sample(), None);
+    let tool = save_document_snapshot_to(sample(), None);
     match tool.call(&BTreeMap::new()) {
         ToolOutcome::Err(code, message) => {
             assert_eq!(code, ToolErrorCode::MissingArgument);
@@ -53,7 +53,7 @@ fn save_document_requires_file_path() {
 fn save_document_refuses_a_non_document_extension() {
     let dir = temp_dir("save-document-extension");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let tool = save_document_snapshot_to(&sample(), None);
+    let tool = save_document_snapshot_to(sample(), None);
     for name in ["copy.op", "copy.pen", "copy"] {
         let out_path = dir.join(name);
         let mut args = BTreeMap::new();
@@ -85,7 +85,7 @@ fn save_document_writes_the_folder_layout_by_default() {
     let dir = temp_dir("save-document-folder");
     std::fs::create_dir_all(&dir).expect("temp dir");
     let out_path = dir.join("copy.de");
-    let tool = save_document_snapshot_to(&state_with_image(), None);
+    let tool = save_document_snapshot_to(state_with_image(), None);
     let mut args = BTreeMap::new();
     args.insert("filePath".into(), out_path.display().to_string());
 
@@ -106,7 +106,7 @@ fn save_document_single_file_embeds_images_and_rejects_bad_flags() {
     let dir = temp_dir("save-document-single");
     std::fs::create_dir_all(&dir).expect("temp dir");
     let out_path = dir.join("share.de");
-    let tool = save_document_snapshot_to(&state_with_image(), None);
+    let tool = save_document_snapshot_to(state_with_image(), None);
     let mut args = BTreeMap::new();
     args.insert("filePath".into(), out_path.display().to_string());
     args.insert("singleFile".into(), "true".into());
