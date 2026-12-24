@@ -268,15 +268,16 @@ impl JobStore {
     pub fn write_manifest(&self, manifest: &serde_json::Value) -> Result<(), ExportJobError> {
         let path = self.manifest_path();
         let fail = |e: &dyn std::fmt::Display| ExportJobError::record(&path, e);
-        let (temp, mut file) = crate::doc_io::atomic_file::create_sibling_temp(&path).map_err(|e| fail(&e))?;
+        let (temp, mut file) =
+            crate::doc_io::atomic_file::create_sibling_temp(&path).map_err(|e| fail(&e))?;
         let written = serde_json::to_vec_pretty(manifest)
             .map_err(std::io::Error::from)
             .and_then(|bytes| file.write_all(&bytes))
             .and_then(|()| file.sync_all());
         drop(file);
-        let placed = written
-            .map_err(|e| fail(&e))
-            .and_then(|()| crate::doc_io::atomic_file::replace_file(&temp, &path).map_err(|e| fail(&e)));
+        let placed = written.map_err(|e| fail(&e)).and_then(|()| {
+            crate::doc_io::atomic_file::replace_file(&temp, &path).map_err(|e| fail(&e))
+        });
         if placed.is_err() {
             let _ = std::fs::remove_file(&temp);
         }

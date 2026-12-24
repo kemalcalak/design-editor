@@ -70,13 +70,14 @@ impl ExportFrames {
             );
         }
 
-        let outputs: Vec<PlannedOutput> = de_editor_core::export_batch::plan_frame_exports(&self.state, extension)
-            .into_iter()
-            .map(|target| PlannedOutput {
-                id: target.node_id.to_string(),
-                file: target.file_name,
-            })
-            .collect();
+        let outputs: Vec<PlannedOutput> =
+            de_editor_core::export_batch::plan_frame_exports(&self.state, extension)
+                .into_iter()
+                .map(|target| PlannedOutput {
+                    id: target.node_id.to_string(),
+                    file: target.file_name,
+                })
+                .collect();
         // Nothing to export is only an error for a new export, which the job
         // decides: the id may name one that already ran.
         if !outputs.is_empty() {

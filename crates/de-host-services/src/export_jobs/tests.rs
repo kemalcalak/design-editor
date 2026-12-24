@@ -179,7 +179,10 @@ fn progress_pages_keep_their_place_while_frames_arrive() {
     });
     let first = status(&jobs, &dir.0, "exp-pages").page_json(0, 3);
     assert_eq!(first["outputs"].as_array().map(Vec::len), Some(3));
-    assert_eq!((&first["cursor"], &first["hasMore"]), (&3.into(), &true.into()));
+    assert_eq!(
+        (&first["cursor"], &first["hasMore"]),
+        (&3.into(), &true.into())
+    );
     gate.open();
     jobs.wait("exp-pages").expect("ends");
 
@@ -262,12 +265,16 @@ fn a_killed_server_leaves_an_export_the_same_id_finishes() {
     );
     let jobs = ExportJobs::new();
     let store = JobStore::new(&dir.0, "exp-killed");
-    until("8 frames in the child", || {
-        matches!(store.load(), Ok(Some(journal)) if journal.log.len() == 8)
-    });
+    until(
+        "8 frames in the child",
+        || matches!(store.load(), Ok(Some(journal)) if journal.log.len() == 8),
+    );
 
     // While the other server lives, this one reports and joins its export.
-    assert_eq!(status(&jobs, &dir.0, "exp-killed").state, ExportState::Running);
+    assert_eq!(
+        status(&jobs, &dir.0, "exp-killed").state,
+        ExportState::Running
+    );
     start(&jobs, &dir.0, "exp-killed").expect("joins");
     assert_eq!(status(&jobs, &dir.0, "exp-killed").journal.log.len(), 8);
 
@@ -289,7 +296,11 @@ fn a_killed_server_leaves_an_export_the_same_id_finishes() {
         .iter()
         .map(|line| dir.0.join(&cut.journal.spec.outputs[line.index].file))
         .collect();
-    let written = |path: &PathBuf| std::fs::metadata(path).and_then(|m| m.modified()).expect("file");
+    let written = |path: &PathBuf| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .expect("file")
+    };
     let before: Vec<_> = landed.iter().map(written).collect();
     start(&jobs, &dir.0, "exp-killed").expect("resumes");
     let ended = jobs.wait("exp-killed").expect("ends");
@@ -297,7 +308,10 @@ fn a_killed_server_leaves_an_export_the_same_id_finishes() {
     assert_each_once(&ended);
     assert_eq!(ended.journal.log[..8], cut.journal.log[..]);
     assert_eq!(landed.iter().map(written).collect::<Vec<_>>(), before);
-    assert_eq!(manifest(&ended)["files"].as_array().map(Vec::len), Some(FRAMES));
+    assert_eq!(
+        manifest(&ended)["files"].as_array().map(Vec::len),
+        Some(FRAMES)
+    );
 }
 
 #[test]
@@ -306,7 +320,10 @@ fn a_later_export_of_the_same_files_retires_the_earlier_one() {
     let jobs = ExportJobs::new();
     start(&jobs, &dir.0, "exp-one").expect("starts");
     start(&jobs, &dir.0, "exp-two").expect("queues");
-    assert_eq!(jobs.wait("exp-two").expect("ends").state, ExportState::Complete);
+    assert_eq!(
+        jobs.wait("exp-two").expect("ends").state,
+        ExportState::Complete
+    );
     let first = status(&jobs, &dir.0, "exp-one");
     assert_eq!(first.state, ExportState::Stale);
     assert_eq!(first.to_json()["supersededBy"], "exp-two");
@@ -383,13 +400,20 @@ fn a_deck_is_complete_once_its_files_are_closed() {
     };
     for (id, format, files) in [
         ("exp-pdf", "pdf", vec!["deck"]),
-        ("exp-video", "hyperframes", vec!["deck/index.html", "deck/RENDER.md"]),
+        (
+            "exp-video",
+            "hyperframes",
+            vec!["deck/index.html", "deck/RENDER.md"],
+        ),
     ] {
         jobs.start(deck(id, &dir.0, format, &files), SharedState::new(state()))
             .expect("starts");
         let ended = jobs.wait(id).expect("ends");
         assert_eq!(ended.state, ExportState::Complete, "{format}: {ended:?}");
-        assert_eq!(manifest(&ended)["files"].as_array().map(Vec::len), Some(files.len()));
+        assert_eq!(
+            manifest(&ended)["files"].as_array().map(Vec::len),
+            Some(files.len())
+        );
         let _ = std::fs::remove_file(dir.0.join("deck"));
     }
     // As before jobs: a deck file does not create its folder.
@@ -414,7 +438,10 @@ fn a_torn_line_costs_only_itself() {
         error: Some("later".into()),
         warnings: Vec::new(),
     };
-    ended.store.append(&Line::Output(line.clone())).expect("append");
+    ended
+        .store
+        .append(&Line::Output(line.clone()))
+        .expect("append");
     let journal = ended.store.load().expect("reads").expect("journal");
     assert_eq!(journal.log.len(), FRAMES + 1);
     assert_eq!(journal.log.last(), Some(&line));

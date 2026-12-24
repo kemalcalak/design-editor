@@ -19,11 +19,14 @@ fn call(tool: &str, arguments: Value) -> Value {
     let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                       "params": {"name": tool, "arguments": arguments}})
     .to_string();
-    let reply = crate::mcp_serve::process_message_with_applier(&mut state(), &line, |_, _, _| false)
-        .expect("dispatch")
-        .expect("reply");
+    let reply =
+        crate::mcp_serve::process_message_with_applier(&mut state(), &line, |_, _, _| false)
+            .expect("dispatch")
+            .expect("reply");
     let reply: Value = serde_json::from_str(&reply).expect("JSON");
-    let text = reply["result"]["content"][0]["text"].as_str().expect("text");
+    let text = reply["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text");
     serde_json::from_str(text).unwrap_or_else(|_| json!({ "error": text }))
 }
 
@@ -54,7 +57,10 @@ fn a_plain_call_answers_as_before_and_names_its_job() {
     let deck = dir.join("deck.pptx");
     let reply = call("export_deck", json!({"format": "pptx", "outputPath": deck}));
     assert_eq!(reply["path"], json!(deck));
-    assert_eq!((&reply["slides"], &reply["state"]), (&json!(3), &json!("complete")));
+    assert_eq!(
+        (&reply["slides"], &reply["state"]),
+        (&json!(3), &json!("complete"))
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -67,7 +73,10 @@ fn a_call_that_does_not_wait_is_followed_by_status() {
     assert_eq!(started["exportId"], json!(id));
     assert_eq!(started["counts"]["expected"], 3);
     ExportJobs::global().wait(&id).expect("ends");
-    let status = call("get_export_status", json!({"exportId": id, "cursor": 0, "limit": 2}));
+    let status = call(
+        "get_export_status",
+        json!({"exportId": id, "cursor": 0, "limit": 2}),
+    );
     assert_eq!(status["state"], "complete");
     assert_eq!(status["outputs"].as_array().map(Vec::len), Some(2));
     assert_eq!(status["hasMore"], true);
@@ -78,11 +87,27 @@ fn a_call_that_does_not_wait_is_followed_by_status() {
 fn bad_arguments_are_refused() {
     let dir = temp_dir("refused");
     for (tool, arguments, word) in [
-        ("export_frames", json!({"outputDir": dir, "wait": "maybe"}), "wait must be"),
-        ("export_frames", json!({"outputDir": dir, "exportId": "../x"}), "exportId"),
+        (
+            "export_frames",
+            json!({"outputDir": dir, "wait": "maybe"}),
+            "wait must be",
+        ),
+        (
+            "export_frames",
+            json!({"outputDir": dir, "exportId": "../x"}),
+            "exportId",
+        ),
         ("get_export_status", json!({}), "exportId or location"),
-        ("get_export_status", json!({"exportId": "nope"}), "does not know"),
-        ("get_export_status", json!({"location": dir, "cursor": "x"}), "whole number"),
+        (
+            "get_export_status",
+            json!({"exportId": "nope"}),
+            "does not know",
+        ),
+        (
+            "get_export_status",
+            json!({"location": dir, "cursor": "x"}),
+            "whole number",
+        ),
     ] {
         let reply = call(tool, arguments);
         let error = reply["error"].as_str().unwrap_or_default();

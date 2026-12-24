@@ -192,7 +192,10 @@ impl ExportJobs {
         };
         // Read again under the lock: it may have ended in between.
         let earlier = store.load()?;
-        if earlier.as_ref().is_some_and(|journal| journal.done.is_some()) {
+        if earlier
+            .as_ref()
+            .is_some_and(|journal| journal.done.is_some())
+        {
             store.unlock(lock);
             inner.remember(&store, false);
             return Ok(export_id);
@@ -277,12 +280,7 @@ impl ExportJobs {
         }
     }
 
-    fn state_of(
-        &self,
-        inner: &Inner,
-        store: &JobStore,
-        journal: &journal::Journal,
-    ) -> ExportState {
+    fn state_of(&self, inner: &Inner, store: &JobStore, journal: &journal::Journal) -> ExportState {
         ExportState::of(store, journal, || {
             inner.is_running(&store.export_id) || store.is_locked()
         })

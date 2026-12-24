@@ -110,12 +110,17 @@ fn an_export_is_followed_to_its_end_and_answers_like_the_tool() {
     let reply = export_and_follow(follow(port), "export_frames", arguments).expect("ends");
     let reply: Value = serde_json::from_str(&reply).expect("JSON");
     assert_eq!(reply["attempted"], 29);
-    assert_eq!((&reply["exportId"], &reply["state"]), (&json!("exp-1"), &json!("complete")));
+    assert_eq!(
+        (&reply["exportId"], &reply["state"]),
+        (&json!("exp-1"), &json!("complete"))
+    );
     let seen = served.join().expect("server");
     // One start, under an id the client chose; everything after only asks.
     assert!(seen[0].contains(r#""name":"export_frames""#) && seen[0].contains("exp-1"));
     assert!(seen[0].contains(r#""wait":false"#));
-    assert!(seen[1..].iter().all(|body| body.contains("get_export_status")));
+    assert!(seen[1..]
+        .iter()
+        .all(|body| body.contains("get_export_status")));
 }
 
 #[test]
@@ -168,7 +173,10 @@ fn an_interrupted_export_says_how_to_finish_it() {
     served.join().expect("server");
     let message = error.to_string();
     assert!(message.contains("12 of 29"), "{message}");
-    assert!(message.contains("de export-frames --output-dir"), "{message}");
+    assert!(
+        message.contains("de export-frames --output-dir"),
+        "{message}"
+    );
     assert!(message.contains("--export-id exp-1"), "{message}");
 }
 

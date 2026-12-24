@@ -154,7 +154,10 @@ fn export_frames_answers_with_a_complete_export() {
     let deck = out.0.join("deck.html");
     let deck = deck.to_str().expect("UTF-8");
     let reply = editor.json(&["export-deck", "--output", deck, "--format", "html"]);
-    assert_eq!((&reply["slides"], &reply["state"]), (&json!(FRAMES), &json!("complete")));
+    assert_eq!(
+        (&reply["slides"], &reply["state"]),
+        (&json!(FRAMES), &json!("complete"))
+    );
 }
 
 /// A client gives up after `--wait`, a second one is killed, and a third
@@ -167,12 +170,23 @@ fn abandon_and_reattach(wait: &str) {
     let id = format!("exp-abandoned-{wait}");
 
     let export = [
-        "export-frames", "--output-dir", out.arg(), "--export-id", &id, "--wait", wait,
+        "export-frames",
+        "--output-dir",
+        out.arg(),
+        "--export-id",
+        &id,
+        "--wait",
+        wait,
     ];
     let gave_up = editor.run(&export);
     assert_eq!(gave_up.status.code(), Some(1));
     let message = String::from_utf8_lossy(&gave_up.stderr).into_owned();
-    for part in ["server state unknown", "may still be running", out.arg(), &id] {
+    for part in [
+        "server state unknown",
+        "may still be running",
+        out.arg(),
+        &id,
+    ] {
         assert!(message.contains(part), "{part:?} missing in {message}");
     }
     assert!(!message.contains("failed"), "{message}");
@@ -190,7 +204,10 @@ fn abandon_and_reattach(wait: &str) {
 
     release(&pipe);
     let reply = editor.json(&["export-status", "--output-dir", out.arg(), "--follow"]);
-    assert_eq!((&reply["exportId"], &reply["state"]), (&json!(id), &json!("complete")));
+    assert_eq!(
+        (&reply["exportId"], &reply["state"]),
+        (&json!(id), &json!("complete"))
+    );
     assert_eq!(images(&out.0), FRAMES);
     let journal = std::fs::read_to_string(out.0.join(format!(".de-export/{id}.jsonl")));
     let outcomes = journal.expect("journal").matches(r#"{"output":{"#).count();

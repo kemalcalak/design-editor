@@ -3,7 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::cli_error::CliError;
 use de_rpc_transport::{
-    HttpTransportError, JsonRpcRequest, TcpJsonRpc, PING_TIMEOUT, POST_TIMEOUT, SHUTDOWN_TIMEOUT};
+    HttpTransportError, JsonRpcRequest, TcpJsonRpc, PING_TIMEOUT, POST_TIMEOUT, SHUTDOWN_TIMEOUT,
+};
 
 /// Design Editor MCP identity marker reported in the `ping` reply's `result`
 /// (mirrors `de-host-desktop` `MCP_SERVER_NAME`). Used to confirm a port

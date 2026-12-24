@@ -112,3 +112,14 @@ pub fn names_an_html_file(path: &Path) -> bool {
             extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm")
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deck_result_paths_drop_the_windows_verbatim_prefix() {
+        let result = deck_result("pptx", Path::new(r"\\?\C:\x\deck.pptx"), 3, None);
+        assert_eq!(result["path"], r"C:\x\deck.pptx");
+    }
+}

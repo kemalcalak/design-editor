@@ -56,29 +56,120 @@ pub fn export_frames_to_dir(
     directory: &Path,
     targets: &[FrameExportTarget],
 ) -> BatchExportReport {
-    let mut report = BatchExportReport::default();
     if targets.is_empty() {
-        return report;
+        return BatchExportReport::default();
     }
-    // One scene for the whole batch — the layout pass is the expensive
-    // part and it is identical for every frame on the page.
-    let scene = de_pen_loader::editor_state_to_active_page_layout_scene(state);
     let scale = state.editor_ui.export_scale;
-    for (target, result) in targets.iter().zip(write_frames(
-        &scene,
-        scale,
-        directory,
-        targets,
-        MAX_HANDED_OVER_BYTES,
-    )) {
+    let results =
+        FrameBatch::new(state, BATCH_EXTENSION).write(directory, targets, scale, &|_, _| {});
+    collect_report(targets, results).0
+}
+
+/// What one written frame left behind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrameFile {
+    pub bytes: u64,
+    /// What the file leaves out (SVG only).
+    pub warnings: Vec<String>,
+}
+
+/// Told about each frame once its file is closed, or failed: the target's
+/// index and the outcome. Called from the encoding threads, in finish order.
+pub type FrameLanded<'a> = &'a (dyn Fn(usize, &Result<FrameFile, ExportError>) + Sync);
+
+/// A page laid out for a batch, detached from the document it came from:
+/// one scene for the whole batch, because the layout pass is identical for
+/// every frame on the page.
+pub struct FrameBatch {
+    scene: de_editor_ui::layout_scene::LayoutScene,
+    /// Layer names for SVG ids; `None` for a raster batch.
+    svg_names: Option<de_pen_loader::SceneLayerNames>,
+}
+
+impl FrameBatch {
+    /// Lay out the active page for files of `extension`.
+    pub fn new(state: &EditorState, extension: &str) -> Self {
+        if extension == "svg" {
+            let (scene, names) =
+                de_pen_loader::editor_state_to_active_page_layout_scene_with_names(state);
+            return Self {
+                scene,
+                svg_names: Some(names),
+            };
+        }
+        Self {
+            scene: de_pen_loader::editor_state_to_active_page_layout_scene(state),
+            svg_names: None,
+        }
+    }
+
+    /// Write `targets` into `directory`, one result per target, in order.
+    pub fn write(
+        &self,
+        directory: &Path,
+        targets: &[FrameExportTarget],
+        scale: f32,
+        landed: FrameLanded,
+    ) -> Vec<Result<FrameFile, ExportError>> {
+        if targets.is_empty() {
+            return Vec::new();
+        }
+        let Some(names) = &self.svg_names else {
+            return write_frames(
+                &self.scene,
+                scale,
+                directory,
+                targets,
+                MAX_HANDED_OVER_BYTES,
+                landed,
+            );
+        };
+        let mut results = Vec::with_capacity(targets.len());
+        for (index, target) in targets.iter().enumerate() {
+            let result = crate::export_svg::render_layered_node_svg(
+                &self.scene,
+                names,
+                target.node_id.as_str(),
+            )
+            .and_then(|export| {
+                let bytes = export.svg.len() as u64;
+                std::fs::write(directory.join(&target.file_name), export.svg)
+                    .map_err(|e| ExportError::Write(e.to_string()))?;
+                Ok(FrameFile {
+                    bytes,
+                    warnings: export.warnings,
+                })
+            });
+            landed(index, &result);
+            results.push(result);
+        }
+        results
+    }
+}
+
+/// The batch's report and every file's warnings, prefixed with its name.
+fn collect_report(
+    targets: &[FrameExportTarget],
+    results: Vec<Result<FrameFile, ExportError>>,
+) -> (BatchExportReport, Vec<String>) {
+    let mut report = BatchExportReport::default();
+    let mut warnings = Vec::new();
+    for (target, result) in targets.iter().zip(results) {
         match result {
-            Ok(()) => report.written.push(target.file_name.clone()),
+            Ok(file) => {
+                report.written.push(target.file_name.clone());
+                warnings.extend(
+                    file.warnings
+                        .into_iter()
+                        .map(|w| format!("{}: {w}", target.file_name)),
+                );
+            }
             Err(e) => report
                 .failed
                 .push((target.file_name.clone(), e.to_string())),
         }
     }
-    report
+    (report, warnings)
 }
 
 /// Threads that encode and write while the caller paints the next frame.
@@ -98,21 +189,38 @@ fn write_frames(
     directory: &Path,
     targets: &[FrameExportTarget],
     max_handed_over: usize,
-) -> Vec<Result<(), ExportError>> {
-    let write = |target: &FrameExportTarget, pixels: &RasterPixels| {
+    landed: FrameLanded,
+) -> Vec<Result<FrameFile, ExportError>> {
+    let write_file = |target: &FrameExportTarget, pixels: &RasterPixels| {
         let path: PathBuf = directory.join(&target.file_name);
-        std::fs::write(path, pixels.encode()?).map_err(|e| ExportError::Write(e.to_string()))
+        let encoded = pixels.encode()?;
+        let bytes = encoded.len() as u64;
+        std::fs::write(path, encoded).map_err(|e| ExportError::Write(e.to_string()))?;
+        Ok(FrameFile {
+            bytes,
+            warnings: Vec::new(),
+        })
     };
-    let paint = |target: &FrameExportTarget| {
-        paint_node_pixels(scene, target.node_id.as_str(), RasterFormat::Png, scale)
+    let write = |index: usize, pixels: &RasterPixels| {
+        let result = write_file(&targets[index], pixels);
+        landed(index, &result);
+        result
+    };
+    let paint = |index: usize| {
+        let id = targets[index].node_id.as_str();
+        let painted = paint_node_pixels(scene, id, RasterFormat::Png, scale);
+        if let Err(error) = &painted {
+            landed(index, &Err(error.clone()));
+        }
+        painted
     };
     let cores = std::thread::available_parallelism().map_or(1, |cores| cores.get());
     let workers = ENCODE_WORKERS
         .min(cores.saturating_sub(1))
         .min(targets.len() - 1);
-    let mut results: Vec<Result<(), ExportError>> = Vec::with_capacity(targets.len());
+    let mut results: Vec<Result<FrameFile, ExportError>> = Vec::with_capacity(targets.len());
     if workers == 0 {
-        results.extend(targets.iter().map(|target| write(target, &paint(target)?)));
+        results.extend((0..targets.len()).map(|index| write(index, &paint(index)?)));
         return results;
     }
     // No queue: a painted frame waits until a worker is free, which bounds
@@ -136,21 +244,22 @@ fn write_frames(
                         let Ok((index, pixels)) = next else {
                             return done;
                         };
-                        done.push((index, write(&targets[index], &pixels)));
+                        done.push((index, write(index, &pixels)));
                     }
                 })
             })
             .collect();
         drop(receiver);
-        for (index, target) in targets.iter().enumerate() {
-            results.push(paint(target).and_then(|pixels| {
+        for index in 0..targets.len() {
+            results.push(paint(index).and_then(|pixels| {
                 if pixels.byte_len() > max_handed_over {
-                    return write(target, &pixels);
+                    return write(index, &pixels);
                 }
                 // The workers only stop once the sender is gone.
                 match sender.send((index, pixels)) {
-                    Ok(()) => Ok(()),
-                    Err(std::sync::mpsc::SendError((_, pixels))) => write(target, &pixels),
+                    // Replaced by the worker's result once it is done.
+                    Ok(()) => Ok(FrameFile::default()),
+                    Err(std::sync::mpsc::SendError((_, pixels))) => write(index, &pixels),
                 }
             }));
         }
@@ -177,34 +286,11 @@ pub fn export_frames_svg_to_dir(
     directory: &Path,
     targets: &[FrameExportTarget],
 ) -> (BatchExportReport, Vec<String>) {
-    let mut report = BatchExportReport::default();
-    let mut warnings = Vec::new();
     if targets.is_empty() {
-        return (report, warnings);
+        return (BatchExportReport::default(), Vec::new());
     }
-    let (scene, names) = de_pen_loader::editor_state_to_active_page_layout_scene_with_names(state);
-    for target in targets {
-        let written =
-            crate::export_svg::render_layered_node_svg(&scene, &names, target.node_id.as_str())
-                .map_err(|e| e.to_string())
-                .and_then(|export| {
-                    std::fs::write(directory.join(&target.file_name), export.svg)
-                        .map_err(|e| e.to_string())?;
-                    Ok(export.warnings)
-                });
-        match written {
-            Ok(file_warnings) => {
-                report.written.push(target.file_name.clone());
-                warnings.extend(
-                    file_warnings
-                        .into_iter()
-                        .map(|w| format!("{}: {w}", target.file_name)),
-                );
-            }
-            Err(e) => report.failed.push((target.file_name.clone(), e)),
-        }
-    }
-    (report, warnings)
+    let results = FrameBatch::new(state, "svg").write(directory, targets, 1.0, &|_, _| {});
+    collect_report(targets, results)
 }
 
 #[cfg(test)]
@@ -361,7 +447,7 @@ mod tests {
         let dir = temp_dir("over-limit");
         let targets = plan_frame_exports(&state, BATCH_EXTENSION);
 
-        let results = write_frames(&scene, 1.0, &dir, &targets, limit);
+        let results = write_frames(&scene, 1.0, &dir, &targets, limit, &|_, _| {});
 
         assert_eq!(results.len(), 3);
         for (target, result) in targets.iter().zip(results) {

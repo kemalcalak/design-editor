@@ -89,11 +89,11 @@ pub mod export_deck;
 #[cfg(test)]
 mod export_deck_roundtrip_tests;
 pub mod export_html;
-pub mod export_jobs;
 mod export_html_motion;
 mod export_html_structured;
 mod export_html_template;
 pub mod export_hyperframes;
+pub mod export_jobs;
 pub mod export_pdf;
 pub mod export_pptx;
 pub mod export_svg;

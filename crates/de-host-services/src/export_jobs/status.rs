@@ -38,11 +38,7 @@ impl ExportState {
     }
 
     /// `running` is only asked for a job without an end.
-    pub(super) fn of(
-        store: &JobStore,
-        journal: &Journal,
-        running: impl FnOnce() -> bool,
-    ) -> Self {
+    pub(super) fn of(store: &JobStore, journal: &Journal, running: impl FnOnce() -> bool) -> Self {
         if journal.superseded.is_some() {
             return Self::Stale;
         }
@@ -56,7 +52,10 @@ impl ExportState {
         let outcomes = journal.outcomes();
         let written = |line: &&OutputLine| line.bytes.is_some();
         let landed = outcomes.iter().flatten().filter(|line| written(line));
-        if landed.clone().any(|line| !store.landed(&journal.spec, line)) {
+        if landed
+            .clone()
+            .any(|line| !store.landed(&journal.spec, line))
+        {
             return Self::Stale;
         }
         match landed.count() {
@@ -148,8 +147,7 @@ impl ExportStatus {
                 }
                 // An interrupted export's missing files are written again.
                 Some(line)
-                    if self.state != ExportState::Interrupted
-                        || self.store.landed(spec, line) =>
+                    if self.state != ExportState::Interrupted || self.store.landed(spec, line) =>
                 {
                     entry["bytes"] = json!(line.bytes);
                     completed.push(entry);

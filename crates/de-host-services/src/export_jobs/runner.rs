@@ -198,7 +198,11 @@ fn frames_result(
             Some(error) => failed.push(json!({ "file": output.file, "error": error })),
             None => written.push(output.file.clone()),
         }
-        warnings.extend(line.warnings.iter().map(|w| format!("{}: {w}", output.file)));
+        warnings.extend(
+            line.warnings
+                .iter()
+                .map(|w| format!("{}: {w}", output.file)),
+        );
     }
     let mut result = json!({
         "directory": de_util::display_path::display_path(given_output),
