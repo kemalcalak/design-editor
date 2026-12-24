@@ -87,23 +87,26 @@ impl McpTool for ExportDeck {
                 ),
             );
         }
-        // Named relative to the folder the deck sits in.
-        let folder = output_path.parent().unwrap_or(&output_path);
-        let outputs = deck_files(format, &output_path)
+        // Plain names, from the absolute path: `.` has none of its own.
+        let outputs: Vec<PlannedOutput> = std::path::absolute(&output_path)
+            .map(|path| deck_files(format, &path))
+            .unwrap_or_default()
             .iter()
-            .map(|file| {
-                let file = file.strip_prefix(folder).unwrap_or(file);
-                let mut file = file.to_string_lossy().into_owned();
-                if cfg!(windows) {
-                    // A record reads the same on every OS.
-                    file = file.replace('\\', "/");
-                }
+            .filter_map(|file| file.file_name())
+            .map(|name| {
+                let file = name.to_string_lossy().into_owned();
                 PlannedOutput {
                     id: file.clone(),
                     file,
                 }
             })
             .collect();
+        if outputs.is_empty() {
+            return ToolOutcome::Err(
+                ToolErrorCode::InvalidArgument,
+                format!("outputPath {} names no file", output_path.display()),
+            );
+        }
         super::export_job_tools::run(
             args,
             ExportRequest {

@@ -6,7 +6,9 @@
 //!
 //! - `<id>.lock` is held (an OS file lock) by the process running the job.
 //!   The OS drops it with the process, so an unfinished journal nobody locks
-//!   was interrupted.
+//!   was interrupted. The file stays until the export is forgotten: removing
+//!   it on release would let one process lock the removed file and another a
+//!   new one.
 //! - `<id>.manifest.json` appears, whole, once every output is closed.
 
 use std::fs::{File, OpenOptions, TryLockError};
@@ -19,6 +21,10 @@ use super::ExportJobError;
 
 /// The folder, next to an export's files, that holds its records.
 pub const JOB_DIR: &str = ".de-export";
+/// How often and how long a start retries a lock that [`JobStore::is_locked`]
+/// may be probing.
+const LOCK_TRIES: usize = 10;
+const LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(10);
 /// Finished exports remembered per output folder.
 const KEPT_FINISHED: usize = 20;
 
@@ -36,7 +42,7 @@ pub enum JobKind {
 pub struct PlannedOutput {
     /// The frame's node id; the file name for a deck.
     pub id: String,
-    /// Relative to the folder holding [`JOB_DIR`].
+    /// A plain name in the folder holding [`JOB_DIR`].
     pub file: String,
 }
 
@@ -199,6 +205,12 @@ impl JobStore {
                 (_, None) | (Line::Spec(_), Some(_)) => {}
             }
         }
+        // The names become paths, and the file may have come from anywhere.
+        let named = journal.iter().flat_map(|journal| &journal.spec.outputs);
+        if let Some(output) = named.into_iter().find(|output| !is_plain(&output.file)) {
+            let detail = format!("{:?} is not a file name", output.file);
+            return Err(ExportJobError::record(&path, detail));
+        }
         Ok(journal)
     }
 
@@ -240,17 +252,23 @@ impl JobStore {
         }
     }
 
+    /// [`Self::lock`], not mistaking another process's [`Self::is_locked`]
+    /// probe, which holds the file for an instant, for a running job.
+    pub fn lock_past_probes(&self) -> Result<Option<JobLock>, ExportJobError> {
+        for _ in 1..LOCK_TRIES {
+            if let Some(lock) = self.lock()? {
+                return Ok(Some(lock));
+            }
+            std::thread::sleep(LOCK_RETRY);
+        }
+        self.lock()
+    }
+
     /// Whether some process is running this job.
     pub fn is_locked(&self) -> bool {
         // Shared, so two probes never take each other for a running job.
         File::open(self.file("lock"))
             .is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
-    }
-
-    /// Give the lock back and tidy its file away.
-    pub fn unlock(&self, lock: JobLock) {
-        drop(lock);
-        let _ = std::fs::remove_file(self.file("lock"));
     }
 
     /// Whether `line`'s file is still there as it was closed.
@@ -361,8 +379,22 @@ impl JobStore {
             .into_iter()
             .filter(|store| matches!(store.load(), Ok(Some(journal)) if journal.finished()));
         for old in finished.skip(KEPT_FINISHED) {
+            // Held while its files go, so nobody runs what is being removed.
+            let Ok(Some(lock)) = old.lock() else {
+                continue;
+            };
             let _ = old.remove_manifest();
             let _ = std::fs::remove_file(old.journal_path());
+            drop(lock);
+            let _ = std::fs::remove_file(old.file("lock"));
         }
     }
+}
+
+/// One ordinary path component: no folder, no `..`, no drive.
+fn is_plain(file: &str) -> bool {
+    use std::path::Component;
+    let mut components = Path::new(file).components();
+    matches!(components.next(), Some(Component::Normal(name)) if name == file)
+        && components.next().is_none()
 }

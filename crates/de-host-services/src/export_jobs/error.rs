@@ -22,6 +22,8 @@ pub enum ExportJobError {
     NotFound { what: String },
     /// A status query named neither an export nor a location.
     MissingQuery,
+    /// This process gave the export up, and its record is gone too.
+    Stopped { export_id: String, reason: String },
     /// The job folder or journal could not be read or written.
     Record { path: String, detail: String },
 }
@@ -36,7 +38,10 @@ impl ExportJobError {
 
     /// Whether the caller's arguments are at fault, rather than the machine.
     pub fn is_argument_error(&self) -> bool {
-        !matches!(self, Self::Record { .. } | Self::TooMany)
+        !matches!(
+            self,
+            Self::Record { .. } | Self::TooMany | Self::Stopped { .. }
+        )
     }
 }
 
@@ -75,6 +80,9 @@ impl std::fmt::Display for ExportJobError {
                 "{what}: the server does not know it. After a server restart, pass the export's \
                  outputDir or outputPath as location"
             ),
+            Self::Stopped { export_id, reason } => {
+                write!(f, "export {export_id} stopped before it ended: {reason}")
+            }
             Self::MissingQuery => {
                 f.write_str("exportId or location (the export's outputDir or outputPath) is required")
             }

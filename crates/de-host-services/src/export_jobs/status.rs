@@ -83,17 +83,11 @@ pub struct ExportStatus {
     pub store: JobStore,
     pub journal: Journal,
     pub state: ExportState,
+    /// Why this process gave an interrupted export up, when it knows.
+    pub stopped: Option<String>,
 }
 
 impl ExportStatus {
-    pub(super) fn new(store: JobStore, journal: Journal, state: ExportState) -> Self {
-        Self {
-            store,
-            journal,
-            state,
-        }
-    }
-
     /// The fields every report carries.
     fn summary(&self, completed: usize, failed: usize) -> Value {
         let spec = &self.journal.spec;
@@ -119,6 +113,9 @@ impl ExportStatus {
         }
         if let Some(by) = &self.journal.superseded {
             value["supersededBy"] = by.as_str().into();
+        }
+        if let Some(reason) = &self.stopped {
+            value["error"] = reason.as_str().into();
         }
         if let Some(done) = &self.journal.done {
             match &done.error {

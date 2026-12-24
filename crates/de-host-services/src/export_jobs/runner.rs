@@ -45,14 +45,16 @@ impl Work {
             Ok(ended) => ended,
             Err(_) => fail(&store, "the export crashed".to_string()),
         };
-        if let Err(error) = ended {
-            // Without its last line the journal reads as interrupted, which
-            // is what it is: the same id can finish it later.
-            eprintln!("design-editor export {}: {error}", store.export_id);
+        // Without its last line the journal reads as interrupted, which is
+        // what it is: the same id can finish it later. The reason is kept
+        // for whoever asks.
+        let stopped = ended.err().map(|error| error.to_string());
+        if let Some(reason) = &stopped {
+            eprintln!("design-editor export {}: {reason}", store.export_id);
         }
-        store.unlock(lock);
+        drop(lock);
         store.prune();
-        jobs.finished(&store.export_id);
+        jobs.finished(&store.export_id, stopped);
     }
 }
 
@@ -65,9 +67,10 @@ fn execute(
     state: SharedState,
 ) -> Result<(), ExportJobError> {
     let queued_here = |id: &str| jobs.lock().is_running(id);
-    if let Err(error) = store.supersede_others(spec, queued_here) {
-        return fail(store, error.to_string());
-    }
+    store.supersede_others(spec, queued_here)?;
+    // One left by a run cut short just before its end: it must not vouch for
+    // files this run may write again.
+    store.remove_manifest()?;
     if !resumed {
         store.append(&Line::Source(source_of(&state)))?;
     }

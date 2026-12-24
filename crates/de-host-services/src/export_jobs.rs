@@ -55,10 +55,16 @@ pub struct ExportRequest {
 impl ExportRequest {
     /// The folder the files land in.
     fn base(&self, output: &Path) -> PathBuf {
-        match self.kind {
-            JobKind::Frames => output.to_path_buf(),
-            JobKind::Deck => parent_of(output),
+        if self.is_folder() {
+            output.to_path_buf()
+        } else {
+            parent_of(output)
         }
+    }
+
+    /// Whether `output` is the folder itself rather than a file in one.
+    fn is_folder(&self) -> bool {
+        self.kind == JobKind::Frames || self.format == "hyperframes"
     }
 }
 
@@ -78,6 +84,9 @@ pub struct StatusQuery {
 struct Known {
     base: PathBuf,
     running: bool,
+    /// Why this process's last run ended without an end in the journal:
+    /// another process had the files, or the record could not be written.
+    stopped: Option<String>,
 }
 
 #[derive(Default)]
@@ -97,6 +106,7 @@ impl Inner {
         let known = Known {
             base: store.base.clone(),
             running,
+            stopped: None,
         };
         if self.known.insert(store.export_id.clone(), known).is_none() {
             self.order.push_back(store.export_id.clone());
@@ -173,8 +183,9 @@ impl ExportJobs {
             }
         }
         if self.join(&inner, &store, &request, &output)? {
-            let running = inner.is_running(&export_id);
-            inner.remember(&store, running);
+            if !inner.is_running(&export_id) {
+                inner.remember(&store, false);
+            }
             return Ok(export_id);
         }
         if inner.known.values().filter(|known| known.running).count() >= MAX_WAITING {
@@ -185,7 +196,7 @@ impl ExportJobs {
         }
         let folder = store.base.join(journal::JOB_DIR);
         create_job_dir(&request, &folder).map_err(|e| ExportJobError::record(&folder, e))?;
-        let Some(lock) = store.lock()? else {
+        let Some(lock) = store.lock_past_probes()? else {
             // Another process took it since: the caller follows that run.
             inner.remember(&store, false);
             return Ok(export_id);
@@ -196,7 +207,7 @@ impl ExportJobs {
             .as_ref()
             .is_some_and(|journal| journal.done.is_some())
         {
-            store.unlock(lock);
+            drop(lock);
             inner.remember(&store, false);
             return Ok(export_id);
         }
@@ -206,13 +217,13 @@ impl ExportJobs {
         let spec = match &resumed {
             Some(journal) => {
                 if !status::same_source(journal.source.as_ref(), &runner::source_of(&state)) {
-                    store.unlock(lock);
+                    drop(lock);
                     return Err(ExportJobError::SourceChanged { export_id });
                 }
                 journal.spec.clone()
             }
             None if request.outputs.is_empty() => {
-                store.unlock(lock);
+                drop(lock);
                 return Err(ExportJobError::NothingToExport);
             }
             None => {
@@ -313,9 +324,10 @@ impl ExportJobs {
         Ok(())
     }
 
-    fn finished(&self, export_id: &str) {
+    fn finished(&self, export_id: &str, stopped: Option<String>) {
         if let Some(known) = self.lock().known.get_mut(export_id) {
             known.running = false;
+            known.stopped = stopped;
         }
         self.changed.notify_all();
     }
@@ -325,11 +337,32 @@ impl ExportJobs {
         // The lock makes the running flag and the journal agree.
         let inner = self.lock();
         let store = find(&inner, query)?;
-        let journal = store.load()?.ok_or_else(|| ExportJobError::NotFound {
-            what: format!("export {}", store.export_id),
-        })?;
+        let known = inner.known.get(&store.export_id);
+        let stopped = known.and_then(|known| known.stopped.clone());
+        let journal = match (store.load(), &stopped) {
+            (Ok(Some(journal)), _) => journal,
+            // The record went away with the reason it could not be kept.
+            (_, Some(reason)) => {
+                return Err(ExportJobError::Stopped {
+                    export_id: store.export_id,
+                    reason: reason.clone(),
+                })
+            }
+            (Err(error), None) => return Err(error),
+            (Ok(None), None) => {
+                return Err(ExportJobError::NotFound {
+                    what: format!("export {}", store.export_id),
+                })
+            }
+        };
         let state = self.state_of(&inner, &store, &journal);
-        Ok(ExportStatus::new(store, journal, state))
+        let stopped = stopped.filter(|_| state == ExportState::Interrupted);
+        Ok(ExportStatus {
+            store,
+            journal,
+            state,
+            stopped,
+        })
     }
 
     /// Wait until an export this process started or joined has ended.
@@ -395,7 +428,7 @@ fn find(inner: &Inner, query: &StatusQuery) -> Result<JobStore, ExportJobError> 
     };
     let location =
         std::path::absolute(location).map_err(|e| ExportJobError::record(location, e))?;
-    // An `outputDir` holds the records; an `outputPath` sits beside them.
+    // A folder holds its records; a deck file sits beside them.
     let bases = [location.clone(), parent_of(&location)];
     let found = match &query.export_id {
         Some(id) => bases
@@ -421,7 +454,7 @@ fn find(inner: &Inner, query: &StatusQuery) -> Result<JobStore, ExportJobError> 
 /// A deck file never creates the folder it was told to go into; the other
 /// exports create theirs.
 fn create_job_dir(request: &ExportRequest, folder: &Path) -> std::io::Result<()> {
-    if request.kind == JobKind::Frames || request.format == "hyperframes" {
+    if request.is_folder() {
         return std::fs::create_dir_all(folder);
     }
     match std::fs::create_dir(folder) {

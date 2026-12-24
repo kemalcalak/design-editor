@@ -61,6 +61,18 @@ fn a_plain_call_answers_as_before_and_names_its_job() {
         (&reply["slides"], &reply["state"]),
         (&json!(3), &json!("complete"))
     );
+
+    // HyperFrames' output is a folder, also when it is named by a dot: its
+    // records go inside, not beside it.
+    let video = dir.join("video");
+    let arguments = json!({"format": "hyperframes", "outputPath": video.join(".")});
+    let reply = call("export_deck", arguments);
+    assert_eq!(reply["state"], "complete", "{reply}");
+    let manifest = PathBuf::from(reply["manifest"].as_str().expect("manifest"));
+    assert!(
+        manifest.starts_with(video.join(".de-export")),
+        "{manifest:?}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -400,11 +400,7 @@ fn a_deck_is_complete_once_its_files_are_closed() {
     };
     for (id, format, files) in [
         ("exp-pdf", "pdf", vec!["deck"]),
-        (
-            "exp-video",
-            "hyperframes",
-            vec!["deck/index.html", "deck/RENDER.md"],
-        ),
+        ("exp-video", "hyperframes", vec!["index.html", "RENDER.md"]),
     ] {
         jobs.start(deck(id, &dir.0, format, &files), SharedState::new(state()))
             .expect("starts");
@@ -445,4 +441,147 @@ fn a_torn_line_costs_only_itself() {
     let journal = ended.store.load().expect("reads").expect("journal");
     assert_eq!(journal.log.len(), FRAMES + 1);
     assert_eq!(journal.log.last(), Some(&line));
+}
+
+/// Two registries on one folder stand in for two processes: the file lock is
+/// per open file, so they exclude each other the same way.
+#[test]
+fn files_another_process_is_writing_do_not_end_the_export_for_good() {
+    let dir = TempDir::new("busy");
+    let (gate, first) = Gate::jobs(2);
+    start(&first, &dir.0, "exp-first").expect("starts");
+    until("2 frames", || {
+        status(&first, &dir.0, "exp-first").journal.log.len() == 2
+    });
+
+    let second = ExportJobs::new();
+    start(&second, &dir.0, "exp-second").expect("recorded");
+    let refused = second.wait("exp-second").expect("status");
+    assert_eq!(refused.state, ExportState::Interrupted);
+    let reason = refused.stopped.clone().unwrap_or_default();
+    assert!(
+        reason.contains("exp-first is writing the same files"),
+        "{reason}"
+    );
+    assert_eq!(refused.to_json()["error"], reason.as_str());
+    assert!(refused.journal.log.is_empty());
+
+    gate.open();
+    let ended = first.wait("exp-first").expect("ends");
+    assert_eq!(ended.state, ExportState::Complete);
+    start(&second, &dir.0, "exp-second").expect("the same id runs now");
+    let ended = second.wait("exp-second").expect("ends");
+    assert_eq!(
+        (ended.state, ended.stopped.clone()),
+        (ExportState::Complete, None)
+    );
+    assert_each_once(&ended);
+}
+
+#[test]
+fn an_unwritable_record_is_reported_with_its_reason() {
+    // The manifest: a folder sits where it goes.
+    let dir = TempDir::new("manifest");
+    let jobs = ExportJobs::new();
+    let store = JobStore::new(&dir.0, "exp-blocked");
+    std::fs::create_dir_all(store.manifest_path().join("in-the-way")).expect("blocker");
+    start(&jobs, &dir.0, "exp-blocked").expect("starts");
+    let blocked = jobs.wait("exp-blocked").expect("status");
+    assert_eq!(blocked.state, ExportState::Interrupted);
+    let reason = blocked.stopped.unwrap_or_default();
+    assert!(reason.contains("manifest.json"), "{reason}");
+    std::fs::remove_dir_all(store.manifest_path()).expect("unblock");
+    start(&jobs, &dir.0, "exp-blocked").expect("resumes");
+    let ended = jobs.wait("exp-blocked").expect("ends");
+    assert_eq!(ended.state, ExportState::Complete);
+
+    // The journal: its folder is deleted under the running export.
+    let dir = TempDir::new("journal");
+    let (gate, jobs) = Gate::jobs(1);
+    start(&jobs, &dir.0, "exp-lost").expect("starts");
+    until("1 frame", || {
+        status(&jobs, &dir.0, "exp-lost").journal.log.len() == 1
+    });
+    std::fs::remove_dir_all(dir.0.join(journal::JOB_DIR)).expect("deleted");
+    gate.open();
+    jobs.wait_idle(Duration::from_secs(60));
+    let error = jobs.wait("exp-lost").expect_err("no record").to_string();
+    assert!(error.contains("cannot record the export"), "{error}");
+}
+
+#[test]
+fn a_resumed_export_drops_its_old_manifest_first() {
+    let dir = TempDir::new("old-manifest");
+    let jobs = ExportJobs::new();
+    start(&jobs, &dir.0, "exp-cut").expect("starts");
+    let ended = jobs.wait("exp-cut").expect("ends");
+    // As if killed between the manifest and the last line, then a file lost.
+    let path = ended.store.journal_path();
+    let text = std::fs::read_to_string(&path).expect("journal");
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.contains("\"done\""))
+        .collect();
+    std::fs::write(&path, kept.join("\n")).expect("cut");
+    std::fs::remove_file(dir.0.join(&ended.journal.spec.outputs[4].file)).expect("lost");
+    assert!(ended.store.manifest_path().exists());
+
+    let (gate, jobs) = Gate::jobs(0);
+    start(&jobs, &dir.0, "exp-cut").expect("resumes");
+    until("the lost file again", || {
+        dir.0.join(&ended.journal.spec.outputs[4].file).exists()
+    });
+    assert!(!ended.store.manifest_path().exists());
+    gate.open();
+    let ended = jobs.wait("exp-cut").expect("ends");
+    assert_eq!(ended.state, ExportState::Complete);
+    assert_eq!(ended.journal.log.len(), FRAMES + 1);
+}
+
+#[test]
+fn a_status_probe_is_not_taken_for_a_running_export() {
+    let dir = TempDir::new("probe");
+    std::fs::create_dir_all(dir.0.join(journal::JOB_DIR)).expect("folder");
+    let store = JobStore::new(&dir.0, "exp-probe");
+    // The lock file outlives its holder, so nobody ever locks a removed one.
+    drop(store.lock().expect("lock").expect("free"));
+    let path = dir.0.join(journal::JOB_DIR).join("exp-probe.lock");
+    let probe = std::fs::File::open(&path).expect("kept");
+    probe.try_lock_shared().expect("probe");
+    assert!(store.lock().expect("lock").is_none());
+    let probing = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        drop(probe);
+    });
+    let held = store.lock_past_probes().expect("lock");
+    probing.join().expect("probe ends");
+    assert!(held.is_some());
+    assert!(
+        store.lock_past_probes().expect("lock").is_none(),
+        "really held"
+    );
+}
+
+#[test]
+fn a_record_cannot_name_files_outside_its_folder() {
+    let dir = TempDir::new("outside");
+    std::fs::create_dir_all(dir.0.join(journal::JOB_DIR)).expect("folder");
+    let store = JobStore::new(&dir.0, "exp-outside");
+    for file in ["../up.png", "/abs.png", "a/b.png", "..", ".", ""] {
+        let mut spec = JobSpec {
+            export_id: "exp-outside".into(),
+            kind: JobKind::Frames,
+            format: "png".into(),
+            output: dir.0.display().to_string(),
+            scale: 1.0,
+            time_ms: 0.0,
+            outputs: frames_to(&dir.0, "x", &state()).outputs,
+        };
+        spec.outputs[2].file = file.into();
+        store.create(&spec).expect("written");
+        assert!(
+            matches!(store.load(), Err(ExportJobError::Record { .. })),
+            "{file}"
+        );
+    }
 }

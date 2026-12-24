@@ -86,13 +86,15 @@ fn ended(status: &ExportStatus) -> ToolOutcome {
     let done = match &status.journal.done {
         Some(done) => done,
         None => {
+            let reason = status.stopped.as_deref();
             return ToolOutcome::Err(
                 ToolErrorCode::Internal,
                 format!(
-                    "export {export_id} stopped before it ended: call again with this exportId \
-                     to finish it"
+                    "export {export_id} stopped before it ended: {}. Call again with this \
+                     exportId to finish it",
+                    reason.unwrap_or("the server running it is gone")
                 ),
-            )
+            );
         }
     };
     if let Some(error) = &done.error {
