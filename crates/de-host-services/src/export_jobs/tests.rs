@@ -47,14 +47,18 @@ impl Drop for TempDir {
 }
 
 fn frames_to(dir: &Path, id: &str, state: &EditorState) -> ExportRequest {
+    frames_as("png", dir, id, state)
+}
+
+fn frames_as(format: &str, dir: &Path, id: &str, state: &EditorState) -> ExportRequest {
     ExportRequest {
         export_id: Some(id.to_string()),
         kind: JobKind::Frames,
-        format: "png".into(),
+        format: format.into(),
         output: dir.to_path_buf(),
         scale: 1.0,
         time_ms: 0.0,
-        outputs: plan_frame_exports(state, "png")
+        outputs: plan_frame_exports(state, format)
             .into_iter()
             .map(|target| PlannedOutput {
                 id: target.node_id.to_string(),
@@ -536,6 +540,44 @@ fn a_resumed_export_drops_its_old_manifest_first() {
     let ended = jobs.wait("exp-cut").expect("ends");
     assert_eq!(ended.state, ExportState::Complete);
     assert_eq!(ended.journal.log.len(), FRAMES + 1);
+}
+
+#[test]
+fn a_resumed_export_keeps_its_format() {
+    for (format, magic) in [("jpeg", &b"\xFF\xD8\xFF"[..]), ("webp", &b"RIFF"[..])] {
+        let dir = TempDir::new("resumed-format");
+        let id = "exp-format";
+        let begin = |jobs: &Arc<ExportJobs>| {
+            let state = state();
+            jobs.start(
+                frames_as(format, &dir.0, id, &state),
+                SharedState::new(state),
+            )
+            .expect("starts");
+            jobs.wait(id).expect("ends")
+        };
+        let ended = begin(&ExportJobs::new());
+        // As if killed before the last line, with one frame not landed.
+        let path = ended.store.journal_path();
+        let text = std::fs::read_to_string(&path).expect("journal");
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.contains("\"done\""))
+            .collect();
+        std::fs::write(&path, kept.join("\n")).expect("cut");
+        let lost = dir.0.join(&ended.journal.spec.outputs[4].file);
+        std::fs::remove_file(&lost).expect("lost");
+
+        let resumed = begin(&ExportJobs::new());
+
+        assert_eq!(resumed.state, ExportState::Complete);
+        assert_eq!(resumed.journal.spec.format, format);
+        assert_eq!(resumed.journal.log.len(), FRAMES + 1, "one frame again");
+        for output in &resumed.journal.spec.outputs {
+            let bytes = std::fs::read(dir.0.join(&output.file)).expect("file");
+            assert!(bytes.starts_with(magic), "{} is not {format}", output.file);
+        }
+    }
 }
 
 #[test]

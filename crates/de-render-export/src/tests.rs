@@ -38,10 +38,12 @@ fn raster_format_jpeg_does_not_support_alpha() {
 
 #[test]
 fn raster_format_quality_matches_ts() {
-    // TS export-section.tsx: quality = 100 for PNG, 92 for JPEG/WEBP.
-    assert_eq!(RasterFormat::Png.quality(), 100);
-    assert_eq!(RasterFormat::Jpeg.quality(), 92);
-    assert_eq!(RasterFormat::Webp.quality(), 92);
+    // TS export-section.tsx: quality = 100 for PNG, 92 for JPEG. WEBP is
+    // written lossless, without Skia.
+    let quality = |format: RasterFormat| format.skia().map(|(_, quality)| quality);
+    assert_eq!(quality(RasterFormat::Png), Some(100));
+    assert_eq!(quality(RasterFormat::Jpeg), Some(92));
+    assert_eq!(quality(RasterFormat::Webp), None);
 }
 
 #[test]

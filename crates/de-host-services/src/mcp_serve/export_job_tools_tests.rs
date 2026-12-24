@@ -127,3 +127,34 @@ fn bad_arguments_are_refused() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The files hold the format that was asked for, not just its name (#522).
+#[test]
+fn every_accepted_frame_format_writes_that_format() {
+    let formats: [(&str, &[u8]); 5] = [
+        ("png", b"\x89PNG\r\n\x1a\n"),
+        ("jpeg", b"\xFF\xD8\xFF"),
+        ("jpg", b"\xFF\xD8\xFF"),
+        ("webp", b"RIFF"),
+        ("svg", b"<"),
+    ];
+    for (format, magic) in formats {
+        let dir = temp_dir(&format!("format-{format}"));
+        let reply = call("export_frames", json!({"outputDir": dir, "format": format}));
+        assert_eq!(reply["failed"], json!([]), "{format}: {reply}");
+        let written = reply["written"].as_array().expect("written");
+        assert_eq!(written.len(), 3, "{format}: {reply}");
+        for file in written {
+            let file = file.as_str().expect("file name");
+            assert!(file.ends_with(&format!(".{format}")), "{file}");
+            let bytes = std::fs::read(dir.join(file)).expect("file");
+            assert!(bytes.starts_with(magic), "{file} is not {format}");
+            match format {
+                "webp" => assert_eq!(&bytes[8..12], b"WEBP", "{file}"),
+                "svg" => assert!(String::from_utf8_lossy(&bytes).contains("<svg"), "{file}"),
+                _ => {}
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -1788,6 +1788,7 @@ dependencies = [
  "de-host-native",
  "de-pen-loader",
  "glam",
+ "image",
  "jian-ops-schema",
  "serde_json",
  "skia-safe",

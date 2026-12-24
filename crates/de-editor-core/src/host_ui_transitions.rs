@@ -108,7 +108,7 @@ pub fn scenario_default_export_format(scenario: Option<TemplateScene>) -> Option
         Some(TemplateScene::Slides) => Some(ExportFormat::Pdf),
         // A card is delivered as a PNG, but so is a tutorial and a carousel,
         // a web page is one scrolling surface with no single deliverable at
-        // all, and the user's own last choice (WebP for a lighter upload,
+        // all, and the user's own last choice (JPEG for a lighter upload,
         // say) is as valid. Presetting here would silently overwrite that on
         // every export; the deck is the only scenario with a format its
         // delivery actually depends on.

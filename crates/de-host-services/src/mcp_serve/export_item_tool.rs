@@ -292,6 +292,17 @@ mod tests {
     }
 
     #[test]
+    fn a_page_and_a_node_export_as_webp() {
+        let tool = tool_from_scene(two_page_scene(), None);
+        for item in ["page-two", "selected-node"] {
+            let json = expect_ok_json(call(&tool, Some(item), Some("webp"), None));
+            assert_eq!(json["format"], "webp");
+            let bytes = decoded_bytes(&json);
+            assert!(bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP");
+        }
+    }
+
+    #[test]
     fn omitted_item_exports_captured_selection() {
         let tool = tool_from_scene(two_page_scene(), Some("selected-node".into()));
         let json = expect_ok_json(call(&tool, None, Some("png"), None));
