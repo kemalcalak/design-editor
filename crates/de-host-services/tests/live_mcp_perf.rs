@@ -15,7 +15,7 @@
 //! resize the document, `DE_MCP_CALLS` the repeats per call,
 //! `DE_MCP_PAUSE_MS` waits before each (an agent that thinks in between),
 //! `DE_MCP_SCRIPT_WRITES` the bulk run and `DE_MCP_ONLY` picks sections
-//! (`calls`, `script`, `large`, `parallel`).
+//! (`calls`, `script`, `large`, `parallel`), `DE_MCP_TOOL` one tool of `calls`.
 
 mod support;
 
@@ -371,7 +371,11 @@ fn calls(editor: &mut Editor, fixture: &Fixture, repeats: usize) {
     ];
     // A client that thinks between its calls finds the kept copies gone.
     let pause = Duration::from_millis(env_usize("DE_MCP_PAUSE_MS", 0) as u64);
+    let wanted = std::env::var("DE_MCP_TOOL").unwrap_or_default();
     for (tool, note, args) in &calls {
+        if !wanted.is_empty() && wanted != *tool {
+            continue;
+        }
         let costs = (0..repeats)
             .map(|i| {
                 std::thread::sleep(pause);

@@ -31,6 +31,7 @@ mod editor_meta_error;
 mod editor_scene;
 mod effects;
 pub mod effects_shader;
+pub mod folder_save;
 mod layout_repair;
 mod layout_scene;
 mod legacy_payload_repair;

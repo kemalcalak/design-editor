@@ -2,8 +2,7 @@
 
 /// Copying and comparing nodes is memory-bound: more threads mostly contend
 /// for the allocator.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-const MAX_WORKERS: usize = 8;
+pub const MAX_WORKERS: usize = 8;
 /// Node work recurses as deep as the node tree, so workers get the stack the
 /// threads they stand in for have.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
