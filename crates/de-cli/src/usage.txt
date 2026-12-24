@@ -38,10 +38,23 @@ COMMON COMMANDS:
                                           contained HTML, or slide-per-page PDF;
                                           hyperframes writes a video composition
                                           into the --output directory
+                                          (--export-id, --wait: see export-frames)
   de export-frames --output-dir DIR [--format png|jpeg|webp|svg] [--time-ms MS]
                                           export every top-level frame on the
                                           active page, one file per frame; svg
                                           writes layered files for Figma
+            [--export-id ID] [--wait SECONDS]
+                                          the server runs the export and de waits
+                                          for it to end; --wait stops waiting
+                                          after so long (the export goes on);
+                                          --export-id joins that export, or
+                                          finishes one the server was stopped in
+  de export-status [ID] [--output DIR|FILE] [--follow] [--wait SECONDS]
+                                          report an export-frames / export-deck
+                                          export (state, frames done, failed and
+                                          pending) without starting anything;
+                                          without ID the latest one in --output;
+                                          --follow waits for it to end
   de templates [--scene S] [--tag T]        list scene templates: the shipped
                                           catalogue plus the templates you
                                           saved, saved first (user: ids)

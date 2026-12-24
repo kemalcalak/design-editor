@@ -14,6 +14,37 @@ de start --headless --file a.de     # windowless MCP server for CI or scripts
 
 `de help` lists every command.
 
+### Long exports
+
+`export-frames` and `export-deck` run on the server under an id. `de` waits
+until the export ends, however long it takes, and prints progress after two
+seconds. If it stops waiting (`--wait SECONDS`, or a server that no longer
+answers) it exits 1 with "server state unknown" and the command that picks
+the export up again:
+
+```bash
+de export-status exp-18f2 --output out --follow   # wait for it again
+de export-status --output out                                     # the latest export into out
+de export-frames --output-dir out --export-id exp-18f2            # finish an interrupted one
+```
+
+The reply and `export-status` carry a `state`:
+
+| State | Meaning |
+|---|---|
+| `running` | exporting, or waiting for another export to end |
+| `complete` | every file was written; `manifest` names the list of them |
+| `partial` | it ended, and `failed` lists the files that could not be written |
+| `failed` | it ended without a usable file |
+| `interrupted` | the server stopped in the middle; the same command with `--export-id` writes the missing files, from the same document only |
+| `stale` | it ended, but its files were replaced or removed since |
+
+Running the same command with the same `--export-id` never exports twice.
+The records are in `.de-export` in the output folder (next to a deck file):
+one `.jsonl` per export for the last 20, and a `.manifest.json` only for a
+complete one. MCP clients get the same from `export_frames` and `export_deck`
+(`exportId`, `wait: false`) and `get_export_status`.
+
 ## Headless design agent
 
 `de agent` runs the in-app design agent without the app or a window: the
