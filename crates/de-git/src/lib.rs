@@ -28,6 +28,7 @@ mod branch;
 mod candidates;
 mod history;
 mod merge;
+mod merge_check;
 mod remote;
 mod ssh;
 mod status;
@@ -40,6 +41,7 @@ pub use history::Commit;
 pub use merge::{
     ConflictBag, ConflictKind, ConflictStages, ConflictedFile, MergeOutcome, WorktreeMergeReport,
 };
+pub use merge_check::DocumentDepthCheck;
 pub use remote::Remote;
 pub use ssh::{SshKey, SshKeyStore};
 pub use status::{ChangeState, FileStatus, RepoStatus};
@@ -69,6 +71,15 @@ pub enum GitError {
     /// changes — the caller must commit or stash them first.
     #[error("the working tree has uncommitted changes — commit or stash them before merging")]
     WorkingTreeDirty,
+    /// The merged version of a document would nest past the limit and not
+    /// open again. Nothing was merged.
+    #[error("{} was not merged: {error}", path.display())]
+    TooDeep {
+        /// The document, relative to the repository root.
+        path: PathBuf,
+        /// The limit it passes.
+        error: de_util::nesting_depth::NestingDepthError,
+    },
     /// Spawning / waiting on the `git` process failed.
     #[error("git process error: {0}")]
     Io(String),
@@ -86,6 +97,7 @@ impl GitError {
             GitError::Command { .. } => "git.gitError.commandFailed",
             GitError::MergeInProgress => "git.gitError.mergeInProgress",
             GitError::WorkingTreeDirty => "git.gitError.workingTreeDirty",
+            GitError::TooDeep { .. } => "git.gitError.tooDeep",
             GitError::Io(_) => "git.gitError.io",
         }
     }
@@ -97,7 +109,7 @@ impl GitError {
     /// localized dialog still shows the actionable git output.
     pub fn i18n_detail(&self) -> String {
         match self {
-            GitError::NotARepo(path) => path.display().to_string(),
+            GitError::NotARepo(path) | GitError::TooDeep { path, .. } => path.display().to_string(),
             // Keep the failing subcommand — `commit` / `push` / … —
             // alongside its stderr so the dialog stays actionable.
             GitError::Command { operation, stderr } => {
@@ -134,6 +146,8 @@ pub struct GitRepo {
     /// Empty for an un-authenticated handle (git then uses its
     /// ambient credential helpers / ssh-agent).
     auth_env: Vec<(String, String)>,
+    /// Rejects a merged document before it is written; see [`merge_check`].
+    document_check: Option<DocumentDepthCheck>,
 }
 
 /// The committer identity git would stamp on a new commit, read
@@ -201,6 +215,7 @@ impl GitRepo {
                     .map(|p| p.to_path_buf())
                     .unwrap_or_else(|| repo.path().to_path_buf()),
                 auth_env: Vec::new(),
+                document_check: None,
             })),
             // Not inside any repository is a normal state, not an error.
             Err(e) if e.code() == git2::ErrorCode::NotFound => Ok(None),
@@ -239,6 +254,7 @@ impl GitRepo {
         GitRepo {
             workdir: self.workdir.clone(),
             auth_env: env,
+            document_check: self.document_check,
         }
     }
 

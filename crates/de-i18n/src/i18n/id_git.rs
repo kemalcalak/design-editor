@@ -327,6 +327,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "Perintah git gagal:\n{{detail}}",
         "git.gitError.mergeInProgress" => "Sudah ada penggabungan yang berlangsung — selesaikan atau batalkan dulu.",
         "git.gitError.workingTreeDirty" => "Pohon kerja memiliki perubahan yang belum di-commit — commit atau stash sebelum menggabungkan.",
+        "git.gitError.tooDeep" => "{{detail}} tidak digabungkan: layernya akan bersarang lebih dari 128 tingkat dan file tidak akan bisa dibuka lagi.",
         "git.gitError.io" => "Galat proses git: {{detail}}",
         "git.empty.openNotARepo" => "Folder tersebut bukan repositori Git.",
         "git.empty.cloneComingSoon" => "Kloning memerlukan URL jarak jauh — formulir kloning di panel akan segera hadir.",
