@@ -228,7 +228,7 @@ fn every_choice_of_a_long_list_can_be_reached() {
     // last row turns the page, back to the first one at the end.
     let mut turn = list(1);
     let mut seen = Vec::new();
-    for page in 0..3 {
+    for page in 0..5 {
         apply_interaction_action(&mut state, &turn);
         assert!(panel_for(&state)
             .interaction_menu_anchor_rect(PANEL)
@@ -236,7 +236,16 @@ fn every_choice_of_a_long_list_can_be_reached() {
         let mut rows = open_rows(&state);
         assert!(rows.len() <= slots::MAX_CHOICES, "page {page}");
         let (next, label) = rows.pop().unwrap();
-        assert_eq!(label, ["↓ 20–38 / 47", "↓ 39–47 / 47", "↑ 1–19 / 47"][page]);
+        assert_eq!(
+            label,
+            [
+                "↓ 12–22 / 47",
+                "↓ 23–33 / 47",
+                "↓ 34–44 / 47",
+                "↓ 45–47 / 47",
+                "↑ 1–11 / 47"
+            ][page]
+        );
         turn = next;
         for (action, name) in rows {
             let choice = seen.len();

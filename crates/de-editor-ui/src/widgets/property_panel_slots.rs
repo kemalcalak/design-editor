@@ -32,9 +32,9 @@ pub enum SlotAction {
 
 /// Most slots laid out; the bit masks below hold one bit each.
 pub const MAX_SLOT_ROWS: usize = 16;
-/// Most rows the add list shows at once: it does not scroll. A longer list
-/// ends in a row that turns to the next page.
-pub const MAX_CHOICES: usize = 20;
+/// Most rows the add list shows at once: it does not scroll, and has to fit
+/// a short window. A longer list ends in a row that turns to the next page.
+pub const MAX_CHOICES: usize = 12;
 
 /// The rows' shape, without their text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
