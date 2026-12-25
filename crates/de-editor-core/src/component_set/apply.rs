@@ -7,7 +7,6 @@ use super::edit::apply_to_document;
 use super::pick::variant_masters;
 use super::{ComponentSetCommand, VariantError, VariantReport};
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::NestingDepthError;
 use crate::pen_node_ext::PenNodeExt;
 use crate::{EditorState, NodeId};
 
@@ -46,13 +45,14 @@ impl EditorState {
         };
         // The set is the only node that gained a level.
         let set = report.set_id.as_deref();
-        let fits = set.is_none_or(|id| {
-            super::tree::find(&self.doc, id)
-                .is_none_or(|set| self.fits_in_place_of(&NodeId::new(id), set))
+        let refusal = set.and_then(|id| {
+            let set = super::tree::find(&self.doc, id)?;
+            self.fits_in_place_of(&NodeId::new(id), set).err()
         });
-        if !fits {
+        if let Some(refusal) = refusal {
             self.restore(snapshot);
-            return Ok(Err(VariantError::TooDeep(NestingDepthError)));
+            self.refuse_nesting(refusal);
+            return Ok(Err(VariantError::TooDeep(refusal)));
         }
         self.refresh_set_registry(report.set_id.as_deref(), &before);
         match command {

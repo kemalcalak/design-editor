@@ -65,7 +65,7 @@ impl WidgetHostNative {
         if nodes.is_empty() {
             return false;
         }
-        if !self.editor_state.fits_under(None, &nodes) {
+        if self.editor_state.fits_under(None, &nodes).is_err() {
             // The paste would make a document that cannot be opened again.
             eprintln!(
                 "[paste] {}",

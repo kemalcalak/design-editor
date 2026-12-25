@@ -1,7 +1,7 @@
 //! The write an MCP call hands its host to apply (split out of
 //! `mcp_serve.rs` at the 800-line cap).
 
-use de_editor_core::nesting_depth::NestingDepthError;
+use de_editor_core::nesting_depth::NestingRefusal;
 use de_editor_core::EditorCommand;
 use de_mcp::{tool_response_to_json, ToolCall, ToolErrorCode, ToolResponse};
 
@@ -25,7 +25,7 @@ pub struct McpWrite<'a> {
 pub(super) fn name_deep_nesting(
     response: Option<String>,
     call: Option<&ToolCall>,
-    too_deep: Option<NestingDepthError>,
+    too_deep: Option<NestingRefusal>,
 ) -> Option<String> {
     let (Some(call), Some(error)) = (call, too_deep) else {
         return response;

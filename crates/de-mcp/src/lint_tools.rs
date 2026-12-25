@@ -4,6 +4,7 @@ use de_design_lint::{
     detect_all, detect_default_layer_names, document_locale, FixProperty, Issue, IssueCategory,
     IssueSeverity,
 };
+use de_editor_core::nesting_depth::{cut_instances, MAX_NODE_DEPTH};
 use de_editor_core::rename_layers::DocumentInstances;
 use de_editor_core::repeated_structures::{find_repeated_structures, DEFAULT_MIN_NODES};
 use de_editor_core::{EditorState, PenNodeExt};
@@ -65,11 +66,32 @@ pub fn lint_document_snapshot(state: &EditorState) -> LintDocument {
         }
     }
     lint_page(&state.doc.children);
+    issues.extend(cut_instance_issues(state));
     issues.extend(repeated_structure_issues(state));
     LintDocument {
         issues,
         subtree_ids,
     }
+}
+
+/// One finding per instance the canvas does not draw whole (#511). An edit
+/// that would make one is refused, so these come from older files.
+fn cut_instance_issues(state: &EditorState) -> Vec<Issue> {
+    cut_instances(&state.doc)
+        .into_iter()
+        .map(|node_id| Issue {
+            node_id,
+            category: IssueCategory::InstancesTooDeep,
+            severity: IssueSeverity::Warning,
+            property: FixProperty::None,
+            current_value: serde_json::Value::Null,
+            suggested_value: serde_json::Value::Null,
+            reason: format!(
+                "its content nests deeper than {MAX_NODE_DEPTH} levels with the components inside \
+                 it, so the deepest layers are not drawn; place it higher or detach a component"
+            ),
+        })
+        .collect()
 }
 
 /// The default-layer-name Info findings of one page (#383). Naming is

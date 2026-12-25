@@ -104,3 +104,57 @@ fn a_file_backed_write_stops_at_the_limit_and_the_file_still_opens() {
         load_editor_state(&other.0).expect("untouched");
     });
 }
+
+/// Frames `f1` … `f127` with two leaves and an instance of a three-level
+/// master in the last, and a master of ninety levels.
+fn full_document() -> String {
+    let nested = |prefix: &str, depth: usize, content: serde_json::Value| {
+        (1..=depth).rev().fold(content, |content, level| {
+            serde_json::json!([{
+                "type": "frame", "id": format!("{prefix}{level}"),
+                "width": 100, "height": 100, "children": content
+            }])
+        })
+    };
+    let last = serde_json::json!([
+        {"type": "rectangle", "id": "a", "width": 9, "height": 9},
+        {"type": "rectangle", "id": "b", "x": 5, "width": 9, "height": 9},
+    ]);
+    let mut roots = Vec::new();
+    for (prefix, depth, content) in [
+        ("f", MAX_NODE_DEPTH - 1, last),
+        ("m", 3, serde_json::json!([])),
+        ("t", 90, serde_json::json!([])),
+        (
+            "p",
+            100,
+            serde_json::json!([{"type": "ref", "id": "i", "ref": "m1"}]),
+        ),
+    ] {
+        let mut root = nested(prefix, depth, content)[0].take();
+        if matches!(prefix, "m" | "t") {
+            root["reusable"] = true.into();
+        }
+        roots.push(root);
+    }
+    serde_json::json!({"version": "1.0.0", "children": roots}).to_string()
+}
+
+/// A file from before the check opens, is named, and can be worked on.
+#[test]
+fn a_file_with_cut_instances_opens_and_lint_names_them() {
+    on_mode_stack(|| {
+        let source = full_document().replacen(r#""ref":"m1""#, r#""ref":"t1""#, 1);
+        let doc = TempDoc::new("cut", &source);
+        let loaded =
+            crate::doc_io::load_editor_state_with_report(&doc.0, de_editor_core::Locale::EnUs)
+                .expect("opens");
+        assert_eq!(loaded.report.cut_instances, ["i"]);
+        let mut state = loaded.state;
+        let line = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"lint_document","arguments":{}}}"#;
+        let reply = process_message(&mut state, &doc.0, line)
+            .expect("dispatch")
+            .expect("reply");
+        assert!(reply.contains("instances-too-deep"), "{reply}");
+    });
+}

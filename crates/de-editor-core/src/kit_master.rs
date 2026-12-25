@@ -155,11 +155,11 @@ impl EditorState {
         allocator: &mut dyn IdAllocator,
     ) -> Result<Option<NodeId>, IdAllocError> {
         let master_id = NodeId::new(master.node.id_str());
-        if self
+        let checked = self
             .instance_view()
-            .check_instance_insert(&master_id, placement.parent)
-            .is_err()
-        {
+            .check_instance_insert(&master_id, placement.parent);
+        if let Err(error) = checked {
+            self.note_instance_refusal(&error);
             return Ok(None);
         }
         let mut spec = kit_overrides_to_instance(overrides, master);

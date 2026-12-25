@@ -12,6 +12,7 @@ use crate::component_backing::{
     DocumentComponentBacking, DocumentNodeLocation,
 };
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
+use crate::nesting_depth::NestingDepthError;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -503,6 +504,12 @@ impl EditorState {
         if reference.target == component_id.as_str() {
             return false;
         }
+        let mut swapped = reference.clone();
+        swapped.target = component_id.as_str().to_string();
+        if let Err(refusal) = self.fits_in_place_of(node_id, &PenNode::Ref(swapped)) {
+            self.refuse_nesting(refusal);
+            return false;
+        }
 
         let snap = self.snapshot_for_history();
         let Some(PenNode::Ref(reference)) =
@@ -558,9 +565,13 @@ impl EditorState {
                     .instance_view()
                     .detached_instance(&node, allocator, &mut taken)?
                 else {
+                    if self.instance_view().detaches_too_deep(&node) {
+                        self.refuse_nesting(NestingDepthError);
+                    }
                     return Ok(None);
                 };
-                if !self.fits_in_place_of(node_id, &detached) {
+                if let Err(refusal) = self.fits_in_place_of(node_id, &detached) {
+                    self.refuse_nesting(refusal);
                     return Ok(None);
                 }
                 let snap = self.snapshot_for_history();

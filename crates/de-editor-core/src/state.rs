@@ -86,6 +86,9 @@ pub struct EditorState {
     pub(crate) history_push_count: u64,
     /// Open while many commands are applied as one (`write_run`). Runtime only.
     pub(crate) write_run: Option<crate::write_run::WriteRun>,
+    /// Why the last edit that would have nested too deep was refused (#511).
+    /// Runtime only; see `nesting_depth::refusal`.
+    pub(crate) nesting_refused: Option<crate::nesting_depth::NestingRefusal>,
     /// Cross-action clipboard: copy / cut fill it, paste clones from it (so
     /// repeated paste works). Transient, not part of the `.de` file.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
@@ -169,6 +172,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            nesting_refused: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
@@ -203,6 +207,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            nesting_refused: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,
             ui: UiDraftState::new(),

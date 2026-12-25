@@ -20,6 +20,9 @@ pub struct DocumentLoadReport {
     /// Ids more than one node uses (#364). Writes by id can land on the
     /// wrong node, so hosts warn and offer `EditorCommand::RepairDuplicateIds`.
     pub duplicate_ids: Vec<de_editor_core::duplicate_ids::DuplicateIdReport>,
+    /// Instances that are not drawn whole because their content passes the
+    /// nesting limit (#511), by id. Nothing is lost from the file.
+    pub cut_instances: Vec<String>,
 }
 
 impl DocumentLoadReport {

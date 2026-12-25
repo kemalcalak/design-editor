@@ -63,6 +63,13 @@ impl EditorState {
         if check_node_depth(level + forest_depth(&nodes)).is_err() {
             return false;
         }
+        let around = parent_path
+            .as_deref()
+            .map(|path| walkers::nodes_on(self.active_children(), path))
+            .unwrap_or_default();
+        if self.check_expanded(&around, &nodes).is_err() {
+            return false;
+        }
 
         let mut incoming = HashSet::new();
         if !nodes

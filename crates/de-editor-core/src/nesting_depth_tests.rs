@@ -62,7 +62,7 @@ fn assert_refused(state: &mut EditorState, cmd: EditorCommand) {
     let before = state.doc.clone();
     let revision = state.revision;
     let undo = state.history.past.len();
-    assert_eq!(state.nesting_refusal(&cmd), Some(NestingDepthError));
+    assert_eq!(state.nesting_refusal(&cmd), Some(NestingRefusal::Nodes));
     assert!(!state.apply(cmd), "too deep");
     assert_eq!(state.doc, before, "a refused write changes nothing");
     assert_eq!(state.revision, revision);

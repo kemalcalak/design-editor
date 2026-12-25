@@ -260,7 +260,11 @@ impl EditorState {
             }
         }
         let depth = parent_level + 1 + forest_depth(&built);
-        if built.is_empty() || check_node_depth(depth).is_err() {
+        if built.is_empty() {
+            return Ok(0);
+        }
+        if let Err(refusal) = check_node_depth(depth) {
+            self.refuse_nesting(refusal);
             return Ok(0);
         }
         let count = built.len();

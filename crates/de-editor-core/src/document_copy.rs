@@ -69,6 +69,7 @@ impl EditorState {
             document_generation: self.document_generation,
             history_push_count: self.history_push_count,
             write_run: self.write_run.clone(),
+            nesting_refused: self.nesting_refused,
             clipboard: self.clipboard.clone(),
             clipboard_generation: self.clipboard_generation,
             ui: self.ui.clone(),

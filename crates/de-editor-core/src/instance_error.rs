@@ -26,6 +26,8 @@ pub enum InstanceError {
     NotAnInstance(String),
     /// The instance already shows this master.
     SameComponent(String),
+    /// The component's content would nest too deep there (#511).
+    TooDeep(crate::nesting_depth::NestingRefusal),
 }
 
 impl fmt::Display for InstanceError {
@@ -45,6 +47,7 @@ impl fmt::Display for InstanceError {
             Self::InvalidDescendants => write!(f, "descendants must be a JSON object"),
             Self::NodeNotFound(id) => write!(f, "node not found: {id}"),
             Self::NotAnInstance(id) => write!(f, "{id} is not a component instance (ref)"),
+            Self::TooDeep(refusal) => refusal.fmt(f),
             Self::SameComponent(id) => write!(f, "the instance already uses component {id}"),
         }
     }

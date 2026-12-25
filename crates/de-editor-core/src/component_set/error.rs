@@ -47,7 +47,7 @@ pub enum VariantError {
     /// A master sits inside another component; it cannot move into a set.
     NestedMaster(String),
     /// The set would nest its masters deeper than a document may.
-    TooDeep(crate::nesting_depth::NestingDepthError),
+    TooDeep(crate::nesting_depth::NestingRefusal),
 }
 
 impl fmt::Display for VariantError {

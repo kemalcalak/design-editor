@@ -16,7 +16,7 @@ use super::tree_ops::{
 use crate::command::BatchInsertItem;
 use crate::fills::set_primary_fill_hex;
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::{fits_at, forest_depth, locate};
+use crate::nesting_depth::{fits_at, locate, patch_brings_nodes};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -194,13 +194,17 @@ impl EditorState {
             })
             .unwrap_or(false);
         }
+        let brings_nodes = patch_brings_nodes(&patch);
         let Some((current, level)) = locate(self.active_children(), node_id) else {
             return false;
         };
         let Some(replacement) = merge_patch(current, patch) else {
             return false;
         };
-        if replacement.id_str().is_empty() || !fits_at(level, &replacement) {
+        if replacement.id_str().is_empty()
+            || !fits_at(level, &replacement)
+            || (brings_nodes && self.fits_in_place_of(node_id, &replacement).is_err())
+        {
             return false;
         }
         let mut slot = Some(replacement);
@@ -243,7 +247,9 @@ impl EditorState {
                 // array on demand. Refusing it here made an empty media slot
                 // unreachable: a photo could not be moved into the very slot
                 // the design authored for it (measured test0711-1-glm).
-                if !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(src))) {
+                if !self.accepts_children(target_parent, 0)
+                    || self.fits_moved(node_id, Some(target_parent)).is_err()
+                {
                     return false;
                 }
             }
@@ -274,7 +280,7 @@ impl EditorState {
                 return Ok(false);
             };
             // Same rule as MoveNode: childless container, still a container.
-            if !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(src))) {
+            if !self.accepts_nodes(target_parent, std::slice::from_ref(src)) {
                 return Ok(false);
             }
         }
@@ -290,7 +296,7 @@ impl EditorState {
         }
         // The overrides may bring children of their own.
         if overrides_json.is_some()
-            && !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(&clone)))
+            && !self.accepts_nodes(target_parent, std::slice::from_ref(&clone))
         {
             return Ok(false);
         }
@@ -374,7 +380,10 @@ impl EditorState {
                 return Ok(false);
             };
             let has_children = target.children().map(|c| !c.is_empty()).unwrap_or(false);
-            if (has_children && !drop_children) || !fits_at(level, &node) {
+            if (has_children && !drop_children)
+                || !fits_at(level, &node)
+                || self.fits_in_place_of(node_id, &node).is_err()
+            {
                 return Ok(false);
             }
         }
@@ -461,7 +470,7 @@ impl EditorState {
             return Ok(false);
         }
         // Validate the parent up front (when not the page root).
-        if !self.accepts_children(parent_id, forest_depth(&nodes)) {
+        if !self.accepts_nodes(parent_id, &nodes) {
             return Ok(false);
         }
         // Allocate fresh ids for the whole incoming forest.
@@ -554,7 +563,7 @@ impl EditorState {
             return Ok(None);
         }
         // Validate the parent up front (when not the page root).
-        if !self.accepts_children(parent_id, forest_depth(&nodes)) {
+        if !self.accepts_nodes(parent_id, &nodes) {
             return Ok(None);
         }
         let mut taken: HashSet<NodeId> = self.ids_to_avoid(allocator);

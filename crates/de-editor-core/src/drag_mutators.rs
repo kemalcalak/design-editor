@@ -375,10 +375,16 @@ impl EditorState {
                     let Some(parent) = walkers::find_node(children, parent_id) else {
                         return false;
                     };
-                    if parent.children().is_none()
-                        || !self.fits_under(Some(parent_id), std::slice::from_ref(source))
-                    {
+                    if parent.children().is_none() {
                         return false;
+                    }
+                    // A reorder, which a drag does again and again, nests
+                    // nothing deeper.
+                    if source_parent.as_ref() != Some(parent_id) {
+                        if let Err(refusal) = self.fits_moved(id, Some(parent_id)) {
+                            self.refuse_nesting(refusal);
+                            return false;
+                        }
                     }
                     (
                         Some(parent_id.clone()),

@@ -10,6 +10,7 @@ use jian_ops_schema::PenDocument;
 use crate::components::ComponentLibrary;
 use crate::id_allocator::{IdAllocError, IdAllocator};
 use crate::instance_error::InstanceError;
+use crate::nesting_depth::{forest_depth, NestingRefusal, MAX_NODE_DEPTH};
 use crate::pen_node_ext::PenNodeExt;
 use crate::ref_resolve::{find_component_node, materialize_instance};
 use crate::{walkers, EditorState, NodeId};
@@ -110,6 +111,8 @@ impl<'a> InstanceView<'a> {
         parent: &NodeId,
     ) -> Result<PenNode, InstanceError> {
         let master = self.component_master(component_id.as_str())?;
+        // Alone first: the cycle check below follows its instances down.
+        self.check_component_fits(component_id, &[])?;
         if !parent.is_real() {
             return Ok(master);
         }
@@ -138,7 +141,36 @@ impl<'a> InstanceView<'a> {
                 });
             }
         }
+        self.check_component_fits(component_id, &path)?;
         Ok(master)
+    }
+
+    /// Whether an instance of `component_id` placed below `around` is drawn
+    /// whole (#511).
+    fn check_component_fits(
+        &self,
+        component_id: &NodeId,
+        around: &[&PenNode],
+    ) -> Result<(), InstanceError> {
+        let component = component_id.as_str();
+        if crate::nesting_depth::component_fits(self.doc, self.components, around, component) {
+            Ok(())
+        } else {
+            Err(InstanceError::TooDeep(NestingRefusal::Instances))
+        }
+    }
+
+    /// Whether the content of `instance` alone is higher than a document may
+    /// be, so it cannot become plain nodes.
+    pub fn detaches_too_deep(&self, instance: &PenNode) -> bool {
+        let PenNode::Ref(reference) = instance else {
+            return false;
+        };
+        crate::component_set::shown_master(self.doc, reference).is_some_and(|master| {
+            let height = forest_depth(std::slice::from_ref(master))
+                + forest_depth(std::slice::from_ref(instance));
+            height > MAX_NODE_DEPTH && materialize_instance(instance, master).is_none()
+        })
     }
 
     /// The instance `node_id` on the page.

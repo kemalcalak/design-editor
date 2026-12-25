@@ -35,8 +35,11 @@ use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::{Map, Value};
 
+#[path = "ref_resolve/cut.rs"]
+mod cut;
 #[path = "ref_resolve/targets.rs"]
 mod targets;
+pub(crate) use cut::cut_json;
 pub use targets::{first_nodes, root_has_refs, RefExpander};
 
 /// Build the render-only id used for a component instance child.
@@ -210,16 +213,19 @@ fn resolve_nodes(
     visited: &mut BTreeSet<String>,
 ) -> Vec<PenNode> {
     let mut out = nodes.to_vec();
-    resolve_in_place(&mut out, lookup, visited);
+    resolve_in_place(&mut out, lookup, visited, 1);
     out
 }
 
 /// [`resolve_nodes`] on nodes the caller owns: only lists that hold an
-/// instance are rebuilt, everything else stays where it is.
+/// instance are rebuilt, everything else stays where it is. The nodes stand
+/// at `level`; an expansion stops at the nesting limit ([`cut`]), which
+/// bounds this recursion too.
 fn resolve_in_place(
     nodes: &mut Vec<PenNode>,
     lookup: &NodeLookup<'_>,
     visited: &mut BTreeSet<String>,
+    level: usize,
 ) {
     if !roots_have_refs(nodes) {
         return;
@@ -229,7 +235,7 @@ fn resolve_in_place(
     for mut node in authored {
         let PenNode::Ref(reference) = &node else {
             if let Some(children) = crate::pen_node_ext::PenNodeExt::children_mut(&mut node) {
-                resolve_in_place(children, lookup, visited);
+                resolve_in_place(children, lookup, visited, level + 1);
             }
             nodes.push(node);
             continue;
@@ -240,22 +246,11 @@ fn resolve_in_place(
         let Some(component) = lookup.find(&reference.target) else {
             continue; // Unknown target — drop like TS.
         };
-        // A `ref` naming a component set (#368) shows the variant
-        // its `variant` picks; writes and loads normally store the
-        // master itself.
-        let component = match crate::component_set::component_set_of(component) {
-            Some(set) => {
-                let values =
-                    crate::component_set::full_values(set, reference.variant.as_ref(), None);
-                match crate::component_set::pick_variant(component, &values) {
-                    Some(pick) => pick.master,
-                    None => continue,
-                }
-            }
-            None => component,
+        let Some(component) = crate::component_set::shown_variant(component, reference) else {
+            continue;
         };
         visited.insert(reference.target.clone());
-        if let Some(resolved) = expand_ref(&node, component, lookup, visited) {
+        if let Some(resolved) = expand_ref(&node, component, lookup, visited, level) {
             nodes.push(resolved);
         }
         visited.remove(&reference.target);
@@ -263,12 +258,14 @@ fn resolve_in_place(
 }
 
 /// Merge `component` under the instance's defined props and remap the
-/// component's children into the instance's virtual id space.
+/// component's children into the instance's virtual id space. The result
+/// stands at `level`.
 fn expand_ref(
     ref_node: &PenNode,
     component: &PenNode,
     lookup: &NodeLookup<'_>,
     visited: &mut BTreeSet<String>,
+    level: usize,
 ) -> Option<PenNode> {
     let component_value = serde_json::to_value(component).ok()?;
     let ref_value = serde_json::to_value(ref_node).ok()?;
@@ -347,6 +344,7 @@ fn expand_ref(
         merged.insert("children".into(), Value::Array(remapped));
         crate::ref_scroll_targets::remap_scroll_targets(&mut merged, &ids);
     }
+    cut_json(&mut merged, level);
 
     // A failed re-parse must not silently erase the instance from the
     // render output — fall back to the component subtree positioned at
@@ -366,13 +364,14 @@ fn expand_ref(
             // into the instance's virtual id space by hand — component
             // ids must never appear twice in one scene.
             remap_ids_typed(&mut fallback, &ref_id);
+            cut::cut_node(&mut fallback, level);
             fallback
         }
     };
     // Nested instances inside the component expand recursively (the
     // visited set still holds this target, so self-cycles drop).
     if let Some(children) = crate::pen_node_ext::PenNodeExt::children_mut(&mut expanded) {
-        resolve_in_place(children, lookup, visited);
+        resolve_in_place(children, lookup, visited, level + 1);
     }
     Some(expanded)
 }
@@ -405,7 +404,9 @@ fn remap_ids(child: &Value, ref_id: &str, overrides: Option<&Map<String, Value>>
 /// matching children (recursively, by original id), `reusable`
 /// dropped, ids left UNTOUCHED (the caller re-mints them via
 /// `deep_clone_with_new_ids` so the detached tree gets real ids,
-/// not virtual `refId__childId` ones).
+/// not virtual `refId__childId` ones). `None` also when the result alone
+/// would pass the nesting limit; `InstanceView::detaches_too_deep`
+/// tells.
 pub(crate) fn materialize_instance(ref_node: &PenNode, component: &PenNode) -> Option<PenNode> {
     let component_value = serde_json::to_value(component).ok()?;
     let ref_value = serde_json::to_value(ref_node).ok()?;
@@ -448,6 +449,9 @@ pub(crate) fn materialize_instance(ref_node: &PenNode, component: &PenNode) -> O
             .map(|child| apply_overrides(child, overrides))
             .collect();
         merged.insert("children".into(), Value::Array(with_overrides));
+    }
+    if cut::too_deep(&merged) {
+        return None;
     }
     serde_json::from_value(Value::Object(merged)).ok()
 }
@@ -513,6 +517,10 @@ fn find_node(doc: &PenDocument, id: &str) -> Option<PenNode> {
     }
     walk(&doc.children, id)
 }
+
+#[cfg(test)]
+#[path = "ref_resolve/deep_chain_tests.rs"]
+mod deep_chain_tests;
 
 #[cfg(test)]
 mod tests {

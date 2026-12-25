@@ -112,6 +112,12 @@ impl EditorState {
         path: &str,
         edit: InstanceEdit,
     ) -> bool {
+        let brings_nodes = match &edit {
+            InstanceEdit::Reset => false,
+            InstanceEdit::Patch { patch_json } => serde_json::from_str(patch_json)
+                .is_ok_and(|patch| crate::nesting_depth::patch_brings_nodes(&patch)),
+            InstanceEdit::Replace { .. } | InstanceEdit::InsertChildren { .. } => true,
+        };
         let Some(ref_node @ PenNode::Ref(_)) = find_node(self.active_children(), instance_id)
         else {
             return false;
@@ -163,7 +169,13 @@ impl EditorState {
         else {
             return false;
         };
-        if !self.fits_in_place_of(instance_id, &updated) {
+        let fits = if brings_nodes {
+            self.fits_in_place_of(instance_id, &updated)
+        } else {
+            self.nests_in_place_of(instance_id, &updated)
+        };
+        if let Err(refusal) = fits {
+            self.refuse_nesting(refusal);
             return false;
         }
         let Some(slot) = find_node_mut(self.active_children_mut(), instance_id) else {
