@@ -218,8 +218,11 @@ fn fill_walk(
     Ok(())
 }
 
-/// `{name: [nodes] | null}` as `(name, nodes)`, `None` for a reset.
-fn slot_entries<'a>(slots: &'a Value) -> Result<Vec<(&'a String, Option<&'a Vec<Value>>)>> {
+/// A slot's name and what goes into it, `None` for a reset.
+type SlotEntry<'a> = (&'a String, Option<&'a Vec<Value>>);
+
+/// The entries of `{name: [nodes] | null}`.
+fn slot_entries<'a>(slots: &'a Value) -> Result<Vec<SlotEntry<'a>>> {
     let Value::Object(slots) = slots else {
         return Err(ProgramError::InvalidValue(
             "slots must be an object of slot name to an array of nodes".into(),
