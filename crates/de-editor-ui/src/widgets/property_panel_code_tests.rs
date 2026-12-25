@@ -466,11 +466,11 @@ fn complete_code_preview_hit_test_maps_points_to_code_offsets() {
     let char_w = 11.0 * 0.55;
 
     assert_eq!(
-        code_text_offset_at(panel_rect, &state, Point2D::new(66.0 + char_w * 6.0, 122.0)),
+        code_text_offset_at(panel_rect, &state, Point2D::new(66.0 + char_w * 6.0, 128.0)),
         Some(6)
     );
     assert_eq!(
-        code_text_offset_at(panel_rect, &state, Point2D::new(66.0 + char_w * 5.0, 138.0)),
+        code_text_offset_at(panel_rect, &state, Point2D::new(66.0 + char_w * 5.0, 144.0)),
         Some("import React\n".len() + 5)
     );
     assert_eq!(
@@ -552,7 +552,7 @@ fn complete_code_preview_hit_test_respects_vertical_scroll() {
         code_text_offset_at(
             panel_rect,
             &state,
-            Point2D::new(66.0 + 11.0 * 0.55 * 4.0, 122.0)
+            Point2D::new(66.0 + 11.0 * 0.55 * 4.0, 128.0)
         ),
         Some(expected)
     );

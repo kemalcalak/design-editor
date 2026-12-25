@@ -67,7 +67,8 @@ pub struct ChromeMetrics {
     pub panel_pad_x: f32,
     /// A section's title row, which its title and header buttons centre in.
     pub section_title_height: f32,
-    /// From the top of a section to its first control.
+    /// From the top of a section to its first control. Past the title row, so
+    /// a field label that opens the section does not touch the title.
     pub section_header_height: f32,
     /// From the pinned header to the first section.
     pub section_first_lead: f32,
@@ -322,7 +323,7 @@ impl ChromeMetrics {
         panel_caption_size: 12.0,
         panel_pad_x: 16.0,
         section_title_height: 24.0,
-        section_header_height: 24.0,
+        section_header_height: 30.0,
         section_first_lead: 8.0,
         section_bottom: 12.0,
         section_collapsed_bottom: 8.0,
@@ -432,7 +433,7 @@ mod tests {
                 m.section_header_height,
                 m.input_height
             ),
-            (46.0, 24.0, 28.0)
+            (46.0, 30.0, 28.0)
         );
         assert_eq!((m.input_radius, m.button_row_height), (8.0, 30.0));
         assert_eq!(
