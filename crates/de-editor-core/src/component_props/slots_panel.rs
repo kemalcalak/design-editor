@@ -24,9 +24,9 @@ pub struct PanelSlotRow {
     /// The slot names preferred components; without any, every component
     /// is offered.
     pub has_preferred: bool,
-    /// The components the add button offers, as `(id, name)`. Ones that
-    /// would end up inside themselves are left out.
-    pub choices: Vec<(String, String)>,
+    /// How many components the add button has to offer: exact for none and
+    /// one, else before [`EditorState::slot_choices`] leaves some out.
+    pub offers: usize,
 }
 
 impl EditorState {
@@ -73,7 +73,10 @@ impl EditorState {
                             .collect(),
                     },
                     has_preferred: !slot.preferred.is_empty(),
-                    choices: self.slot_choices(context, instance, slot),
+                    offers: match self.offered(context, &reference.target, slot).len() {
+                        1 => self.choices_for(context, instance, slot).len(),
+                        many => many,
+                    },
                 }
             })
             .collect()
@@ -106,37 +109,58 @@ impl EditorState {
             .map(|component| component.name.clone())
     }
 
-    fn slot_choices(
+    /// The components for `slot`, by id: its preferred ones, or all.
+    fn offered(
+        &self,
+        context: PropsContext<'_>,
+        component: &str,
+        slot: &SlotTarget<'_>,
+    ) -> Vec<String> {
+        let ids: Vec<String> = if slot.preferred.is_empty() {
+            let all = self.components.sorted_options();
+            all.iter().map(|option| option.id.clone()).collect()
+        } else {
+            slot.preferred.clone()
+        };
+        let known = |id: &String| slot.preferred.is_empty() || context.is_component_or_set(id);
+        ids.into_iter()
+            .filter(|id| id != component && known(id))
+            .collect()
+    }
+
+    /// What the add button of slot `index` of the selected instance lists,
+    /// as `(id, name)`. Components that would end up inside themselves are
+    /// left out, which means following each one: ask when the list opens.
+    pub fn slot_choices(&self, index: usize) -> Vec<(String, String)> {
+        let Some((instance, slots)) = self.selected_slots() else {
+            return Vec::new();
+        };
+        slots.get(index).map_or_else(Vec::new, |slot| {
+            self.choices_for(self.props_context(), instance, slot)
+        })
+    }
+
+    fn choices_for(
         &self,
         context: PropsContext<'_>,
         instance: &PenNode,
         slot: &SlotTarget<'_>,
     ) -> Vec<(String, String)> {
-        let named: Vec<(String, String)> = if slot.preferred.is_empty() {
-            self.components
-                .sorted_options()
-                .iter()
-                .map(|option| (option.id.clone(), option.name.clone()))
-                .collect()
-        } else {
-            slot.preferred
-                .iter()
-                .filter(|id| context.is_component_or_set(id))
-                .map(|id| {
-                    let name = self.component_name(id).or_else(|| {
-                        crate::component_backing::find_node_in_document(&self.doc, id)?
-                            .base()
-                            .name
-                            .clone()
-                    });
-                    (id.clone(), name.unwrap_or_else(|| id.clone()))
-                })
-                .collect()
+        let PenNode::Ref(reference) = instance else {
+            return Vec::new();
         };
         let outer = context.enclosing_components(instance, &slot.key);
-        named
+        self.offered(context, &reference.target, slot)
             .into_iter()
-            .filter(|(id, _)| !context.shows_any(id, &outer))
+            .filter(|id| !context.shows_any(id, &outer))
+            .map(|id| {
+                let name = self.component_name(&id).or_else(|| {
+                    let set = crate::component_backing::find_node_in_document(&self.doc, &id)?;
+                    set.base().name.clone()
+                });
+                let name = name.unwrap_or_else(|| id.clone());
+                (id, name)
+            })
             .collect()
     }
 
@@ -144,18 +168,17 @@ impl EditorState {
     /// instance, as one undo step. The selection stays, so the next one can
     /// follow.
     pub fn add_to_selected_slot(&mut self, index: usize, choice: usize) -> bool {
-        let rows = self.panel_slots();
-        let Some((row, (component, _))) = rows
-            .get(index)
-            .and_then(|row| Some((row, row.choices.get(choice)?)))
-        else {
+        let Some((component, _)) = self.slot_choices(index).into_iter().nth(choice) else {
             return false;
         };
-        let Some(node) = self.new_slot_instance(component) else {
+        let name = self
+            .selected_slots()
+            .and_then(|(_, slots)| Some(slots.get(index)?.name.clone()));
+        let (Some(name), Some(node)) = (name, self.new_slot_instance(&component)) else {
             return false;
         };
         self.write_selected_slot(
-            row.name.clone(),
+            name,
             SlotEdit::Insert {
                 nodes: vec![node],
                 index: None,

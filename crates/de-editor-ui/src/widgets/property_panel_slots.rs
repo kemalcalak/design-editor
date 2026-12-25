@@ -32,8 +32,8 @@ pub enum SlotAction {
 
 /// Most slots laid out; the bit masks below hold one bit each.
 pub const MAX_SLOT_ROWS: usize = 16;
-/// Most components the add list shows: it does not scroll. More only occur
-/// when a slot names no preferred ones; drop those on the canvas.
+/// Most rows the add list shows at once: it does not scroll. A longer list
+/// ends in a row that turns to the next page.
 pub const MAX_CHOICES: usize = 20;
 
 /// The rows' shape, without their text.
@@ -71,8 +71,8 @@ impl SlotRowsLayout {
         for (index, slot) in slots.iter().take(MAX_SLOT_ROWS).enumerate() {
             let bit = 1 << index;
             layout.filled |= if slot.filled { bit } else { 0 };
-            layout.addable |= if slot.choices.is_empty() { 0 } else { bit };
-            layout.listed |= if slot.choices.len() > 1 { bit } else { 0 };
+            layout.addable |= if slot.offers == 0 { 0 } else { bit };
+            layout.listed |= if slot.offers > 1 { bit } else { 0 };
         }
         layout
     }
@@ -127,27 +127,59 @@ pub fn apply_action(state: &mut de_editor_core::EditorState, action: &PropertyPa
     }
 }
 
-/// The popover rows for slot `index`: the components it may add.
+/// The popover rows for slot `slot`: the components it may add, `page` by
+/// page when there are more than [`MAX_CHOICES`]. The last row then turns
+/// the page and says which part comes next, of how many.
 pub fn choice_menu_rows(
-    slots: &[PanelSlotRow],
-    index: usize,
+    labels: &PropertyLabels,
+    choices: &[(String, String)],
+    slot: usize,
+    page: usize,
 ) -> Vec<(PropertyPanelAction, String)> {
-    let choices = slots.get(index).map(|slot| slot.choices.as_slice());
-    choices
-        .unwrap_or_default()
-        .iter()
-        .take(MAX_CHOICES)
-        .enumerate()
-        .map(|(choice, (_, name))| {
-            (
-                PropertyPanelAction::Slot(SlotAction::Add {
-                    slot: index,
-                    choice,
-                }),
-                name.clone(),
-            )
+    let turn_to = |page| {
+        PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::SlotContent {
+            slot,
+            page,
         })
-        .collect()
+    };
+    if choices.is_empty() {
+        // Every component left holds this one: the row only closes the list.
+        return vec![(turn_to(page), labels.slot_empty.to_string())];
+    }
+    let all = choices.len();
+    let per_page = if all > MAX_CHOICES {
+        MAX_CHOICES - 1
+    } else {
+        MAX_CHOICES
+    };
+    let add = |(choice, (_, name)): (usize, &(String, String))| {
+        (
+            PropertyPanelAction::Slot(SlotAction::Add { slot, choice }),
+            name.clone(),
+        )
+    };
+    let mut rows: Vec<_> = choices
+        .iter()
+        .enumerate()
+        .skip(page * per_page)
+        .take(per_page)
+        .map(add)
+        .collect();
+    if all > per_page {
+        let next = page + 1;
+        let (next, arrow) = if next * per_page < all {
+            (next, "\u{2193}")
+        } else {
+            (0, "\u{2191}")
+        };
+        let from = next * per_page;
+        let to = (from + per_page).min(all);
+        rows.push((
+            turn_to(next),
+            format!("{arrow} {}\u{2013}{to} / {all}", from + 1),
+        ));
+    }
+    rows
 }
 
 /// The click targets of the rows starting at `top`.
@@ -162,7 +194,10 @@ pub fn action_rects(
         let bit = 1 << slot;
         if layout.addable & bit != 0 {
             let action = if layout.listed & bit != 0 {
-                PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::SlotContent(slot))
+                PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::SlotContent {
+                    slot,
+                    page: 0,
+                })
             } else {
                 PropertyPanelAction::Slot(SlotAction::Add { slot, choice: 0 })
             };
@@ -198,7 +233,7 @@ pub fn paint(
         props::paint_label(cx, &slot.name, theme.foreground, name, 0.0);
         props::paint_label(cx, &content, theme.muted_foreground, value, 0.0);
 
-        let accent = if slot.choices.is_empty() {
+        let accent = if slot.offers == 0 {
             theme.muted_foreground
         } else {
             INSTANCE_ACCENT
@@ -208,7 +243,7 @@ pub fn paint(
         } else {
             labels.slot_add
         };
-        let listed = slot.choices.len() > 1;
+        let listed = slot.offers > 1;
         paint_button(cx, theme, rects.add, Icon::Plus, label, accent, listed);
         if let Some(reset) = rects.reset {
             paint_button(

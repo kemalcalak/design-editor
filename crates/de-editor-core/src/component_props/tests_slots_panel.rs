@@ -22,9 +22,11 @@ fn an_instance_lists_its_slots_apart_from_its_values() {
     assert_eq!(slots[0].name, "actions");
     assert!(!slots[0].filled && slots[0].has_preferred);
     assert_eq!(slots[0].content, ["Button"]);
-    assert_eq!(slots[0].choices, [("btn".into(), "Button".into())]);
+    assert_eq!(slots[0].offers, 1);
+    assert_eq!(state.slot_choices(0), [("btn".into(), "Button".into())]);
     // No list: every component but the ones that show a card.
-    let ids: Vec<&str> = slots[1].choices.iter().map(|c| c.0.as_str()).collect();
+    let choices = state.slot_choices(1);
+    let ids: Vec<&str> = choices.iter().map(|c| c.0.as_str()).collect();
     assert!(ids.contains(&"btn") && ids.contains(&"chip"));
     assert!(!ids.contains(&"card") && !ids.contains(&"panel"));
 }

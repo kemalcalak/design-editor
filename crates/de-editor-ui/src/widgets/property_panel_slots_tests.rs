@@ -8,6 +8,7 @@ use super::property_panel_inputs::PANEL_HEADER_HEIGHT;
 use super::property_panel_slots::{self as slots, SlotAction};
 use super::property_panel_test_support::{state_from, CountingBackend};
 use crate::widgets::property_panel_dispatch::apply_instance_lifecycle_action;
+use crate::widgets::property_panel_dispatch_interactions::apply_interaction_action;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Point2D, Rect};
 use de_editor_core::interaction_edit::InteractionMenuTarget;
@@ -69,6 +70,16 @@ fn texts(state: &EditorState) -> Vec<String> {
     backend.texts
 }
 
+/// The rows of the open add list.
+fn open_rows(state: &EditorState) -> Vec<(PropertyPanelAction, String)> {
+    let InteractionMenuTarget::SlotContent { slot, page } = state.editor_ui.interaction_menu_target
+    else {
+        panic!("no slot list");
+    };
+    let panel = panel_for(state);
+    slots::choice_menu_rows(&panel.labels, &panel.slot_choices, slot, page)
+}
+
 /// The slot rows' click targets, each checked against the panel's own hit
 /// test.
 fn actions(panel: &PropertyPanel) -> Vec<PropertyPanelAction> {
@@ -87,7 +98,7 @@ fn actions(panel: &PropertyPanel) -> Vec<PropertyPanelAction> {
 }
 
 fn list(slot: usize) -> PropertyPanelAction {
-    PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::SlotContent(slot))
+    PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::SlotContent { slot, page: 0 })
 }
 
 #[test]
@@ -109,8 +120,9 @@ fn each_slot_adds_from_its_list_and_resets() {
 
     // The list names the preferred components, and picking one adds it.
     state.editor_ui.interaction_menu_open = true;
-    state.editor_ui.interaction_menu_target = InteractionMenuTarget::SlotContent(0);
-    let rows = slots::choice_menu_rows(&panel_for(&state).slots, 0);
+    state.editor_ui.interaction_menu_target =
+        InteractionMenuTarget::SlotContent { slot: 0, page: 0 };
+    let rows = open_rows(&state);
     let names: Vec<&str> = rows.iter().map(|(_, name)| name.as_str()).collect();
     assert_eq!(names, ["Button", "Link"]);
     apply_instance_lifecycle_action(&mut state, &rows[1].0);
@@ -200,4 +212,60 @@ fn the_labels_follow_the_language() {
             );
         }
     }
+}
+
+#[test]
+fn every_choice_of_a_long_list_can_be_reached() {
+    let mut doc: serde_json::Value = serde_json::from_str(DOC).unwrap();
+    let children = doc["children"].as_array_mut().unwrap();
+    for n in 0..45 {
+        children.push(serde_json::json!({"type":"frame","id":format!("k{n}"),
+            "name":format!("Part {n:02}"),"reusable":true,"width":10,"height":10}));
+    }
+    let mut state = state_from(&doc.to_string());
+    state.set_single_selection(NodeId::new("c1"));
+    // `body` names no preferred components: all but the card itself. The
+    // last row turns the page, back to the first one at the end.
+    let mut turn = list(1);
+    let mut seen = Vec::new();
+    for page in 0..3 {
+        apply_interaction_action(&mut state, &turn);
+        assert!(panel_for(&state)
+            .interaction_menu_anchor_rect(PANEL)
+            .is_some());
+        let mut rows = open_rows(&state);
+        assert!(rows.len() <= slots::MAX_CHOICES, "page {page}");
+        let (next, label) = rows.pop().unwrap();
+        assert_eq!(label, ["↓ 20–38 / 47", "↓ 39–47 / 47", "↑ 1–19 / 47"][page]);
+        turn = next;
+        for (action, name) in rows {
+            let choice = seen.len();
+            let add = PropertyPanelAction::Slot(SlotAction::Add { slot: 1, choice });
+            assert_eq!(action, add);
+            seen.push(name);
+        }
+    }
+    assert_eq!(turn, list(1));
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 47);
+    // A row past the first page adds what it names.
+    apply_instance_lifecycle_action(
+        &mut state,
+        &PropertyPanelAction::Slot(SlotAction::Add {
+            slot: 1,
+            choice: 46,
+        }),
+    );
+    assert_eq!(panel_for(&state).slots[1].content, ["Part 44"]);
+}
+
+#[test]
+fn choices_are_looked_up_only_while_their_list_is_open() {
+    let mut state = selected("c1");
+    assert!(panel_for(&state).slot_choices.is_empty());
+    apply_interaction_action(&mut state, &list(0));
+    assert_eq!(panel_for(&state).slot_choices.len(), 2);
+    apply_interaction_action(&mut state, &list(0));
+    assert!(panel_for(&state).slot_choices.is_empty());
 }

@@ -135,6 +135,9 @@ pub struct PropertyPanel {
     pub component_props: de_editor_core::component_props::PanelProperties,
     /// Slot rows of the selected instance (#376).
     pub slots: Vec<de_editor_core::component_props::PanelSlotRow>,
+    /// What the open add list of a slot offers, as `(id, name)`; empty
+    /// while no such list is open.
+    pub slot_choices: Vec<(String, String)>,
     /// Variant rows of the selection (#368).
     pub variants: de_editor_core::component_set::PanelVariants,
     /// Whether the inline component list is expanded for this anchor.
