@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "Reemplazar todo",
         "palette.noResults" => "Sin resultados",
         "palette.findHelp" => "Filtros: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ mover · ↵ ejecutar · esc cerrar",
         "palette.findHint" => "↵ seleccionar · ⇧↵ seleccionar todo · tab reemplazar",
         "palette.matches_one" => "{{count}} coincidencia",
         "palette.matches_other" => "{{count}} coincidencias",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "Apariencia",
         "inspector.more" => "Más",
         "shapes.pencil" => "Lápiz",
+        "palette.group.selection" => "Selección",
+        "palette.group.insert" => "Insertar",
+        "palette.group.agent" => "Pedir al agente",
+        "palette.askAgent" => "«{{query}}»",
+        "palette.askAgentWith" => "«{{query}}» con {{name}} en la selección",
         _ => return None,
     })
 }

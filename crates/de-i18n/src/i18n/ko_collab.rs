@@ -560,7 +560,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "모두 바꾸기",
         "palette.noResults" => "결과 없음",
         "palette.findHelp" => "필터: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ 이동 · ↵ 실행 · esc 닫기",
         "palette.findHint" => "↵ 선택 · ⇧↵ 모두 선택 · tab 바꾸기",
         "palette.matches_one" => "{{count}}개 일치",
         "palette.matches_other" => "{{count}}개 일치",
@@ -668,6 +667,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "모양",
         "inspector.more" => "더 보기",
         "shapes.pencil" => "연필",
+        "palette.group.selection" => "선택 항목",
+        "palette.group.insert" => "삽입",
+        "palette.group.agent" => "에이전트에게 요청",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}” ({{name}} 선택됨)",
         _ => return None,
     })
 }

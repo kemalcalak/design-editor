@@ -1,6 +1,6 @@
 use de_editor_core::command_palette::{
     command_palette_move, command_palette_text, PaletteField, PaletteHover, PaletteMode,
-    PaletteOutcome, ROW_HEIGHT,
+    PaletteOutcome,
 };
 use de_editor_core::{EditorState, NodeId};
 use serde_json::json;
@@ -41,11 +41,8 @@ fn type_text(state: &mut EditorState, text: &str) {
 fn row_centre(state: &EditorState, index: usize) -> Point2D {
     let panel = CommandPalettePanel::for_editor(state).expect("open");
     let rect = panel.rect(VW, VH);
-    let rows = panel.rows_rect(rect);
-    Point2D::new(
-        rect.origin.x + 40.0,
-        rows.origin.y + index as f32 * ROW_HEIGHT + ROW_HEIGHT / 2.0,
-    )
+    let row = panel.row_rect(rect, index);
+    Point2D::new(rect.origin.x + 40.0, row.origin.y + row.size.y / 2.0)
 }
 
 #[test]
@@ -157,6 +154,7 @@ fn hover_tints_and_wheel_scrolls_the_rows() {
 #[test]
 fn paint_shows_chords_highlight_and_summary() {
     let mut state = state(PaletteMode::Commands);
+    type_text(&mut state, "undo");
     command_palette_move(&mut state, 1);
     let panel = CommandPalettePanel::for_editor(&state).unwrap();
     let rect = panel.rect(VW, VH);
@@ -171,9 +169,12 @@ fn paint_shows_chords_highlight_and_summary() {
     let texts: Vec<&str> = backend.texts.iter().map(|(t, _)| t.as_str()).collect();
     assert!(texts.contains(&"Undo"), "{texts:?}");
     let undo_chord = de_editor_core::command_palette::PaletteCommand::Undo.chord();
-    assert!(texts.contains(&undo_chord));
-    assert!(texts.iter().any(|t| t.contains("esc")), "footer hint");
-    // The highlighted row (index 1) carries the accent wash.
+    let keys: Vec<&str> = crate::widgets::command_palette_icons::chord_keys(undo_chord).collect();
+    assert!(keys.len() > 1 && keys.iter().all(|key| texts.contains(key)));
+    assert!(texts.contains(&"esc"));
+    assert!(texts.contains(&"Edit"), "the group's caption");
+    assert!(texts.contains(&"Ask the agent"));
+    // The highlighted row (index 1) carries the wash.
     assert!(!backend.round_fills.is_empty());
 
     let mut find = self::state(PaletteMode::FindLayers);
@@ -190,4 +191,101 @@ fn paint_shows_chords_highlight_and_summary() {
     let texts: Vec<&str> = backend.texts.iter().map(|(t, _)| t.as_str()).collect();
     assert!(texts.contains(&"2 matches · on 2 pages"), "{texts:?}");
     assert!(texts.contains(&"Checkout"), "a match shows its page");
+}
+
+/// Every row's centre hits that row and a caption hits none, scrolled or
+/// not, at both densities.
+#[test]
+fn rows_and_captions_hit_where_they_are_drawn() {
+    use de_editor_core::chrome_metrics::ChromeDensity;
+    for density in ChromeDensity::ALL {
+        for scroll in [0.0, 75.0, 10_000.0] {
+            let mut state = state(PaletteMode::Commands);
+            state.editor_ui.set_chrome_density(density);
+            let palette = state.editor_ui.command_palette.as_mut().unwrap();
+            palette.scroll.offset = scroll;
+            let count = palette.rows.len();
+            let panel = CommandPalettePanel::for_editor(&state).unwrap();
+            let rect = panel.rect(VW, VH);
+            let window = panel.rows_rect(rect);
+            let mut seen = 0;
+            for index in 0..count {
+                let row = panel.row_rect(rect, index);
+                let centre = Point2D::new(row.origin.x + 40.0, row.origin.y + row.size.y / 2.0);
+                if window.contains(centre) {
+                    seen += 1;
+                    assert_eq!(panel.hit_test(rect, centre), CommandPaletteHit::Row(index));
+                }
+                let caption = Point2D::new(centre.x, row.origin.y - 10.0);
+                let starts = state
+                    .editor_ui
+                    .command_palette
+                    .as_ref()
+                    .unwrap()
+                    .starts_group(index);
+                if starts && window.contains(caption) {
+                    assert_eq!(panel.hit_test(rect, caption), CommandPaletteHit::Inside);
+                }
+            }
+            assert!(seen >= 8, "{density:?} {scroll}: {seen}");
+        }
+    }
+}
+
+/// No text leaves its row or runs into the keys, whatever the language, in
+/// the narrowest card too.
+#[test]
+fn rows_fit_the_card_in_every_language() {
+    use crate::widgets::label_fit_test_support::fresh_backend;
+    use de_editor_core::chrome_metrics::ChromeDensity;
+    for locale in de_i18n::Locale::ALL {
+        for (density, viewport) in [
+            (ChromeDensity::Compact, 360.0),
+            (ChromeDensity::Comfortable, VW),
+        ] {
+            let mut state = state(PaletteMode::Commands);
+            state.editor_ui.locale = locale;
+            state.editor_ui.set_chrome_density(density);
+            state.set_single_selection(NodeId::new("a"));
+            type_text(&mut state, "a rather long request for the agent, longer than one row can ever show in the card");
+            for typed in [true, false] {
+                if !typed {
+                    state.close_command_palette();
+                    state.toggle_command_palette(PaletteMode::Commands, 0);
+                }
+                let panel = CommandPalettePanel::for_editor(&state).unwrap();
+                let rect = panel.rect(viewport, VH);
+                let mut backend = fresh_backend();
+                panel.paint_at(
+                    &mut PaintCx {
+                        backend: &mut backend,
+                    },
+                    rect,
+                    0,
+                );
+                let rows = panel.rows_rect(rect);
+                let runs: Vec<_> = backend
+                    .runs
+                    .iter()
+                    .filter(|run| run.origin.y > rows.origin.y)
+                    .collect();
+                for a in &runs {
+                    for b in &runs {
+                        let same_row = (a.origin.y - b.origin.y).abs() < 8.0;
+                        if same_row && a.origin.x < b.origin.x {
+                            assert!(
+                                a.right_edge() <= b.origin.x + 0.5,
+                                "{locale:?} {density:?}: {:?} runs into {:?}",
+                                a.text,
+                                b.text
+                            );
+                        }
+                    }
+                }
+                for run in runs {
+                    assert!(run.right_edge() <= rect.origin.x + rect.size.x - 6.0);
+                }
+            }
+        }
+    }
 }

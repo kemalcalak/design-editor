@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "全部取代",
         "palette.noResults" => "沒有結果",
         "palette.findHelp" => "篩選：type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ 移動 · ↵ 執行 · esc 關閉",
         "palette.findHint" => "↵ 選取 · ⇧↵ 全選 · tab 取代",
         "palette.matches_one" => "{{count}} 個相符",
         "palette.matches_other" => "{{count}} 個相符",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "外觀",
         "inspector.more" => "更多",
         "shapes.pencil" => "鉛筆",
+        "palette.group.selection" => "選取項目",
+        "palette.group.insert" => "插入",
+        "palette.group.agent" => "詢問 Agent",
+        "palette.askAgent" => "「{{query}}」",
+        "palette.askAgentWith" => "「{{query}}」，已選取 {{name}}",
         _ => return None,
     })
 }

@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "Ganti semua",
         "palette.noResults" => "Tidak ada hasil",
         "palette.findHelp" => "Filter: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ pindah · ↵ jalankan · esc tutup",
         "palette.findHint" => "↵ pilih · ⇧↵ pilih semua · tab ganti",
         "palette.matches_one" => "{{count}} kecocokan",
         "palette.matches_other" => "{{count}} kecocokan",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "Tampilan",
         "inspector.more" => "Lainnya",
         "shapes.pencil" => "Pensil",
+        "palette.group.selection" => "Pilihan",
+        "palette.group.insert" => "Sisipkan",
+        "palette.group.agent" => "Tanya Agent",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}” dengan {{name}} terpilih",
         _ => return None,
     })
 }

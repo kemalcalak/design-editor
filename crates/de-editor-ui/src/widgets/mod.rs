@@ -434,6 +434,7 @@ pub(crate) mod ai_chat_transcript_tools;
 pub mod align_toolbar;
 pub mod color_picker;
 pub mod command_palette_flow;
+mod command_palette_icons;
 pub mod command_palette_panel;
 #[cfg(test)]
 mod command_palette_panel_tests;

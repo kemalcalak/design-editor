@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "सभी बदलें",
         "palette.noResults" => "कोई परिणाम नहीं",
         "palette.findHelp" => "फ़िल्टर: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ चुनें · ↵ चलाएँ · esc बंद करें",
         "palette.findHint" => "↵ चुनें · ⇧↵ सभी चुनें · tab बदलें",
         "palette.matches_one" => "{{count}} मिलान",
         "palette.matches_other" => "{{count}} मिलान",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "रूप",
         "inspector.more" => "और",
         "shapes.pencil" => "पेंसिल",
+        "palette.group.selection" => "चयन",
+        "palette.group.insert" => "जोड़ें",
+        "palette.group.agent" => "एजेंट से पूछें",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}”, {{name}} चुना हुआ",
         _ => return None,
     })
 }

@@ -54,7 +54,8 @@ fn empty_query_lists_every_command_with_its_chord() {
     let mut state = multi_page_state();
     state.toggle_command_palette(PaletteMode::Commands, 0);
     let palette = state.editor_ui.command_palette.as_ref().unwrap();
-    assert_eq!(palette.rows.len(), PaletteCommand::ALL.len());
+    // All but Combine as variants, which needs two masters selected.
+    assert_eq!(palette.rows.len(), PaletteCommand::ALL.len() - 1);
     let undo = palette
         .rows
         .iter()
@@ -97,7 +98,7 @@ fn arrows_wrap_and_enter_runs_the_highlighted_command() {
     let mut state = multi_page_state();
     state.toggle_command_palette(PaletteMode::Commands, 0);
     assert_eq!(command_palette_move(&mut state, -1), Some(true));
-    let last = PaletteCommand::ALL.len() - 1;
+    let last = PaletteCommand::ALL.len() - 2;
     let palette = state.editor_ui.command_palette.as_ref().unwrap();
     assert_eq!(palette.highlighted, last);
     assert!(palette.scroll.offset > 0.0, "the highlight stays in view");
@@ -257,4 +258,89 @@ fn shift_enter_and_replace_cover_matches_past_the_rows() {
         command_palette_activate(&mut state, false),
         Some(PaletteOutcome::Replaced(many))
     );
+}
+
+fn groups(state: &EditorState) -> Vec<Option<PaletteGroup>> {
+    let palette = state.editor_ui.command_palette.as_ref().unwrap();
+    let mut groups: Vec<_> = palette.rows.iter().map(|row| row.group).collect();
+    groups.dedup();
+    groups
+}
+
+/// Each group is listed once, the best match's first, so Enter runs it.
+#[test]
+fn rows_stand_in_groups_led_by_the_best_match() {
+    let mut state = multi_page_state();
+    state.toggle_command_palette(PaletteMode::Commands, 0);
+    use PaletteGroup::{Agent, Edit, File, Insert, Selection, View};
+    let expected = [Insert, View, Edit, File, Agent, Selection].map(Some);
+    assert_eq!(groups(&state), expected, "nothing selected");
+    state.close_command_palette();
+    state.set_single_selection(NodeId::new("hero"));
+    state.toggle_command_palette(PaletteMode::Commands, 0);
+    assert_eq!(groups(&state)[0], Some(Selection));
+
+    for query in ["s", "group", "save", "chat", "new", "e", "co"] {
+        command_palette_select_all(&mut state);
+        type_text(&mut state, query);
+        let seen = groups(&state);
+        let mut once = seen.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), seen.len(), "{query}: {seen:?}");
+        let rows = &state.editor_ui.command_palette.as_ref().unwrap().rows;
+        let best = rows.iter().map(|row| row.score).max().unwrap();
+        assert_eq!(rows[0].score, best, "{query}");
+    }
+}
+
+/// Up and Down keep the row, and the caption over a group's first row, in
+/// the window at both densities.
+#[test]
+fn the_highlight_stays_in_view_with_its_caption() {
+    use crate::chrome_metrics::ChromeDensity;
+    for density in ChromeDensity::ALL {
+        let mut state = multi_page_state();
+        state.editor_ui.set_chrome_density(density);
+        state.toggle_command_palette(PaletteMode::Commands, 0);
+        let m = density.metrics();
+        for delta in [1, -1] {
+            for _ in 0..PaletteCommand::ALL.len() {
+                command_palette_move(&mut state, delta);
+                let palette = state.editor_ui.command_palette.as_ref().unwrap();
+                let index = palette.highlighted;
+                let mut top = palette.row_top(index, m) - palette.scroll.offset;
+                let bottom = top + m.palette_row_height;
+                if palette.starts_group(index) {
+                    top -= m.palette_group_height;
+                }
+                assert!(top >= -0.01, "{density:?} row {index}: {top}");
+                assert!(bottom <= palette.list_window(m) + 0.01, "row {index}");
+                assert!(palette.scroll.offset >= 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_is_typed_can_be_handed_to_the_agent() {
+    let mut state = multi_page_state();
+    state.toggle_command_palette(PaletteMode::Commands, 0);
+    assert_eq!(
+        command_palette_ask_agent(&mut state),
+        Some(PaletteOutcome::Nothing),
+        "nothing typed"
+    );
+    type_text(&mut state, " zzqx ");
+    assert_eq!(labels(&state), ["\u{201c}zzqx\u{201d}"]);
+    let ask = PaletteOutcome::AskAgent("zzqx".into());
+    assert_eq!(
+        command_palette_activate(&mut state, false),
+        Some(ask.clone())
+    );
+    // From any row, with its own chord.
+    state.toggle_command_palette(PaletteMode::Commands, 0);
+    type_text(&mut state, "zzqx");
+    assert_eq!(command_palette_ask_agent(&mut state), Some(ask));
+    assert!(!state.command_palette_open());
 }

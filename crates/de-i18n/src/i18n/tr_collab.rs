@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "Tümünü değiştir",
         "palette.noResults" => "Sonuç yok",
         "palette.findHelp" => "Filtreler: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ gezin · ↵ çalıştır · esc kapat",
         "palette.findHint" => "↵ seç · ⇧↵ tümünü seç · tab değiştir",
         "palette.matches_one" => "{{count}} eşleşme",
         "palette.matches_other" => "{{count}} eşleşme",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "Görünüm",
         "inspector.more" => "Daha fazla",
         "shapes.pencil" => "Kurşun kalem",
+        "palette.group.selection" => "Seçim",
+        "palette.group.insert" => "Ekle",
+        "palette.group.agent" => "Ajana sor",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}”, {{name}} seçiliyken",
         _ => return None,
     })
 }

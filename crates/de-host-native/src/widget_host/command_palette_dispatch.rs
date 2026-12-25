@@ -16,7 +16,7 @@ use de_editor_core::command_palette::{
 use de_editor_core::path_ops::PathOperation;
 use de_editor_core::{BooleanOp, FlipAxis, ReorderDirection, Tool};
 use de_editor_ui::widgets::command_palette_flow as flow;
-use de_editor_ui::widgets::{CommandPalettePanel, PaintCx};
+use de_editor_ui::widgets::{CommandPalettePanel, PaintCx, PropertyPanelAction, ToolbarAction};
 use de_editor_ui::{Point2D, Rect, RenderBackend};
 
 impl WidgetHostNative {
@@ -91,6 +91,16 @@ impl WidgetHostNative {
         self.palette_key(|state, _| palette::command_palette_escape(state))
     }
 
+    /// Cmd/Ctrl+Enter: hand what was typed to the agent.
+    pub fn palette_ask_agent(&mut self) -> bool {
+        let Some(outcome) = palette::command_palette_ask_agent(&mut self.editor_state) else {
+            return false;
+        };
+        self.run_palette_outcome(outcome);
+        self.mark_dirty();
+        true
+    }
+
     /// Enter / Shift+Enter: run the highlighted row (or replace).
     pub fn palette_activate(&mut self, all: bool) -> bool {
         let Some(outcome) = palette::command_palette_activate(&mut self.editor_state, all) else {
@@ -127,6 +137,7 @@ impl WidgetHostNative {
                 self.editor_state.editor_ui.palette_runner_request =
                     Some(PaletteRunnerRequest::OpenRecent(path));
             }
+            PaletteOutcome::AskAgent(request) => self.put_request_to_agent(&request),
             PaletteOutcome::Frame(ids) => {
                 self.mark_dirty();
                 self.refresh_layout_scene();
@@ -139,6 +150,34 @@ impl WidgetHostNative {
                 }
             }
             PaletteOutcome::Replaced(_) | PaletteOutcome::Nothing => {}
+        }
+    }
+
+    /// Put `request` in the agent's composer, ready to send. A draft or a
+    /// running turn stays in its own chat; the request gets a new one.
+    fn put_request_to_agent(&mut self, request: &str) {
+        let chat = &self.editor_state.chat;
+        if chat.has_streaming_turn()
+            || !chat.input.text().trim().is_empty()
+            || !chat.pending_attachments.is_empty()
+        {
+            self.editor_state.chat.new_tab();
+            self.editor_state.rebuild_chat_models();
+            self.force_rotate_chat_owner();
+        }
+        let chat = &mut self.editor_state.chat;
+        chat.input.set_text(request.to_string());
+        chat.expand();
+        chat.focus_input_at_end(self.now_ms);
+        self.chat_takes_the_keyboard();
+        // A window with no room for the composer shows the Agent tab instead.
+        if self
+            .ai_chat_rect(self.last_viewport_w, self.last_viewport_h)
+            .is_none()
+        {
+            let ui = &mut self.editor_state.editor_ui;
+            ui.slides_panel.tab = de_editor_core::LeftPanelTab::Chat;
+            ui.sidebar_open = true;
         }
     }
 
@@ -158,6 +197,11 @@ impl WidgetHostNative {
             C::Group => self.apply_group(),
             C::Ungroup => self.apply_ungroup(),
             C::CreateComponent => self.apply_create_component(),
+            C::CombineVariants => {
+                use de_editor_ui::widgets::property_panel_variants::VariantAction;
+                self.apply_property_action(PropertyPanelAction::Variant(VariantAction::Combine));
+                true
+            }
             C::RenameLayers => self.apply_open_rename_layers(),
             C::BooleanUnion => self.apply_boolean_op(BooleanOp::Union),
             C::BooleanSubtract => self.apply_boolean_op(BooleanOp::Subtract),
@@ -175,10 +219,18 @@ impl WidgetHostNative {
             C::ToolEllipse => self.palette_tool(Tool::Ellipse),
             C::ToolLine => self.palette_tool(Tool::Line),
             C::ToolPolygon => self.palette_tool(Tool::Polygon),
+            C::ToolStar => self.palette_tool(Tool::Star),
             C::ToolPen => self.palette_tool(Tool::Pen),
             C::ToolPencil => self.palette_tool(Tool::Pencil),
             C::ToolText => self.palette_tool(Tool::Text),
             C::ToolNote => self.palette_tool(Tool::Note),
+            C::ToolBrowser => self.palette_tool(Tool::Browser),
+            C::InsertImage => self.dispatch_toolbar_action(ToolbarAction::ImportImage),
+            C::InsertIcon => {
+                self.editor_state.editor_ui.open_icon_picker(false);
+                self.mark_dirty();
+                true
+            }
             C::ToolHand => self.palette_tool(Tool::Hand),
             C::Preview => self.toggle_preview_with_cached_viewport(),
             C::Present => self.toggle_present_with_cached_viewport(),

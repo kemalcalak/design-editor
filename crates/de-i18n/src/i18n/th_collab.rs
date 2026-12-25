@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "แทนที่ทั้งหมด",
         "palette.noResults" => "ไม่พบผลลัพธ์",
         "palette.findHelp" => "ตัวกรอง: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ เลื่อน · ↵ เรียกใช้ · esc ปิด",
         "palette.findHint" => "↵ เลือก · ⇧↵ เลือกทั้งหมด · tab แทนที่",
         "palette.matches_one" => "ตรงกัน {{count}} รายการ",
         "palette.matches_other" => "ตรงกัน {{count}} รายการ",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "รูปลักษณ์",
         "inspector.more" => "เพิ่มเติม",
         "shapes.pencil" => "ดินสอ",
+        "palette.group.selection" => "สิ่งที่เลือก",
+        "palette.group.insert" => "แทรก",
+        "palette.group.agent" => "ถามเอเจนต์",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}” โดยเลือก {{name}} อยู่",
         _ => return None,
     })
 }

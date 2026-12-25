@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "Thay tất cả",
         "palette.noResults" => "Không có kết quả",
         "palette.findHelp" => "Bộ lọc: type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ di chuyển · ↵ chạy · esc đóng",
         "palette.findHint" => "↵ chọn · ⇧↵ chọn tất cả · tab thay thế",
         "palette.matches_one" => "{{count}} kết quả",
         "palette.matches_other" => "{{count}} kết quả",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "Diện mạo",
         "inspector.more" => "Thêm",
         "shapes.pencil" => "Bút chì",
+        "palette.group.selection" => "Vùng chọn",
+        "palette.group.insert" => "Chèn",
+        "palette.group.agent" => "Hỏi Agent",
+        "palette.askAgent" => "“{{query}}”",
+        "palette.askAgentWith" => "“{{query}}” khi đang chọn {{name}}",
         _ => return None,
     })
 }

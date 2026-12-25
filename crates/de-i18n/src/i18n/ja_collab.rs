@@ -558,7 +558,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.replaceAll" => "すべて置換",
         "palette.noResults" => "結果がありません",
         "palette.findHelp" => "フィルター：type: id: fill: var: component: name: text:",
-        "palette.hint" => "↑↓ 移動 · ↵ 実行 · esc 閉じる",
         "palette.findHint" => "↵ 選択 · ⇧↵ すべて選択 · tab 置換",
         "palette.matches_one" => "{{count}} 件一致",
         "palette.matches_other" => "{{count}} 件一致",
@@ -666,6 +665,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.appearance" => "外観",
         "inspector.more" => "その他",
         "shapes.pencil" => "鉛筆",
+        "palette.group.selection" => "選択範囲",
+        "palette.group.insert" => "挿入",
+        "palette.group.agent" => "Agent に依頼",
+        "palette.askAgent" => "「{{query}}」",
+        "palette.askAgentWith" => "「{{query}}」（{{name}} を選択中）",
         _ => return None,
     })
 }

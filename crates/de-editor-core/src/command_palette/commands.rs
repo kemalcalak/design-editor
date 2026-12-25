@@ -3,6 +3,8 @@
 //! by what it does as well as by its label. Hosts map each command onto the
 //! call its shortcut or menu item makes.
 
+use super::PaletteGroup;
+
 /// Every palette command. `ALL` is the order the palette lists them in
 /// when nothing is typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -16,6 +18,7 @@ pub enum PaletteCommand {
     Group,
     Ungroup,
     CreateComponent,
+    CombineVariants,
     RenameLayers,
     BooleanUnion,
     BooleanSubtract,
@@ -33,10 +36,14 @@ pub enum PaletteCommand {
     ToolEllipse,
     ToolLine,
     ToolPolygon,
+    ToolStar,
     ToolPen,
     ToolPencil,
     ToolText,
     ToolNote,
+    InsertImage,
+    InsertIcon,
+    ToolBrowser,
     ToolHand,
     Preview,
     Present,
@@ -86,7 +93,7 @@ const fn spec(
 }
 
 impl PaletteCommand {
-    pub const ALL: [PaletteCommand; 51] = [
+    pub const ALL: [PaletteCommand; 56] = [
         PaletteCommand::FindLayers,
         PaletteCommand::Undo,
         PaletteCommand::Redo,
@@ -96,6 +103,7 @@ impl PaletteCommand {
         PaletteCommand::Group,
         PaletteCommand::Ungroup,
         PaletteCommand::CreateComponent,
+        PaletteCommand::CombineVariants,
         PaletteCommand::RenameLayers,
         PaletteCommand::BooleanUnion,
         PaletteCommand::BooleanSubtract,
@@ -113,10 +121,14 @@ impl PaletteCommand {
         PaletteCommand::ToolEllipse,
         PaletteCommand::ToolLine,
         PaletteCommand::ToolPolygon,
+        PaletteCommand::ToolStar,
         PaletteCommand::ToolPen,
         PaletteCommand::ToolPencil,
         PaletteCommand::ToolText,
         PaletteCommand::ToolNote,
+        PaletteCommand::InsertImage,
+        PaletteCommand::InsertIcon,
+        PaletteCommand::ToolBrowser,
         PaletteCommand::ToolHand,
         PaletteCommand::Preview,
         PaletteCommand::Present,
@@ -157,6 +169,7 @@ impl PaletteCommand {
                 "Ctrl+Alt+K",
                 "master reusable symbol",
             ),
+            C::CombineVariants => spec("variants.combine", "", "", "component set variant"),
             C::RenameLayers => spec(
                 "layerMenu.renameLayers",
                 "⌘⇧R",
@@ -204,6 +217,7 @@ impl PaletteCommand {
             ),
             C::ToolLine => spec("palette.cmd.toolLine", "L", "L", "tool shape"),
             C::ToolPolygon => spec("palette.cmd.toolPolygon", "Y", "Y", "tool shape star"),
+            C::ToolStar => spec("shapes.star", "", "", "tool shape"),
             C::ToolPen => spec("palette.cmd.toolPen", "P", "P", "tool path vector"),
             C::ToolPencil => spec(
                 "palette.cmd.toolPencil",
@@ -213,6 +227,9 @@ impl PaletteCommand {
             ),
             C::ToolText => spec("toolbar.text", "T", "T", "tool type"),
             C::ToolNote => spec("palette.cmd.toolNote", "N", "N", "tool sticky comment"),
+            C::InsertImage => spec("shapes.importImageSvg", "", "", "picture photo logo"),
+            C::InsertIcon => spec("shapes.icon", "", "", "icons symbol brand logo"),
+            C::ToolBrowser => spec("shapes.browser", "", "", "tool web page live url"),
             C::ToolHand => spec("toolbar.hand", "H", "H", "tool pan"),
             C::Preview => spec("palette.cmd.preview", "⌘P", "Ctrl+P", "play prototype run"),
             C::Present => spec("workspace.present", "⌘↩", "Ctrl+Enter", "slides slideshow"),
@@ -264,6 +281,66 @@ impl PaletteCommand {
             spec.other
         } else {
             spec.mac
+        }
+    }
+
+    /// The heading the command is listed under.
+    pub fn group(self) -> PaletteGroup {
+        use PaletteCommand as C;
+        match self {
+            C::Duplicate
+            | C::Delete
+            | C::Group
+            | C::Ungroup
+            | C::CreateComponent
+            | C::CombineVariants
+            | C::RenameLayers
+            | C::BooleanUnion
+            | C::BooleanSubtract
+            | C::BooleanIntersect
+            | C::BooleanExclude
+            | C::Flatten
+            | C::OutlineStroke
+            | C::FlipHorizontal
+            | C::FlipVertical
+            | C::BringForward
+            | C::SendBackward => PaletteGroup::Selection,
+            C::ToolFrame
+            | C::ToolRectangle
+            | C::ToolEllipse
+            | C::ToolLine
+            | C::ToolPolygon
+            | C::ToolStar
+            | C::ToolPen
+            | C::ToolPencil
+            | C::ToolText
+            | C::ToolNote
+            | C::InsertImage
+            | C::InsertIcon
+            | C::ToolBrowser
+            | C::ComponentBrowser => PaletteGroup::Insert,
+            C::Preview
+            | C::Present
+            | C::FitAll
+            | C::TogglePanel
+            | C::ToggleCodePanel
+            | C::ToggleVariables
+            | C::ToggleDesignMd
+            | C::TogglePrototypeLinks
+            | C::TogglePixelGridSnap => PaletteGroup::View,
+            C::FindLayers | C::Undo | C::Redo | C::SelectAll | C::ToolSelect | C::ToolHand => {
+                PaletteGroup::Edit
+            }
+            C::ImportFigma
+            | C::ImportHtml
+            | C::Settings
+            | C::GitPanel
+            | C::NewFile
+            | C::OpenFile
+            | C::Save
+            | C::SaveAs
+            | C::ExportImage => PaletteGroup::File,
+            C::NewChat => PaletteGroup::Agent,
         }
     }
 
