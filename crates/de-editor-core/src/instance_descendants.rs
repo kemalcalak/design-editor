@@ -158,10 +158,23 @@ fn is_ref(map: &Map<String, Value>) -> bool {
 /// `descendants[<its ref>]`, the instance's top-level override slot, because
 /// the canonical `RefNode` holds no paint or size fields. A component
 /// property (#367) may swap the nested instance's `ref` or set its `props`;
-/// both land on the ref.
+/// both land on the ref, and so does the `variant` (#368) of the component it
+/// shows, which a swap to another one leaves behind.
 fn patch_nested_instance_root(ref_map: &mut Map<String, Value>, patch: &Map<String, Value>) {
-    if let Some(Value::String(swapped)) = patch.get("ref") {
-        ref_map.insert("ref".into(), Value::String(swapped.clone()));
+    if let Some(swapped @ Value::String(_)) = patch.get("ref") {
+        if ref_map.get("ref") != Some(swapped) {
+            ref_map.remove("variant");
+        }
+        ref_map.insert("ref".into(), swapped.clone());
+    }
+    match patch.get("variant") {
+        Some(Value::Null) => {
+            ref_map.remove("variant");
+        }
+        Some(variant) => {
+            ref_map.insert("variant".into(), variant.clone());
+        }
+        None => {}
     }
     if let Some(props @ Value::Object(_)) = patch.get("props") {
         merge_override_key(ref_map, "props", props);
@@ -175,7 +188,10 @@ fn patch_nested_instance_root(ref_map: &mut Map<String, Value>, patch: &Map<Stri
     };
     let mut rest = Map::new();
     for (key, value) in patch {
-        if matches!(key.as_str(), "id" | "type" | "children" | "ref" | "props") {
+        if matches!(
+            key.as_str(),
+            "id" | "type" | "children" | "ref" | "props" | "variant"
+        ) {
             continue;
         }
         if crate::instance_override::INSTANCE_DIRECT_PROPS.contains(&key.as_str()) {

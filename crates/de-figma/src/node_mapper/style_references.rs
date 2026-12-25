@@ -8,6 +8,7 @@ use std::collections::HashMap;
 /// node-change list in place.
 pub fn resolve_style_references(node_changes: &mut [FigValue]) {
     crate::component_props::resolve_component_property_swaps(node_changes);
+    crate::component_values::resolve_property_values(node_changes);
     let mut style_map: HashMap<String, FigValue> = HashMap::new();
     for nc in node_changes.iter() {
         if nc.get("styleType").is_some() {

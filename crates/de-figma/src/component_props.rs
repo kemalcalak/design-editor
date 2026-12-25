@@ -6,11 +6,12 @@
 //! rest of the importer already understands explicit symbol overrides, so this
 //! pass joins those two records before tree construction.
 
+use crate::component_schema::{references, Definitions, NodeField};
 use crate::kiwi::FigValue;
 use crate::tree::guid_to_string;
 use std::collections::HashMap;
 
-fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
+pub(crate) fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
     assignment
         .get("value")
         .and_then(|value| value.get("guidValue"))
@@ -25,45 +26,21 @@ fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
         })
 }
 
-fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValue)) {
-    match value {
-        FigValue::Array(values) => values
-            .iter()
-            .for_each(|value| visit_references(value, visit)),
-        FigValue::Object(pairs) => {
-            if value.get("defID").is_some() {
-                visit(value);
-            } else {
-                pairs
-                    .iter()
-                    .for_each(|(_, value)| visit_references(value, visit));
-            }
-        }
-        _ => {}
-    }
-}
-
 fn component_swap_routes(nodes: &[FigValue]) -> HashMap<String, FigValue> {
     let mut routes = HashMap::new();
+    let definitions = Definitions::read(nodes);
     for node in nodes {
-        let Some(owner_guid) = node.get("guid").cloned() else {
+        let Some(owner_guid) = node.get("guid") else {
             continue;
         };
-        for key in ["componentPropRefs", "componentPropertyReferences"] {
-            let Some(references) = node.get(key) else {
-                continue;
-            };
-            visit_references(references, &mut |reference| {
-                let field = reference
-                    .get_str("componentPropNodeField")
-                    .or_else(|| reference.get_str("type"));
-                if !matches!(field, Some("OVERRIDDEN_SYMBOL_ID" | "INSTANCE_SWAP")) {
-                    return;
-                }
-                if let Some(def_id) = reference.get("defID").and_then(guid_to_string) {
-                    routes.entry(def_id).or_insert_with(|| owner_guid.clone());
-                }
-            });
+        for reference in references(node) {
+            if definitions.field(&reference) == NodeField::Component
+                && !definitions.is_deleted(reference.def)
+            {
+                routes
+                    .entry(reference.def.to_key())
+                    .or_insert_with(|| owner_guid.clone());
+            }
         }
     }
     routes

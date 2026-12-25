@@ -1430,9 +1430,11 @@ dependencies = [
  "de-editor-ui",
  "de-host-services",
  "de-pen-loader",
+ "de-render-export",
  "flate2",
  "jian-ops-schema",
  "ruzstd",
+ "serde",
  "serde_json",
 ]
 

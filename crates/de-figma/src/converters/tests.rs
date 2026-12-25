@@ -53,6 +53,8 @@ pub(super) fn fresh_ctx<'tree>() -> ConversionContext<'tree> {
         layout_mode: FigLayoutMode::DesignEditor,
         instance_assignments: HashMap::new(),
         instance_expansions: Default::default(),
+        expanding: crate::expansion::Expansion::default(),
+        links: None,
     }
 }
 

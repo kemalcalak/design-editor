@@ -8,6 +8,8 @@ use crate::common::{
     resolve_height, resolve_width, round2, round3, ConversionContext, FigLayoutMode, IconStyle,
     SKIPPED_TYPES,
 };
+use crate::component_links::{convert_hidden_child, enter_component, leave_component};
+use crate::component_values::{instance_overrides, VALUES_KEY};
 use crate::figma_types::FigVec2;
 use crate::instance::{apply_instance_overrides_memoized, merge_symbol_props};
 use crate::kiwi::FigValue;
@@ -42,10 +44,12 @@ pub fn convert_children(parent: &TreeNode, ctx: &mut ConversionContext<'_>) -> V
     let parent_stack_mode = parent.figma.get_str("stackMode").map(str::to_string);
     let mut result = Vec::new();
     for child in &parent.children {
-        if child.figma.get_bool("visible") == Some(false) {
+        if child.figma.get_f64("opacity").map(|o| o <= 0.0) == Some(true) {
             continue;
         }
-        if child.figma.get_f64("opacity").map(|o| o <= 0.0) == Some(true) {
+        if child.figma.get_bool("visible") == Some(false) {
+            let node = convert_hidden_child(parent, child, parent_stack_mode.as_deref(), ctx);
+            result.extend(node);
             continue;
         }
         if let Some(node) = convert_node(child, parent_stack_mode.as_deref(), ctx) {
@@ -94,6 +98,9 @@ pub fn convert_node(
         }
     };
     apply_layout_positioning(&mut node, &tree.figma, parent_stack_mode, ctx.layout_mode);
+    if let Some(links) = &mut ctx.links {
+        links.record(&node, &tree.figma);
+    }
     Some(node)
 }
 
@@ -180,7 +187,9 @@ fn convert_component(
         .get(&figma_id)
         .cloned()
         .unwrap_or_else(|| ctx.generate_id());
+    enter_component(ctx, &tree.figma, false);
     let children = convert_children(tree, ctx);
+    leave_component(ctx, false);
     let figma = &tree.figma;
     let has_auto_layout = figma
         .get_str("stackMode")
@@ -264,8 +273,16 @@ fn convert_instance(
     let is_swap = override_guid
         .as_ref()
         .is_some_and(|target| base_guid.as_ref() != Some(target));
+    // A component that contains itself would expand forever.
+    let is_cycle = component_guid
+        .as_ref()
+        .is_some_and(|guid| ctx.expanding.is_endless(guid));
     let inline = component_guid.is_some()
-        && (is_swap || tree.children.is_empty() || has_visual_overrides(figma));
+        && !is_cycle
+        && (is_swap
+            || tree.children.is_empty()
+            || has_visual_overrides(figma)
+            || figma.get(VALUES_KEY).is_some());
 
     if inline {
         let key = component_guid.clone().unwrap();
@@ -273,10 +290,7 @@ fn convert_instance(
         // the rest of the conversion context during recursive expansion.
         if let Some(symbol_node) = ctx.symbol_tree.get(&key).copied() {
             if !symbol_node.children.is_empty() {
-                let overrides = figma
-                    .get("symbolData")
-                    .and_then(|s| s.get_array("symbolOverrides"))
-                    .map(|a| a.to_vec());
+                let overrides = instance_overrides(figma);
                 let base_symbol_node = base_guid
                     .as_ref()
                     .and_then(|guid| ctx.symbol_tree.get(guid))
@@ -312,7 +326,15 @@ fn convert_instance(
                     figma: merged,
                     children,
                 };
-                return convert_frame(&synthetic, parent_stack_mode, ctx);
+                ctx.expanding.enter(key);
+                enter_component(ctx, &symbol_node.figma, true);
+                let node = convert_frame(&synthetic, parent_stack_mode, ctx);
+                leave_component(ctx, true);
+                ctx.expanding.leave();
+                if let Some(links) = &mut ctx.links {
+                    links.record_instance(&node, figma, &symbol_node.figma);
+                }
+                return node;
             }
         }
     }
@@ -324,7 +346,12 @@ fn convert_instance(
         .cloned()
     {
         let id = ctx.generate_id();
-        return ref_node(common_props(&tree.figma, id), pen_id);
+        let node = ref_node(common_props(&tree.figma, id), pen_id);
+        let symbol = component_guid.and_then(|guid| ctx.symbol_tree.get(&guid).copied());
+        if let (Some(links), Some(symbol)) = (&mut ctx.links, symbol) {
+            links.record_instance(&node, figma, &symbol.figma);
+        }
+        return node;
     }
 
     convert_frame(tree, parent_stack_mode, ctx)

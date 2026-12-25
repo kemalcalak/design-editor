@@ -248,3 +248,19 @@ fn instance_props_on_a_nested_instance_win_over_its_authored_ones() {
     );
     assert_eq!(crate::fills::first_solid_fill_hex(glyph), Some("#ff0000"));
 }
+
+/// The variant values of a nested instance belong to the component it shows.
+#[test]
+fn a_swapped_nested_instance_takes_or_drops_the_variant() {
+    let nested = json!({"type":"ref","id":"chip","ref":"small","variant":{"size":"sm"}});
+    let shown = |patch: Value| {
+        let overrides = json!({ "chip": patch });
+        apply_entry(&nested, overrides.as_object())
+    };
+    let swapped = shown(json!({"ref":"large","variant":{"size":"lg"}}));
+    assert_eq!(swapped["variant"], json!({"size":"lg"}));
+    assert!(swapped.get("descendants").is_none());
+    assert!(shown(json!({"ref":"other"})).get("variant").is_none());
+    let same = shown(json!({"ref":"small","x":4}));
+    assert_eq!(same["variant"], json!({"size":"sm"}));
+}

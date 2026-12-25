@@ -3,6 +3,7 @@
 //! mapping, base-prop assembly, the conversion context, and the
 //! SYMBOL-subtree rescaler.
 
+use crate::component_links::ComponentLinks;
 use crate::figma_types::{BlobOrString, FigMatrix};
 use crate::instance::InstanceExpansionCache;
 use crate::kiwi::FigValue;
@@ -113,6 +114,9 @@ pub struct ConversionContext<'tree> {
     pub instance_assignments: HashMap<String, String>,
     /// Exact, bounded memoization of resolved instance child trees.
     pub instance_expansions: InstanceExpansionCache,
+    pub expanding: crate::expansion::Expansion,
+    /// Component properties and variants, when the pages have any (#419).
+    pub links: Option<ComponentLinks>,
 }
 
 impl ConversionContext<'_> {
