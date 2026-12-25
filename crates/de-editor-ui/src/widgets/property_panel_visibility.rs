@@ -352,7 +352,7 @@ impl VisibleSections {
     /// for every node that sizes at all.
     pub fn position_size_row_h(&self) -> f32 {
         if self.size_options {
-            crate::widgets::property_panel_inputs::INPUT_HEIGHT + 6.0
+            crate::widgets::property_panel_inputs::input_height() + 6.0
         } else {
             0.0
         }
@@ -393,7 +393,7 @@ impl VisibleSections {
     /// Height of the corner smoothing row, `0` when it is hidden.
     pub fn corner_smoothing_row_h(&self) -> f32 {
         if self.corner_radius && self.corner_smoothing {
-            crate::widgets::property_panel_corner_smoothing::SMOOTHING_ROW_HEIGHT
+            crate::widgets::property_panel_corner_smoothing::smoothing_row_height()
         } else {
             0.0
         }
@@ -404,18 +404,18 @@ impl VisibleSections {
     /// y-walk advances past Position with this.
     pub fn position_section_h(&self) -> f32 {
         use crate::widgets::property_panel_inputs::{
-            INPUT_HEIGHT, SECTION_GAP, SECTION_HEADER_HEIGHT,
+            input_height, section_header_height, SECTION_GAP,
         };
         let corner_grid = if self.corner_grid_expanded() {
-            crate::widgets::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT
+            crate::widgets::property_panel_corner::corner_grid_extra_height()
         } else {
             0.0
         };
-        SECTION_HEADER_HEIGHT
-            + INPUT_HEIGHT
+        section_header_height()
+            + input_height()
             + 6.0
             + self.position_size_row_h()
-            + INPUT_HEIGHT
+            + input_height()
             + corner_grid
             + self.corner_smoothing_row_h()
             + 12.0
@@ -441,7 +441,7 @@ impl VisibleSections {
         if self.flex_layout {
             0.0
         } else {
-            crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT
+            crate::widgets::property_panel_inputs::section_header_height()
         }
     }
 

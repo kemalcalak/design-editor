@@ -54,7 +54,7 @@ fn center(rect: Rect) -> Point2D {
 fn rows_top(panel: &PropertyPanel) -> f32 {
     props::rows_top(
         panel.visible_sections().component_button,
-        super::property_panel_inputs::PANEL_HEADER_HEIGHT,
+        super::property_panel_inputs::panel_header_height(),
     )
 }
 
@@ -111,7 +111,7 @@ fn an_instance_shows_its_properties_above_its_buttons() {
         props::buttons_y(
             visible.component_button,
             visible.component_props,
-            super::property_panel_inputs::PANEL_HEADER_HEIGHT,
+            super::property_panel_inputs::panel_header_height(),
         ),
         PANEL.size.x,
         visible.component_button,

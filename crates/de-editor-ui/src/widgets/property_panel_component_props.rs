@@ -19,8 +19,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, CREATE_COMPONENT_BTN_H, CREATE_COMPONENT_ICON,
-    CREATE_COMPONENT_PAD_TOP, CREATE_COMPONENT_ROW_GAP, INSTANCE_ACCENT, PAD_X,
+    create_component_btn_h, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    CREATE_COMPONENT_ICON, CREATE_COMPONENT_PAD_TOP, CREATE_COMPONENT_ROW_GAP, INSTANCE_ACCENT,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::property_panel_visibility::ComponentButtonState;
@@ -29,9 +29,13 @@ use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 
 /// One row's vertical advance, the same as the block's buttons.
-pub const PROP_ROW_STEP: f32 = CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP;
+pub fn prop_row_step() -> f32 {
+    create_component_btn_h() + CREATE_COMPONENT_ROW_GAP
+}
 /// Width of a master row's remove button.
-const REMOVE_W: f32 = CREATE_COMPONENT_BTN_H;
+fn remove_w() -> f32 {
+    create_component_btn_h()
+}
 /// Most rows the block lays out; the bit masks below hold one bit each.
 pub const MAX_PROP_ROWS: usize = 32;
 
@@ -142,7 +146,7 @@ impl PropRowsLayout {
 
     /// Height the rows add to the component block.
     pub fn height(&self) -> f32 {
-        self.rows() as f32 * PROP_ROW_STEP
+        self.rows() as f32 * prop_row_step()
     }
 }
 
@@ -150,7 +154,7 @@ impl PropRowsLayout {
 /// an instance's buttons, below a master's Detach button.
 pub fn rows_top(button: ComponentButtonState, y: f32) -> f32 {
     match button {
-        ComponentButtonState::DetachComponent => y + CREATE_COMPONENT_PAD_TOP + PROP_ROW_STEP,
+        ComponentButtonState::DetachComponent => y + CREATE_COMPONENT_PAD_TOP + prop_row_step(),
         _ => y + CREATE_COMPONENT_PAD_TOP,
     }
 }
@@ -205,8 +209,8 @@ pub fn apply_action(state: &mut de_editor_core::EditorState, action: &PropertyPa
 /// Row `index`'s full-width rect, rows starting at `top`.
 pub fn row_rect(x: f32, top: f32, width: f32, index: usize) -> Rect {
     Rect {
-        origin: Point2D::new(x + PAD_X, top + index as f32 * PROP_ROW_STEP),
-        size: Point2D::new(width - PAD_X * 2.0, CREATE_COMPONENT_BTN_H),
+        origin: Point2D::new(x + pad_x(), top + index as f32 * prop_row_step()),
+        size: Point2D::new(width - pad_x() * 2.0, create_component_btn_h()),
     }
 }
 
@@ -233,11 +237,11 @@ pub(crate) fn name_and_control(row: Rect) -> (Rect, Rect) {
 fn master_rects(row: Rect) -> (Rect, Rect) {
     let field = Rect {
         origin: row.origin,
-        size: Point2D::new(row.size.x - REMOVE_W - 6.0, row.size.y),
+        size: Point2D::new(row.size.x - remove_w() - 6.0, row.size.y),
     };
     let remove = Rect {
-        origin: Point2D::new(row.origin.x + row.size.x - REMOVE_W, row.origin.y),
-        size: Point2D::new(REMOVE_W, row.size.y),
+        origin: Point2D::new(row.origin.x + row.size.x - remove_w(), row.origin.y),
+        size: Point2D::new(remove_w(), row.size.y),
     };
     (field, remove)
 }
@@ -377,8 +381,10 @@ pub fn paint(
             let offers = fields.iter().filter_map(BindOffer::from_field);
             for (index, offer) in offers.enumerate() {
                 let rect = row_rect(x, top, width, index);
-                cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-                cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
+                cx.backend
+                    .fill_round_rect(rect, input_radius(), theme.muted);
+                cx.backend
+                    .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
                 let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
                 draw_icon(
                     cx.backend,
@@ -453,8 +459,10 @@ fn paint_instance_control(
             );
         }
         _ => {
-            cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-            cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
+            cx.backend
+                .fill_round_rect(rect, input_radius(), theme.muted);
+            cx.backend
+                .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
             let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
             draw_icon(
                 cx.backend,

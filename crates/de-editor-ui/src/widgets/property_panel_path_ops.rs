@@ -8,6 +8,7 @@
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
+use crate::widgets::property_panel_inputs::section_header_height;
 use crate::widgets::PaintCx;
 use crate::Rect;
 use de_editor_core::path_ops::PathOperation;
@@ -125,13 +126,14 @@ fn rects(
     width: f32,
 ) -> Vec<(PathOperation, Icon, bool, Rect)> {
     let items = buttons.items();
-    let right = x + width - crate::widgets::property_panel_inputs::PAD_X - FLIP_WIDTH - GAP * 4.0;
+    let top = section_y + (section_header_height() - BUTTON) / 2.0 - 1.0;
+    let right = x + width - crate::widgets::property_panel_inputs::pad_x() - FLIP_WIDTH - GAP * 4.0;
     let n = items.len() as f32;
     let mut left = right - n * BUTTON - (n - 1.0).max(0.0) * GAP;
     items
         .into_iter()
         .map(|(op, icon, active)| {
-            let rect = Rect::xywh(left, section_y + 1.0, BUTTON, BUTTON);
+            let rect = Rect::xywh(left, top, BUTTON, BUTTON);
             left += BUTTON + GAP;
             (op, icon, active, rect)
         })

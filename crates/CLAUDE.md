@@ -180,6 +180,10 @@ The toolbar's compound `ShapeSlot` paints whichever shape variant is current (`u
 
 Click anywhere outside the panel closes it silently. Locale lookups for the row labels (`shapes.rectangle / polygon / star / line / icon`) come from the locale tables; missing keys fall back to English literals.
 
+## Chrome density
+
+`ChromeMetrics` (`de-editor-core/src/chrome_metrics.rs`) holds the chrome's row heights, text sizes, radii and panel widths, one table per `ChromeDensity`: Comfortable (default) and Compact. The choice is `editor_ui.chrome_density`, set in Settings → System and saved in `~/.design-editor/ui.json` by `de-host-desktop/src/ui_prefs.rs`. The property panel reads its table through `widgets/chrome_density.rs`: `PropertyPanel` keeps its density and enters it in every method that takes a `Rect`, so paint and hit-test measure alike. A new method that takes a rect must do the same (`let _density = self.density_scope();`). The other surfaces still use the Comfortable values through constants.
+
 ## PropertyPanel input editing
 
 `Document.ui` carries the focused property field and a shared text input state:

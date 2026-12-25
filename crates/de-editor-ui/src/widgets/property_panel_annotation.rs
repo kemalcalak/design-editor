@@ -8,8 +8,8 @@ use jian_ops_schema::node::{AnnotationKind, PenNode};
 use crate::theme::Theme;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
+    paint_section_label, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_segments::{paint_segment_row, segment_rects};
@@ -18,7 +18,9 @@ use crate::{Point2D, Rect};
 use de_editor_core::PropertyFocus;
 
 /// One row's vertical advance (input + gap).
-const ROW_ADVANCE: f32 = INPUT_HEIGHT + 6.0;
+fn row_advance() -> f32 {
+    input_height() + 6.0
+}
 /// Space under the last row, above the divider.
 const BOTTOM_PAD: f32 = 12.0;
 const SEGMENT_FONT: f32 = 12.0;
@@ -54,13 +56,13 @@ fn text_rows(kind: AnnotationKind) -> &'static [PropertyFocus] {
 
 /// Section height without the trailing gap (callers add `SECTION_GAP`).
 pub fn annotation_section_height(kind: AnnotationKind) -> f32 {
-    SECTION_HEADER_HEIGHT + ROW_ADVANCE * (1 + text_rows(kind).len()) as f32 + BOTTOM_PAD
+    section_header_height() + row_advance() * (1 + text_rows(kind).len()) as f32 + BOTTOM_PAD
 }
 
 fn segment_row_rect(x0: f32, top: f32, usable_w: f32) -> Rect {
     Rect {
-        origin: Point2D::new(x0 + PAD_X, top + SECTION_HEADER_HEIGHT),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        origin: Point2D::new(x0 + pad_x(), top + section_header_height()),
+        size: Point2D::new(usable_w, input_height()),
     }
 }
 
@@ -88,16 +90,16 @@ pub fn push_annotation_input_rects(
     top: f32,
     usable_w: f32,
 ) {
-    let mut y = top + SECTION_HEADER_HEIGHT + ROW_ADVANCE;
+    let mut y = top + section_header_height() + row_advance();
     for focus in text_rows(kind) {
         rects.push((
             *focus,
             Rect {
-                origin: Point2D::new(x0 + PAD_X, y),
-                size: Point2D::new(usable_w, INPUT_HEIGHT),
+                origin: Point2D::new(x0 + pad_x(), y),
+                size: Point2D::new(usable_w, input_height()),
             },
         ));
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
 }
 
@@ -116,7 +118,7 @@ pub fn paint_annotation_section(
     let Some(summary) = snapshot.annotation.as_ref() else {
         return y;
     };
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let top = y;
     paint_section_label(
         cx,
@@ -141,7 +143,7 @@ pub fn paint_annotation_section(
         active,
         SEGMENT_FONT,
     );
-    let mut y = top + SECTION_HEADER_HEIGHT + ROW_ADVANCE;
+    let mut y = top + section_header_height() + row_advance();
     for focus in text_rows(summary.kind) {
         let (prefix, fallback) = match focus {
             PropertyFocus::AnnotationModel => {
@@ -153,8 +155,8 @@ pub fn paint_annotation_section(
             ),
         };
         let rect = Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(usable_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x(), y),
+            size: Point2D::new(usable_w, input_height()),
         };
         paint_input_with_prefix_focused_state(
             cx,
@@ -168,7 +170,7 @@ pub fn paint_annotation_section(
             edit.input_at(*focus),
             edit.now_ms,
         );
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     y += BOTTOM_PAD;
     paint_section_divider(cx, theme, x, y, width);

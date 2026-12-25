@@ -6,7 +6,7 @@ use super::{action_hovered, code_neutral_hover_color};
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_inputs::{
-    PAD_X, PANEL_HEADER_HEIGHT, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    pad_x, panel_header_height, section_header_height, SECTION_GAP,
 };
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
@@ -73,7 +73,7 @@ fn framework_row_width() -> f32 {
 }
 
 fn framework_overflows(width: f32) -> bool {
-    framework_row_width() > (width - PAD_X * 2.0).max(0.0)
+    framework_row_width() > (width - pad_x() * 2.0).max(0.0)
 }
 
 pub fn framework_row_overflow(width: f32) -> f32 {
@@ -82,7 +82,7 @@ pub fn framework_row_overflow(width: f32) -> f32 {
 
 pub(crate) fn framework_row_overflow_for(width: f32) -> f32 {
     let metrics = strip_metrics();
-    let usable = (width - PAD_X * 2.0).max(0.0);
+    let usable = (width - pad_x() * 2.0).max(0.0);
     let row_width = framework_row_width();
     if row_width <= usable {
         return 0.0;
@@ -96,7 +96,7 @@ pub fn framework_row_band(panel_top: f32) -> (f32, f32) {
 
 pub(crate) fn framework_row_band_for(panel_top: f32) -> (f32, f32) {
     let metrics = strip_metrics();
-    let top = panel_top + PANEL_HEADER_HEIGHT + SECTION_HEADER_HEIGHT;
+    let top = panel_top + panel_header_height() + section_header_height();
     (top, top + metrics.chip_height)
 }
 
@@ -130,7 +130,7 @@ pub(super) fn framework_chip_rects_for(
         .collect();
     let advances: Vec<f32> = widths.iter().map(|width| width + CHIP_GAP).collect();
     let rects = jian_widgets::components::tabs::Tabs::content_rects(
-        Point2D::new(x + PAD_X + inset, y),
+        Point2D::new(x + pad_x() + inset, y),
         &widths,
         &advances,
         metrics.chip_height,
@@ -156,8 +156,8 @@ pub(super) fn framework_chevron_zones_for(x: f32, y: f32, width: f32) -> Option<
         return None;
     }
     let metrics = strip_metrics();
-    let band_left = x + PAD_X;
-    let band_right = x + width - PAD_X;
+    let band_left = x + pad_x();
+    let band_right = x + width - pad_x();
     Some((
         Rect {
             origin: Point2D::new(band_left, y),
@@ -182,14 +182,14 @@ pub(crate) fn framework_at_for_touch(
     scroll: f32,
 ) -> Option<Framework> {
     let metrics = strip_metrics();
-    let usable = (width - PAD_X * 2.0).max(0.0);
+    let usable = (width - pad_x() * 2.0).max(0.0);
     let inset = if framework_row_overflow_for(width) > 0.0 {
         metrics.chevron_width
     } else {
         0.0
     };
-    let band_left = x + PAD_X + inset;
-    let band_right = x + PAD_X + usable - inset;
+    let band_left = x + pad_x() + inset;
+    let band_right = x + pad_x() + usable - inset;
     framework_chip_rects_for(x, y, width, scroll)
         .into_iter()
         .filter(|(_, rect)| rect.origin.x + rect.size.x > band_left && rect.origin.x < band_right)
@@ -254,7 +254,7 @@ pub(super) fn paint_framework_chips_for(
     width: f32,
 ) -> f32 {
     let metrics = strip_metrics();
-    let usable = (width - PAD_X * 2.0).max(0.0);
+    let usable = (width - pad_x() * 2.0).max(0.0);
     let zones = framework_chevron_zones_for(x, y, width);
     let inset = if zones.is_some() {
         metrics.chevron_width
@@ -262,7 +262,7 @@ pub(super) fn paint_framework_chips_for(
         0.0
     };
     let band = Rect {
-        origin: Point2D::new(x + PAD_X + inset, y),
+        origin: Point2D::new(x + pad_x() + inset, y),
         size: Point2D::new((usable - inset * 2.0).max(0.0), metrics.chip_height),
     };
     cx.backend.save();
@@ -326,7 +326,7 @@ pub(super) fn paint_framework_chips_for(
     let divider_y = y + metrics.chip_height + CHIP_DIVIDER_GAP / 2.0;
     cx.backend.fill_rect(
         Rect {
-            origin: Point2D::new(x + PAD_X, divider_y),
+            origin: Point2D::new(x + pad_x(), divider_y),
             size: Point2D::new(usable, 1.0),
         },
         theme.border,

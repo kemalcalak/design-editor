@@ -2,15 +2,17 @@
 
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
 use crate::widgets::{tooltip, PaintCx};
 use crate::{Point2D, Rect};
 use de_editor_core::PropertyFocus;
 
-pub const CORNER_INPUT_HEIGHT: f32 = 28.0;
-pub const CORNER_GRID_EXTRA_HEIGHT: f32 = 68.0;
+pub fn corner_grid_extra_height() -> f32 {
+    // Two input rows, each under a 6 px gap.
+    2.0 * (input_height() + 6.0)
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct CornerGridRects {
@@ -22,35 +24,40 @@ pub struct CornerGridRects {
 }
 
 pub fn uniform_and_toggle_rects(x: f32, y: f32, width: f32) -> (Rect, Rect) {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let half_w = (usable_w - 8.0) / 2.0;
-    let right_x = x + PAD_X + half_w + 8.0;
+    let right_x = x + pad_x() + half_w + 8.0;
     let toggle_w = 24.0;
     (
         Rect {
             origin: Point2D::new(right_x, y),
-            size: Point2D::new(half_w - toggle_w - 4.0, INPUT_HEIGHT),
+            size: Point2D::new(half_w - toggle_w - 4.0, input_height()),
         },
         Rect {
-            origin: Point2D::new(right_x + half_w - toggle_w, y + 3.0),
+            origin: Point2D::new(right_x + half_w - toggle_w, y + input_height() / 2.0 - 11.0),
             size: Point2D::new(toggle_w, 24.0),
         },
     )
 }
 
 pub fn grid_rects(x: f32, y: f32, width: f32) -> CornerGridRects {
-    let left = x + PAD_X;
-    let usable_w = width - PAD_X * 2.0;
+    let left = x + pad_x();
+    let usable_w = width - pad_x() * 2.0;
     let input_w = (usable_w - 38.0) / 2.0;
     let right = left + usable_w - input_w;
     let top = y + 6.0;
-    let bottom = top + CORNER_INPUT_HEIGHT + 6.0;
+    let bottom = top + input_height() + 6.0;
     CornerGridRects {
-        tl: Rect::xywh(left, top, input_w, CORNER_INPUT_HEIGHT),
-        tr: Rect::xywh(right, top, input_w, CORNER_INPUT_HEIGHT),
-        bl: Rect::xywh(left, bottom, input_w, CORNER_INPUT_HEIGHT),
-        br: Rect::xywh(right, bottom, input_w, CORNER_INPUT_HEIGHT),
-        glyph: Rect::xywh(left + input_w + 7.0, top + 18.0, 24.0, 24.0),
+        tl: Rect::xywh(left, top, input_w, input_height()),
+        tr: Rect::xywh(right, top, input_w, input_height()),
+        bl: Rect::xywh(left, bottom, input_w, input_height()),
+        br: Rect::xywh(right, bottom, input_w, input_height()),
+        glyph: Rect::xywh(
+            left + input_w + 7.0,
+            top + input_height() - 10.0,
+            24.0,
+            24.0,
+        ),
     }
 }
 

@@ -12,17 +12,20 @@ use jian_widgets::components::select::SelectHit;
 
 impl PropertyPanel {
     pub(crate) fn point_in_design_popup_clip(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         !self.is_multi
             && matches!(self.tab, de_editor_core::PropertyTab::Design)
             && panel_rect.contains(point)
             && point.y
-                >= panel_rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT
+                >= panel_rect.origin.y
+                    + crate::widgets::property_panel_inputs::panel_header_height()
     }
 
     pub(crate) fn popup_action_rects(
         &self,
         panel_rect: Rect,
     ) -> Vec<(crate::widgets::property_panel::PropertyPanelAction, Rect)> {
+        let _density = self.density_scope();
         let rect = self.scrolled_rect(panel_rect);
         let mut out = crate::widgets::property_panel_sections::action_button_rects_with_fill_picker(
             rect,
@@ -60,10 +63,12 @@ impl PropertyPanel {
     /// Whether `point` falls inside either open Export scale / format
     /// popup, including the popup chrome around its option rows.
     pub fn export_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.export_picker_contains_logical(panel_rect, point)
     }
 
     fn export_picker_contains_logical(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
 
         if (!self.export_scale_picker_open && !self.export_format_picker_open)
@@ -92,10 +97,12 @@ impl PropertyPanel {
     /// Whether `point` falls inside the open font-weight popup,
     /// including its vertical chrome padding.
     pub fn font_weight_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.font_weight_picker_contains_logical(panel_rect, point)
     }
 
     fn font_weight_picker_contains_logical(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.font_weight_picker_open
             && self.point_in_design_popup_clip(panel_rect, point)
             && crate::widgets::property_panel_text::font_weight_picker_rect(
@@ -108,6 +115,7 @@ impl PropertyPanel {
     /// Whether `point` falls inside the open Auto layout alignment
     /// popover, padding included.
     pub fn layout_align_popover_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.layout_align_popover_open
             && self.point_in_design_popup_clip(panel_rect, point)
             && self.layout_align_popover_contains_in(
@@ -126,6 +134,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> bool {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
 
         self.layout_align_popover_open
@@ -145,6 +154,7 @@ impl PropertyPanel {
 
     /// Whether `point` falls inside an open fill row's `⋯` menu.
     pub fn fill_menu_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.fill_menu_open.is_some()
             && self.point_in_design_popup_clip(panel_rect, point)
             && self.fill_menu_contains_in(&self.popup_action_rects(panel_rect), panel_rect, point)
@@ -157,6 +167,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> bool {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
 
         let Some(index) = self.fill_menu_open else {
@@ -177,10 +188,12 @@ impl PropertyPanel {
     /// Whether `point` falls inside the open stroke-mode gear popup,
     /// including its title and padded chrome.
     pub fn stroke_mode_popover_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.stroke_mode_popover_contains_logical(panel_rect, point)
     }
 
     fn stroke_mode_popover_contains_logical(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
 
         if !self.stroke_mode_popover_open || !self.point_in_design_popup_clip(panel_rect, point) {
@@ -215,6 +228,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         target: de_editor_core::ColorTarget,
     ) -> Option<Rect> {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
 
         self.popup_action_rects(panel_rect)
@@ -231,6 +245,7 @@ impl PropertyPanel {
         &self,
         panel_rect: Rect,
     ) -> Option<crate::widgets::property_panel_color_variables::ColorVariablePickerLayout> {
+        let _density = self.density_scope();
         self.color_variable_picker_layout_logical(panel_rect)
     }
 
@@ -238,6 +253,7 @@ impl PropertyPanel {
         &self,
         panel_rect: Rect,
     ) -> Option<crate::widgets::property_panel_color_variables::ColorVariablePickerLayout> {
+        let _density = self.density_scope();
         // Same surfaces `paint` and `hit_test_action` bail on: the
         // multi-select aggregate is inert, and the Code / page
         // inspectors paint no Design sections to anchor against.
@@ -259,6 +275,7 @@ impl PropertyPanel {
     /// Whether `point` falls anywhere on the open colour-variable
     /// popup — the host swallows such presses instead of dismissing it.
     pub fn color_variable_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.color_variable_picker_layout_logical(panel_rect)
             .is_some_and(|layout| layout.contains(point))
     }
@@ -270,6 +287,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<crate::widgets::property_panel::PropertyPanelAction> {
+        let _density = self.density_scope();
         use crate::widgets::property_panel::PropertyPanelAction as A;
         use crate::widgets::property_panel_color_variables::ColorVariableRow;
 
@@ -287,17 +305,20 @@ impl PropertyPanel {
     /// geometry [`Self::color_variable_picker_action_at`] presses
     /// against, so a hovered row is always a clickable one.
     pub fn color_variable_picker_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         self.color_variable_picker_layout_logical(panel_rect)?
             .row_slot_at(point)
     }
 
     /// Scroll range of the popup's list (host wheel handler clamp).
     pub fn color_variable_picker_max_scroll(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         self.color_variable_picker_layout_logical(panel_rect)
             .map_or(0.0, |layout| layout.max_scroll)
     }
 
     pub fn fill_type_picker_hit(&self, panel_rect: Rect, point: Point2D) -> SelectHit {
+        let _density = self.density_scope();
         self.fill_type_picker_hit_logical(panel_rect, point)
     }
 
@@ -306,6 +327,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> SelectHit {
+        let _density = self.density_scope();
         if !self.fill_type_picker.open {
             return SelectHit::Outside;
         }
@@ -330,6 +352,7 @@ impl PropertyPanel {
     }
 
     pub fn fill_type_picker_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         match self.fill_type_picker_hit_logical(panel_rect, point) {
             SelectHit::Row(idx) => Some(idx),
             SelectHit::Inside | SelectHit::Outside => None,
@@ -353,6 +376,7 @@ impl PropertyPanel {
     /// Whether `point` falls inside the open font-family picker —
     /// the host swallows such presses without closing the popup.
     pub fn font_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         if self.is_multi || !self.font_picker.open {
             return false;
         }
@@ -369,6 +393,7 @@ impl PropertyPanel {
 
     /// Font-picker entry index under `point` (hover tracking).
     pub fn font_picker_entry_index_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         if self.is_multi || !self.font_picker.open {
             return None;
         }
@@ -386,6 +411,7 @@ impl PropertyPanel {
     /// Whether `point` is over the picker's bottom "Import font…"
     /// (`ImportAction`) row (host import-row hover tracking).
     pub fn font_picker_import_action_at(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         if self.is_multi || !self.font_picker.open || !self.font_import_supported {
             return false;
         }
@@ -402,6 +428,7 @@ impl PropertyPanel {
 
     /// Max scroll of the font-picker list (host wheel handler clamp).
     pub fn font_picker_max_scroll(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         let entries = self.font_picker_entries();
         property_panel_typography::font_picker_max_scroll(
             self.scrolled_rect(panel_rect),
@@ -414,6 +441,7 @@ impl PropertyPanel {
     /// Whether `point` is inside an open image Search / Generate
     /// popover (host outside-click swallow).
     pub fn image_popovers_contain(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         if self.is_multi {
             return false;
         }
@@ -431,6 +459,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<(property_panel_image_assets::ImagePopoverInputKind, usize)> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }
@@ -449,6 +478,7 @@ impl PropertyPanel {
         kind: property_panel_image_assets::ImagePopoverInputKind,
         point: Point2D,
     ) -> Option<usize> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }
@@ -463,6 +493,7 @@ impl PropertyPanel {
     }
 
     pub fn image_popover_input_caret_rect(&self, panel_rect: Rect) -> Option<Rect> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }
@@ -479,6 +510,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         backend: &mut dyn crate::RenderBackend,
     ) -> Option<property_panel_image_assets::ImagePopoverInputGeometry> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }

@@ -14,7 +14,7 @@ use crate::widgets::icons::{draw_icon_data, IconPathData};
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, INPUT_HEIGHT, INPUT_RADIUS,
+    input_height, input_radius, paint_input_with_prefix_focused_state,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::PaintCx;
@@ -168,7 +168,7 @@ pub(crate) fn swap_rect(row: Rect) -> Rect {
         row.origin.x + row.size.x - SWAP_W,
         row.origin.y,
         SWAP_W,
-        INPUT_HEIGHT,
+        input_height(),
     )
 }
 
@@ -236,7 +236,8 @@ pub(crate) fn paint_end_rows(
         );
     }
     let swap = swap_rect(start_row);
-    cx.backend.fill_round_rect(swap, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(swap, input_radius(), theme.muted);
     for d in SWAP_PATHS {
         draw_icon_data(
             cx.backend,
@@ -266,12 +267,12 @@ pub fn cut_end_labels(
     labels: &PropertyLabels,
 ) -> Vec<&'static str> {
     use crate::widgets::text_metrics::{fit_chrome, fit_select_trigger_label};
-    let pad = crate::widgets::property_panel_inputs::PAD_X;
+    let pad = crate::widgets::property_panel_inputs::pad_x();
     let row = Rect::xywh(
         pad,
         0.0,
         crate::widgets::property_panel::PROPERTY_PANEL_WIDTH - pad * 2.0,
-        INPUT_HEIGHT,
+        input_height(),
     );
     let label_size = crate::widgets::property_panel_stroke_style::LABEL_FONT_SIZE;
     let name_size = crate::widgets::property_panel_compositing::TRIGGER_FONT_SIZE;

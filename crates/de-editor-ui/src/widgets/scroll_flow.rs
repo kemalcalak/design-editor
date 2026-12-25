@@ -207,6 +207,8 @@ pub fn scroll_property_panel_body_2d(
     if !property_rect.contains(point) {
         return None;
     }
+    // The Code view's bands are measured by free helpers here.
+    let _density = panel.density_scope();
     if matches!(
         state.editor_ui.property_tab,
         de_editor_core::PropertyTab::Code

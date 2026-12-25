@@ -10,8 +10,8 @@ use jian_ops_schema::node::PenNode;
 use crate::theme::Theme;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
+    paint_section_label, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_segments::{paint_segment_row, segment_rects};
@@ -24,7 +24,9 @@ use de_editor_core::PropertyFocus;
 use crate::util::format_panel_number;
 
 /// One row's vertical advance (input + gap).
-const ROW_ADVANCE: f32 = INPUT_HEIGHT + 6.0;
+fn row_advance() -> f32 {
+    input_height() + 6.0
+}
 /// Space under the last row, above the divider.
 const BOTTOM_PAD: f32 = 12.0;
 const SEGMENT_FONT: f32 = 12.0;
@@ -78,16 +80,16 @@ pub fn apply_live_state(summary: &mut BrowserSummary, live: &BrowserLiveState, n
 
 /// Section height without the trailing gap (callers add `SECTION_GAP`).
 pub fn browser_section_height() -> f32 {
-    SECTION_HEADER_HEIGHT + ROW_ADVANCE * ROWS as f32 + BOTTOM_PAD
+    section_header_height() + row_advance() * ROWS as f32 + BOTTOM_PAD
 }
 
 fn row_rect(x0: f32, top: f32, row: usize, usable_w: f32) -> Rect {
     Rect {
         origin: Point2D::new(
-            x0 + PAD_X,
-            top + SECTION_HEADER_HEIGHT + ROW_ADVANCE * row as f32,
+            x0 + pad_x(),
+            top + section_header_height() + row_advance() * row as f32,
         ),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        size: Point2D::new(usable_w, input_height()),
     }
 }
 
@@ -97,11 +99,11 @@ fn scroll_rects(x0: f32, top: f32, usable_w: f32) -> [Rect; 2] {
     let half = (usable_w - HALF_GAP) / 2.0;
     let left = Rect {
         origin: row.origin,
-        size: Point2D::new(half, INPUT_HEIGHT),
+        size: Point2D::new(half, input_height()),
     };
     let right = Rect {
         origin: Point2D::new(row.origin.x + half + HALF_GAP, row.origin.y),
-        size: Point2D::new(half, INPUT_HEIGHT),
+        size: Point2D::new(half, input_height()),
     };
     [left, right]
 }
@@ -113,7 +115,7 @@ fn live_button_rect(x0: f32, top: f32, usable_w: f32, pages_allowed: bool) -> Re
     if pages_allowed {
         Rect {
             origin: row.origin,
-            size: Point2D::new(usable_w * RELOAD_SHARE, INPUT_HEIGHT),
+            size: Point2D::new(usable_w * RELOAD_SHARE, input_height()),
         }
     } else {
         row
@@ -178,7 +180,7 @@ pub fn paint_browser_section(
     let Some(summary) = snapshot.browser.as_ref() else {
         return y;
     };
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let top = y;
     paint_section_label(cx, theme, label(locale, "browser.title"), x, y, width);
     let zoom = format_panel_number(summary.zoom_percent as f32);
@@ -242,7 +244,7 @@ pub fn paint_browser_section(
         SEGMENT_FONT,
     );
     paint_live_row(cx, theme, summary, locale, x, top, usable_w);
-    let y = top + SECTION_HEADER_HEIGHT + ROW_ADVANCE * ROWS as f32 + BOTTOM_PAD;
+    let y = top + section_header_height() + row_advance() * ROWS as f32 + BOTTOM_PAD;
     paint_section_divider(cx, theme, x, y, width);
     y + SECTION_GAP
 }

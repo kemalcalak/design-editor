@@ -9,7 +9,7 @@ use crate::theme::Theme;
 use crate::util::ellipsize_to_width;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::ColorVariableOption;
-use crate::widgets::property_panel_inputs::INPUT_RADIUS;
+use crate::widgets::property_panel_inputs::input_radius;
 use crate::widgets::property_panel_layout::{
     COLOR_VARIABLE_MENU_PAD_Y, COLOR_VARIABLE_MENU_ROW_H, COLOR_VARIABLE_MENU_W,
 };
@@ -46,12 +46,12 @@ const SCROLLBAR_MIN_LEN: f32 = 24.0;
 pub fn paint_color_variable_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, active: bool) {
     if active {
         cx.backend
-            .fill_round_rect(rect, INPUT_RADIUS, theme.row_selected_primary);
+            .fill_round_rect(rect, input_radius(), theme.row_selected_primary);
     }
     draw_icon(
         cx.backend,
         Icon::Braces,
-        Point2D::new(rect.origin.x + 6.0, rect.origin.y + 7.0),
+        Point2D::new(rect.origin.x + 6.0, rect.origin.y + rect.size.y / 2.0 - 7.0),
         16.0,
         if active {
             theme.primary

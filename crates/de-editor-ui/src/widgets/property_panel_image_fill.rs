@@ -7,7 +7,7 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{FillSummary, NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_image_preview::paint_image_preview;
-use crate::widgets::property_panel_inputs::{paint_input_with_prefix_focused_state, INPUT_HEIGHT};
+use crate::widgets::property_panel_inputs::{input_height, paint_input_with_prefix_focused_state};
 use crate::widgets::property_panel_interactions::InteractionSummary;
 use crate::widgets::property_panel_layout::{
     action_button_rects_with_fill_picker, VisibleSections,
@@ -345,7 +345,7 @@ fn tile_scale_rect(pop: Rect) -> Rect {
             pop.origin.x + PANEL_PAD,
             pop.origin.y + HEADER_H + MODE_H + 6.0,
         ),
-        size: Point2D::new(pop.size.x - PANEL_PAD * 2.0, INPUT_HEIGHT),
+        size: Point2D::new(pop.size.x - PANEL_PAD * 2.0, input_height()),
     }
 }
 

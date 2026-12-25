@@ -21,7 +21,7 @@
 use std::rc::Rc;
 
 use crate::widgets::property_panel::PropertyPanelAction;
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::property_panel_layout::VisibleSections;
 use crate::{Point2D, Rect};
 use jian_widgets::components::select::{SelectHit, SelectState};
@@ -223,10 +223,10 @@ fn family_trigger_rect(panel_rect: Rect, visible: VisibleSections) -> Option<Rec
     let text_y = crate::widgets::property_panel_text::text_section_top(panel_rect, visible)?;
     let y = text_y
         + crate::widgets::property_panel_text::text_layout_block_height()
-        + crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT;
+        + crate::widgets::property_panel_inputs::section_header_height();
     Some(Rect {
-        origin: Point2D::new(panel_rect.origin.x + PAD_X, y),
-        size: Point2D::new(panel_rect.size.x - PAD_X * 2.0, INPUT_HEIGHT),
+        origin: Point2D::new(panel_rect.origin.x + pad_x(), y),
+        size: Point2D::new(panel_rect.size.x - pad_x() * 2.0, input_height()),
     })
 }
 
@@ -328,7 +328,7 @@ fn font_picker_layout_at_with_density(
                 content.push((FontPickerRow::Entry(i), cy, row_h));
                 // Inline remove-x, vertically centred in the row. Its
                 // horizontal extent is derived in the mapper below (a
-                // REMOVE_X_SIZE square inset by PAD_X from the right
+                // REMOVE_X_SIZE square inset by pad_x() from the right
                 // edge). Registered AFTER the entry so hit-tests that
                 // check RemoveEntry first win the overlap.
                 if allow_remove {
@@ -412,7 +412,7 @@ fn font_picker_layout_at_with_density(
             // The remove-x is a small square inset from the right edge;
             // every other row spans the popup width.
             let (x, w) = if matches!(row, FontPickerRow::RemoveEntry(_)) {
-                (popup_x + popup_w - PAD_X - remove_size, remove_size)
+                (popup_x + popup_w - pad_x() - remove_size, remove_size)
             } else {
                 (popup_x, popup_w)
             };

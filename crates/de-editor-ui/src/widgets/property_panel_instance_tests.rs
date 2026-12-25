@@ -187,7 +187,7 @@ fn expanded_instance_swap_rows_paint_and_hit_the_component_target() {
         size: Point2D::new(280.0, 1200.0),
     };
     let button_state = panel.visible_sections().component_button;
-    let block_y = super::property_panel_inputs::PANEL_HEADER_HEIGHT;
+    let block_y = super::property_panel_inputs::panel_header_height();
     let rows = super::property_panel_instance::block_rects(0.0, block_y, 280.0, button_state);
     let banner = rows.option_rect(0).expect("first option row");
     let banner_center = Point2D::new(
@@ -352,7 +352,7 @@ fn reusable_panel_emits_detach_component_action() {
 #[test]
 fn instance_block_height_matches_two_rows() {
     use crate::widgets::property_panel_inputs::{
-        create_component_block_height, CREATE_COMPONENT_BLOCK_H, CREATE_COMPONENT_BTN_H,
+        create_component_block_h, create_component_block_height, create_component_btn_h,
         CREATE_COMPONENT_ROW_GAP,
     };
     // Create component is a header icon since #83, so it takes no block.
@@ -362,21 +362,21 @@ fn instance_block_height_matches_two_rows() {
     );
     assert_eq!(
         create_component_block_height(ComponentButtonState::DetachComponent),
-        CREATE_COMPONENT_BLOCK_H
+        create_component_block_h()
     );
     assert_eq!(
         create_component_block_height(ComponentButtonState::Instance {
             component_count: 0,
             picker_open: false,
         }),
-        CREATE_COMPONENT_BLOCK_H + CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP
+        create_component_block_h() + create_component_btn_h() + CREATE_COMPONENT_ROW_GAP
     );
     assert_eq!(
         create_component_block_height(ComponentButtonState::Instance {
             component_count: 2,
             picker_open: true,
         }),
-        CREATE_COMPONENT_BLOCK_H + 4.0 * (CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP)
+        create_component_block_h() + 4.0 * (create_component_btn_h() + CREATE_COMPONENT_ROW_GAP)
     );
 }
 

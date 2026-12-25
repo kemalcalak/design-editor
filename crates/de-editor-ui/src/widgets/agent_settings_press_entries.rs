@@ -424,6 +424,7 @@ pub(crate) fn apply_entry_hit(
         | AgentSettingsHit::ToggleAutoUpdate
         | AgentSettingsHit::UpdateButton
         | AgentSettingsHit::CheckUpdatesButton
+        | AgentSettingsHit::SelectDensity(_)
         | AgentSettingsHit::SelectPencilCursor(_)
         | AgentSettingsHit::SelectPencilSmoothing(_)
         | AgentSettingsHit::ToggleLivePages

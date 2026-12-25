@@ -3,7 +3,7 @@
 use crate::theme::Theme;
 use crate::util::format_panel_number as format_number;
 use crate::widgets::property_panel_inputs::{
-    paint_section_divider, paint_section_label, INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP,
+    input_height, input_radius, pad_x, paint_section_divider, paint_section_label, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::property_panel_snapshot::{EllipseArcSummary, NodeSnapshot};
@@ -26,11 +26,11 @@ pub fn paint_layer_section(
     width: f32,
 ) -> f32 {
     let mut y = paint_section_label(cx, theme, labels.layer, x, y, width);
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let half_w = (usable_w - 8.0) / 2.0;
     let opacity_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(opacity_input_width(width), INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(opacity_input_width(width), input_height()),
     };
     let opacity_value = format_number(snapshot.opacity_percent);
     paint_labeled_input(
@@ -46,8 +46,8 @@ pub fn paint_layer_section(
 
     if let Some(sides) = snapshot.polygon_sides {
         let sides_rect = Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+            size: Point2D::new(half_w, input_height()),
         };
         let value = sides.to_string();
         paint_labeled_input(
@@ -66,12 +66,12 @@ pub fn paint_layer_section(
         );
     }
 
-    y += INPUT_HEIGHT;
+    y += input_height();
     if let Some(inner) = snapshot.star_inner_percent {
         y += 6.0;
         let inner_rect = Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x(), y),
+            size: Point2D::new(half_w, input_height()),
         };
         paint_labeled_input(
             cx,
@@ -83,12 +83,12 @@ pub fn paint_layer_section(
             &format_number(inner),
             Some("%"),
         );
-        y += INPUT_HEIGHT;
+        y += input_height();
     }
     if let Some(arc) = snapshot.ellipse_arc {
         y += 6.0;
-        paint_ellipse_arc_row(cx, theme, edit, labels, arc, x + PAD_X, y, usable_w);
-        y += INPUT_HEIGHT;
+        paint_ellipse_arc_row(cx, theme, edit, labels, arc, x + pad_x(), y, usable_w);
+        y += input_height();
     }
 
     if show_compositing {
@@ -96,7 +96,7 @@ pub fn paint_layer_section(
         crate::widgets::property_panel_compositing::paint_node_triggers(
             cx, theme, snapshot, locale, x, y, width,
         );
-        y += INPUT_HEIGHT;
+        y += input_height();
     }
 
     y += 12.0;
@@ -106,7 +106,7 @@ pub fn paint_layer_section(
 
 /// Opacity takes half the row, leaving room for Polygon Sides.
 pub(crate) fn opacity_input_width(panel_width: f32) -> f32 {
-    let usable_w = panel_width - PAD_X * 2.0;
+    let usable_w = panel_width - pad_x() * 2.0;
     (usable_w - 8.0) / 2.0
 }
 
@@ -151,7 +151,7 @@ fn paint_ellipse_arc_row(
             edit,
             Rect {
                 origin: Point2D::new(x + i as f32 * (col_w + 6.0), y),
-                size: Point2D::new(col_w, INPUT_HEIGHT),
+                size: Point2D::new(col_w, input_height()),
             },
             label,
             *focus,
@@ -174,16 +174,18 @@ fn paint_labeled_input(
 ) {
     let value = edit.value_for(focus, fallback);
     let focused = edit.focus == Some(focus);
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     if focused {
         cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(rect, input_radius(), theme.primary, 1.5);
     }
     cx.backend.save();
     cx.backend.clip_rect(rect);
 
-    let baseline_y = rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE;
+    let baseline_y = rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline();
     let prefix_x = rect.origin.x + 10.0;
+    let prefix_size = crate::widgets::chrome_density::metrics().input_prefix_size;
     // The prefix label yields to the value: it is fitted to whatever is left
     // of the box after the value, its unit and the gaps between them. The
     // value is what the user is reading and editing, so a long localized
@@ -194,17 +196,17 @@ fn paint_labeled_input(
         6.0 + text_metrics::measure_chrome(cx.backend, unit, 12.0)
     });
     let prefix_budget = (rect.size.x - 10.0 - 8.0 - value_w - suffix_w - 8.0).max(0.0);
-    let prefix = text_metrics::fit_chrome(cx.backend, prefix, prefix_budget, 12.0);
+    let prefix = text_metrics::fit_chrome(cx.backend, prefix, prefix_budget, prefix_size);
     let prefix_layout = TextLayout::single_run(
         &prefix,
         crate::widgets::text_metrics::CHROME_FONT_FAMILY,
-        12.0,
+        prefix_size,
         (theme.muted_foreground).to_jian(),
         Point2D::new(0.0, 0.0),
     );
     cx.backend
         .draw_text(&prefix_layout, Point2D::new(prefix_x, baseline_y));
-    let prefix_w = text_metrics::measure_chrome(cx.backend, &prefix, 12.0);
+    let prefix_w = text_metrics::measure_chrome(cx.backend, &prefix, prefix_size);
     let value_x = prefix_x + prefix_w + 8.0;
     if !edit.paint_input_view_at(
         cx,
@@ -245,7 +247,7 @@ fn paint_labeled_input(
             cx.backend.fill_rect(
                 Rect {
                     origin: Point2D::new(value_x + w, rect.origin.y + 6.0),
-                    size: Point2D::new(1.5, INPUT_HEIGHT - 12.0),
+                    size: Point2D::new(1.5, input_height() - 12.0),
                 },
                 theme.foreground,
             );

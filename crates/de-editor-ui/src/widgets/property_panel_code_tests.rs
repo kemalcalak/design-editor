@@ -184,7 +184,7 @@ fn code_hover_at_maps_idle_generate_button() {
     };
     let rects = code_action_rects(
         panel_rect.origin.x,
-        PANEL_HEADER_HEIGHT,
+        panel_header_height(),
         panel_rect.size.x,
         &s,
     );
@@ -265,7 +265,7 @@ fn generating_phase_paints_compact_progress_card() {
         },
         ..CodegenState::default()
     };
-    let body_y = chips_body_top(SECTION_HEADER_HEIGHT);
+    let body_y = chips_body_top(section_header_height());
     let backend = paint_capture(&state, &theme, 300.0);
 
     assert!(
@@ -273,8 +273,8 @@ fn generating_phase_paints_compact_progress_card() {
             rect_eq(
                 *r,
                 Rect {
-                    origin: Point2D::new(PAD_X, body_y),
-                    size: Point2D::new(300.0 - PAD_X * 2.0, r.size.y),
+                    origin: Point2D::new(pad_x(), body_y),
+                    size: Point2D::new(300.0 - pad_x() * 2.0, r.size.y),
                 },
             ) && r.size.y >= 120.0
                 && color_eq(*color, theme.muted)

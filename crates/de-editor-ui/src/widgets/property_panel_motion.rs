@@ -22,8 +22,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label_with_add,
-    section_add_target, INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
+    paint_section_label_with_add, section_add_target, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_interactions::{
     paint_fitted_dropdown, paint_plain_row, translate, InteractionMenuTarget, InteractionSummary,
@@ -74,7 +74,9 @@ pub(crate) fn motion_of(node: &PenNode) -> Vec<MotionSummary> {
         .unwrap_or_default()
 }
 
-const ROW_STEP: f32 = INPUT_HEIGHT + 6.0;
+fn row_step() -> f32 {
+    input_height() + 6.0
+}
 const REMOVE_SIZE: f32 = 22.0;
 /// The triggers the trigger dropdown lists, in order.
 pub const MOTION_TRIGGERS: [MotionTrigger; 4] = [
@@ -142,11 +144,11 @@ fn lines(summary: &InteractionSummary) -> Vec<Line> {
 
 /// Each line with the top of its row.
 fn line_tops(summary: &InteractionSummary, y: f32) -> impl Iterator<Item = (Line, f32)> {
-    let top = y + SECTION_HEADER_HEIGHT;
+    let top = y + section_header_height();
     lines(summary)
         .into_iter()
         .enumerate()
-        .map(move |(i, line)| (line, top + i as f32 * ROW_STEP))
+        .map(move |(i, line)| (line, top + i as f32 * row_step()))
 }
 
 /// Whether the section shows at all: an animation or a transition.
@@ -162,12 +164,12 @@ pub fn motion_section_height(summary: &InteractionSummary) -> f32 {
     if !shown(summary) {
         return 0.0;
     }
-    SECTION_HEADER_HEIGHT + lines(summary).len() as f32 * ROW_STEP + 6.0 + SECTION_GAP
+    section_header_height() + lines(summary).len() as f32 * row_step() + 6.0 + SECTION_GAP
 }
 
 /// A full-width row of the section.
 fn full_row(x: f32, y: f32, width: f32) -> Rect {
-    Rect::xywh(x + PAD_X, y, width - PAD_X * 2.0, INPUT_HEIGHT)
+    Rect::xywh(x + pad_x(), y, width - pad_x() * 2.0, input_height())
 }
 
 /// A head row's parts: the body (dropdown or label) and the remove "×".
@@ -175,7 +177,7 @@ fn head_parts(x: f32, y: f32, width: f32) -> (Rect, Rect) {
     let row = full_row(x, y, width);
     let remove = Rect::xywh(
         row.origin.x + row.size.x - REMOVE_SIZE,
-        y + (INPUT_HEIGHT - REMOVE_SIZE) / 2.0,
+        y + (input_height() - REMOVE_SIZE) / 2.0,
         REMOVE_SIZE,
         REMOVE_SIZE,
     );
@@ -183,17 +185,17 @@ fn head_parts(x: f32, y: f32, width: f32) -> (Rect, Rect) {
         row.origin.x,
         y,
         (remove.origin.x - 6.0 - row.origin.x).max(0.0),
-        INPUT_HEIGHT,
+        input_height(),
     );
     (body, remove)
 }
 
 /// The two half-width inputs of a value row.
 fn value_pair(x: f32, y: f32, width: f32) -> [Rect; 2] {
-    let half = (width - PAD_X * 2.0 - 8.0) / 2.0;
+    let half = (width - pad_x() * 2.0 - 8.0) / 2.0;
     [
-        Rect::xywh(x + PAD_X, y, half, INPUT_HEIGHT),
-        Rect::xywh(x + PAD_X + half + 8.0, y, half, INPUT_HEIGHT),
+        Rect::xywh(x + pad_x(), y, half, input_height()),
+        Rect::xywh(x + pad_x() + half + 8.0, y, half, input_height()),
     ]
 }
 

@@ -262,6 +262,10 @@ pub fn apply_agent_settings_hit(
             state.editor_ui.theme_mode = mode;
             SettingsPressOutcome::handled()
         }
+        AgentSettingsHit::SelectDensity(density) => {
+            state.editor_ui.chrome_density = density;
+            SettingsPressOutcome::handled()
+        }
         AgentSettingsHit::SelectPencilCursor(style) => {
             state.editor_ui.pencil_cursor_style = style;
             SettingsPressOutcome::handled()

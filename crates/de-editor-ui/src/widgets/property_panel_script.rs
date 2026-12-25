@@ -13,8 +13,8 @@ use crate::theme::Theme;
 use crate::util::format_panel_number;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, INPUT_TEXT_BASELINE, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, input_text_baseline, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -25,7 +25,9 @@ use de_editor_core::script_regen::ScriptRunStatus;
 use de_editor_core::{EditorState, PropertyFocus};
 
 /// One row's vertical advance (input + gap).
-const ROW_ADVANCE: f32 = INPUT_HEIGHT + 6.0;
+fn row_advance() -> f32 {
+    input_height() + 6.0
+}
 /// Space under the last row, above the divider.
 const BOTTOM_PAD: f32 = 12.0;
 const LABEL_FONT_SIZE: f32 = 11.0;
@@ -189,16 +191,16 @@ pub fn script_summary(node: &PenNode, state: &EditorState) -> Option<ScriptSumma
 /// Section height without the trailing gap (callers add `SECTION_GAP`).
 pub fn script_section_height(rows: ScriptRows) -> f32 {
     let lines = rows.count + 1 + usize::from(rows.has_status) + usize::from(rows.has_hug_hint);
-    SECTION_HEADER_HEIGHT + ROW_ADVANCE * lines as f32 + BOTTOM_PAD
+    section_header_height() + row_advance() * lines as f32 + BOTTOM_PAD
 }
 
 fn row_rect(x0: f32, top: f32, usable_w: f32, i: usize) -> Rect {
     Rect {
         origin: Point2D::new(
-            x0 + PAD_X,
-            top + SECTION_HEADER_HEIGHT + ROW_ADVANCE * i as f32,
+            x0 + pad_x(),
+            top + section_header_height() + row_advance() * i as f32,
         ),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        size: Point2D::new(usable_w, input_height()),
     }
 }
 
@@ -206,7 +208,7 @@ fn edit_button_rect(x0: f32, top: f32, usable_w: f32, rows: usize) -> Rect {
     let row = row_rect(x0, top, usable_w, rows);
     Rect {
         origin: row.origin,
-        size: Point2D::new(EDIT_BUTTON_W.min(usable_w), INPUT_HEIGHT),
+        size: Point2D::new(EDIT_BUTTON_W.min(usable_w), input_height()),
     }
 }
 
@@ -265,7 +267,7 @@ pub fn paint_script_section(
     let Some(summary) = snapshot.script.as_ref() else {
         return y;
     };
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let top = y;
     paint_section_label(cx, theme, label(locale, "script.title"), x, y, width);
     for (i, row) in summary.rows.iter().take(MAX_ROWS).enumerate() {
@@ -280,7 +282,7 @@ pub fn paint_script_section(
                     rect.size.x,
                     &row.name,
                     checked,
-                    INPUT_HEIGHT,
+                    input_height(),
                 )
             }
             ScriptControl::Text | ScriptControl::Cycle => {
@@ -340,7 +342,7 @@ fn paint_note(cx: &mut PaintCx<'_>, rect: Rect, text: &str, color: crate::Color)
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(rect.origin.x, rect.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(rect.origin.x, rect.origin.y + input_text_baseline()),
     );
 }
 

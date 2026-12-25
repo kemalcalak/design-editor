@@ -29,6 +29,7 @@ pub const MIN_RAIL_WIDTH: f32 = 80.0;
 // Phase B primitives.
 pub(crate) mod button;
 pub(crate) mod chrome_buttons;
+pub mod chrome_density;
 pub mod prop_row;
 pub mod tree;
 
@@ -89,6 +90,8 @@ mod property_panel_component_props_tests;
 pub mod property_panel_compositing;
 pub mod property_panel_corner;
 pub mod property_panel_corner_smoothing;
+#[cfg(test)]
+mod property_panel_density_tests;
 pub mod property_panel_dispatch;
 mod property_panel_dispatch_interactions;
 mod property_panel_dispatch_paint;
@@ -373,6 +376,7 @@ mod agent_settings_switch;
 mod agent_settings_switch_style_tests;
 pub mod agent_settings_system;
 mod agent_settings_system_memory;
+mod agent_settings_system_segments;
 pub(crate) mod ai_chat_chip_row;
 pub(crate) mod ai_chat_chrome;
 pub(crate) mod ai_chat_context_panel;

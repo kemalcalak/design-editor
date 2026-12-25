@@ -6,7 +6,7 @@
 
 use crate::theme::Theme;
 use crate::widgets::property_panel::PropertyPanelAction;
-use crate::widgets::property_panel_inputs::INPUT_RADIUS;
+use crate::widgets::property_panel_inputs::input_radius;
 use crate::widgets::property_panel_interactions::{
     translate, InteractionMenuTarget, InteractionSummary, InteractionTrigger,
 };
@@ -278,9 +278,9 @@ pub fn paint_interaction_menu(
 ) {
     let menu = interaction_menu_rect(anchor, rows.len(), viewport);
     cx.backend
-        .fill_round_rect(menu, INPUT_RADIUS, theme.popover);
+        .fill_round_rect(menu, input_radius(), theme.popover);
     cx.backend
-        .stroke_round_rect(menu, INPUT_RADIUS, theme.border, 1.0);
+        .stroke_round_rect(menu, input_radius(), theme.border, 1.0);
     for (i, (_, label)) in rows.iter().enumerate() {
         let ry = menu.origin.y + 4.0 + i as f32 * INTERACTION_MENU_ROW_H;
         if hover == Some(i) {

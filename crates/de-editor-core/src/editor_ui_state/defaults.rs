@@ -17,8 +17,8 @@ impl Default for EditorUiState {
         Self {
             sidebar_open: true,
             panel_motion: None,
-            layer_panel_width: 240.0,
-            property_panel_width: 272.0,
+            layer_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.left_panel_width,
+            property_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width,
             chat_tab_width_bumped: false,
             host_owns_chat: false,
             theme_mode: ThemeMode::Dark,
@@ -213,6 +213,7 @@ impl Default for EditorUiState {
             active_guides: Vec::new(),
             pencil_cursor_style: PencilCursorStyle::default(),
             pencil_smoothing: PencilSmoothing::default(),
+            chrome_density: Default::default(),
             custom_shader_bodies: Default::default(),
             browser_live: Default::default(),
             shader_editing: Default::default(),

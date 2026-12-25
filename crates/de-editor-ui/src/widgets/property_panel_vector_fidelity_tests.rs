@@ -118,7 +118,7 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
     };
     assert_eq!(
         later_y(&panel) - later_y(&collapsed),
-        super::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT
+        super::property_panel_corner::corner_grid_extra_height()
     );
 }
 

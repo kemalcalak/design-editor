@@ -1,7 +1,7 @@
 //! System tab of the settings modal.
 //!
-//! Appearance, the auto-update preference plus its live release-probe
-//! status, the experimental-features opt-in, the generation-overlay
+//! Appearance, the chrome density (#402), the auto-update preference plus
+//! its live release-probe status, the experimental-features opt-in, the generation-overlay
 //! pencil-cursor picker, the Pencil tool's smoothing level (#88), the
 //! Live pages switch (#324) and the memory line (#456) —
 //! each on one borderless row in the modal's shared row
@@ -20,11 +20,16 @@ use crate::widgets::agent_settings_rows::{
 use crate::widgets::agent_settings_switch::{
     paint_settings_switch, SETTINGS_SWITCH_H, SETTINGS_SWITCH_W,
 };
+use crate::widgets::agent_settings_system_segments::{
+    density_segment_rect, paint_density_row, paint_text_segments, text_segment_rect, SEGMENT_H,
+    SEGMENT_PAD_X,
+};
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 use de_editor_core::agent_settings::AgentSettings;
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::editor_ui_state::{EditorUiState, ThemeMode, UpdateStatus};
 
 /// System opens with the shared tab intro: title plus one muted line.
@@ -32,10 +37,8 @@ const HEADING_HAS_DESC: bool = true;
 /// Space between the rows' card and the version footnote under it.
 const FOOTNOTE_GAP: f32 = 8.0;
 const SEGMENT_W: f32 = 78.0;
-const SEGMENT_H: f32 = 30.0;
 const SEGMENT_ICON: f32 = 13.0;
 const SEGMENT_ICON_GAP: f32 = 6.0;
-const SEGMENT_PAD_X: f32 = 6.0;
 /// One segment of the three-way Pencil smoothing control.
 pub(crate) const SMOOTHING_SEGMENT_W: f32 = 84.0;
 const CURSOR_SWATCH: f32 = 38.0;
@@ -57,6 +60,8 @@ pub enum SystemHit {
     /// button's slot while no newer release is known.
     CheckUpdatesButton,
     ToggleExperimental,
+    /// Click on one of the Density segments (#402).
+    SelectDensity(ChromeDensity),
     /// Click on one of the pencil-cursor swatches.
     SelectPencilCursor(de_editor_core::PencilCursorStyle),
     /// Click on one of the Pencil smoothing segments (#88).
@@ -114,6 +119,7 @@ fn row_button(ui: &EditorUiState) -> Option<RowButton> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SystemRow {
     Appearance,
+    Density,
     AutoUpdate,
     Experimental,
     PencilCursor,
@@ -127,6 +133,7 @@ fn visible_rows() -> &'static [SystemRow] {
     if AUTO_UPDATE_AVAILABLE {
         &[
             SystemRow::Appearance,
+            SystemRow::Density,
             SystemRow::AutoUpdate,
             SystemRow::Experimental,
             SystemRow::PencilCursor,
@@ -138,6 +145,7 @@ fn visible_rows() -> &'static [SystemRow] {
     } else {
         &[
             SystemRow::Appearance,
+            SystemRow::Density,
             SystemRow::Experimental,
             SystemRow::PencilCursor,
             SystemRow::PencilSmoothing,
@@ -150,11 +158,12 @@ fn visible_rows() -> &'static [SystemRow] {
 
 impl SystemRow {
     /// How many lines the row carries — and therefore how tall its box
-    /// is. Auto-update rides a probe-status line, Experimental and Live
-    /// pages a description; the others are label-only.
+    /// is. Auto-update rides a probe-status line, Density,
+    /// Experimental and Live pages a description; the others are label-only.
     fn lines(self) -> RowLines {
         match self {
-            SystemRow::AutoUpdate
+            SystemRow::Density
+            | SystemRow::AutoUpdate
             | SystemRow::Experimental
             | SystemRow::LivePages
             | SystemRow::ConfirmAgentActions
@@ -299,19 +308,12 @@ fn switch_rect_for(content: Rect, row: SystemRow) -> Rect {
 
 /// Segment `i` of the Pencil smoothing control, right-aligned on its row.
 fn smoothing_segment_rect(content: Rect, i: usize) -> Rect {
-    let count = de_editor_core::PencilSmoothing::ALL.len() as f32;
-    let group = row_control_rect(
+    text_segment_rect(
         rect_for(content, SystemRow::PencilSmoothing),
-        SMOOTHING_SEGMENT_W * count,
-        SEGMENT_H,
-    );
-    Rect {
-        origin: Point2D::new(
-            group.origin.x + i as f32 * SMOOTHING_SEGMENT_W,
-            group.origin.y,
-        ),
-        size: Point2D::new(SMOOTHING_SEGMENT_W, SEGMENT_H),
-    }
+        SMOOTHING_SEGMENT_W,
+        de_editor_core::PencilSmoothing::ALL.len(),
+        i,
+    )
 }
 
 /// Swatch rect for cursor style index `i`, right-aligned on its row.
@@ -336,6 +338,11 @@ pub fn hit_test(content: Rect, ui: &EditorUiState, scrolled: Point2D) -> SystemH
     for (i, mode) in SEGMENT_MODES.iter().enumerate() {
         if segment_rect(content, i).contains(scrolled) {
             return SystemHit::SelectThemeMode(*mode);
+        }
+    }
+    for (i, density) in ChromeDensity::ALL.iter().enumerate() {
+        if density_segment_rect(rect_for(content, SystemRow::Density), i).contains(scrolled) {
+            return SystemHit::SelectDensity(*density);
         }
     }
     if AUTO_UPDATE_AVAILABLE && switch_rect_for(content, SystemRow::AutoUpdate).contains(scrolled) {
@@ -394,6 +401,7 @@ pub(super) fn paint_system_tab(
         let rect = rect_for(content, *row);
         match row {
             SystemRow::Appearance => paint_appearance_row(cx, theme, ui, content, rect),
+            SystemRow::Density => paint_density_row(cx, theme, ui, rect),
             SystemRow::AutoUpdate => {
                 paint_auto_update_row(cx, theme, ui, content, rect, settings.auto_update_enabled)
             }
@@ -414,7 +422,7 @@ pub(super) fn paint_system_tab(
                 );
             }
             SystemRow::PencilCursor => paint_cursor_row(cx, theme, ui, content, rect),
-            SystemRow::PencilSmoothing => paint_smoothing_row(cx, theme, ui, content, rect),
+            SystemRow::PencilSmoothing => paint_smoothing_row(cx, theme, ui, rect),
             SystemRow::LivePages => {
                 paint_row_label(
                     cx,
@@ -605,13 +613,7 @@ fn paint_auto_update_row(
 
 /// Pencil smoothing: a three-way segmented control (Precise / Balanced /
 /// Smooth), the active level filled like the Appearance segments.
-fn paint_smoothing_row(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    ui: &EditorUiState,
-    content: Rect,
-    row: Rect,
-) {
+fn paint_smoothing_row(cx: &mut PaintCx<'_>, theme: &Theme, ui: &EditorUiState, row: Rect) {
     use de_editor_core::PencilSmoothing;
     let count = PencilSmoothing::ALL.len() as f32;
     paint_row_label(
@@ -622,46 +624,18 @@ fn paint_smoothing_row(
         None,
         SMOOTHING_SEGMENT_W * count + 16.0,
     );
-    let group = row_control_rect(row, SMOOTHING_SEGMENT_W * count, SEGMENT_H);
-    cx.backend.stroke_round_rect(group, 8.0, theme.border, 1.0);
-    for (i, level) in PencilSmoothing::ALL.iter().enumerate() {
-        let seg = smoothing_segment_rect(content, i);
-        let active = ui.pencil_smoothing == *level;
-        if active {
-            cx.backend.fill_round_rect(seg, 7.0, theme.muted);
-        }
-        let color = if active {
-            theme.foreground
-        } else {
-            theme.muted_foreground
-        };
+    let labels = PencilSmoothing::ALL.map(|level| {
         let key = match level {
             PencilSmoothing::Precise => "settings.system.pencilSmoothingPrecise",
             PencilSmoothing::Balanced => "settings.system.pencilSmoothingBalanced",
             PencilSmoothing::Smooth => "settings.system.pencilSmoothingSmooth",
         };
-        let label = fit_text(
-            cx,
-            t_settings(ui, key),
-            SMOOTHING_SEGMENT_W - SEGMENT_PAD_X * 2.0,
-            12.0,
-        );
-        let label_w = measure_settings_text(cx, &label, 12.0);
-        let layout = TextLayout::single_run(
-            &label,
-            SETTINGS_FONT_FAMILY,
-            12.0,
-            color.to_jian(),
-            Point2D::new(0.0, 0.0),
-        );
-        cx.backend.draw_text(
-            &layout,
-            Point2D::new(
-                seg.origin.x + (SMOOTHING_SEGMENT_W - label_w) / 2.0,
-                seg.origin.y + SEGMENT_H / 2.0 + 4.0,
-            ),
-        );
-    }
+        t_settings(ui, key)
+    });
+    let active = PencilSmoothing::ALL
+        .iter()
+        .position(|level| *level == ui.pencil_smoothing);
+    paint_text_segments(cx, theme, row, SMOOTHING_SEGMENT_W, &labels, active);
 }
 
 /// Pencil-cursor picker: one swatch per style drawing its real

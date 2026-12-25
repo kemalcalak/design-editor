@@ -9,7 +9,7 @@ use de_editor_core::codegen::Framework;
 
 use crate::theme::Theme;
 use crate::widgets::property_panel_code::framework::framework_tab_label;
-use crate::widgets::property_panel_inputs::{paint_section_label, PAD_X, SECTION_HEADER_HEIGHT};
+use crate::widgets::property_panel_inputs::{pad_x, paint_section_label, section_header_height};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -37,14 +37,14 @@ fn label_width(s: &str) -> f32 {
 
 /// Total height the section takes, starting at its top `y`.
 pub fn section_height() -> f32 {
-    SECTION_HEADER_HEIGHT + CHIP_H + BOTTOM_PAD
+    section_header_height() + CHIP_H + BOTTOM_PAD
 }
 
 /// The chips for a section whose top is `y`, left to right.
 pub fn chip_rects(x0: f32, y: f32, width: f32) -> Vec<(Framework, Rect)> {
-    let top = y + SECTION_HEADER_HEIGHT;
-    let right = x0 + width - PAD_X;
-    let mut x = x0 + PAD_X;
+    let top = y + section_header_height();
+    let right = x0 + width - pad_x();
+    let mut x = x0 + pad_x();
     let mut out = Vec::with_capacity(CODE_CHIPS.len());
     for fw in CODE_CHIPS {
         let w = label_width(framework_tab_label(fw)) + CHIP_PAD_X * 2.0;
@@ -110,12 +110,12 @@ mod tests {
     fn chips_sit_under_the_title_left_to_right() {
         let chips = chip_rects(1168.0, 500.0, 272.0);
         assert_eq!(chips.len(), CODE_CHIPS.len());
-        assert_eq!(chips[0].1.origin.y, 500.0 + SECTION_HEADER_HEIGHT);
+        assert_eq!(chips[0].1.origin.y, 500.0 + section_header_height());
         assert!(chips
             .windows(2)
             .all(|w| w[0].1.origin.x + w[0].1.size.x < w[1].1.origin.x));
         let last = chips.last().unwrap().1;
-        assert!(last.origin.x + last.size.x <= 1168.0 + 272.0 - PAD_X);
+        assert!(last.origin.x + last.size.x <= 1168.0 + 272.0 - pad_x());
     }
 
     #[test]
@@ -124,6 +124,6 @@ mod tests {
         assert!(chips.len() < CODE_CHIPS.len());
         assert!(chips
             .iter()
-            .all(|(_, r)| r.origin.x + r.size.x <= 160.0 - PAD_X));
+            .all(|(_, r)| r.origin.x + r.size.x <= 160.0 - pad_x()));
     }
 }

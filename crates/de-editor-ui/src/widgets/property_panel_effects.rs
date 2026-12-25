@@ -6,7 +6,7 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{EffectKind, EffectSummary, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_section_divider, paint_section_label_with_add, INPUT_RADIUS, PAD_X, SECTION_GAP,
+    input_radius, pad_x, paint_section_divider, paint_section_label_with_add, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::text_metrics;
@@ -15,13 +15,15 @@ use crate::{Point2D, Rect, TextLayout};
 use de_editor_core::PropertyFocus;
 
 /// One input-height row per effect (#83), like the Fill and Stroke rows.
-pub const EFFECT_ROW_HEIGHT: f32 = crate::widgets::property_panel_inputs::INPUT_HEIGHT;
+pub fn effect_row_height() -> f32 {
+    crate::widgets::property_panel_inputs::input_height()
+}
 pub const EFFECT_ROW_GAP: f32 = 6.0;
 
 /// Height of one effect: its row plus, for a shader effect, the uniform
 /// rows and the Code row. Every Effects walker steps by it.
 pub fn effect_block_height(effect: &EffectSummary) -> f32 {
-    EFFECT_ROW_HEIGHT
+    effect_row_height()
         + EFFECT_ROW_GAP
         + effect
             .shader
@@ -31,7 +33,7 @@ pub fn effect_block_height(effect: &EffectSummary) -> f32 {
 
 /// Top of a shader effect's body, under its row at `row_y`.
 pub fn effect_body_y(row_y: f32) -> f32 {
-    row_y + EFFECT_ROW_HEIGHT + EFFECT_ROW_GAP
+    row_y + effect_row_height() + EFFECT_ROW_GAP
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -44,9 +46,9 @@ pub struct EffectRowRects {
 }
 
 pub fn effect_row_rects(x: f32, y: f32, width: f32) -> EffectRowRects {
-    let row = Rect::xywh(x + PAD_X, y, width - PAD_X * 2.0, EFFECT_ROW_HEIGHT);
+    let row = Rect::xywh(x + pad_x(), y, width - pad_x() * 2.0, effect_row_height());
     let action_size = 22.0;
-    let action_y = y + (EFFECT_ROW_HEIGHT - action_size) / 2.0;
+    let action_y = y + (effect_row_height() - action_size) / 2.0;
     let remove = Rect::xywh(
         row.origin.x + row.size.x - action_size - 2.0,
         action_y,
@@ -59,11 +61,16 @@ pub fn effect_row_rects(x: f32, y: f32, width: f32) -> EffectRowRects {
         action_size,
         action_size,
     );
-    let value = Rect::xywh(eye.origin.x - 42.0, y + 3.0, 38.0, EFFECT_ROW_HEIGHT - 6.0);
+    let value = Rect::xywh(
+        eye.origin.x - 42.0,
+        y + 3.0,
+        38.0,
+        effect_row_height() - 6.0,
+    );
     let slider_h = 16.0;
     let slider = Rect::xywh(
         value.origin.x - 58.0,
-        y + (EFFECT_ROW_HEIGHT - slider_h) / 2.0,
+        y + (effect_row_height() - slider_h) / 2.0,
         54.0,
         slider_h,
     );
@@ -182,9 +189,9 @@ pub(crate) fn paint_effect_add_menu(
 ) {
     let menu = effect_add_menu_rect(add_rect);
     cx.backend
-        .fill_round_rect(menu, INPUT_RADIUS, theme.popover);
+        .fill_round_rect(menu, input_radius(), theme.popover);
     cx.backend
-        .stroke_round_rect(menu, INPUT_RADIUS, theme.border, 1.0);
+        .stroke_round_rect(menu, input_radius(), theme.border, 1.0);
     for (index, (_, kind)) in EFFECT_ADD_MENU_ROWS.iter().enumerate() {
         let row = Rect::xywh(
             menu.origin.x + 4.0,
@@ -246,7 +253,7 @@ fn paint_effect_row(
 ) {
     let rects = effect_row_rects(x, y, width);
     cx.backend
-        .fill_round_rect(rects.row, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(rects.row, input_radius(), theme.muted);
     let foreground = if effect.visible {
         theme.foreground
     } else {
@@ -257,7 +264,7 @@ fn paint_effect_row(
         effect_icon(effect.kind),
         Point2D::new(
             rects.row.origin.x + 7.0,
-            y + (EFFECT_ROW_HEIGHT - 14.0) / 2.0,
+            y + (effect_row_height() - 14.0) / 2.0,
         ),
         14.0,
         foreground,
@@ -285,7 +292,10 @@ fn paint_effect_row(
     );
     cx.backend.draw_text(
         &label_layout,
-        Point2D::new(rects.row.origin.x + 27.0, y + EFFECT_ROW_HEIGHT / 2.0 + 4.0),
+        Point2D::new(
+            rects.row.origin.x + 27.0,
+            y + effect_row_height() / 2.0 + 4.0,
+        ),
     );
 
     if effect.kind.has_amount() {

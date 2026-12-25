@@ -202,6 +202,9 @@ impl AgentSettingsPanel<'_> {
                     SystemHit::UpdateButton => return AgentSettingsHit::UpdateButton,
                     SystemHit::CheckUpdatesButton => return AgentSettingsHit::CheckUpdatesButton,
                     SystemHit::ToggleExperimental => return AgentSettingsHit::ToggleExperimental,
+                    SystemHit::SelectDensity(density) => {
+                        return AgentSettingsHit::SelectDensity(density)
+                    }
                     SystemHit::SelectPencilCursor(style) => {
                         return AgentSettingsHit::SelectPencilCursor(style)
                     }

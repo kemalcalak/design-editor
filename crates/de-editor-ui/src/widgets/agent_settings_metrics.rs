@@ -14,6 +14,8 @@
 //! a specific control (a 36 px switch, a 96 px button), which is that
 //! control's business, not the layout's.
 
+use de_editor_core::chrome_metrics::ChromeMetrics;
+
 /// Clear space a row keeps between its text and whatever control sits on
 /// the right, so a long label ellipsizes instead of colliding.
 pub(super) const ROW_TEXT_GAP: f32 = 16.0;
@@ -28,8 +30,8 @@ pub(super) const ROW_TEXT_GAP: f32 = 16.0;
 /// centres its single label. Shrinking either without shrinking the fonts
 /// in `agent_settings_rows` puts ink outside the box; the traversal audit
 /// in `agent_settings_row_layout_tests` catches that.
-pub(super) const ROW_H_ONE_LINE: f32 = 44.0;
-pub(super) const ROW_H_TWO_LINE: f32 = 54.0;
+pub(super) const ROW_H_ONE_LINE: f32 = ChromeMetrics::COMFORTABLE.settings_row_height;
+pub(super) const ROW_H_TWO_LINE: f32 = ChromeMetrics::COMFORTABLE.settings_row_tall_height;
 
 /// Gap between two sections of a tab body.
 pub(super) const SECTION_GAP: f32 = 24.0;

@@ -9,9 +9,9 @@ use crate::widgets::property_panel::{
     TextVerticalAlignValue,
 };
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_icon_focused_state, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP,
-    SECTION_HEADER_HEIGHT,
+    input_height, input_radius, pad_x, paint_input_with_icon_focused_state,
+    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
+    section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_typography::display_font_family;
@@ -22,29 +22,28 @@ use de_editor_core::PropertyFocus;
 
 const FAMILY_ROW_GAP: f32 = 6.0;
 const ALIGN_LABEL_H: f32 = 18.0;
-const BUTTON_H: f32 = 28.0;
 /// Height of the small 行高 / 字间距 caption row painted above the
 /// line-height / letter-spacing inputs (TS `text-[9px]` label row).
 const LH_LS_LABEL_H: f32 = 14.0;
 
 pub(crate) fn text_button_height() -> f32 {
-    BUTTON_H
+    input_height()
 }
 
 pub(crate) fn text_layout_block_height() -> f32 {
-    SECTION_HEADER_HEIGHT + text_button_height() + 12.0
+    section_header_height() + text_button_height() + 12.0
 }
 
 pub fn text_section_height() -> f32 {
     let button_h = text_button_height();
     text_layout_block_height()
-        + SECTION_HEADER_HEIGHT
-        + INPUT_HEIGHT
+        + section_header_height()
+        + input_height()
         + FAMILY_ROW_GAP
-        + INPUT_HEIGHT
+        + input_height()
         + 6.0
         + LH_LS_LABEL_H
-        + INPUT_HEIGHT
+        + input_height()
         + 8.0
         + ALIGN_LABEL_H
         + button_h
@@ -62,31 +61,31 @@ pub fn push_text_input_rects(
 ) {
     let half_w = (usable_w - 8.0) / 2.0;
     let mut y =
-        y + text_layout_block_height() + SECTION_HEADER_HEIGHT + INPUT_HEIGHT + FAMILY_ROW_GAP;
+        y + text_layout_block_height() + section_header_height() + input_height() + FAMILY_ROW_GAP;
     // Weight (left half) is now a dropdown (a ToggleFontWeightPicker
     // action rect), not a focusable input — only Font Size remains here.
     rects.push((
         PropertyFocus::FontSize,
         Rect {
-            origin: Point2D::new(x0 + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x() + half_w + 8.0, y),
+            size: Point2D::new(half_w, input_height()),
         },
     ));
     // +LH_LS_LABEL_H to skip the 行高/字间距 caption row that paints
     // above the inputs (keeps hit-test aligned with paint).
-    y += INPUT_HEIGHT + 6.0 + LH_LS_LABEL_H;
+    y += input_height() + 6.0 + LH_LS_LABEL_H;
     rects.push((
         PropertyFocus::LineHeight,
         Rect {
-            origin: Point2D::new(x0 + PAD_X, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x(), y),
+            size: Point2D::new(half_w, input_height()),
         },
     ));
     rects.push((
         PropertyFocus::LetterSpacing,
         Rect {
-            origin: Point2D::new(x0 + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x() + half_w + 8.0, y),
+            size: Point2D::new(half_w, input_height()),
         },
     ));
 }
@@ -97,7 +96,7 @@ pub fn text_action_rects(x0: f32, y: f32, usable_w: f32) -> Vec<(PropertyPanelAc
     let layout_block_h = text_layout_block_height();
     // Continuous even cells — matches the jian ToggleGroup paint (no gaps).
     let growth_w = usable_w / 3.0;
-    let growth_y = y + SECTION_HEADER_HEIGHT;
+    let growth_y = y + section_header_height();
     let growth_actions = [
         (
             PropertyPanelAction::SetTextGrowth(TextGrowthValue::Auto),
@@ -116,7 +115,7 @@ pub fn text_action_rects(x0: f32, y: f32, usable_w: f32) -> Vec<(PropertyPanelAc
         out.push((
             action,
             Rect {
-                origin: Point2D::new(x0 + PAD_X + i as f32 * growth_w, growth_y),
+                origin: Point2D::new(x0 + pad_x() + i as f32 * growth_w, growth_y),
                 size: Point2D::new(growth_w, button_h),
             },
         ));
@@ -124,33 +123,34 @@ pub fn text_action_rects(x0: f32, y: f32, usable_w: f32) -> Vec<(PropertyPanelAc
     out.push((
         PropertyPanelAction::ToggleFontFamilyPicker,
         Rect {
-            origin: Point2D::new(x0 + PAD_X, y + layout_block_h + SECTION_HEADER_HEIGHT),
-            size: Point2D::new(usable_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x(), y + layout_block_h + section_header_height()),
+            size: Point2D::new(usable_w, input_height()),
         },
     ));
     // Weight dropdown trigger — left half of the weight/size row.
-    let weight_row_y = y + layout_block_h + SECTION_HEADER_HEIGHT + INPUT_HEIGHT + FAMILY_ROW_GAP;
+    let weight_row_y =
+        y + layout_block_h + section_header_height() + input_height() + FAMILY_ROW_GAP;
     let weight_half_w = (usable_w - 8.0) / 2.0;
     out.push((
         PropertyPanelAction::ToggleFontWeightPicker,
         Rect {
-            origin: Point2D::new(x0 + PAD_X, weight_row_y),
-            size: Point2D::new(weight_half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x(), weight_row_y),
+            size: Point2D::new(weight_half_w, input_height()),
         },
     ));
     let mut y = y
         + layout_block_h
-        + SECTION_HEADER_HEIGHT
-        + INPUT_HEIGHT
+        + section_header_height()
+        + input_height()
         + FAMILY_ROW_GAP
-        + INPUT_HEIGHT
+        + input_height()
         + 6.0
         // The 行高/字间距 caption row sits between the weight/size row and the
         // LH/LS inputs — paint_text_section + push_text_input_rects both
         // include it, so the align-row hit anchor must too (else the align
         // ToggleGroup hit rects drift 14px above where they paint).
         + LH_LS_LABEL_H
-        + INPUT_HEIGHT
+        + input_height()
         + 8.0
         + ALIGN_LABEL_H;
     let h_buttons = [
@@ -167,7 +167,7 @@ pub fn text_action_rects(x0: f32, y: f32, usable_w: f32) -> Vec<(PropertyPanelAc
         out.push((
             action,
             Rect {
-                origin: Point2D::new(x0 + PAD_X + i as f32 * h_w, y),
+                origin: Point2D::new(x0 + pad_x() + i as f32 * h_w, y),
                 size: Point2D::new(h_w, button_h),
             },
         ));
@@ -192,7 +192,7 @@ pub fn text_action_rects(x0: f32, y: f32, usable_w: f32) -> Vec<(PropertyPanelAc
         out.push((
             action,
             Rect {
-                origin: Point2D::new(x0 + PAD_X + i as f32 * v_w, y),
+                origin: Point2D::new(x0 + pad_x() + i as f32 * v_w, y),
                 size: Point2D::new(v_w, button_h),
             },
         ));
@@ -212,10 +212,10 @@ pub fn font_weight_picker_action_rects(
     // be wider than its trigger.
     let weight_y = y
         + text_layout_block_height()
-        + SECTION_HEADER_HEIGHT
-        + INPUT_HEIGHT
+        + section_header_height()
+        + input_height()
         + FAMILY_ROW_GAP
-        + INPUT_HEIGHT
+        + input_height()
         + 4.0;
     FontWeightChoice::ALL
         .into_iter()
@@ -224,7 +224,7 @@ pub fn font_weight_picker_action_rects(
             (
                 PropertyPanelAction::SetFontWeight(choice),
                 Rect {
-                    origin: Point2D::new(x0 + PAD_X, weight_y + i as f32 * 28.0),
+                    origin: Point2D::new(x0 + pad_x(), weight_y + i as f32 * 28.0),
                     size: Point2D::new(usable_w, 28.0),
                 },
             )
@@ -264,13 +264,13 @@ pub fn paint_text_section(
         y,
         width,
     );
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let family_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(usable_w, input_height()),
     };
     cx.backend
-        .fill_round_rect(family_rect, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(family_rect, input_radius(), theme.muted);
     // The trigger shows the first family of the stack, painted in
     // that family (TS trigger: `style={{ fontFamily: value }}` +
     // `displayName(value)`).
@@ -286,7 +286,7 @@ pub fn paint_text_section(
         &family,
         Point2D::new(
             family_rect.origin.x + 10.0,
-            family_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE,
+            family_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
         ),
     );
     draw_icon(
@@ -294,23 +294,23 @@ pub fn paint_text_section(
         Icon::ChevronDown,
         Point2D::new(
             family_rect.origin.x + family_rect.size.x - 18.0,
-            family_rect.origin.y + 8.0,
+            family_rect.origin.y + family_rect.size.y / 2.0 - 6.0,
         ),
         14.0,
         theme.muted_foreground,
         1.5,
     );
-    y += INPUT_HEIGHT + FAMILY_ROW_GAP;
+    y += input_height() + FAMILY_ROW_GAP;
 
     let half_w = (usable_w - 8.0) / 2.0;
     // Weight dropdown trigger — named weight (粗体 / 常规 / …) + chevron,
     // mirroring the font-family trigger (TS Select parity).
     let weight_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(half_w, input_height()),
     };
     cx.backend
-        .fill_round_rect(weight_rect, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(weight_rect, input_radius(), theme.muted);
     let weight_label = de_i18n::translate(
         locale,
         FontWeightChoice::nearest(text.font_weight).label_key(),
@@ -326,7 +326,7 @@ pub fn paint_text_section(
         &weight_text,
         Point2D::new(
             weight_rect.origin.x + 10.0,
-            weight_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE,
+            weight_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
         ),
     );
     draw_icon(
@@ -334,7 +334,7 @@ pub fn paint_text_section(
         Icon::ChevronDown,
         Point2D::new(
             weight_rect.origin.x + weight_rect.size.x - 18.0,
-            weight_rect.origin.y + 8.0,
+            weight_rect.origin.y + weight_rect.size.y / 2.0 - 6.0,
         ),
         14.0,
         theme.muted_foreground,
@@ -345,8 +345,8 @@ pub fn paint_text_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+            size: Point2D::new(half_w, input_height()),
         },
         "S",
         edit.value_for(PropertyFocus::FontSize, &font_size),
@@ -356,7 +356,7 @@ pub fn paint_text_section(
         edit.input_at(PropertyFocus::FontSize),
         edit.now_ms,
     );
-    y += INPUT_HEIGHT + 6.0;
+    y += input_height() + 6.0;
 
     // Caption row — 行高 (left) / 字间距 (right), small muted labels
     // above the inputs (TS `text-[9px] justify-between`).
@@ -369,7 +369,7 @@ pub fn paint_text_section(
         Point2D::new(0.0, 0.0),
     );
     cx.backend
-        .draw_text(&lh_caption, Point2D::new(x + PAD_X + 2.0, y + 10.0));
+        .draw_text(&lh_caption, Point2D::new(x + pad_x() + 2.0, y + 10.0));
     let ls_label = de_i18n::translate(locale, "text.letterSpacing");
     let ls_caption = TextLayout::single_run(
         ls_label,
@@ -381,7 +381,7 @@ pub fn paint_text_section(
     let ls_caption_w = text_metrics::measure_chrome(cx.backend, ls_label, 9.0);
     cx.backend.draw_text(
         &ls_caption,
-        Point2D::new(x + width - PAD_X - 2.0 - ls_caption_w, y + 10.0),
+        Point2D::new(x + width - pad_x() - 2.0 - ls_caption_w, y + 10.0),
     );
     y += LH_LS_LABEL_H;
 
@@ -392,8 +392,8 @@ pub fn paint_text_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x(), y),
+            size: Point2D::new(half_w, input_height()),
         },
         Icon::LineHeight,
         edit.value_for(PropertyFocus::LineHeight, &line_height),
@@ -410,8 +410,8 @@ pub fn paint_text_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-            size: Point2D::new(half_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+            size: Point2D::new(half_w, input_height()),
         },
         "|A|",
         edit.value_for(PropertyFocus::LetterSpacing, &letter_spacing),
@@ -421,7 +421,7 @@ pub fn paint_text_section(
         edit.input_at(PropertyFocus::LetterSpacing),
         edit.now_ms,
     );
-    y += INPUT_HEIGHT + 8.0;
+    y += input_height() + 8.0;
 
     y = paint_horizontal_align_row(cx, theme, locale, x, y, width, text.align);
     y = paint_vertical_align_row(cx, theme, locale, x, y + 6.0, width, text.vertical_align);
@@ -511,7 +511,7 @@ fn font_weight_picker_layout(
     let rows = font_weight_picker_action_rects(
         panel_rect.origin.x,
         text_y,
-        panel_rect.size.x - PAD_X * 2.0,
+        panel_rect.size.x - pad_x() * 2.0,
     );
     let first = rows.first().map(|(_, rect)| *rect)?;
     let last = rows.last().map(|(_, rect)| *rect).unwrap_or(first);
@@ -574,7 +574,7 @@ fn paint_text_growth_row(
     width: f32,
     active: TextGrowthValue,
 ) -> f32 {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let specs = [
         (TextGrowthValue::Auto, "textLayout.autoWidth"),
         (TextGrowthValue::FixedWidth, "textLayout.autoHeight"),
@@ -595,7 +595,7 @@ fn paint_text_growth_row(
     .paint(
         cx.backend,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
+            origin: Point2D::new(x + pad_x(), y),
             size: Point2D::new(usable_w, text_button_height()),
         },
         &crate::widgets::button::tokens_from_theme(theme),
@@ -669,9 +669,9 @@ fn paint_align_row<T: Copy + PartialEq>(
         Point2D::new(0.0, 0.0),
     );
     cx.backend
-        .draw_text(&label, Point2D::new(x + PAD_X, y + 13.0));
+        .draw_text(&label, Point2D::new(x + pad_x(), y + 13.0));
     let y = y + ALIGN_LABEL_H;
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     // Icon-only segmented control via jian ToggleGroup; font_size 12 yields a
     // 16px icon (font + 4), matching the previous hand-rolled cells.
     let empty_labels: Vec<&str> = specs.iter().map(|_| "").collect();
@@ -687,7 +687,7 @@ fn paint_align_row<T: Copy + PartialEq>(
     .paint(
         cx.backend,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
+            origin: Point2D::new(x + pad_x(), y),
             size: Point2D::new(usable_w, text_button_height()),
         },
         &crate::widgets::button::tokens_from_theme(theme),

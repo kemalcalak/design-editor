@@ -14,8 +14,8 @@ use de_editor_core::interaction_edit::InteractionMenuTarget;
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_component_props::{self as props, PROP_ROW_STEP};
-use crate::widgets::property_panel_inputs::{CREATE_COMPONENT_ICON, INSTANCE_ACCENT};
+use crate::widgets::property_panel_component_props::{self as props, prop_row_step};
+use crate::widgets::property_panel_inputs::{input_radius, CREATE_COMPONENT_ICON, INSTANCE_ACCENT};
 use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::property_panel_visibility::VisibleSections;
 use crate::widgets::PaintCx;
@@ -84,7 +84,7 @@ impl SlotRowsLayout {
 
     /// Height the rows add to the component block.
     pub fn height(&self) -> f32 {
-        self.rows() as f32 * PROP_ROW_STEP
+        self.rows() as f32 * prop_row_step()
     }
 
     fn rects(&self, x: f32, top: f32, width: f32) -> Vec<SlotRects> {
@@ -269,8 +269,10 @@ fn paint_button(
     color: crate::Color,
     listed: bool,
 ) {
-    cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-    cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
+    cx.backend
+        .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
     let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
     let left = Point2D::new(rect.origin.x + 12.0, icon_y);
     draw_icon(cx.backend, icon, left, CREATE_COMPONENT_ICON, color, 1.3);

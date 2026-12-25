@@ -47,8 +47,9 @@ mod paint;
 
 pub use build::ColorVariableOption;
 
-/// The right rail's default width (#30 design: 272).
-pub const PROPERTY_PANEL_WIDTH: f32 = 272.0;
+/// The right rail's default width.
+pub const PROPERTY_PANEL_WIDTH: f32 =
+    de_editor_core::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width;
 
 // `PropertyPanelAction` lives in `property_panel_action.rs` (split
 // out for the 800-line ceiling); re-exported so every existing
@@ -84,6 +85,9 @@ pub struct PropertyPanel {
     pub id: WidgetId,
     pub snapshot: NodeSnapshot,
     pub theme: Theme,
+    /// The density this panel paints and hit-tests in; every method that
+    /// takes a rect enters it ([`PropertyPanel::density_scope`]).
+    pub density: de_editor_core::chrome_metrics::ChromeDensity,
     /// Design-tab page inspector target. It is built only when no
     /// node is selected and uses a dedicated paint / hit-test branch;
     /// node sections never consult the neutral snapshot in this mode.
@@ -276,6 +280,12 @@ impl PropertyPanel {
 }
 
 impl PropertyPanel {
+    /// Make the section helpers under this call read the panel's own
+    /// density, so paint and every hit-test measure the same rows.
+    pub(crate) fn density_scope(&self) -> crate::widgets::chrome_density::DensityScope {
+        crate::widgets::chrome_density::enter(self.density)
+    }
+
     /// `self.scroll` clamped to the current content's scrollable
     /// range. The host only re-clamps the stored offset on a wheel
     /// event, so selecting a shorter node (fewer sections / effects)
@@ -283,6 +293,7 @@ impl PropertyPanel {
     /// every paint / hit-test reads through this so the view
     /// self-corrects on the very next frame.
     pub(crate) fn effective_scroll(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         let max = (self.logical_content_height(panel_rect) - panel_rect.size.y).max(0.0);
         self.scroll.clamp(0.0, max)
     }
@@ -292,6 +303,7 @@ impl PropertyPanel {
     /// rect, so the panel scrolls as one piece and clicks stay
     /// aligned with what is drawn.
     pub(crate) fn scrolled_rect(&self, panel_rect: Rect) -> Rect {
+        let _density = self.density_scope();
         Rect {
             origin: Point2D::new(
                 panel_rect.origin.x,
@@ -306,18 +318,22 @@ impl PropertyPanel {
     /// must not fall through to a section row scrolled up
     /// under it (paint clips there; hit-test must agree).
     fn point_in_section_viewport(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         panel_rect.contains(point)
             && point.y
-                >= panel_rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT
+                >= panel_rect.origin.y
+                    + crate::widgets::property_panel_inputs::panel_header_height()
     }
 
     /// Total height (px) of the panel's section content — drives the
     /// scroll clamp so the inspector can't scroll past its end.
     pub fn content_height(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         self.logical_content_height(panel_rect)
     }
 
     fn logical_content_height(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         if self.page_only {
             return crate::widgets::property_panel_page::content_height();
         }

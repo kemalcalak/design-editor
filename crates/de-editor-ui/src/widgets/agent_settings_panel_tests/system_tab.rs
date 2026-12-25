@@ -8,11 +8,13 @@ use crate::widgets::agent_settings_metrics::CONTENT_TAIL_PAD;
 use crate::widgets::agent_settings_rows::{row_height, tab_intro_height, RowLines, FOOTNOTE_H};
 
 /// Row order and shape on the System tab: Appearance (one line),
-/// Auto-update (two), Experimental (two), Pencil cursor (one), Pencil
-/// smoothing (one), Live pages (two), Ask before destructive agent actions
+/// Density (two, #402), Auto-update (two), Experimental (two), Pencil
+/// cursor (one), Pencil smoothing (one), Live pages (two), Ask before destructive agent actions
 /// (two, #398), Memory (two, #456).
-const SYSTEM_ROWS: [RowLines; 8] = [
+const SYSTEM_ROWS: [RowLines; 9] = [
     RowLines::One,
+    // Density (#402).
+    RowLines::Two,
     RowLines::Two,
     RowLines::Two,
     RowLines::One,
@@ -44,11 +46,11 @@ fn system_auto_update_switch_has_click_target() {
     let panel = AgentSettingsPanel::for_editor(&state);
     let rect = panel.rect(1200.0, 800.0);
     let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    // Row order is Appearance, Auto-update, Experimental, Pencil cursor,
+    // Row order is Appearance, Density, Auto-update, Experimental, Pencil cursor,
     // Pencil smoothing.
     let point = crate::Point2D::new(
         content.origin.x + content.size.x - 18.0,
-        system_row_mid_y(rect, 1),
+        system_row_mid_y(rect, 2),
     );
 
     assert_eq!(
@@ -66,7 +68,7 @@ fn confirm_agent_actions_switch_has_click_target() {
     let content = crate::widgets::agent_settings_panel::content_viewport(rect);
     let point = crate::Point2D::new(
         content.origin.x + content.size.x - 18.0,
-        system_row_mid_y(rect, 6),
+        system_row_mid_y(rect, 7),
     );
     assert_eq!(
         panel.hit_test(rect, point),
@@ -94,7 +96,7 @@ fn system_tab_reserves_space_for_update_status() {
             + 8.0
             + FOOTNOTE_H
             + CONTENT_TAIL_PAD,
-        "System tab = heading + Appearance/Auto-update/Experimental/Pencil-cursor/\
+        "System tab = heading + Appearance/Density/Auto-update/Experimental/Pencil-cursor/\
          Pencil-smoothing/Live-pages/Confirm-agent-actions/Memory rows + version footnote + bottom pad"
     );
 }
@@ -107,7 +109,7 @@ fn system_pencil_smoothing_segments_pick_their_level() {
     let panel = AgentSettingsPanel::for_editor(&state);
     let rect = panel.rect(1200.0, 800.0);
     let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    let y = system_row_mid_y(rect, 4);
+    let y = system_row_mid_y(rect, 5);
     let seg = crate::widgets::agent_settings_system::SMOOTHING_SEGMENT_W;
     // The control is right-aligned: Smooth is the last segment.
     let right = content.origin.x + content.size.x;
@@ -132,7 +134,7 @@ fn system_live_pages_switch_toggles_streaming() {
     let panel = AgentSettingsPanel::for_editor(&state);
     let rect = panel.rect(1200.0, 800.0);
     let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    let y = system_row_mid_y(rect, 5);
+    let y = system_row_mid_y(rect, 6);
     let right = content.origin.x + content.size.x;
     let hit = panel.hit_test(rect, crate::Point2D::new(right - 18.0, y));
     assert_eq!(hit, AgentSettingsHit::ToggleLivePages);
@@ -249,4 +251,57 @@ fn system_check_now_is_hidden_once_an_update_is_known() {
         version: "9.8.7".to_string(),
     };
     assert!(painted_at(&state, "Check now").is_none());
+}
+
+/// The Density segments are hit where they are painted, show their whole
+/// label in every locale, and a press picks the density (#402).
+#[test]
+fn system_density_segments_fit_and_pick_their_density() {
+    use crate::widgets::agent_settings_system_segments::density_segment_rect;
+    use crate::widgets::label_fit_test_support::{assert_inside, fresh_backend, run_in};
+    use de_editor_core::chrome_metrics::ChromeDensity;
+    for locale in de_editor_core::Locale::ALL {
+        let mut state = EditorState::default();
+        state.editor_ui.locale = locale;
+        state.editor_ui.agent_settings.tab = AgentSettingsTab::System;
+        assert_eq!(state.editor_ui.chrome_density, ChromeDensity::Comfortable);
+        let panel = AgentSettingsPanel::for_editor(&state);
+        let rect = panel.rect(1200.0, 800.0);
+        let mut backend = fresh_backend();
+        panel.paint(
+            &mut PaintCx {
+                backend: &mut backend,
+            },
+            rect,
+        );
+        let content = crate::widgets::agent_settings_panel::content_viewport(rect);
+        let row = crate::widgets::agent_settings_system::row_boxes(content)[1].0;
+        for (i, (density, key)) in [
+            (ChromeDensity::Compact, "settings.system.densityCompact"),
+            (
+                ChromeDensity::Comfortable,
+                "settings.system.densityComfortable",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let segment = density_segment_rect(row, i);
+            let label = de_i18n::translate(locale, key);
+            let what = format!("{locale:?} density");
+            assert_inside(run_in(&backend, label, segment, &what), segment, 5.9, &what);
+            for x in [2.0, segment.size.x - 2.0] {
+                let point = crate::Point2D::new(segment.origin.x + x, segment.origin.y + 15.0);
+                let hit = panel.hit_test(rect, point);
+                assert_eq!(hit, AgentSettingsHit::SelectDensity(density), "{what}");
+            }
+        }
+        crate::widgets::agent_settings_press_flow::apply_agent_settings_hit(
+            &mut state,
+            AgentSettingsHit::SelectDensity(ChromeDensity::Compact),
+            de_editor_core::host_settings_commit::SettingsCommitScope::Operator,
+            0,
+        );
+        assert_eq!(state.editor_ui.chrome_density, ChromeDensity::Compact);
+    }
 }

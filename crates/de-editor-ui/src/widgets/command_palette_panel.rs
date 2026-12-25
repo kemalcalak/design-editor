@@ -14,6 +14,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::text_metrics;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::command_palette::{
     CommandPaletteState, PaletteField, PaletteHover, PaletteMode, ROW_HEIGHT, VISIBLE_ROWS,
 };
@@ -21,8 +22,8 @@ use de_editor_core::{EditorState, EditorUiState};
 use jian_core::text_input::TextInputState;
 use jian_widgets::centered_text_baseline_y;
 
-const PANEL_WIDTH: f32 = 640.0;
-const INPUT_HEIGHT: f32 = 52.0;
+const PANEL_WIDTH: f32 = ChromeMetrics::COMFORTABLE.palette_width;
+const INPUT_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.palette_input_height;
 const REPLACE_HEIGHT: f32 = 44.0;
 const EMPTY_HEIGHT: f32 = 44.0;
 const FOOTER_HEIGHT: f32 = 30.0;

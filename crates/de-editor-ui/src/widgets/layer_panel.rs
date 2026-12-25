@@ -18,6 +18,7 @@ use crate::widgets::layer_panel_walkers::{
 };
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::{NodeId, SelectionState};
 use jian_core::text_input::TextInputState;
 use std::rc::Rc;
@@ -28,7 +29,7 @@ use de_editor_core::EditorState;
 use jian_ops_schema::node::PenNode;
 
 /// Outer panel width; host layout uses this.
-pub const LAYER_PANEL_WIDTH: f32 = 240.0;
+pub const LAYER_PANEL_WIDTH: f32 = ChromeMetrics::COMFORTABLE.left_panel_width;
 
 /// Translate a chrome string key against the active editor locale.
 fn t(ui: &EditorUiState, key: &'static str) -> &'static str {

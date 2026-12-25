@@ -7,6 +7,7 @@
 //! from any section paint module via `super::property_panel_inputs::*`.
 
 use crate::theme::Theme;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
@@ -15,15 +16,24 @@ use jian_core::text_input::TextInputState;
 
 pub(crate) use crate::widgets::property_panel_text_input::paint_text_input_view_value;
 
-pub const PAD_X: f32 = 16.0;
+/// Left and right inset of every panel row.
+pub fn pad_x() -> f32 {
+    metrics().panel_pad_x
+}
 pub const SECTION_GAP: f32 = 8.0;
-pub const ROW_HEIGHT: f32 = 28.0;
-pub const INPUT_HEIGHT: f32 = 28.0;
+pub fn input_height() -> f32 {
+    metrics().input_height
+}
 /// Baseline of 12 px input text, from an input's top edge. Derived from
-/// [`INPUT_HEIGHT`] so a height change cannot leave text off-centre.
-pub const INPUT_TEXT_BASELINE: f32 = INPUT_HEIGHT / 2.0 + 4.0;
-/// Top inset that centres a 16 px colour swatch in an input row.
-pub const INPUT_SWATCH_INSET: f32 = (INPUT_HEIGHT - 16.0) / 2.0;
+/// [`input_height`] so a height change cannot leave text off-centre.
+pub fn input_text_baseline() -> f32 {
+    input_height() / 2.0 + 4.0
+}
+/// Top inset that centres `size` px of content (a swatch, a glyph) in an
+/// input row.
+pub fn input_inset(size: f32) -> f32 {
+    (input_height() - size) / 2.0
+}
 pub const SIZE_CHECK_ROW_HEIGHT: f32 = 22.0;
 pub const SIZE_CHECK_BOX_SIZE: f32 = 16.0;
 
@@ -38,18 +48,24 @@ pub const fn size_check_box_size() -> f32 {
 pub const fn size_check_label_offset() -> f32 {
     size_check_box_size() + 6.0
 }
-pub const INPUT_RADIUS: f32 = 8.0;
+pub fn input_radius() -> f32 {
+    metrics().input_radius
+}
 pub const COLOR_VARIABLE_BUTTON_W: f32 = 28.0;
 pub const COLOR_VARIABLE_GAP: f32 = 6.0;
-pub const SECTION_HEADER_HEIGHT: f32 = 24.0;
+pub fn section_header_height() -> f32 {
+    metrics().section_header_height
+}
 pub const COLOR_SWATCH_ACTION_WIDTH: f32 = 28.0;
 /// The pinned header band (#30): selection name + kind, or the Code
 /// view title + close. Every section y-walk starts below it.
-pub const PANEL_HEADER_HEIGHT: f32 = 46.0;
+pub fn panel_header_height() -> f32 {
+    metrics().panel_header_height
+}
 
 /// Hit geometry for the trailing "+" affordance in section headers.
 pub fn section_add_target(x: f32, y: f32, width: f32) -> Rect {
-    Rect::xywh(x + width - PAD_X - 22.0, y, 28.0, SECTION_HEADER_HEIGHT)
+    Rect::xywh(x + width - pad_x() - 22.0, y, 28.0, section_header_height())
 }
 
 /// Width of the invisible colour-swatch action strip at the start of colour
@@ -62,12 +78,15 @@ pub const fn color_swatch_action_width() -> f32 {
 /// and every layout walker so paint ↔ hit-test ↔ section offsets stay in
 /// lockstep. The button + its icon are kept compact (icon size below).
 pub const CREATE_COMPONENT_PAD_TOP: f32 = 8.0;
-pub const CREATE_COMPONENT_BTN_H: f32 = 30.0;
+pub fn create_component_btn_h() -> f32 {
+    metrics().button_row_height
+}
 pub const CREATE_COMPONENT_PAD_BOTTOM: f32 = 12.0;
 pub const CREATE_COMPONENT_ICON: f32 = 14.0;
 /// Total vertical space the create-component block consumes.
-pub const CREATE_COMPONENT_BLOCK_H: f32 =
-    CREATE_COMPONENT_PAD_TOP + CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_PAD_BOTTOM;
+pub fn create_component_block_h() -> f32 {
+    CREATE_COMPONENT_PAD_TOP + create_component_btn_h() + CREATE_COMPONENT_PAD_BOTTOM
+}
 /// Gap between the instance variant's two rows (Go to component /
 /// Detach instance).
 pub const CREATE_COMPONENT_ROW_GAP: f32 = 6.0;
@@ -97,7 +116,7 @@ pub fn create_component_block_height(
     match state {
         // Create component lives in the panel header since #83.
         S::Create => 0.0,
-        S::DetachComponent | S::InstanceOverride => CREATE_COMPONENT_BLOCK_H,
+        S::DetachComponent | S::InstanceOverride => create_component_block_h(),
         // Only property offers, which add their own rows.
         S::BindProperty => {
             CREATE_COMPONENT_PAD_TOP + CREATE_COMPONENT_PAD_BOTTOM - CREATE_COMPONENT_ROW_GAP
@@ -108,8 +127,8 @@ pub fn create_component_block_height(
         } => {
             let swap_rows =
                 usize::from(component_count > 0) + if picker_open { component_count } else { 0 };
-            CREATE_COMPONENT_BLOCK_H
-                + (1 + swap_rows) as f32 * (CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP)
+            create_component_block_h()
+                + (1 + swap_rows) as f32 * (create_component_btn_h() + CREATE_COMPONENT_ROW_GAP)
         }
     }
 }
@@ -122,19 +141,21 @@ pub fn paint_section_label(
     y: f32,
     _w: f32,
 ) -> f32 {
-    // #30: section titles are the quieter second text tone at 13 px
-    // medium, so the values below them carry the weight.
+    // #30: section titles are the quieter second text tone, medium, so
+    // the values below them carry the weight.
     let label_layout = TextLayout::single_run(
         label,
         crate::widgets::text_metrics::CHROME_FONT_FAMILY,
-        13.0,
+        metrics().section_title_size,
         (theme.muted_foreground).to_jian(),
         Point2D::new(0.0, 0.0),
     )
     .with_font_weight(500);
-    cx.backend
-        .draw_text(&label_layout, Point2D::new(x + PAD_X, y + 16.0));
-    y + SECTION_HEADER_HEIGHT
+    cx.backend.draw_text(
+        &label_layout,
+        Point2D::new(x + pad_x(), y + section_header_height() / 2.0 + 4.0),
+    );
+    y + section_header_height()
 }
 
 pub fn paint_section_label_with_add(
@@ -149,7 +170,10 @@ pub fn paint_section_label_with_add(
     draw_icon(
         cx.backend,
         Icon::Plus,
-        Point2D::new(x + width - PAD_X - 14.0, y + 6.0),
+        Point2D::new(
+            x + width - pad_x() - 14.0,
+            y + section_header_height() / 2.0 - 6.0,
+        ),
         14.0,
         theme.muted_foreground,
         1.4,
@@ -214,15 +238,16 @@ pub fn paint_input_with_prefix_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     if focused {
         cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(rect, input_radius(), theme.primary, 1.5);
     }
     let prefix_layout = TextLayout::single_run(
         prefix,
         crate::widgets::text_metrics::CHROME_FONT_FAMILY,
-        12.0,
+        metrics().input_prefix_size,
         (theme.muted_subtle).to_jian(),
         Point2D::new(0.0, 0.0),
     );
@@ -233,7 +258,7 @@ pub fn paint_input_with_prefix_focused_state(
             rect.origin.y + rect.size.y / 2.0 + 4.0,
         ),
     );
-    let prefix_w = text_metrics::measure_chrome(cx.backend, prefix, 12.0);
+    let prefix_w = text_metrics::measure_chrome(cx.backend, prefix, metrics().input_prefix_size);
     let value_x = rect.origin.x + 10.0 + prefix_w + 8.0;
     let baseline_y = rect.origin.y + rect.size.y / 2.0 + 4.0;
     if let (true, Some(input)) = (focused, input) {
@@ -328,10 +353,11 @@ pub fn paint_input_with_suffix_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     if focused {
         cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(rect, input_radius(), theme.primary, 1.5);
     }
     let value_x = rect.origin.x + 10.0;
     // Centre the text vertically in the box, whatever its height (the
@@ -442,10 +468,11 @@ pub fn paint_input_with_icon_focused_state(
     input: Option<&TextInputState>,
     now_ms: u64,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     if focused {
         cx.backend
-            .stroke_round_rect(rect, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(rect, input_radius(), theme.primary, 1.5);
     }
     // Icon at 10 px from the left edge — matches the prefix-text
     // inputs (X / Y / W / H), so a row of mixed icon + prefix
@@ -462,7 +489,7 @@ pub fn paint_input_with_icon_focused_state(
         1.4,
     );
     let value_x = rect.origin.x + 30.0;
-    let baseline_y = rect.origin.y + INPUT_TEXT_BASELINE;
+    let baseline_y = rect.origin.y + input_text_baseline();
     let unit_reserved_w = if unit.is_some() { 22.0 } else { 8.0 };
     if let (true, Some(input)) = (focused, input) {
         paint_text_input_view_value(
@@ -534,7 +561,8 @@ pub fn paint_input_with_icon_focused_state(
 
 #[allow(dead_code)]
 pub fn paint_dropdown(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, value: &str) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     let value_layout = TextLayout::single_run(
         value,
         crate::widgets::text_metrics::CHROME_FONT_FAMILY,
@@ -544,12 +572,15 @@ pub fn paint_dropdown(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, value: &s
     );
     cx.backend.draw_text(
         &value_layout,
-        Point2D::new(rect.origin.x + 12.0, rect.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(rect.origin.x + 12.0, rect.origin.y + input_text_baseline()),
     );
     draw_icon(
         cx.backend,
         Icon::ChevronDown,
-        Point2D::new(rect.origin.x + rect.size.x - 22.0, rect.origin.y + 5.0),
+        Point2D::new(
+            rect.origin.x + rect.size.x - 22.0,
+            rect.origin.y + rect.size.y / 2.0 - 9.0,
+        ),
         16.0,
         theme.muted_foreground,
         1.4,

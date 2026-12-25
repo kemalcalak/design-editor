@@ -14,6 +14,7 @@ use de_editor_core::agent_settings::{
     AcpAgentField, AgentProvider, AgentSettings, AgentSettingsTab, BuiltinAgentField,
     ImageGenField, ImageSearchField, McpCli,
 };
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::BuiltinAgentPresetKey;
 use de_editor_core::EditorState;
@@ -26,8 +27,8 @@ use de_editor_core::{AgentSettingsButton, ButtonPressTarget};
 /// They came down with the row scale. A 1100×850 shell around 54 px rows
 /// is mostly empty column — the settings read as a poster instead of a
 /// list, which is the "too big" the shipped build showed.
-pub const PANEL_WIDTH: f32 = 960.0;
-pub const PANEL_HEIGHT: f32 = 760.0;
+pub const PANEL_WIDTH: f32 = ChromeMetrics::COMFORTABLE.settings_width;
+pub const PANEL_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.settings_height;
 /// Floor for the shrink-to-fit clamp — below this the tab strip and the
 /// provider rows stop being readable, so the modal overflows a tiny
 /// viewport instead of collapsing.
@@ -48,7 +49,7 @@ pub(super) const CONTENT_BOTTOM_PAD: f32 = metrics::CONTENT_PAD_BOTTOM;
 /// panel top to the scrollable body (the tab's own title sits in the body).
 pub(super) const NAV_W: f32 = 200.0;
 pub(super) const NAV_TITLE_H: f32 = 56.0;
-pub(super) const NAV_ITEM_H: f32 = 34.0;
+pub(super) const NAV_ITEM_H: f32 = ChromeMetrics::COMFORTABLE.settings_nav_row_height;
 pub(super) const NAV_ITEM_GAP: f32 = 2.0;
 pub(super) const HEADER_HEIGHT: f32 = 22.0;
 /// Total vertical inset between the panel rect and its scrollable
@@ -257,6 +258,8 @@ pub enum AgentSettingsHit {
     CheckUpdatesButton,
     ToggleExperimental,
     SelectThemeMode(de_editor_core::editor_ui_state::ThemeMode),
+    /// System tab Density segment (#402).
+    SelectDensity(de_editor_core::chrome_metrics::ChromeDensity),
     SelectPencilCursor(de_editor_core::PencilCursorStyle),
     /// System tab Pencil smoothing segment (#88).
     SelectPencilSmoothing(de_editor_core::PencilSmoothing),

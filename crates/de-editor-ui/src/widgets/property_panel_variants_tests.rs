@@ -74,7 +74,7 @@ fn combined() -> EditorState {
         0.0,
         variants::rows_top(
             &panel.visible_sections(),
-            super::property_panel_inputs::PANEL_HEADER_HEIGHT,
+            super::property_panel_inputs::panel_header_height(),
         ),
         PANEL.size.x,
     );
@@ -106,7 +106,10 @@ fn an_instance_shows_one_dropdown_per_axis_above_its_properties() {
             fallback: false
         }
     );
-    let top = variants::rows_top(&visible, super::property_panel_inputs::PANEL_HEADER_HEIGHT);
+    let top = variants::rows_top(
+        &visible,
+        super::property_panel_inputs::panel_header_height(),
+    );
     let rects = variants::action_rects(visible.variant_rows, 0.0, top, PANEL.size.x);
     assert_eq!(
         rects[0].0,
@@ -118,7 +121,10 @@ fn an_instance_shows_one_dropdown_per_axis_above_its_properties() {
     );
     // The property rows start below the variant rows.
     assert_eq!(
-        variants::props_top(&visible, super::property_panel_inputs::PANEL_HEADER_HEIGHT),
+        variants::props_top(
+            &visible,
+            super::property_panel_inputs::panel_header_height()
+        ),
         top + visible.variant_rows.height()
     );
     let texts = paint_texts(&panel);
@@ -203,7 +209,10 @@ fn a_set_renames_its_axes_and_adds_variants_and_axes() {
     let panel = panel_for(&state);
     let visible = panel.visible_sections();
     assert_eq!(visible.variant_rows, VariantRowsLayout::Set { axes: 2 });
-    let top = variants::rows_top(&visible, super::property_panel_inputs::PANEL_HEADER_HEIGHT);
+    let top = variants::rows_top(
+        &visible,
+        super::property_panel_inputs::panel_header_height(),
+    );
     let fields = variants::input_rects(visible.variant_rows, 0.0, top, PANEL.size.x);
     assert_eq!(
         panel.hit_test(PANEL, center(fields[1].1)),

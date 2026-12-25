@@ -95,7 +95,7 @@ fn codegen_hover_tracks_idle_generate_button() {
     use de_editor_core::PropertyTab;
     use de_editor_ui::widgets::property_panel_action::CodegenAction;
     use de_editor_ui::widgets::property_panel_code;
-    use de_editor_ui::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+    use de_editor_ui::widgets::property_panel_inputs::panel_header_height;
     let mut host = WidgetHostNative::new();
     seed(
         &mut host,
@@ -112,7 +112,7 @@ fn codegen_hover_tracks_idle_generate_button() {
     let panel_x = card.origin.x;
     let (_, generate_rect) = property_panel_code::code_action_rects(
         panel_x,
-        card.origin.y + PANEL_HEADER_HEIGHT,
+        card.origin.y + panel_header_height(),
         pw,
         &host.editor_state().codegen,
     )
@@ -130,7 +130,7 @@ fn codegen_hover_tracks_idle_generate_button() {
         Some(CodegenHover::Generate)
     );
 
-    assert!(host.apply_cursor_move(panel_x - 12.0, card.origin.y + PANEL_HEADER_HEIGHT));
+    assert!(host.apply_cursor_move(panel_x - 12.0, card.origin.y + panel_header_height()));
     assert_eq!(host.editor_state().codegen.action_hover, None);
 }
 

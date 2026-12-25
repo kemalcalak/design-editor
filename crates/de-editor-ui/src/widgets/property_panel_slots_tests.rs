@@ -4,7 +4,7 @@
 
 use super::property_panel::{PropertyPanel, PropertyPanelAction};
 use super::property_panel_component_props::BindOffer;
-use super::property_panel_inputs::PANEL_HEADER_HEIGHT;
+use super::property_panel_inputs::panel_header_height;
 use super::property_panel_slots::{self as slots, SlotAction};
 use super::property_panel_test_support::{state_from, CountingBackend};
 use crate::widgets::property_panel_dispatch::apply_instance_lifecycle_action;
@@ -84,7 +84,7 @@ fn open_rows(state: &EditorState) -> Vec<(PropertyPanelAction, String)> {
 /// test.
 fn actions(panel: &PropertyPanel) -> Vec<PropertyPanelAction> {
     let visible = panel.visible_sections();
-    let top = slots::rows_top(&visible, PANEL_HEADER_HEIGHT);
+    let top = slots::rows_top(&visible, panel_header_height());
     slots::action_rects(visible.slot_rows, 0.0, top, PANEL.size.x)
         .into_iter()
         .map(|(action, rect)| {

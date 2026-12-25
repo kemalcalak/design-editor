@@ -4,6 +4,7 @@
 //! metrics so rows cannot visually drift away from their hit targets.
 
 use crate::{Point2D, Rect};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LayerPanelMetrics {
@@ -22,9 +23,9 @@ pub(crate) struct LayerPanelMetrics {
 
 impl LayerPanelMetrics {
     pub const DESKTOP: Self = Self {
-        section_header_height: 28.0,
-        page_row_height: 32.0,
-        layer_row_height: 28.0,
+        section_header_height: ChromeMetrics::COMFORTABLE.layer_section_header_height,
+        page_row_height: ChromeMetrics::COMFORTABLE.page_row_height,
+        layer_row_height: ChromeMetrics::COMFORTABLE.layer_row_height,
         row_pad_x: 12.0,
         section_gap: 8.0,
         header_font: 11.0,

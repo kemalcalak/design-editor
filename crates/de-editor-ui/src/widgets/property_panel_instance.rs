@@ -8,8 +8,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    create_component_block_height, COMPONENT_ACCENT, CREATE_COMPONENT_BTN_H, CREATE_COMPONENT_ICON,
-    CREATE_COMPONENT_PAD_TOP, CREATE_COMPONENT_ROW_GAP, INSTANCE_ACCENT, PAD_X,
+    create_component_block_height, create_component_btn_h, input_radius, pad_x, COMPONENT_ACCENT,
+    CREATE_COMPONENT_ICON, CREATE_COMPONENT_PAD_TOP, CREATE_COMPONENT_ROW_GAP, INSTANCE_ACCENT,
 };
 use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::property_panel_visibility::ComponentButtonState;
@@ -19,7 +19,9 @@ use crate::{Color, Point2D, Rect, TextLayout};
 
 pub use de_editor_core::ComponentOption as InstanceComponentOption;
 
-const OPTION_ROW_STEP: f32 = CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP;
+fn option_row_step() -> f32 {
+    create_component_btn_h() + CREATE_COMPONENT_ROW_GAP
+}
 
 #[derive(Debug)]
 pub(crate) struct InstanceBlockRects {
@@ -36,7 +38,7 @@ impl InstanceBlockRects {
             return None;
         }
         let mut rect = self.first_option?;
-        rect.origin.y += index as f32 * OPTION_ROW_STEP;
+        rect.origin.y += index as f32 * option_row_step();
         Some(rect)
     }
 
@@ -45,23 +47,23 @@ impl InstanceBlockRects {
             return 0..0;
         };
         if bottom <= first.origin.y
-            || top >= first.origin.y + self.option_count as f32 * OPTION_ROW_STEP
+            || top >= first.origin.y + self.option_count as f32 * option_row_step()
         {
             return 0..0;
         }
         // Include at most one row straddling either clip edge. The backend
         // clip remains authoritative, while the loop stays viewport-sized.
-        let start = (((top - first.origin.y) / OPTION_ROW_STEP).floor() as isize).max(0) as usize;
+        let start = (((top - first.origin.y) / option_row_step()).floor() as isize).max(0) as usize;
         let end =
-            ((((bottom - first.origin.y) / OPTION_ROW_STEP).ceil() as isize) + 1).max(0) as usize;
+            ((((bottom - first.origin.y) / option_row_step()).ceil() as isize) + 1).max(0) as usize;
         start.min(self.option_count)..end.min(self.option_count)
     }
 }
 
 fn row_rect(x: f32, y: f32, width: f32) -> Rect {
     Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(width - PAD_X * 2.0, CREATE_COMPONENT_BTN_H),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(width - pad_x() * 2.0, create_component_btn_h()),
     }
 }
 
@@ -73,7 +75,7 @@ pub(crate) fn block_rects(
     state: ComponentButtonState,
 ) -> InstanceBlockRects {
     let mut row_y = y + CREATE_COMPONENT_PAD_TOP;
-    let step = CREATE_COMPONENT_BTN_H + CREATE_COMPONENT_ROW_GAP;
+    let step = create_component_btn_h() + CREATE_COMPONENT_ROW_GAP;
     match state {
         ComponentButtonState::Create
         | ComponentButtonState::BindProperty
@@ -158,7 +160,7 @@ pub(crate) fn option_index_at(
     if relative_y < 0.0 {
         return None;
     }
-    let index = (relative_y / OPTION_ROW_STEP).floor() as usize;
+    let index = (relative_y / option_row_step()).floor() as usize;
     rows.option_rect(index)
         .filter(|rect| rect.contains(point))
         .map(|_| index)
@@ -297,8 +299,10 @@ fn paint_button(
     centered: bool,
     trailing_icon: Option<Icon>,
 ) {
-    cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-    cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
+    cx.backend
+        .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
     let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
     draw_icon(
         cx.backend,

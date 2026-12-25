@@ -11,7 +11,7 @@ use crate::layout_scene::SceneStrokeAlign;
 use crate::theme::Theme;
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, INPUT_TEXT_BASELINE, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, input_text_baseline, pad_x};
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::property_panel_segments::{paint_segment_row, segment_rects};
 use crate::widgets::property_panel_stroke::StrokeStyleRows;
@@ -60,7 +60,7 @@ const STYLE_ROWS: [StyleRow; 3] = [StyleRow::Cap, StyleRow::Join, StyleRow::Dash
 /// [`StrokeStyleRows`].
 pub(crate) fn stroke_style_rows_height(rows: StrokeStyleRows) -> f32 {
     let labelled = labelled_rows(rows) as f32;
-    STYLE_ROWS_TOP_GAP + INPUT_HEIGHT + labelled * (STYLE_ROW_GAP + INPUT_HEIGHT)
+    STYLE_ROWS_TOP_GAP + input_height() + labelled * (STYLE_ROW_GAP + input_height())
 }
 
 /// How many rows follow the alignment row.
@@ -90,10 +90,10 @@ fn miter_row(rows: StrokeStyleRows) -> usize {
 /// Row `index` (0 = alignment), given the y where the style rows start.
 fn row_rect(x: f32, top: f32, width: f32, index: usize) -> Rect {
     Rect::xywh(
-        x + PAD_X,
-        top + STYLE_ROWS_TOP_GAP + index as f32 * (INPUT_HEIGHT + STYLE_ROW_GAP),
-        width - PAD_X * 2.0,
-        INPUT_HEIGHT,
+        x + pad_x(),
+        top + STYLE_ROWS_TOP_GAP + index as f32 * (input_height() + STYLE_ROW_GAP),
+        width - pad_x() * 2.0,
+        input_height(),
     )
 }
 
@@ -297,6 +297,6 @@ pub(crate) fn paint_row_label(
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(row.origin.x, row.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(row.origin.x, row.origin.y + input_text_baseline()),
     );
 }

@@ -209,3 +209,6 @@ fn chat_proof_sheets() {
         shoot(&mut h, &format!("chat-conversation-{suffix}"));
     }
 }
+
+#[path = "density_proof_sheet_tests.rs"]
+mod density_proof_sheet_tests;

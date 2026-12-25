@@ -22,6 +22,7 @@ use crate::theme::Theme;
 use crate::widgets::agent_settings_metrics::{ROW_H_ONE_LINE, ROW_H_TWO_LINE, ROW_TEXT_GAP};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 
 /// The font family every string in this modal is DRAWN with. Measurement
 /// has to name it too — see [`fit_text`]. Aliases the workspace-wide chrome
@@ -41,7 +42,7 @@ const INTRO_BOTTOM_GAP: f32 = 16.0;
 /// Space between the title's descender and the muted line's ascender.
 const INTRO_LINE_GAP: f32 = 3.0;
 
-pub(super) const ROW_LABEL_FONT: f32 = 14.0;
+pub(super) const ROW_LABEL_FONT: f32 = ChromeMetrics::COMFORTABLE.settings_row_label_size;
 pub(super) const ROW_DESC_FONT: f32 = 12.0;
 
 /// Nominal vertical metrics as a fraction of font size. Row geometry has

@@ -5,7 +5,7 @@
 //!
 //! Every helper takes `y` = the section body top (just below the
 //! header), the same origin the action and input walkers pass, so the
-//! header button sits at `y - SECTION_HEADER_HEIGHT`.
+//! header button sits at `y - section_header_height()`.
 
 use crate::theme::Theme;
 use crate::util::format_panel_number;
@@ -14,8 +14,8 @@ use crate::widgets::property_panel::{
     LayoutAlignValue, LayoutJustifyValue, NodeSnapshot, PropertyPanelAction,
 };
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_mode_popover as mode_popover;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
@@ -23,7 +23,6 @@ use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 use de_editor_core::{FlexLayout, PropertyFocus};
 
-const DIR_BUTTON_H: f32 = 28.0;
 /// Gap between the direction segments and the `Gap | Pad` row.
 pub(crate) const ROW_GAP: f32 = 8.0;
 /// Space below the last row before the divider.
@@ -55,7 +54,7 @@ const DIRECTIONS: [(FlexLayout, Icon); 4] = [
 
 /// Top of the wrap / grid rows: just under the `Gap | Pad` row.
 fn extra_rows_y(y: f32) -> f32 {
-    y + DIR_BUTTON_H + ROW_GAP + INPUT_HEIGHT
+    y + input_height() + ROW_GAP + input_height()
 }
 
 /// Popover rows for the main-axis distribution, in paint order. The
@@ -98,30 +97,35 @@ pub fn layout_align_popover_hover_row(action: &PropertyPanelAction) -> Option<us
 }
 
 fn direction_control_rect(x0: f32, y: f32, width: f32) -> Rect {
-    Rect::xywh(x0 + PAD_X, y, (width - PAD_X * 2.0).max(0.0), DIR_BUTTON_H)
+    Rect::xywh(
+        x0 + pad_x(),
+        y,
+        (width - pad_x() * 2.0).max(0.0),
+        input_height(),
+    )
 }
 
 /// `[gap, pad]` input rects of the row under the direction control.
 fn gap_pad_rects(x0: f32, y: f32, width: f32) -> [Rect; 2] {
-    let half_w = ((width - PAD_X * 2.0 - COLUMN_GAP) / 2.0).max(0.0);
-    let row_y = y + DIR_BUTTON_H + ROW_GAP;
+    let half_w = ((width - pad_x() * 2.0 - COLUMN_GAP) / 2.0).max(0.0);
+    let row_y = y + input_height() + ROW_GAP;
     [
-        Rect::xywh(x0 + PAD_X, row_y, half_w, INPUT_HEIGHT),
+        Rect::xywh(x0 + pad_x(), row_y, half_w, input_height()),
         Rect::xywh(
-            x0 + PAD_X + half_w + COLUMN_GAP,
+            x0 + pad_x() + half_w + COLUMN_GAP,
             row_y,
             half_w,
-            INPUT_HEIGHT,
+            input_height(),
         ),
     ]
 }
 
 /// The header's alignment button, right-aligned on the header row.
 pub(crate) fn align_button_rect(x0: f32, y: f32, width: f32) -> Rect {
-    let header_y = y - SECTION_HEADER_HEIGHT;
+    let header_y = y - section_header_height();
     Rect::xywh(
-        x0 + width - PAD_X - BUTTON_SIZE + 4.0,
-        header_y + (SECTION_HEADER_HEIGHT - BUTTON_SIZE) / 2.0,
+        x0 + width - pad_x() - BUTTON_SIZE + 4.0,
+        header_y + (section_header_height() - BUTTON_SIZE) / 2.0,
         BUTTON_SIZE,
         BUTTON_SIZE,
     )
@@ -130,7 +134,7 @@ pub(crate) fn align_button_rect(x0: f32, y: f32, width: f32) -> Rect {
 /// Popover box anchored under the alignment button. Paint, the action
 /// walker and the host containment test all derive from this.
 pub(crate) fn align_popover_rect_from_button(button: Rect, width: f32) -> Rect {
-    let pop_w = POPOVER_W.min(width - PAD_X * 2.0);
+    let pop_w = POPOVER_W.min(width - pad_x() * 2.0);
     Rect::xywh(
         button.origin.x + button.size.x - pop_w,
         button.origin.y + button.size.y + 4.0,
@@ -177,15 +181,15 @@ fn is_space(justify: LayoutJustifyValue) -> bool {
 /// Total height of the section, header and trailing gap included.
 pub fn flex_section_height(active: FlexLayout) -> f32 {
     let body = if active == FlexLayout::Free {
-        DIR_BUTTON_H + TRAILING_GAP
+        input_height() + TRAILING_GAP
     } else {
-        DIR_BUTTON_H
+        input_height()
             + ROW_GAP
-            + INPUT_HEIGHT
+            + input_height()
             + crate::widgets::property_panel_flex_grid::extra_height(active)
             + TRAILING_GAP
     };
-    SECTION_HEADER_HEIGHT + body + SECTION_GAP
+    section_header_height() + body + SECTION_GAP
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -351,7 +355,7 @@ pub fn push_flex_action_rects(
                 control.origin.x + i as f32 * cell_w,
                 y,
                 cell_w,
-                DIR_BUTTON_H,
+                input_height(),
             ),
         ));
     }
@@ -501,7 +505,7 @@ pub fn paint_layout_align_popover(
 fn paint_alignment_grid(cx: &mut PaintCx<'_>, theme: &Theme, snapshot: &NodeSnapshot, bg: Rect) {
     let space = is_space(snapshot.layout_justify);
     cx.backend
-        .fill_round_rect(bg, INPUT_RADIUS - 2.0, theme.muted);
+        .fill_round_rect(bg, input_radius() - 2.0, theme.muted);
     for row in 0..3 {
         for col in 0..3 {
             let (justify, align) = cell_alignment(snapshot.flex_layout, row, col);

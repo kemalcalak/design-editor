@@ -22,7 +22,7 @@
 
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, section_header_height, SECTION_GAP,
 };
 use crate::widgets::property_panel_layout::VisibleSections;
 use crate::{Point2D, Rect, RenderBackend};
@@ -37,7 +37,9 @@ use jian_ops_schema::sizing::SizingBehavior;
 /// message + path line).
 pub const IMAGE_WARNING_H: f32 = 40.0;
 /// Height of the Search / Generate buttons (TS `h-7`).
-pub const IMAGE_BUTTON_H: f32 = 28.0;
+pub fn image_button_h() -> f32 {
+    input_height()
+}
 /// Vertical gap between the section's stacked rows (TS space-y-1.5).
 pub const IMAGE_ROW_GAP: f32 = 6.0;
 
@@ -202,20 +204,20 @@ pub(crate) fn image_buttons_rects(
 ) -> Option<(Rect, Rect)> {
     let top = image_section_top(panel_rect, visible)?;
     let x0 = panel_rect.origin.x;
-    let usable_w = panel_rect.size.x - PAD_X * 2.0;
-    let mut y = top + SECTION_HEADER_HEIGHT + INPUT_HEIGHT;
+    let usable_w = panel_rect.size.x - pad_x() * 2.0;
+    let mut y = top + section_header_height() + input_height();
     if visible.image_warning {
         y += IMAGE_ROW_GAP + IMAGE_WARNING_H;
     }
     y += IMAGE_ROW_GAP;
     let half_w = (usable_w - 4.0) / 2.0; // TS flex gap-1
     let search = Rect {
-        origin: Point2D::new(x0 + PAD_X, y),
-        size: Point2D::new(half_w, IMAGE_BUTTON_H),
+        origin: Point2D::new(x0 + pad_x(), y),
+        size: Point2D::new(half_w, image_button_h()),
     };
     let generate = Rect {
-        origin: Point2D::new(x0 + PAD_X + half_w + 4.0, y),
-        size: Point2D::new(half_w, IMAGE_BUTTON_H),
+        origin: Point2D::new(x0 + pad_x() + half_w + 4.0, y),
+        size: Point2D::new(half_w, image_button_h()),
     };
     Some((search, generate))
 }

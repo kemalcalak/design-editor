@@ -6,7 +6,7 @@
 //! checks it against these tops in debug builds).
 
 use crate::widgets::property_panel::{EffectSummary, FillSummary};
-use crate::widgets::property_panel_inputs::{PANEL_HEADER_HEIGHT, SECTION_GAP};
+use crate::widgets::property_panel_inputs::{panel_header_height, SECTION_GAP};
 use crate::widgets::property_panel_interactions::InteractionSummary;
 use crate::widgets::property_panel_visibility::VisibleSections;
 
@@ -46,7 +46,7 @@ pub fn section_tops(
     fills: &[FillSummary],
     interactions: &InteractionSummary,
 ) -> SectionTops {
-    let mut y = top + PANEL_HEADER_HEIGHT;
+    let mut y = top + panel_header_height();
     let mut next = |h: f32| {
         let at = y;
         y += h;

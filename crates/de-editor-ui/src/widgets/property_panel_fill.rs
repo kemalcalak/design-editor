@@ -21,8 +21,8 @@ pub use crate::widgets::property_panel_fill_picker::{
 };
 use crate::widgets::property_panel_fill_picker::{popup_anchor, tokens_from_theme, FILL_TYPES};
 use crate::widgets::property_panel_inputs::{
-    paint_section_divider, paint_section_label_with_add, COLOR_VARIABLE_BUTTON_W, INPUT_HEIGHT,
-    INPUT_RADIUS, PAD_X, SECTION_GAP,
+    input_height, input_radius, pad_x, paint_section_divider, paint_section_label_with_add,
+    section_header_height, COLOR_VARIABLE_BUTTON_W, SECTION_GAP,
 };
 use crate::widgets::property_panel_layout::fill_body_height_with_stops;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
@@ -58,40 +58,40 @@ pub(crate) struct FillRowRects {
 }
 
 pub(crate) fn fill_row_rects(x: f32, y: f32, width: f32, show_variable: bool) -> FillRowRects {
-    let right = x + width - PAD_X;
-    let menu = Rect::xywh(right - FILL_MENU_WIDTH, y, FILL_MENU_WIDTH, INPUT_HEIGHT);
+    let right = x + width - pad_x();
+    let menu = Rect::xywh(right - FILL_MENU_WIDTH, y, FILL_MENU_WIDTH, input_height());
     let variable = show_variable.then(|| {
         Rect::xywh(
             menu.origin.x - FILL_ROW_GAP - COLOR_VARIABLE_BUTTON_W,
             y,
             COLOR_VARIABLE_BUTTON_W,
-            INPUT_HEIGHT,
+            input_height(),
         )
     });
     let field_right = variable.map_or(menu.origin.x, |v| v.origin.x) - FILL_ROW_GAP;
-    let field_x = x + PAD_X;
-    let field = Rect::xywh(field_x, y, (field_right - field_x).max(0.0), INPUT_HEIGHT);
+    let field_x = x + pad_x();
+    let field = Rect::xywh(field_x, y, (field_right - field_x).max(0.0), input_height());
     let opacity = Rect::xywh(
         field_right - FILL_OPACITY_WIDTH,
         y,
         FILL_OPACITY_WIDTH,
-        INPUT_HEIGHT,
+        input_height(),
     );
     let value_x = field_x + FILL_VALUE_X;
     FillRowRects {
         frame: field,
         swatch: Rect::xywh(
             field_x + 6.0,
-            y + (INPUT_HEIGHT - FILL_SWATCH_SIZE) / 2.0,
+            y + (input_height() - FILL_SWATCH_SIZE) / 2.0,
             FILL_SWATCH_SIZE,
             FILL_SWATCH_SIZE,
         ),
-        swatch_hit: Rect::xywh(field_x, y, FILL_SWATCH_HIT_W, INPUT_HEIGHT),
+        swatch_hit: Rect::xywh(field_x, y, FILL_SWATCH_HIT_W, input_height()),
         value: Rect::xywh(
             value_x,
             y,
             (opacity.origin.x - value_x).max(0.0),
-            INPUT_HEIGHT,
+            input_height(),
         ),
         opacity,
         variable,
@@ -191,7 +191,7 @@ pub fn fill_row_height(
     is_primary: bool,
     primary_stop_count: usize,
 ) -> f32 {
-    INPUT_HEIGHT + 6.0 + fill_row_body_height(fill_type, is_primary, primary_stop_count)
+    input_height() + 6.0 + fill_row_body_height(fill_type, is_primary, primary_stop_count)
 }
 
 /// Each fill with the top y of its row, starting at `first_row_y` (the
@@ -285,15 +285,20 @@ pub fn paint_fill_section(
 pub fn fill_rule_segment_rects(x: f32, y: f32, width: f32) -> [(PathFillRule, Rect); 2] {
     let total_w = 112.0;
     let segment_w = total_w / 2.0;
-    let left = x + width - PAD_X - 28.0 - 6.0 - total_w;
+    let left = x + width - pad_x() - 28.0 - 6.0 - total_w;
     [
         (
             PathFillRule::Nonzero,
-            Rect::xywh(left, y - 2.0, segment_w, 28.0),
+            Rect::xywh(left, y - 2.0, segment_w, section_header_height() + 4.0),
         ),
         (
             PathFillRule::Evenodd,
-            Rect::xywh(left + segment_w, y - 2.0, segment_w, 28.0),
+            Rect::xywh(
+                left + segment_w,
+                y - 2.0,
+                segment_w,
+                section_header_height() + 4.0,
+            ),
         ),
     ]
 }
@@ -341,7 +346,7 @@ fn paint_fill_rule_control(
             &text,
             Point2D::new(
                 rect.origin.x + (rect.size.x - text_w) / 2.0,
-                rect.origin.y + 18.0,
+                rect.origin.y + rect.size.y / 2.0 + 4.0,
             ),
         );
     }
@@ -375,15 +380,16 @@ fn paint_one_fill(
     let hex_focus = PropertyFocus::FillHex(fill_index);
     let opacity_focus = PropertyFocus::FillOpacity(fill_index);
     cx.backend
-        .fill_round_rect(row.frame, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(row.frame, input_radius(), theme.muted);
     let field_focused = (edit.focus == Some(hex_focus) && fill_variable_ref.is_none())
         || edit.focus == Some(opacity_focus);
     if field_focused {
         cx.backend
-            .stroke_round_rect(row.frame, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(row.frame, input_radius(), theme.primary, 1.5);
     }
     paint_fill_swatch(cx, theme, fill_type, fill.color, row.swatch);
-    let baseline = row.frame.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE;
+    let baseline =
+        row.frame.origin.y + crate::widgets::property_panel_inputs::input_text_baseline();
     match (fill_type, fill_variable_ref) {
         (FillType::Solid, Some(name)) => {
             paint_row_text(
@@ -447,7 +453,7 @@ fn paint_one_fill(
         theme.muted_foreground,
         1.4,
     );
-    let body_y = y + INPUT_HEIGHT + 6.0;
+    let body_y = y + input_height() + 6.0;
     // Every body keys off the primary fill (the gradient-stop, mesh,
     // shader-preset and image-fill editors operate on `fills[0]`), so
     // only the primary fill paints one.

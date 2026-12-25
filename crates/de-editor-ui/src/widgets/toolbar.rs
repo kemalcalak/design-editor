@@ -17,12 +17,13 @@ use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::icons::Icon;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::EditorState;
 use de_editor_core::Tool;
 
 /// Outer rail width.
-pub const TOOLBAR_WIDTH: f32 = 42.0;
-const BUTTON_SIZE: f32 = 32.0;
+pub const TOOLBAR_WIDTH: f32 = ChromeMetrics::COMFORTABLE.tool_rail_width;
+const BUTTON_SIZE: f32 = ChromeMetrics::COMFORTABLE.tool_button_size;
 const ICON_SIZE: f32 = 16.0;
 const STROKE_W: f32 = 1.5;
 const BUTTON_GAP: f32 = 2.0;

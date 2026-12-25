@@ -37,11 +37,11 @@ fn summary_of(json: &str) -> InteractionSummary {
 #[test]
 fn a_simple_row_is_five_lines_and_a_custom_row_two() {
     let summary = summary_of(FADE);
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
+    let header_only = section_header_height() + 6.0 + SECTION_GAP;
     assert_eq!(
         motion_section_height(&summary) - header_only,
         // FADE: one simple animation (5 rows) and one custom (2).
-        (5.0 + 2.0) * (INPUT_HEIGHT + 6.0)
+        (5.0 + 2.0) * (input_height() + 6.0)
     );
     assert_eq!(motion_section_height(&InteractionSummary::default()), 0.0);
 }
@@ -49,10 +49,10 @@ fn a_simple_row_is_five_lines_and_a_custom_row_two() {
 #[test]
 fn a_transition_adds_three_rows_above_the_animations() {
     let summary = summary_of(r#"{"type":"rectangle","id":"r1","transition":{"durationMs":250}}"#);
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
+    let header_only = section_header_height() + 6.0 + SECTION_GAP;
     assert_eq!(
         motion_section_height(&summary) - header_only,
-        3.0 * (INPUT_HEIGHT + 6.0)
+        3.0 * (input_height() + 6.0)
     );
     let mut actions = Vec::new();
     push_motion_action_rects(&mut actions, &summary, 0.0, 0.0, 272.0);
@@ -74,7 +74,7 @@ fn a_transition_adds_three_rows_above_the_animations() {
     );
     let inputs = motion_input_rects(&with_both, 0.0, 0.0, 272.0);
     assert_eq!(inputs.len(), 5);
-    assert!(inputs[1].1.origin.y > inputs[0].1.origin.y + INPUT_HEIGHT);
+    assert!(inputs[1].1.origin.y > inputs[0].1.origin.y + input_height());
 }
 
 #[test]
@@ -159,10 +159,10 @@ fn a_fill_tween_has_hex_inputs() {
     };
     assert_eq!(simple.property, MotionProperty::Fill);
     assert_eq!(field_value(&simple, MotionField::From), "#3B5BFD");
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
+    let header_only = section_header_height() + 6.0 + SECTION_GAP;
     assert_eq!(
         motion_section_height(&summary) - header_only,
-        6.0 * (INPUT_HEIGHT + 6.0)
+        6.0 * (input_height() + 6.0)
     );
     let inputs = motion_input_rects(&summary, 0.0, 0.0, 272.0);
     let focuses: Vec<_> = inputs.iter().map(|(focus, _)| *focus).collect();

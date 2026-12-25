@@ -10,9 +10,10 @@
 use de_editor_core::PropertyTab;
 
 use crate::theme::Theme;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_inputs::{
-    COMPONENT_ACCENT, INSTANCE_ACCENT, PAD_X, PANEL_HEADER_HEIGHT,
+    pad_x, panel_header_height, COMPONENT_ACCENT, INSTANCE_ACCENT,
 };
 use crate::widgets::property_panel_snapshot::NodeSnapshot;
 use crate::widgets::text_metrics;
@@ -21,8 +22,6 @@ use crate::{Color, Point2D, Rect, TextLayout};
 
 const ICON: f32 = 16.0;
 const ICON_GAP: f32 = 8.0;
-const TITLE_FONT: f32 = 14.0;
-const KIND_FONT: f32 = 12.0;
 const CLOSE: f32 = 24.0;
 
 /// What the header shows.
@@ -73,7 +72,7 @@ pub fn node_header<'a>(
 pub fn header_rect(panel_rect: Rect) -> Rect {
     Rect {
         origin: panel_rect.origin,
-        size: Point2D::new(panel_rect.size.x, PANEL_HEADER_HEIGHT),
+        size: Point2D::new(panel_rect.size.x, panel_header_height()),
     }
 }
 
@@ -81,8 +80,8 @@ pub fn header_rect(panel_rect: Rect) -> Rect {
 pub fn close_rect(panel_rect: Rect) -> Rect {
     Rect {
         origin: Point2D::new(
-            panel_rect.origin.x + panel_rect.size.x - PAD_X + 4.0 - CLOSE,
-            panel_rect.origin.y + (PANEL_HEADER_HEIGHT - CLOSE) / 2.0,
+            panel_rect.origin.x + panel_rect.size.x - pad_x() + 4.0 - CLOSE,
+            panel_rect.origin.y + (panel_header_height() - CLOSE) / 2.0,
         ),
         size: Point2D::new(CLOSE, CLOSE),
     }
@@ -109,8 +108,10 @@ pub fn paint_panel_header(
     close_hovered: bool,
 ) {
     let band = header_rect(panel_rect);
-    let x = band.origin.x + PAD_X;
-    let right = band.origin.x + band.size.x - PAD_X;
+    let title_font = metrics().panel_title_size;
+    let kind_font = metrics().panel_caption_size;
+    let x = band.origin.x + pad_x();
+    let right = band.origin.x + band.size.x - pad_x();
     match header {
         PanelHeader::Node {
             icon,
@@ -141,13 +142,13 @@ pub fn paint_panel_header(
             } else {
                 right
             };
-            let kind_w = text_metrics::measure_chrome(cx.backend, kind, KIND_FONT);
+            let kind_w = text_metrics::measure_chrome(cx.backend, kind, kind_font);
             text(
                 cx,
                 kind,
                 right - kind_w,
                 band,
-                KIND_FONT,
+                kind_font,
                 400,
                 theme.muted_subtle,
             );
@@ -156,12 +157,12 @@ pub fn paint_panel_header(
                 cx.backend,
                 title,
                 (right - kind_w - 12.0 - title_x).max(0.0),
-                TITLE_FONT,
+                title_font,
             );
-            text(cx, &title, title_x, band, TITLE_FONT, 600, theme.foreground);
+            text(cx, &title, title_x, band, title_font, 600, theme.foreground);
         }
         PanelHeader::Code { title } => {
-            text(cx, title, x, band, TITLE_FONT, 600, theme.foreground);
+            text(cx, title, x, band, title_font, 600, theme.foreground);
             let close = close_rect(panel_rect);
             if close_hovered {
                 cx.backend.fill_round_rect(close, 6.0, theme.button_hover);

@@ -14,7 +14,7 @@ use crate::util::format_panel_number;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_flex::{COLUMN_GAP, ROW_GAP};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, INPUT_HEIGHT, PAD_X,
+    input_height, pad_x, paint_input_with_prefix_focused_state,
 };
 use crate::widgets::property_panel_sections::{paint_check_row, EditContext};
 use crate::widgets::PaintCx;
@@ -32,23 +32,33 @@ fn extra_rows(active: FlexLayout) -> usize {
 
 /// Height the extra rows add, their leading gaps included.
 pub(crate) fn extra_height(active: FlexLayout) -> f32 {
-    extra_rows(active) as f32 * (ROW_GAP + INPUT_HEIGHT)
+    extra_rows(active) as f32 * (ROW_GAP + input_height())
 }
 
 fn row_y(y: f32, row: usize) -> f32 {
-    y + ROW_GAP + row as f32 * (ROW_GAP + INPUT_HEIGHT)
+    y + ROW_GAP + row as f32 * (ROW_GAP + input_height())
 }
 
 fn halves(x0: f32, y: f32, width: f32) -> [Rect; 2] {
-    let half_w = ((width - PAD_X * 2.0 - COLUMN_GAP) / 2.0).max(0.0);
+    let half_w = ((width - pad_x() * 2.0 - COLUMN_GAP) / 2.0).max(0.0);
     [
-        Rect::xywh(x0 + PAD_X, y, half_w, INPUT_HEIGHT),
-        Rect::xywh(x0 + PAD_X + half_w + COLUMN_GAP, y, half_w, INPUT_HEIGHT),
+        Rect::xywh(x0 + pad_x(), y, half_w, input_height()),
+        Rect::xywh(
+            x0 + pad_x() + half_w + COLUMN_GAP,
+            y,
+            half_w,
+            input_height(),
+        ),
     ]
 }
 
 fn full(x0: f32, y: f32, width: f32) -> Rect {
-    Rect::xywh(x0 + PAD_X, y, (width - PAD_X * 2.0).max(0.0), INPUT_HEIGHT)
+    Rect::xywh(
+        x0 + pad_x(),
+        y,
+        (width - pad_x() * 2.0).max(0.0),
+        input_height(),
+    )
 }
 
 /// `(focus, rect)` of every input in the extra rows.
@@ -143,7 +153,7 @@ pub(crate) fn paint_extra_rows(
             rect.size.x,
             de_i18n::translate(locale, "layout.wrap"),
             snapshot.layout_grid.wrap,
-            INPUT_HEIGHT,
+            input_height(),
         );
     }
     for (focus, rect) in inputs(x, y, width, active) {
@@ -171,10 +181,13 @@ mod tests {
     fn rows_per_mode() {
         assert_eq!(extra_height(FlexLayout::Vertical), 0.0);
         assert_eq!(extra_height(FlexLayout::Free), 0.0);
-        assert_eq!(extra_height(FlexLayout::Horizontal), ROW_GAP + INPUT_HEIGHT);
+        assert_eq!(
+            extra_height(FlexLayout::Horizontal),
+            ROW_GAP + input_height()
+        );
         assert_eq!(
             extra_height(FlexLayout::Grid),
-            2.0 * (ROW_GAP + INPUT_HEIGHT)
+            2.0 * (ROW_GAP + input_height())
         );
     }
 

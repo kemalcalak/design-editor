@@ -11,6 +11,7 @@
 //! host keeps a thin forwarding method.
 
 use crate::widgets::label_widths::LabelWidths;
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::host_drag_state::{AnchorDragTarget, MarqueeDragState};
 use de_editor_core::EditorState;
 
@@ -46,7 +47,7 @@ pub const STATUS_INSET: f32 = 16.0;
 /// Width of the composer pill docked at the bottom centre (#86). Wide
 /// enough for a sentence and the control row, narrow enough that it
 /// never reads as a panel covering the design.
-pub const COMPOSER_CARD_W: f32 = 520.0;
+pub const COMPOSER_CARD_W: f32 = ChromeMetrics::COMFORTABLE.composer_width;
 /// Below this the canvas cannot hold the card at all.
 const AI_CHAT_MINIMIZED_MIN_WIDTH_REF: f32 = 240.0;
 

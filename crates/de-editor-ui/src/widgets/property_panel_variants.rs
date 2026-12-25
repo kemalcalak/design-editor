@@ -19,9 +19,9 @@ use de_editor_core::PropertyFocus;
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_component_props::{self as props, PROP_ROW_STEP};
+use crate::widgets::property_panel_component_props::{self as props, prop_row_step};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, CREATE_COMPONENT_ICON, INSTANCE_ACCENT,
+    input_radius, paint_input_with_prefix_focused_state, CREATE_COMPONENT_ICON, INSTANCE_ACCENT,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::property_panel_visibility::{ComponentButtonState, VisibleSections};
@@ -110,7 +110,7 @@ impl VariantRowsLayout {
 
     /// Height the rows add to the component block.
     pub fn height(&self) -> f32 {
-        self.rows() as f32 * PROP_ROW_STEP
+        self.rows() as f32 * prop_row_step()
     }
 }
 
@@ -341,8 +341,10 @@ pub fn paint(
             ButtonRow::AddAxis => labels.add_variant_axis,
             ButtonRow::Combine => labels.combine_variants,
         };
-        cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-        cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
+        cx.backend
+            .fill_round_rect(rect, input_radius(), theme.muted);
+        cx.backend
+            .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
         let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
         draw_icon(
             cx.backend,

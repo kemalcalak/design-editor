@@ -7,7 +7,7 @@
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::{CompositingTarget, PropertyPanelAction};
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::property_panel_snapshot::FillSummary;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
@@ -30,8 +30,8 @@ pub(crate) struct FillMenuRects {
 
 /// Menu geometry anchored under the row's `⋯` button, right-aligned to it.
 pub(crate) fn fill_menu_rects(menu_button: Rect, panel_width: f32) -> FillMenuRects {
-    let w = MENU_W.min(panel_width - PAD_X * 2.0);
-    let h = MENU_PAD * 2.0 + INPUT_HEIGHT * 3.0 + ROW_GAP * 2.0;
+    let w = MENU_W.min(panel_width - pad_x() * 2.0);
+    let h = MENU_PAD * 2.0 + input_height() * 3.0 + ROW_GAP * 2.0;
     let frame = Rect::xywh(
         menu_button.origin.x + menu_button.size.x - w,
         menu_button.origin.y + menu_button.size.y + 4.0,
@@ -40,13 +40,13 @@ pub(crate) fn fill_menu_rects(menu_button: Rect, panel_width: f32) -> FillMenuRe
     );
     let inner_x = frame.origin.x + MENU_PAD;
     let inner_w = w - MENU_PAD * 2.0;
-    let row_y = |i: f32| frame.origin.y + MENU_PAD + i * (INPUT_HEIGHT + ROW_GAP);
+    let row_y = |i: f32| frame.origin.y + MENU_PAD + i * (input_height() + ROW_GAP);
     let button_w = inner_w / 3.0;
-    let button = |i: f32| Rect::xywh(inner_x + i * button_w, row_y(2.0), button_w, INPUT_HEIGHT);
+    let button = |i: f32| Rect::xywh(inner_x + i * button_w, row_y(2.0), button_w, input_height());
     FillMenuRects {
         frame,
-        type_trigger: Rect::xywh(inner_x, row_y(0.0), inner_w, INPUT_HEIGHT),
-        blend_trigger: Rect::xywh(inner_x, row_y(1.0), inner_w, INPUT_HEIGHT),
+        type_trigger: Rect::xywh(inner_x, row_y(0.0), inner_w, input_height()),
+        blend_trigger: Rect::xywh(inner_x, row_y(1.0), inner_w, input_height()),
         move_up: button(0.0),
         move_down: button(1.0),
         remove: button(2.0),

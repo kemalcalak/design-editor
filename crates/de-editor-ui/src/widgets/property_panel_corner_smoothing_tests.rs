@@ -144,7 +144,7 @@ fn the_row_sits_under_the_radius_and_grows_the_section() {
     without.corner_smoothing = false;
     assert_eq!(
         visible.position_section_h() - without.position_section_h(),
-        SMOOTHING_ROW_HEIGHT
+        smoothing_row_height()
     );
     // Opening the per-corner grid pushes the row down.
     let mut grid = visible;
@@ -157,7 +157,7 @@ fn the_row_sits_under_the_radius_and_grows_the_section() {
             .unwrap();
     assert_eq!(
         shifted.origin.y - value.origin.y,
-        crate::widgets::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT
+        crate::widgets::property_panel_corner::corner_grid_extra_height()
     );
 }
 

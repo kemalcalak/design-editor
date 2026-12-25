@@ -9,7 +9,7 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::{CodegenAction, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    INPUT_HEIGHT, PAD_X, PANEL_HEADER_HEIGHT, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, panel_header_height, section_header_height,
 };
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
@@ -151,8 +151,8 @@ fn code_body_y(panel_rect: Rect) -> f32 {
 }
 
 fn code_body_y_for(panel_rect: Rect) -> f32 {
-    let tab_bottom = panel_rect.origin.y + PANEL_HEADER_HEIGHT;
-    let chips_y = tab_bottom + SECTION_HEADER_HEIGHT;
+    let tab_bottom = panel_rect.origin.y + panel_header_height();
+    let chips_y = tab_bottom + section_header_height();
     chips_body_top_for(chips_y)
 }
 
@@ -234,8 +234,8 @@ fn origin() -> Point2D {
 /// Geometry for a full-width action button at `y`. Painter + hit-test.
 fn full_button_rect(x: f32, y: f32, w: f32) -> Rect {
     Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(w - PAD_X * 2.0, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(w - pad_x() * 2.0, input_height()),
     }
 }
 
@@ -279,12 +279,12 @@ fn paint_full_button(
         btn,
         &crate::widgets::button::tokens_from_theme(theme),
     );
-    y + INPUT_HEIGHT + 12.0
+    y + input_height() + 12.0
 }
 
 /// A centered fixed-height button rect at `top`, clamped to width.
 fn idle_btn_rect(x: f32, w: f32, top: f32) -> Rect {
-    let bw = (w - 2.0 * PAD_X).min(IDLE_BTN_W_MAX);
+    let bw = (w - 2.0 * pad_x()).min(IDLE_BTN_W_MAX);
     Rect {
         origin: Point2D::new(x + (w - bw) / 2.0, top),
         size: Point2D::new(bw, IDLE_BTN_H),
@@ -391,7 +391,7 @@ fn paint_idle_body(
     // 4. Optional error row, above the Generate button.
     if let Some(err) = state.error.as_ref() {
         let detail = error::display_error_detail(strings, err);
-        let detail = crate::util::ellipsize_to_width(&detail, w - PAD_X * 2.0, |text| {
+        let detail = crate::util::ellipsize_to_width(&detail, w - pad_x() * 2.0, |text| {
             text_metrics::measure_chrome(cx.backend, text, 13.0)
         });
         draw_centered_line(
@@ -539,7 +539,7 @@ pub(crate) fn paint_code_panel_in_panel_with_locale_pressed_and_touch(
         CodePanelStrings::new(locale),
         CodePanelLayout {
             x: panel_rect.origin.x,
-            y: panel_rect.origin.y + PANEL_HEADER_HEIGHT,
+            y: panel_rect.origin.y + panel_header_height(),
             w: panel_rect.size.x,
             panel_bottom: Some(panel_bottom(panel_rect)),
         },
@@ -562,7 +562,7 @@ fn paint_code_panel_with_bottom(
     // as breathing room so the framework strip keeps its hit geometry.
     let x = layout.x;
     let w = layout.w;
-    let mut y = layout.y + SECTION_HEADER_HEIGHT;
+    let mut y = layout.y + section_header_height();
     y = paint_framework_chips(cx, theme, state, x, y, w);
     match state.phase {
         CodegenPhase::Idle => paint_idle_body(cx, theme, state, strings, x, y, w),
@@ -621,7 +621,7 @@ pub(crate) fn code_action_rects_in_panel_with_locale_for_touch(
 ) -> Vec<(CodegenAction, Rect)> {
     code_action_rects_with_bottom(
         panel_rect.origin.x,
-        panel_rect.origin.y + PANEL_HEADER_HEIGHT,
+        panel_rect.origin.y + panel_header_height(),
         panel_rect.size.x,
         state,
         Some(panel_bottom(panel_rect)),
@@ -639,7 +639,7 @@ fn code_action_rects_with_bottom(
 ) -> Vec<(CodegenAction, Rect)> {
     let mut out: Vec<(CodegenAction, Rect)> = Vec::new();
     // Section label, then the framework chip row, then the phase body.
-    let chips_y = y + SECTION_HEADER_HEIGHT;
+    let chips_y = y + section_header_height();
     // When the strip overflows, the scroll chevrons take precedence over
     // chips at the band ends (pushed first → win the topmost hit-test).
     let zones = framework_chevron_zones(x, chips_y, w);
@@ -651,7 +651,7 @@ fn code_action_rects_with_bottom(
         }
     }
     let inset = if zones.is_some() { CHEVRON_ZONE_W } else { 0.0 };
-    let (band_l, band_r) = (x + PAD_X + inset, x + w - PAD_X - inset);
+    let (band_l, band_r) = (x + pad_x() + inset, x + w - pad_x() - inset);
     let chip_rects = framework_chip_rects(x, chips_y, w, state.framework_scroll.offset);
     for (fw, rect) in chip_rects {
         // Clamp the clickable rect to the visible (chevron-inset) band so a

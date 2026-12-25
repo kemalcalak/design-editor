@@ -182,8 +182,8 @@ fn system_auto_update_switch_uses_light_thumb() {
     state.editor_ui.agent_settings.auto_update_enabled = true;
     let panel = AgentSettingsPanel::for_editor(&state);
     let rect = panel.rect(1200.0, 800.0);
-    // Row order is Appearance, Auto-update, Experimental, Pencil cursor.
-    let track = row_switch_track(system_row_rect(rect, 1));
+    // Row order is Appearance, Density, Auto-update, Experimental, Pencil cursor.
+    let track = row_switch_track(system_row_rect(rect, 2));
     let knob = ts_switch_knob_rect(track, true);
     let mut backend = CaptureBackend::default();
     let mut cx = PaintCx {
@@ -216,8 +216,8 @@ fn system_auto_update_switch_matches_ts_unchecked_geometry_and_track() {
     state.editor_ui.agent_settings.auto_update_enabled = false;
     let panel = AgentSettingsPanel::for_editor(&state);
     let rect = panel.rect(1200.0, 800.0);
-    // Row order is Appearance, Auto-update, Experimental, Pencil cursor.
-    let track = row_switch_track(system_row_rect(rect, 1));
+    // Row order is Appearance, Density, Auto-update, Experimental, Pencil cursor.
+    let track = row_switch_track(system_row_rect(rect, 2));
     let knob = ts_switch_knob_rect(track, false);
     let mut backend = CaptureBackend::default();
     let mut cx = PaintCx {

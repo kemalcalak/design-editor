@@ -4,8 +4,8 @@
 //! `property_panel_typography::paint_font_picker`.
 
 use super::{
-    display_font_family, font_picker_layout, font_picker_layout_at_for_ui, FontPickerEntry,
-    FontPickerLayout, FontPickerRow, PAD_X,
+    display_font_family, font_picker_layout, font_picker_layout_at_for_ui, pad_x, FontPickerEntry,
+    FontPickerLayout, FontPickerRow,
 };
 use crate::theme::Theme;
 use crate::widgets::button::paint_button_feedback_wash;
@@ -297,7 +297,7 @@ fn paint_font_picker_layout(
                     cx.backend,
                     Icon::Plus,
                     Point2D::new(
-                        rect.origin.x + PAD_X,
+                        rect.origin.x + pad_x(),
                         rect.origin.y + (rect.size.y - icon_size) / 2.0,
                     ),
                     icon_size,
@@ -314,7 +314,7 @@ fn paint_font_picker_layout(
                 cx.backend.draw_text(
                     &label,
                     Point2D::new(
-                        rect.origin.x + PAD_X + 18.0,
+                        rect.origin.x + pad_x() + 18.0,
                         jian_widgets::centered_text_baseline_y(*rect, body_font),
                     ),
                 );

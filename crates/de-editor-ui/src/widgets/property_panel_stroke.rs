@@ -7,9 +7,9 @@ use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_color_variables::paint_color_variable_button;
 use crate::widgets::property_panel_inputs::{
-    format_color_hex, paint_input_with_prefix_focused_state, paint_section_divider,
-    paint_section_label, COLOR_VARIABLE_BUTTON_W, COLOR_VARIABLE_GAP, INPUT_HEIGHT, INPUT_RADIUS,
-    PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    format_color_hex, input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_header_height, COLOR_VARIABLE_BUTTON_W,
+    COLOR_VARIABLE_GAP, SECTION_GAP,
 };
 use crate::widgets::property_panel_mode_popover as mode_popover;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
@@ -74,17 +74,17 @@ fn side_grid_height(mode: PaddingEditMode) -> f32 {
         PaddingEditMode::Axis => 1.0,
         PaddingEditMode::Individual => 2.0,
     };
-    SIDE_GRID_TOP_GAP + INPUT_HEIGHT * rows + SIDE_GRID_GAP * (rows - 1.0)
+    SIDE_GRID_TOP_GAP + input_height() * rows + SIDE_GRID_GAP * (rows - 1.0)
 }
 
 /// Where the style rows (alignment, …) start: under the main row and
 /// the per-side grid. `row_y` is the main row's top.
 pub(crate) fn stroke_style_top(row_y: f32, mode: PaddingEditMode) -> f32 {
-    row_y + INPUT_HEIGHT + side_grid_height(mode)
+    row_y + input_height() + side_grid_height(mode)
 }
 
 pub(crate) fn stroke_section_body_height(mode: PaddingEditMode, rows: StrokeStyleRows) -> f32 {
-    INPUT_HEIGHT
+    input_height()
         + side_grid_height(mode)
         + crate::widgets::property_panel_stroke_style::stroke_style_rows_height(rows)
         + SECTION_TRAILING_GAP
@@ -92,13 +92,13 @@ pub(crate) fn stroke_section_body_height(mode: PaddingEditMode, rows: StrokeStyl
 
 /// The whole Stroke section — header, row(s) and trailing gap.
 pub(crate) fn stroke_section_height(mode: PaddingEditMode, rows: StrokeStyleRows) -> f32 {
-    crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT
+    crate::widgets::property_panel_inputs::section_header_height()
         + stroke_section_body_height(mode, rows)
         + SECTION_GAP
 }
 
 fn side_grid_y(row_y: f32) -> f32 {
-    row_y + INPUT_HEIGHT + SIDE_GRID_TOP_GAP
+    row_y + input_height() + SIDE_GRID_TOP_GAP
 }
 
 pub(crate) fn stroke_side_input_rects(
@@ -107,15 +107,15 @@ pub(crate) fn stroke_side_input_rects(
     width: f32,
     mode: PaddingEditMode,
 ) -> Vec<(PropertyFocus, Rect)> {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let half_w = (usable_w - 8.0) / 2.0;
     let grid_y = side_grid_y(row_y);
     let cell = |col: f32, row: f32| Rect {
         origin: Point2D::new(
-            x + PAD_X + col * (half_w + 8.0),
-            grid_y + row * (INPUT_HEIGHT + SIDE_GRID_GAP),
+            x + pad_x() + col * (half_w + 8.0),
+            grid_y + row * (input_height() + SIDE_GRID_GAP),
         ),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        size: Point2D::new(half_w, input_height()),
     };
     match mode {
         // Single mode keeps the width inline on the main row — no grid input.
@@ -136,7 +136,10 @@ pub(crate) fn stroke_side_input_rects(
 fn stroke_mode_popover_layout(x0: f32, y: f32, width: f32) -> (Rect, Rect, [Rect; 3]) {
     let gear_size = 18.0;
     let gear = Rect {
-        origin: Point2D::new(x0 + width - PAD_X - gear_size, y + 11.0 - gear_size / 2.0),
+        origin: Point2D::new(
+            x0 + width - pad_x() - gear_size,
+            y + section_header_height() / 2.0 - 1.0 - gear_size / 2.0,
+        ),
         size: Point2D::new(gear_size, gear_size),
     };
     let pop_box = mode_popover::mode_popover_rect_from_gear(gear, width);
@@ -168,7 +171,7 @@ pub(crate) fn push_stroke_action_rects(
     crate::widgets::property_panel_stroke_style::push_stroke_style_action_rects(
         out,
         x0,
-        stroke_style_top(y + SECTION_HEADER_HEIGHT, mode),
+        stroke_style_top(y + section_header_height(), mode),
         width,
         style_rows,
     );
@@ -228,8 +231,11 @@ pub fn paint_stroke_section(
         cx.backend,
         Icon::Settings,
         // Centre the 14px glyph in its 18×18 gear action rect
-        // (x+width-PAD_X-18, section_y+2 — see stroke_mode_popover_layout).
-        Point2D::new(x + width - PAD_X - 16.0, section_y + 4.0),
+        // (x+width-pad_x()-18, section_y+2 — see stroke_mode_popover_layout).
+        Point2D::new(
+            x + width - pad_x() - 16.0,
+            section_y + section_header_height() / 2.0 - 8.0,
+        ),
         14.0,
         theme.muted_foreground,
         1.5,
@@ -292,7 +298,7 @@ fn paint_stroke_main_row(
     width: f32,
     mode: PaddingEditMode,
 ) {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let stroke_color = snapshot.stroke_swatch_color();
     let stroke_width = snapshot.stroke.map(|s| s.width).unwrap_or(0.0);
     // Inline width only in Single mode; Axis / Individual put the widths in
@@ -307,21 +313,21 @@ fn paint_stroke_main_row(
         0.0
     };
     let hex_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(usable_w - width_w - width_gap - variable_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(usable_w - width_w - width_gap - variable_w, input_height()),
     };
     let hex_focused = edit.focus == Some(PropertyFocus::StrokeHex);
     cx.backend
-        .fill_round_rect(hex_rect, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(hex_rect, input_radius(), theme.muted);
     if hex_focused && stroke_variable_ref.is_none() {
         cx.backend
-            .stroke_round_rect(hex_rect, INPUT_RADIUS, theme.primary, 1.5);
+            .stroke_round_rect(hex_rect, input_radius(), theme.primary, 1.5);
     }
     cx.backend.fill_round_rect(
         Rect {
             origin: Point2D::new(
                 hex_rect.origin.x + 6.0,
-                hex_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_SWATCH_INSET,
+                hex_rect.origin.y + crate::widgets::property_panel_inputs::input_inset(16.0),
             ),
             size: Point2D::new(16.0, 16.0),
         },
@@ -335,7 +341,7 @@ fn paint_stroke_main_row(
             theme,
             Rect {
                 origin: Point2D::new(hex_rect.origin.x + hex_rect.size.x + COLOR_VARIABLE_GAP, y),
-                size: Point2D::new(COLOR_VARIABLE_BUTTON_W, INPUT_HEIGHT),
+                size: Point2D::new(COLOR_VARIABLE_BUTTON_W, input_height()),
             },
             stroke_variable_ref.is_some(),
         );
@@ -345,7 +351,7 @@ fn paint_stroke_main_row(
     if inline_width {
         let width_rect = Rect {
             origin: Point2D::new(hex_rect.origin.x + hex_rect.size.x + variable_w + 8.0, y),
-            size: Point2D::new(width_w, INPUT_HEIGHT),
+            size: Point2D::new(width_w, input_height()),
         };
         let wval = format_panel_number(stroke_width);
         paint_input_with_prefix_focused_state(
@@ -398,7 +404,7 @@ fn paint_stroke_hex_text(
             },
             12.0,
             0.0,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE,
+            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
         );
     if painted_hex {
         return;
@@ -417,7 +423,7 @@ fn paint_stroke_hex_text(
             PropertyFocus::StrokeHex,
             hex_text,
             hex_x,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE,
+            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
             12.0,
             hex_rect.origin.x + hex_rect.size.x - 8.0,
         );
@@ -426,7 +432,7 @@ fn paint_stroke_hex_text(
         &hex_layout,
         Point2D::new(
             hex_x,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::INPUT_TEXT_BASELINE,
+            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
         ),
     );
     if stroke_variable_ref.is_none() {

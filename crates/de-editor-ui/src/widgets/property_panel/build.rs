@@ -362,6 +362,7 @@ impl PropertyPanel {
             color_variable_picker_hover: ui.property_color_variable_picker_hover,
             snapshot,
             theme: theme_for(ui),
+            density: ui.chrome_density,
             page_only: false,
             page_name: String::new(),
             page_background: None,

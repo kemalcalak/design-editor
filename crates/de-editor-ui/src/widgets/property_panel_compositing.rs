@@ -9,7 +9,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{
     CompositingTarget, NodeSnapshot, PropertyPanel, PropertyPanelAction,
 };
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 use jian_ops_schema::node::base::MaskType;
@@ -17,23 +17,25 @@ use jian_ops_schema::style::BlendMode;
 use jian_widgets::components::select::{SelectHit, SelectState};
 
 pub const COMPOSITING_ROW_GAP: f32 = 6.0;
-pub const COMPOSITING_ROW_HEIGHT: f32 = INPUT_HEIGHT + COMPOSITING_ROW_GAP;
+pub fn compositing_row_height() -> f32 {
+    input_height() + COMPOSITING_ROW_GAP
+}
 const POPUP_ROW_H: f32 = 30.0;
 const POPUP_PAD: f32 = 4.0;
 const BLEND_COLS: usize = 2;
 
 /// Layer-section trigger geometry. Both fields share one compact row.
 pub fn node_trigger_rects(x: f32, y: f32, width: f32) -> [(CompositingTarget, Rect); 2] {
-    let usable = width - PAD_X * 2.0;
+    let usable = width - pad_x() * 2.0;
     let half = (usable - 8.0) / 2.0;
     [
         (
             CompositingTarget::NodeBlend,
-            Rect::xywh(x + PAD_X, y, half, INPUT_HEIGHT),
+            Rect::xywh(x + pad_x(), y, half, input_height()),
         ),
         (
             CompositingTarget::NodeMask,
-            Rect::xywh(x + PAD_X + half + 8.0, y, half, INPUT_HEIGHT),
+            Rect::xywh(x + pad_x() + half + 8.0, y, half, input_height()),
         ),
     ]
 }
@@ -385,7 +387,8 @@ pub fn action_for_row(target: CompositingTarget, index: usize) -> Option<Propert
 
 impl PropertyPanel {
     fn compositing_picker_viewport(panel_rect: Rect) -> Rect {
-        let top = panel_rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+        let top =
+            panel_rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
         Rect::xywh(
             panel_rect.origin.x,
             top,
@@ -399,6 +402,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         target: CompositingTarget,
     ) -> Option<Rect> {
+        let _density = self.density_scope();
         crate::widgets::property_panel_sections::action_button_rects_with_fill_picker(
             self.scrolled_rect(panel_rect),
             self.visible_sections(),
@@ -421,6 +425,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_hit(&self, panel_rect: Rect, point: Point2D) -> SelectHit {
+        let _density = self.density_scope();
         self.compositing_picker_hit_logical(panel_rect, point)
     }
 
@@ -429,6 +434,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> SelectHit {
+        let _density = self.density_scope();
         if self.is_multi || !self.compositing_picker.open {
             return SelectHit::Outside;
         }
@@ -448,6 +454,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         match self.compositing_picker_hit_logical(panel_rect, point) {
             SelectHit::Row(index) => Some(index),
             SelectHit::Inside | SelectHit::Outside => None,
@@ -455,6 +462,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.compositing_picker_contains_logical(panel_rect, point)
     }
 
@@ -463,6 +471,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> bool {
+        let _density = self.density_scope();
         !matches!(
             self.compositing_picker_hit_logical(panel_rect, point),
             SelectHit::Outside
@@ -474,6 +483,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         let target = self.compositing_picker_target?;
         let SelectHit::Row(index) = self.compositing_picker_hit_logical(panel_rect, point) else {
             return None;
@@ -482,6 +492,7 @@ impl PropertyPanel {
     }
 
     pub(crate) fn paint_compositing_picker(&self, cx: &mut PaintCx<'_>, panel_rect: Rect) {
+        let _density = self.density_scope();
         if self.is_multi || !self.compositing_picker.open {
             return;
         }

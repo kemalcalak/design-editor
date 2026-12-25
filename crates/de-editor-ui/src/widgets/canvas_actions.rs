@@ -19,10 +19,11 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics::{measure_chrome_weighted, CHROME_FONT_FAMILY};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::ChromeButton;
 
-pub const CANVAS_ACTIONS_HEIGHT: f32 = 38.0;
+pub const CANVAS_ACTIONS_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.action_pill_height;
 const RADIUS: f32 = 10.0;
 const PAD: f32 = 5.0;
 const BUTTON: f32 = 28.0;

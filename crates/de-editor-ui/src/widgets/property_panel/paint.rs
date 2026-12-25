@@ -29,6 +29,7 @@ impl Widget for PropertyPanel {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
         // The hairline is the floating card's (#86): hosts paint the panel
         // through `floating_panels::paint_card`.
         cx.backend.fill_rect(rect, self.theme.card);
@@ -65,7 +66,8 @@ impl Widget for PropertyPanel {
             let close_hovered = code && self.close_hovered;
             paint_panel_header(cx, &self.theme, rect, &header, close_hovered);
         }
-        let tab_bottom = rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+        let tab_bottom =
+            rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
         let edit_ctx = sections::EditContext {
             focus: self.focus,
             draft: self.draft.as_str(),
@@ -108,7 +110,7 @@ impl Widget for PropertyPanel {
         // so a scrolled-up section can't paint over the tabs or bleed
         // onto the neighbouring rail. Overlays (fill / export pickers)
         // anchor to `scrolled` — the same shifted rect the layout
-        // walker uses (it adds `PANEL_HEADER_HEIGHT`), so paint + hit-test of
+        // walker uses (it adds `panel_header_height()`), so paint + hit-test of
         // the sections agree.
         cx.backend.save();
         cx.backend.clip_rect(Rect {
@@ -121,8 +123,8 @@ impl Widget for PropertyPanel {
             size: rect.size,
         };
         // First section sits just below the pinned tab strip:
-        // `tab_bottom - scroll` == `scrolled.origin.y + PANEL_HEADER_HEIGHT`,
-        // matching the layout walker's `+= PANEL_HEADER_HEIGHT` step.
+        // `tab_bottom - scroll` == `scrolled.origin.y + panel_header_height()`,
+        // matching the layout walker's `+= panel_header_height()` step.
         let mut y = tab_bottom - scroll;
         // Each section paints from its shared top (#83) — the origin the
         // action and input walkers use — and debug builds check that the
@@ -653,7 +655,7 @@ impl Widget for PropertyPanel {
                 &self.snapshot,
                 self.layout_align_popover_hover,
                 x,
-                flex_section_y + crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT,
+                flex_section_y + crate::widgets::property_panel_inputs::section_header_height(),
                 w,
             );
         }
@@ -722,6 +724,7 @@ impl PropertyPanel {
     /// the image-fill / search / generate popovers sit above floating
     /// canvas controls.
     pub fn paint_overlays(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
         if self.page_only {
             return;
         }

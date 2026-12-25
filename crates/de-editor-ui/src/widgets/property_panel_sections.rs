@@ -7,9 +7,9 @@ use crate::theme::Theme;
 use crate::widgets::icons::Icon;
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_icon_focused_state, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, paint_text_input_view_value, INPUT_HEIGHT, PAD_X,
-    SECTION_GAP,
+    input_height, pad_x, paint_input_with_icon_focused_state,
+    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
+    paint_text_input_view_value, SECTION_GAP,
 };
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -391,15 +391,15 @@ pub fn paint_position_section(
 ) -> f32 {
     let per_corner_expanded = corner_expanded && snapshot.supports_per_corner;
     let mut y = paint_section_label(cx, theme, labels.position, x, y, width);
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let half_w = (usable_w - 8.0) / 2.0;
     let x_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(half_w, input_height()),
     };
     let y_rect = Rect {
-        origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+        size: Point2D::new(half_w, input_height()),
     };
     let x_value = snapshot.x.to_string();
     paint_input_with_prefix_focused_state(
@@ -427,16 +427,16 @@ pub fn paint_position_section(
         edit.input_at(PropertyFocus::PositionY),
         edit.now_ms,
     );
-    y += INPUT_HEIGHT + 6.0;
+    y += input_height() + 6.0;
     if show_size {
         paint_size_inputs(cx, theme, snapshot, edit, x, y, half_w);
-        y += INPUT_HEIGHT + 6.0;
+        y += input_height() + 6.0;
     }
     // Rotation input — TS uses RotateCw glyph; we render with an
     // icon-prefixed pill that accepts editable degree values.
     let rotation_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(half_w, input_height()),
     };
     let rotation_value = format!("{}", snapshot.rotation_deg.round() as i32);
     paint_input_with_icon_focused_state(
@@ -460,8 +460,8 @@ pub fn paint_position_section(
         } else {
             (
                 Rect {
-                    origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-                    size: Point2D::new(half_w, INPUT_HEIGHT),
+                    origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+                    size: Point2D::new(half_w, input_height()),
                 },
                 Rect::xywh(0.0, 0.0, 0.0, 0.0),
             )
@@ -496,7 +496,7 @@ pub fn paint_position_section(
             );
         }
     }
-    y += INPUT_HEIGHT;
+    y += input_height();
     if show_radius && per_corner_expanded {
         crate::widgets::property_panel_corner::paint_grid(
             cx,
@@ -507,7 +507,7 @@ pub fn paint_position_section(
             y,
             width,
         );
-        y += crate::widgets::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT;
+        y += crate::widgets::property_panel_corner::corner_grid_extra_height();
     }
     if let Some(smoothing) = smoothing.filter(|_| show_radius) {
         use crate::widgets::property_panel_corner_smoothing as row;
@@ -519,7 +519,7 @@ pub fn paint_position_section(
             edit,
             row::row_rects(x, y, width),
         );
-        y += row::SMOOTHING_ROW_HEIGHT;
+        y += row::smoothing_row_height();
     }
     y += 12.0;
     paint_section_divider(cx, theme, x, y, width);
@@ -537,12 +537,12 @@ fn paint_size_inputs(
     half_w: f32,
 ) {
     let w_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(half_w, input_height()),
     };
     let h_rect = Rect {
-        origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
-        size: Point2D::new(half_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+        size: Point2D::new(half_w, input_height()),
     };
     // Sizing mode and the numeric editor are complementary. Fill / Hug
     // stays selected below while this row exposes the resolved snapshot
@@ -597,13 +597,13 @@ pub fn paint_size_section(
     } else {
         y
     };
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let half_w = (usable_w - 8.0) / 2.0;
     let row_h = crate::widgets::property_panel_inputs::size_check_row_height();
     paint_check_row(
         cx,
         theme,
-        x + PAD_X,
+        x + pad_x(),
         y,
         half_w,
         labels.fill_width,
@@ -613,7 +613,7 @@ pub fn paint_size_section(
     paint_check_row(
         cx,
         theme,
-        x + PAD_X + half_w + 8.0,
+        x + pad_x() + half_w + 8.0,
         y,
         half_w,
         labels.fill_height,
@@ -624,7 +624,7 @@ pub fn paint_size_section(
     paint_check_row(
         cx,
         theme,
-        x + PAD_X,
+        x + pad_x(),
         y,
         half_w,
         labels.hug_width,
@@ -634,7 +634,7 @@ pub fn paint_size_section(
     paint_check_row(
         cx,
         theme,
-        x + PAD_X + half_w + 8.0,
+        x + pad_x() + half_w + 8.0,
         y,
         half_w,
         labels.hug_height,
@@ -646,7 +646,7 @@ pub fn paint_size_section(
         paint_check_row(
             cx,
             theme,
-            x + PAD_X,
+            x + pad_x(),
             y,
             usable_w,
             labels.clip_content,

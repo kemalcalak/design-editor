@@ -5,7 +5,7 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_inputs::PAD_X;
+use crate::widgets::property_panel_inputs::{pad_x, section_header_height};
 use crate::widgets::PaintCx;
 use crate::Rect;
 use de_editor_core::FlipAxis;
@@ -17,8 +17,8 @@ const GLYPH: f32 = 14.0;
 /// The two buttons, right-aligned in the header row at `section_y`:
 /// vertical at the edge, horizontal to its left.
 pub(crate) fn flip_button_rects(x: f32, section_y: f32, width: f32) -> [(FlipAxis, Rect); 2] {
-    let right = x + width - PAD_X;
-    let top = section_y + 1.0;
+    let right = x + width - pad_x();
+    let top = section_y + (section_header_height() - BUTTON) / 2.0 - 1.0;
     [
         (
             FlipAxis::Horizontal,

@@ -18,10 +18,11 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics::{measure_chrome_weighted, CHROME_FONT_FAMILY};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::ChromeButton;
 
-pub const FILE_PILL_HEIGHT: f32 = 34.0;
+pub const FILE_PILL_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.file_pill_height;
 const RADIUS: f32 = 10.0;
 const HOME_BUTTON: f32 = 28.0;
 const HOME_ICON: f32 = 16.0;

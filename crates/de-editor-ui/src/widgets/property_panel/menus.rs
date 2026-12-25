@@ -15,6 +15,7 @@ impl PropertyPanel {
     /// `Row` = a choice was clicked, `Inside` = swallow (keep open),
     /// `Outside` = dismiss. Only meaningful while the menu is open.
     pub fn effect_add_menu_hit(&self, panel_rect: Rect, point: Point2D) -> EffectAddMenuHit {
+        let _density = self.density_scope();
         self.effect_add_menu_hit_logical(panel_rect, point)
     }
 
@@ -23,6 +24,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> EffectAddMenuHit {
+        let _density = self.density_scope();
         let Some(menu) = self.effect_add_menu_rect_logical(panel_rect) else {
             return EffectAddMenuHit::Outside;
         };
@@ -43,10 +45,12 @@ impl PropertyPanel {
     /// padded chrome. Hosts use this as the O(1) ownership/occlusion test;
     /// deriving it here keeps popup paint, hit, and hover geometry identical.
     pub fn effect_add_menu_rect(&self, panel_rect: Rect) -> Option<Rect> {
+        let _density = self.density_scope();
         self.effect_add_menu_rect_logical(panel_rect)
     }
 
     fn effect_add_menu_rect_logical(&self, panel_rect: Rect) -> Option<Rect> {
+        let _density = self.density_scope();
         if !self.effect_add_picker_open {
             return None;
         }
@@ -56,6 +60,7 @@ impl PropertyPanel {
 
     /// Whether `point` lies anywhere inside the open Effects add-menu chrome.
     pub fn effect_add_menu_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.effect_add_menu_rect(panel_rect)
             .is_some_and(|menu| menu.contains(point))
     }
@@ -63,6 +68,7 @@ impl PropertyPanel {
     /// Row index under `point` in the open Effects add-menu — drives the
     /// hover highlight (mirrors [`Self::export_picker_row_at`]).
     pub fn effect_add_menu_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         let menu = self.effect_add_menu_rect_logical(panel_rect)?;
         crate::widgets::property_panel_effects::effect_add_menu_row_rects(menu)
             .into_iter()
@@ -73,6 +79,7 @@ impl PropertyPanel {
     /// scroll-adjusted panel rect (`scrolled_rect`). The anchor the
     /// add-menu popover drops from.
     pub(crate) fn effect_add_button_rect(&self, scrolled: Rect) -> Option<Rect> {
+        let _density = self.density_scope();
         sections::action_button_rects_with_fill_picker(
             scrolled,
             self.visible_sections(),
@@ -132,6 +139,7 @@ impl PropertyPanel {
     /// Hit-test the shared Interactions / Motion popover against `point`
     /// (panel space). Mirrors [`Self::effect_add_menu_hit`].
     pub fn interaction_menu_hit(&self, panel_rect: Rect, point: Point2D) -> InteractionMenuHit {
+        let _density = self.density_scope();
         self.interaction_menu_hit_logical(panel_rect, point)
     }
 
@@ -140,6 +148,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> InteractionMenuHit {
+        let _density = self.density_scope();
         let Some((menu, rows)) = self.open_interaction_menu(panel_rect) else {
             return InteractionMenuHit::Outside;
         };
@@ -160,6 +169,7 @@ impl PropertyPanel {
     /// Row index under `point` in the open popover — drives the hover
     /// highlight (mirrors [`Self::effect_add_menu_row_at`]).
     pub fn interaction_menu_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         let (menu, rows) = self.open_interaction_menu(panel_rect)?;
         crate::widgets::property_panel_interactions::interaction_menu_row_rects(menu, &rows)
             .into_iter()
@@ -173,6 +183,7 @@ impl PropertyPanel {
         &self,
         panel_rect: Rect,
     ) -> Option<(Rect, Vec<(PropertyPanelAction, String)>)> {
+        let _density = self.density_scope();
         if !self.interaction_menu_open {
             return None;
         }
@@ -192,6 +203,7 @@ impl PropertyPanel {
     /// when neither applies (the selection or document changed under
     /// the popover), so the host's outside-click closes it.
     pub fn interaction_menu_anchor_rect(&self, scrolled: Rect) -> Option<Rect> {
+        let _density = self.density_scope();
         use de_editor_core::interaction_edit::InteractionMenuTarget as T;
         let rects = sections::action_button_rects_with_fill_picker(
             scrolled,

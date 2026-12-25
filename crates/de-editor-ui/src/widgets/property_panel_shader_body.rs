@@ -19,7 +19,8 @@ use crate::util::format_panel_number;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, INPUT_HEIGHT, INPUT_RADIUS, INPUT_TEXT_BASELINE, PAD_X,
+    input_height, input_inset, input_radius, input_text_baseline, pad_x,
+    paint_input_with_prefix_focused_state,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -32,7 +33,9 @@ use de_editor_core::{
 
 /// Space between two uniform rows.
 const ROW_GAP: f32 = 4.0;
-const ROW_STEP: f32 = INPUT_HEIGHT + ROW_GAP;
+fn row_step() -> f32 {
+    input_height() + ROW_GAP
+}
 /// Share of the row the label takes.
 const LABEL_SHARE: f32 = 0.4;
 /// The number next to a slider.
@@ -179,15 +182,15 @@ pub fn body_height(body: &ShaderBody) -> f32 {
 /// Height of `rows` uniform rows plus the Code row (the fill section's
 /// walkers carry only the count).
 pub fn body_height_for_rows(rows: usize) -> f32 {
-    rows as f32 * ROW_STEP + INPUT_HEIGHT + TRAILING_GAP
+    rows as f32 * row_step() + input_height() + TRAILING_GAP
 }
 
 fn row_rect(x: f32, y: f32, width: f32, index: usize) -> Rect {
     Rect::xywh(
-        x + PAD_X,
-        y + index as f32 * ROW_STEP,
-        width - PAD_X * 2.0,
-        INPUT_HEIGHT,
+        x + pad_x(),
+        y + index as f32 * row_step(),
+        width - pad_x() * 2.0,
+        input_height(),
     )
 }
 
@@ -448,7 +451,7 @@ fn paint_label(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, label: &str) {
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(rect.origin.x, rect.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(rect.origin.x, rect.origin.y + input_text_baseline()),
     );
 }
 
@@ -484,8 +487,13 @@ fn paint_slider(cx: &mut PaintCx<'_>, theme: &Theme, slider: Rect, range: (f32, 
 
 fn paint_colour(cx: &mut PaintCx<'_>, theme: &Theme, control: Rect, hex: &str) {
     cx.backend
-        .fill_round_rect(control, INPUT_RADIUS, theme.muted);
-    let swatch = Rect::xywh(control.origin.x + 6.0, control.origin.y + 6.0, 16.0, 16.0);
+        .fill_round_rect(control, input_radius(), theme.muted);
+    let swatch = Rect::xywh(
+        control.origin.x + 6.0,
+        control.origin.y + input_inset(16.0),
+        16.0,
+        16.0,
+    );
     let color = crate::util::parse_hex_color(hex).unwrap_or(crate::Color::TRANSPARENT);
     jian_widgets::components::swatch::Swatch {
         color,
@@ -514,7 +522,7 @@ fn paint_colour(cx: &mut PaintCx<'_>, theme: &Theme, control: Rect, hex: &str) {
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(text_x, control.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(text_x, control.origin.y + input_text_baseline()),
     );
 }
 
@@ -522,7 +530,7 @@ fn paint_colour(cx: &mut PaintCx<'_>, theme: &Theme, control: Rect, hex: &str) {
 /// button and the Script section's Edit script (#19).
 pub(crate) fn paint_code_button(cx: &mut PaintCx<'_>, theme: &Theme, button: Rect, label: &str) {
     cx.backend
-        .fill_round_rect(button, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(button, input_radius(), theme.muted);
     draw_icon(
         cx.backend,
         Icon::Code,
@@ -546,7 +554,7 @@ pub(crate) fn paint_code_button(cx: &mut PaintCx<'_>, theme: &Theme, button: Rec
         &layout,
         Point2D::new(
             button.origin.x + 28.0,
-            button.origin.y + INPUT_TEXT_BASELINE,
+            button.origin.y + input_text_baseline(),
         ),
     );
 }
@@ -591,7 +599,7 @@ fn paint_code_row(
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(status_x, row.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(status_x, row.origin.y + input_text_baseline()),
     );
 }
 

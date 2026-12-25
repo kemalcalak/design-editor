@@ -1,0 +1,242 @@
+//! Editor chrome sizes by density (#402): the one table the chrome reads
+//! its spacing, row heights, type sizes, radii and panel widths from.
+//!
+//! [`ChromeDensity`] is the user's choice (Settings > System); each surface
+//! moves onto [`ChromeMetrics`] in its own phase of the redesign. The
+//! property panel's rows are the first. A size only one density will ever
+//! have (a 16 px glyph, a popover's own width) stays with its widget.
+
+/// How tightly the editor chrome is packed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChromeDensity {
+    /// The redesign's sizes.
+    Compact,
+    /// The sizes the editor had before the redesign. Still the default:
+    /// Compact is only partly applied until every surface has moved.
+    #[default]
+    Comfortable,
+}
+
+impl ChromeDensity {
+    /// In the order Settings lists them.
+    pub const ALL: [ChromeDensity; 2] = [ChromeDensity::Compact, ChromeDensity::Comfortable];
+
+    /// Stable id for persistence.
+    pub fn id(self) -> &'static str {
+        match self {
+            ChromeDensity::Compact => "compact",
+            ChromeDensity::Comfortable => "comfortable",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|density| density.id() == id)
+    }
+
+    pub const fn metrics(self) -> &'static ChromeMetrics {
+        match self {
+            ChromeDensity::Compact => &ChromeMetrics::COMPACT,
+            ChromeDensity::Comfortable => &ChromeMetrics::COMFORTABLE,
+        }
+    }
+}
+
+/// Every density-dependent chrome size, in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChromeMetrics {
+    /// The property panel's default width. The hosts still open the panel
+    /// at the Comfortable width in both densities: 232 needs the inspector
+    /// rows of the redesign.
+    pub inspector_width: f32,
+    /// The left panel's default width; same reservation.
+    pub left_panel_width: f32,
+    /// The pinned header band of a panel.
+    pub panel_header_height: f32,
+    pub panel_title_size: f32,
+    /// The quiet label beside a panel title (the selected node's kind).
+    pub panel_caption_size: f32,
+    /// Left and right inset of a panel's rows.
+    pub panel_pad_x: f32,
+    /// A section's title row; the first control starts right below it.
+    pub section_header_height: f32,
+    pub section_title_size: f32,
+    /// Input fields, dropdowns, segmented rows.
+    pub input_height: f32,
+    pub input_radius: f32,
+    /// The inline label inside an input ("X", "W").
+    pub input_prefix_size: f32,
+    /// Full-width button rows (Go to component, property and slot rows).
+    pub button_row_height: f32,
+
+    // The surfaces below still read the Comfortable value as a constant in
+    // both densities; each starts following the density when it is redesigned.
+
+    // Left panel (Layers).
+    /// Pages / Layers title rows.
+    pub layer_section_header_height: f32,
+    pub page_row_height: f32,
+    pub layer_row_height: f32,
+
+    // Floating canvas chrome.
+    pub file_pill_height: f32,
+    pub action_pill_height: f32,
+    pub tool_rail_width: f32,
+    pub tool_button_size: f32,
+
+    // Composer.
+    pub composer_width: f32,
+    /// The composer while it is one line, not focused.
+    pub composer_bar_height: f32,
+
+    // Command palette.
+    pub palette_width: f32,
+    pub palette_input_height: f32,
+
+    // Home.
+    pub home_sidebar_width: f32,
+    pub home_nav_row_height: f32,
+
+    // Settings.
+    pub settings_width: f32,
+    pub settings_height: f32,
+    pub settings_nav_row_height: f32,
+    /// A row with a label only.
+    pub settings_row_height: f32,
+    /// A row with a line of description under its label.
+    pub settings_row_tall_height: f32,
+    pub settings_row_label_size: f32,
+}
+
+impl ChromeMetrics {
+    /// The approved #402 design.
+    pub const COMPACT: Self = Self {
+        inspector_width: 232.0,
+        left_panel_width: 288.0,
+        panel_header_height: 38.0,
+        panel_title_size: 12.5,
+        panel_caption_size: 11.0,
+        panel_pad_x: 12.0,
+        section_header_height: 20.0,
+        section_title_size: 11.5,
+        input_height: 26.0,
+        input_radius: 7.0,
+        input_prefix_size: 11.0,
+        button_row_height: 26.0,
+        layer_section_header_height: 20.0,
+        page_row_height: 26.0,
+        layer_row_height: 26.0,
+        file_pill_height: 36.0,
+        action_pill_height: 36.0,
+        tool_rail_width: 36.0,
+        tool_button_size: 28.0,
+        composer_width: 420.0,
+        composer_bar_height: 42.0,
+        palette_width: 560.0,
+        palette_input_height: 46.0,
+        home_sidebar_width: 212.0,
+        home_nav_row_height: 32.0,
+        settings_width: 900.0,
+        settings_height: 700.0,
+        settings_nav_row_height: 32.0,
+        settings_row_height: 42.0,
+        settings_row_tall_height: 52.0,
+        settings_row_label_size: 13.0,
+    };
+
+    /// The sizes before the redesign; changing one changes the default UI.
+    pub const COMFORTABLE: Self = Self {
+        inspector_width: 272.0,
+        left_panel_width: 240.0,
+        panel_header_height: 46.0,
+        panel_title_size: 14.0,
+        panel_caption_size: 12.0,
+        panel_pad_x: 16.0,
+        section_header_height: 24.0,
+        section_title_size: 13.0,
+        input_height: 28.0,
+        input_radius: 8.0,
+        input_prefix_size: 12.0,
+        button_row_height: 30.0,
+        layer_section_header_height: 28.0,
+        page_row_height: 32.0,
+        layer_row_height: 28.0,
+        file_pill_height: 34.0,
+        action_pill_height: 38.0,
+        tool_rail_width: 42.0,
+        tool_button_size: 32.0,
+        composer_width: 520.0,
+        composer_bar_height: 48.0,
+        palette_width: 640.0,
+        palette_input_height: 52.0,
+        home_sidebar_width: 240.0,
+        home_nav_row_height: 34.0,
+        settings_width: 960.0,
+        settings_height: 760.0,
+        settings_nav_row_height: 34.0,
+        settings_row_height: 44.0,
+        settings_row_tall_height: 54.0,
+        settings_row_label_size: 14.0,
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_round_trip_and_an_unknown_one_is_none() {
+        for density in ChromeDensity::ALL {
+            assert_eq!(ChromeDensity::from_id(density.id()), Some(density));
+        }
+        assert_eq!(ChromeDensity::from_id("cosy"), None);
+    }
+
+    #[test]
+    fn the_default_keeps_the_sizes_from_before_the_redesign() {
+        assert_eq!(ChromeDensity::default(), ChromeDensity::Comfortable);
+        let m = ChromeDensity::default().metrics();
+        assert_eq!(
+            (m.inspector_width, m.left_panel_width, m.panel_pad_x),
+            (272.0, 240.0, 16.0)
+        );
+        assert_eq!(
+            (
+                m.panel_header_height,
+                m.section_header_height,
+                m.input_height
+            ),
+            (46.0, 24.0, 28.0)
+        );
+        assert_eq!((m.input_radius, m.button_row_height), (8.0, 30.0));
+        assert_eq!(
+            (
+                m.panel_title_size,
+                m.panel_caption_size,
+                m.section_title_size,
+                m.input_prefix_size
+            ),
+            (14.0, 12.0, 13.0, 12.0)
+        );
+    }
+
+    #[test]
+    fn compact_is_smaller_wherever_the_property_panel_follows_it() {
+        let (c, l) = (ChromeMetrics::COMPACT, ChromeMetrics::COMFORTABLE);
+        for (name, compact, comfortable) in [
+            ("panel header", c.panel_header_height, l.panel_header_height),
+            ("title", c.panel_title_size, l.panel_title_size),
+            ("caption", c.panel_caption_size, l.panel_caption_size),
+            ("pad", c.panel_pad_x, l.panel_pad_x),
+            ("section", c.section_header_height, l.section_header_height),
+            ("section title", c.section_title_size, l.section_title_size),
+            ("input", c.input_height, l.input_height),
+            ("radius", c.input_radius, l.input_radius),
+            ("prefix", c.input_prefix_size, l.input_prefix_size),
+            ("button row", c.button_row_height, l.button_row_height),
+        ] {
+            assert!(compact < comfortable, "{name}: {compact} vs {comfortable}");
+        }
+        // The approved type floor.
+        assert!(c.input_prefix_size >= 11.0 && c.panel_caption_size >= 11.0);
+    }
+}

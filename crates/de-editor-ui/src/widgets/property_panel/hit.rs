@@ -23,6 +23,7 @@ impl PropertyPanel {
         Option<de_editor_core::codegen::Framework>,
         Option<de_editor_core::codegen::CodegenHover>,
     ) {
+        let _density = self.density_scope();
         if !matches!(self.tab, de_editor_core::PropertyTab::Code) {
             return (None, None);
         }
@@ -37,6 +38,7 @@ impl PropertyPanel {
     /// Map a physical surface point inside the generated-code preview to a
     /// byte offset. Hosts use this for caret placement and selection drags.
     pub fn code_text_offset_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         if !matches!(self.tab, de_editor_core::PropertyTab::Code) {
             return None;
         }
@@ -48,6 +50,7 @@ impl PropertyPanel {
     /// missed every clickable shape. Called AFTER `hit_test` so
     /// text inputs win over the action rects they overlap with.
     pub fn hit_test_action(&self, panel_rect: Rect, point: Point2D) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         self.hit_test_action_logical(panel_rect, point)
     }
 
@@ -56,6 +59,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         // Header — the Code view's close button, incl. multi-select.
         if let Some(tab) =
             crate::widgets::property_panel_header::header_hit(self.tab, panel_rect, point)
@@ -75,7 +79,7 @@ impl PropertyPanel {
             let scrolled = self.scrolled_rect(panel_rect);
             let top = crate::widgets::property_panel_variants::rows_top(
                 &visible,
-                scrolled.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT,
+                scrolled.origin.y + crate::widgets::property_panel_inputs::panel_header_height(),
             );
             return crate::widgets::property_panel_variants::action_rects(
                 visible.variant_rows,
@@ -212,7 +216,7 @@ impl PropertyPanel {
         }
         let scrolled = self.scrolled_rect(panel_rect);
         let component_block_y =
-            scrolled.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+            scrolled.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
         let visible = self.visible_sections();
         if let Some(index) = crate::widgets::property_panel_instance::option_index_at(
             scrolled.origin.x,
@@ -267,10 +271,12 @@ impl PropertyPanel {
     /// `SetExportFormat`), matching `paint_select_popup`'s row walk,
     /// so it can drive the popup's hover highlight.
     pub fn export_picker_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         self.export_picker_row_at_logical(panel_rect, point)
     }
 
     fn export_picker_row_at_logical(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         if !self.export_scale_picker_open && !self.export_format_picker_open {
             return None;
         }
@@ -307,6 +313,7 @@ impl PropertyPanel {
         field: de_editor_core::ImageAdjustmentField,
         x: f32,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         let point = Point2D::new(x, panel_rect.origin.y);
         if self.is_multi || !self.image_fill_popover_open {
             return None;
@@ -327,6 +334,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         x: f32,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }
@@ -361,6 +369,7 @@ impl PropertyPanel {
         effect_index: usize,
         x: f32,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         let point = Point2D::new(x, panel_rect.origin.y);
         if self.is_multi {
             return None;
@@ -403,6 +412,7 @@ impl PropertyPanel {
         index: usize,
         x: f32,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         if self.is_multi {
             return None;
         }
@@ -425,15 +435,18 @@ impl PropertyPanel {
         slider: Rect,
         x: f32,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         let body = crate::widgets::property_panel_shader_body::body_for(&self.snapshot, target)?;
         crate::widgets::property_panel_shader_body::drag_value(target, index, body, slider, x)
     }
 
     pub fn image_fill_popover_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.image_fill_popover_contains_logical(panel_rect, point)
     }
 
     fn image_fill_popover_contains_logical(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         !self.is_multi
             && self.image_fill_popover_open
             && sections::image_fill_popover_contains(
@@ -452,6 +465,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<PropertyFocus> {
+        let _density = self.density_scope();
         if self.is_multi || !self.image_fill_popover_open {
             return None;
         }
@@ -473,6 +487,7 @@ impl PropertyPanel {
     /// per-kind section filtering applied in `paint`, so rects
     /// after a skipped section don't drift out of alignment.
     pub fn hit_test(&self, panel_rect: Rect, point: Point2D) -> Option<PropertyFocus> {
+        let _density = self.density_scope();
         if self.is_multi {
             // Inputs inert in v1 multi-select aggregate view.
             return None;
@@ -508,6 +523,7 @@ impl PropertyPanel {
     /// The Motion section's From / To / Duration / Delay input rects
     /// (#154), scrolled like every other input.
     pub fn motion_input_rects(&self, panel_rect: Rect) -> Vec<(PropertyFocus, Rect)> {
+        let _density = self.density_scope();
         crate::widgets::property_panel_motion::motion_input_rects_in_panel(
             self.scrolled_rect(panel_rect),
             self.visible_sections(),
@@ -522,10 +538,12 @@ impl PropertyPanel {
     /// drives the per-button `theme.button_hover` wash. Shares the
     /// walker geometry with `hit_test_action` + paint so it can't drift.
     pub fn action_hover_index(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         self.action_hover_index_logical(panel_rect, point)
     }
 
     fn action_hover_index_logical(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         if self.is_multi || matches!(self.tab, de_editor_core::PropertyTab::Code) {
             return None;
         }
@@ -574,6 +592,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<de_editor_core::ButtonPressTarget> {
+        let _density = self.density_scope();
         match action {
             PropertyPanelAction::Codegen(codegen_action)
                 if !matches!(
@@ -592,6 +611,7 @@ impl PropertyPanel {
 
     /// Whether `point` is on the Code view's header close button.
     pub fn close_hover_at(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         crate::widgets::property_panel_header::header_hit(self.tab, panel_rect, point).is_some()
     }
 }

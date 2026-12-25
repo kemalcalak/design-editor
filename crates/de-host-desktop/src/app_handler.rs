@@ -250,6 +250,9 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         if let Some(level) = prefs.pencil_smoothing {
             self.host.editor_state_mut().editor_ui.pencil_smoothing = level;
         }
+        if let Some(density) = prefs.chrome_density {
+            self.host.editor_state_mut().editor_ui.chrome_density = density;
+        }
 
         if let Some(window) = self.window.as_ref() {
             let size = window.inner_size();

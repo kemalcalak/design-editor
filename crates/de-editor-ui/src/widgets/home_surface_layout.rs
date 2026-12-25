@@ -10,11 +10,12 @@ use super::copy::{kind_label, size_chip_label, tr};
 use super::SANS;
 use crate::widgets::label_widths::LabelWidths;
 use crate::Rect;
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::{HomeFamily, HomeSize, Locale, RecentView};
 
 /// Windows narrower than this collapse the sidebar to an icon rail.
 pub const RAIL_BREAK_W: f32 = 900.0;
-pub const SIDEBAR_W: f32 = 240.0;
+pub const SIDEBAR_W: f32 = ChromeMetrics::COMFORTABLE.home_sidebar_width;
 pub const RAIL_W: f32 = 64.0;
 /// Home's own top bar; the column scrolls under it.
 pub const HOME_TOPBAR_H: f32 = 60.0;
@@ -28,7 +29,7 @@ const GUTTER_NARROW: f32 = 20.0;
 const PAD_TOP: f32 = 36.0;
 const PAD_TOP_NARROW: f32 = 28.0;
 const PAD_BOTTOM: f32 = 40.0;
-const NAV_H: f32 = 34.0;
+const NAV_H: f32 = ChromeMetrics::COMFORTABLE.home_nav_row_height;
 const NAV_GAP: f32 = 2.0;
 const CHIP_H: f32 = 34.0;
 const CHIP_GAP: f32 = 8.0;

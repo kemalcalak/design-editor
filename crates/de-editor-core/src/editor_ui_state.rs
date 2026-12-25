@@ -676,9 +676,10 @@ pub struct EditorUiState {
     /// Which pencil-cursor silhouette the generation overlay draws.
     /// User-selectable in Settings > System; persisted across launches.
     pub pencil_cursor_style: PencilCursorStyle,
-    /// Pencil-tool curve-fit tolerance (Settings > System, #88).
-    /// Persisted across launches on desktop.
+    /// Pencil-tool curve-fit tolerance (Settings > System, #88), persisted.
     pub pencil_smoothing: PencilSmoothing,
+    /// Chrome density (Settings > System, #402), persisted across launches.
+    pub chrome_density: crate::chrome_metrics::ChromeDensity,
     /// The custom (non-preset) shader program a preset pick replaced, per
     /// node id, so the preset row's "Custom" cell can bring it back (#141).
     /// UI state, never persisted or snapshotted: undo / redo move the
