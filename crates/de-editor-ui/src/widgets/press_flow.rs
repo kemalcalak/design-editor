@@ -505,6 +505,7 @@ fn apply_file_menu_tool(state: &mut EditorState, tool: FileMenuTool, now_ms: u64
         }
         FileMenuTool::ToggleTheme => {
             ui.theme_mode = ui.theme_mode.flipped();
+            ui.prefs.theme_follows_system = false;
             FileMenuStep::Handled
         }
         FileMenuTool::Language => {

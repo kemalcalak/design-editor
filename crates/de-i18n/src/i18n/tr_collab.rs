@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Solma",
         "fill.presetGlow" => "Parıltı",
         "settings.system.density" => "Yoğunluk",
-        "settings.system.densityDesc" => "Tuval üstündeki yazma çubuğunun, sol panelin ve özellikler panelinin boyutu.",
+        "settings.system.densityDesc" => "Rahat, önceki sürümlerin daha büyük satırlarını korur.",
         "settings.system.densityCompact" => "Sıkışık",
         "settings.system.densityComfortable" => "Rahat",
         "settings.system.pencilSmoothing" => "Kurşun kalem yumuşatma",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Ne tasarlıyorsunuz?",
         "tooltip.rail.moreTools" => "diğer araçlar için sağ tıklayın",
         "tooltip.rail.commands" => "Komutlar",
+        "settings.tab.general" => "Genel",
+        "settings.tab.shortcuts" => "Kısayollar",
+        "settings.system.appearanceSystem" => "Sistem",
+        "settings.general.interface" => "Arayüz",
+        "settings.general.canvas" => "Tuval",
+        "settings.general.agent" => "Ajan",
+        "settings.general.application" => "Uygulama",
+        "settings.general.animations" => "Animasyonlar ve efektler",
+        "settings.general.wheelZooms" => "Tekerlekle yakınlaştır",
+        "settings.general.wheelZoomsDesc" => {
+            "Kapalı: tekerlek kaydırır, {{key}} + tekerlek yakınlaştırır."
+        }
+        "settings.general.invertZoom" => "Yakınlaştırma yönünü ters çevir",
+        "settings.general.nudge" => "Ok tuşlarıyla kaydırma",
+        "settings.general.nudgeDesc" => "İkinci değer Shift basılıyken geçerlidir.",
+        "settings.general.agentCursor" => "Ajan imleci",
+        "settings.general.agentCursorSize" => "Ajan imlecinin boyutu",
+        "settings.general.agentCursorName" => "Ajanın adını göster",
+        "settings.general.sizeSmall" => "Küçük",
+        "settings.general.sizeMedium" => "Orta",
+        "settings.general.sizeLarge" => "Büyük",
+        "settings.images.testing" => "Sınanıyor…",
+        "settings.images.testPassed" => "Çalışıyor",
+        "settings.images.testFailed" => "Sınama başarısız",
+        "settings.mcp.sectionServer" => "Sunucu",
+        "settings.mcp.editorServer" => "Design Editor sunucusu",
+        "settings.mcp.sectionAgents" => "Bu tuvali kullanabilen ajanlar",
+        "settings.mcp.lastConnected" => "Son bağlanan",
+        "settings.mcp.sectionServers" => "Yerleşik ajanın kullanabildiği sunucular",
+        "settings.mcp.editJson" => "JSON'u düzenle",
+        "settings.mcp.addServer" => "Sunucu ekle",
+        "settings.mcp.noServers" => {
+            "Henüz sunucu yok. Eklediğiniz sunucu siz açana kadar kapalı kalır."
+        }
+        "settings.mcp.toolCount" => "{{count}} araç",
+        "settings.mcp.connecting" => "Bağlanıyor…",
+        "settings.mcp.notSetUp" => "Kurulmadı",
+        "settings.mcp.customServer" => "Başka sunucu…",
+        "settings.mcp.json.hint" => {
+            "Kayıtlı anahtarlar ve başlıklar nokta olarak görünür. Değeri korumak için noktaları bırakın."
+        }
+        "settings.mcp.json.syntax" => "{{line}}. satır, {{column}}. sütunda geçersiz JSON.",
+        "settings.mcp.json.noServers" => "JSON bir “mcpServers” nesnesi içermeli.",
+        "settings.mcp.json.tooMany" => "En fazla {{count}} sunucu.",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” için metin değerli bir “command” ya da http(s) “url” gerekli."
+        }
+        "settings.mcp.json.noStoredValue" => "“{{name}}” için {{key}} değeri kayıtlı değil. Yazın.",
+        "settings.mcp.fail.start" => "“{{command}}” başlatılamadı",
+        "settings.mcp.fail.stopped" => "Sunucu durdu",
+        "settings.mcp.fail.timeout" => "Sunucu zamanında yanıt vermedi",
+        "settings.mcp.fail.unreachable" => "Adrese ulaşılamadı",
+        "settings.mcp.fail.refused" => "Sunucu anahtarı veya başlığı reddetti ({{status}})",
+        "settings.mcp.fail.protocol" => "Sunucunun yanıtı geçerli MCP değil",
+        "chat.permission.externalTool" => "Ajan bir MCP sunucusunda {{target}} çalıştırsın mı?",
+        "settings.fonts.noneImported" => "Henüz içe aktarılmış yazı tipi yok.",
         _ => return None,
     })
 }

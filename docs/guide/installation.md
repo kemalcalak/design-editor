@@ -42,6 +42,6 @@ tar xzf de-cli-linux-x86_64.tar.gz -C ~/.local/bin
 
 ## Updates
 
-The app looks for new releases on GitHub at startup and offers the installer. On Linux it unpacks the new binary from the same tarball and replaces the running one, so keep it in a folder you can write to. Turn this off under **Settings → System**.
+The app looks for new releases on GitHub at startup and offers the installer. On Linux it unpacks the new binary from the same tarball and replaces the running one, so keep it in a folder you can write to. Turn this off under **Settings → General**.
 
 Next: [connect an AI agent](./connect-agents.md).

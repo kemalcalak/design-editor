@@ -95,6 +95,9 @@ pub enum Icon {
     GitFork,
     /// Sparkles — agent active indicator.
     Sparkles,
+    /// Settings: MCP and Shortcuts pages.
+    Plug,
+    Keyboard,
     /// Wand2 / WandSparkles — design JSON card indicator.
     Wand2,
     /// Lucide `brain.svg` — chat-footer thinking-mode toggle.
@@ -338,6 +341,8 @@ impl Icon {
             Icon::FilePlus => FILE_PLUS,
             Icon::GitFork => GIT_FORK,
             Icon::Sparkles => SPARKLES,
+            Icon::Plug => PLUG,
+            Icon::Keyboard => KEYBOARD,
             Icon::Wand2 => WAND_SPARKLES,
             Icon::Brain => BRAIN,
             Icon::Close => CLOSE,

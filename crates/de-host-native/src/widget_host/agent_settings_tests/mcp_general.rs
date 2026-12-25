@@ -1,34 +1,10 @@
-//! MCP tab (server start/stop, client-config copy) and System tab
+//! MCP page (server start/stop, client-config copy) and General page
 //! (auto-update, experimental gate) presses.
 //!
 //! Split out of `agent_settings_tests.rs` to keep every file under the
 //! repo's 800-line cap.
 
 use super::*;
-
-/// Scroll the settings body so `target` is visible and return the screen
-/// point at its centre. The custom-configuration section sits below the
-/// twelve CLI rows, so a press at its unscrolled rect lands outside the
-/// modal.
-fn scroll_to_centre(
-    host: &mut WidgetHostNative,
-    rect: de_editor_ui::Rect,
-    target: de_editor_ui::Rect,
-) -> (f32, f32) {
-    let content = de_editor_ui::widgets::agent_settings_panel::content_viewport(rect);
-    let offset = target.origin.y - content.origin.y;
-    host.editor_state_mut()
-        .editor_ui
-        .agent_settings
-        .scroll_y
-        .offset = offset;
-    let effective_offset =
-        AgentSettingsPanel::for_editor(host.editor_state()).effective_scroll(rect);
-    (
-        target.origin.x + target.size.x / 2.0,
-        target.origin.y + target.size.y / 2.0 - effective_offset,
-    )
-}
 
 #[test]
 fn starting_mcp_server_commits_port_draft_and_clears_focus() {
@@ -40,15 +16,7 @@ fn starting_mcp_server_commits_port_draft_and_clears_focus() {
         .settings_input
         .set_text("3101");
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let button = de_editor_ui::widgets::agent_settings_panel::mcp_server_button(rect);
-    assert!(host.dispatch_agent_settings_press(
-        button.origin.x + button.size.x / 2.0,
-        button.origin.y + button.size.y / 2.0,
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::ToggleMcpServer));
 
     let state = host.editor_state();
     assert!(state.editor_ui.agent_settings.mcp_server.running);
@@ -81,15 +49,7 @@ fn copy_mcp_client_config_queues_clipboard_text() {
         .mcp_server
         .port = 4123;
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let copy = de_editor_ui::widgets::agent_settings_panel::mcp_copy_config_button(
-        rect,
-        &host.editor_state().editor_ui.agent_settings,
-        host.editor_state().editor_ui.effective_locale(),
-    );
-    let (x, y) = scroll_to_centre(&mut host, rect, copy);
-    assert!(host.dispatch_agent_settings_press(x, y, VIEWPORT_W, VIEWPORT_H));
+    assert!(press_hit(&mut host, AgentSettingsHit::CopyMcpClientConfig));
 
     assert_eq!(
         host.editor_state().chat.pending_copy_text.as_deref(),
@@ -99,9 +59,9 @@ fn copy_mcp_client_config_queues_clipboard_text() {
 }
 
 #[test]
-fn system_auto_update_switch_toggles_preference() {
+fn general_auto_update_switch_toggles_preference() {
     let mut host = WidgetHostNative::new();
-    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::System;
+    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::General;
     assert!(
         host.editor_state()
             .editor_ui
@@ -109,15 +69,7 @@ fn system_auto_update_switch_toggles_preference() {
             .auto_update_enabled
     );
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let switch = de_editor_ui::widgets::agent_settings_panel::system_auto_update_switch(rect);
-    assert!(host.dispatch_agent_settings_press(
-        switch.origin.x + switch.size.x / 2.0,
-        switch.origin.y + switch.size.y / 2.0,
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::ToggleAutoUpdate));
 
     assert!(
         !host
@@ -129,9 +81,9 @@ fn system_auto_update_switch_toggles_preference() {
 }
 
 #[test]
-fn system_experimental_switch_toggles_preference() {
+fn general_experimental_switch_toggles_preference() {
     let mut host = WidgetHostNative::new();
-    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::System;
+    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::General;
     assert!(
         !host
             .editor_state()
@@ -140,14 +92,7 @@ fn system_experimental_switch_toggles_preference() {
             .experimental_features_enabled
     );
 
-    let (cx, _, cw) = agent_settings_content_metrics(&host);
-    let switch_x = cx + cw - 28.0;
-    assert!(host.dispatch_agent_settings_press(
-        switch_x,
-        experimental_switch_y(&host, switch_x),
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::ToggleExperimental));
 
     assert!(
         host.editor_state()
@@ -180,19 +125,12 @@ fn disabling_experimental_leaves_active_preview_running() {
         .editor_ui
         .agent_settings
         .experimental_features_enabled = true;
-    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::System;
+    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::General;
 
     assert!(host.enter_preview((800.0, 600.0)), "preview should enter");
     assert!(host.preview_active());
 
-    let (cx, _, cw) = agent_settings_content_metrics(&host);
-    let switch_x = cx + cw - 28.0;
-    assert!(host.dispatch_agent_settings_press(
-        switch_x,
-        experimental_switch_y(&host, switch_x),
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::ToggleExperimental));
 
     assert!(
         !host
@@ -215,19 +153,12 @@ fn disabling_experimental_clears_widget_property_focus() {
         .editor_ui
         .agent_settings
         .experimental_features_enabled = true;
-    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::System;
+    host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::General;
     // A widget field still holds focus when the gate flips off.
     host.editor_state_mut().ui.property_focus =
         Some(de_editor_core::PropertyFocus::WidgetPlaceholder);
 
-    let (cx, _, cw) = agent_settings_content_metrics(&host);
-    let switch_x = cx + cw - 28.0;
-    assert!(host.dispatch_agent_settings_press(
-        switch_x,
-        experimental_switch_y(&host, switch_x),
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::ToggleExperimental));
 
     assert!(
         host.editor_state().ui.property_focus.is_none(),
@@ -246,15 +177,7 @@ fn copying_mcp_client_config_records_feedback_time() {
         .mcp_server
         .running = true;
 
-    let rect = AgentSettingsPanel::for_editor(host.editor_state()).rect(VIEWPORT_W, VIEWPORT_H);
-    let copy = de_editor_ui::widgets::agent_settings_panel::mcp_copy_config_button(
-        rect,
-        &host.editor_state().editor_ui.agent_settings,
-        host.editor_state().editor_ui.effective_locale(),
-    );
-    let (x, y) = scroll_to_centre(&mut host, rect, copy);
-
-    assert!(host.dispatch_agent_settings_press(x, y, VIEWPORT_W, VIEWPORT_H));
+    assert!(press_hit(&mut host, AgentSettingsHit::CopyMcpClientConfig));
 
     assert_eq!(
         host.editor_state()

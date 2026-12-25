@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "फ़ेड",
         "fill.presetGlow" => "चमक",
         "settings.system.density" => "घनत्व",
-        "settings.system.densityDesc" => "कैनवास पर इनपुट बार, बाएँ पैनल और गुण पैनल का आकार।",
+        "settings.system.densityDesc" => "आरामदायक पिछले संस्करणों की बड़ी पंक्तियाँ रखता है।",
         "settings.system.densityCompact" => "सघन",
         "settings.system.densityComfortable" => "आरामदायक",
         "settings.system.pencilSmoothing" => "पेंसिल स्मूदिंग",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "आप क्या डिज़ाइन कर रहे हैं?",
         "tooltip.rail.moreTools" => "और टूल के लिए राइट-क्लिक करें",
         "tooltip.rail.commands" => "कमांड",
+        "settings.tab.general" => "सामान्य",
+        "settings.tab.shortcuts" => "शॉर्टकट",
+        "settings.system.appearanceSystem" => "सिस्टम",
+        "settings.general.interface" => "इंटरफ़ेस",
+        "settings.general.canvas" => "कैनवास",
+        "settings.general.agent" => "एजेंट",
+        "settings.general.application" => "ऐप्लिकेशन",
+        "settings.general.animations" => "ऐनिमेशन और प्रभाव",
+        "settings.general.wheelZooms" => "स्क्रॉल व्हील से ज़ूम",
+        "settings.general.wheelZoomsDesc" => "बंद: व्हील से पैन, {{key}} + व्हील से ज़ूम।",
+        "settings.general.invertZoom" => "ज़ूम की दिशा उलटें",
+        "settings.general.nudge" => "तीर कुंजी से खिसकाना",
+        "settings.general.nudgeDesc" => "Shift दबाए रखने पर दूसरा मान लागू होता है।",
+        "settings.general.agentCursor" => "एजेंट कर्सर",
+        "settings.general.agentCursorSize" => "एजेंट कर्सर का आकार",
+        "settings.general.agentCursorName" => "एजेंट का नाम दिखाएँ",
+        "settings.general.sizeSmall" => "छोटा",
+        "settings.general.sizeMedium" => "मध्यम",
+        "settings.general.sizeLarge" => "बड़ा",
+        "settings.images.testing" => "जाँच हो रही है…",
+        "settings.images.testPassed" => "काम कर रहा है",
+        "settings.images.testFailed" => "जाँच विफल",
+        "settings.mcp.sectionServer" => "सर्वर",
+        "settings.mcp.editorServer" => "Design Editor सर्वर",
+        "settings.mcp.sectionAgents" => "एजेंट जो यह कैनवास इस्तेमाल कर सकते हैं",
+        "settings.mcp.lastConnected" => "पिछला कनेक्शन",
+        "settings.mcp.sectionServers" => "सर्वर जो अंतर्निहित एजेंट इस्तेमाल कर सकता है",
+        "settings.mcp.editJson" => "JSON संपादित करें",
+        "settings.mcp.addServer" => "सर्वर जोड़ें",
+        "settings.mcp.noServers" => {
+            "अभी कोई सर्वर नहीं। जोड़ा गया सर्वर आपके चालू करने तक बंद रहता है।"
+        }
+        "settings.mcp.toolCount" => "{{count}} टूल",
+        "settings.mcp.connecting" => "कनेक्ट हो रहा है…",
+        "settings.mcp.notSetUp" => "सेट अप नहीं है",
+        "settings.mcp.customServer" => "अन्य सर्वर…",
+        "settings.mcp.json.hint" => {
+            "सहेजी गई कुंजियाँ और हेडर बिंदुओं में दिखते हैं। मान रखने के लिए बिंदु रहने दें।"
+        }
+        "settings.mcp.json.syntax" => "पंक्ति {{line}}, स्तंभ {{column}} पर JSON मान्य नहीं है।",
+        "settings.mcp.json.noServers" => "JSON में “mcpServers” ऑब्जेक्ट चाहिए।",
+        "settings.mcp.json.tooMany" => "अधिकतम {{count}} सर्वर।",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” को “command” या http(s) “url” चाहिए, मान टेक्स्ट में हों।"
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "“{{name}}” के {{key}} का कोई सहेजा मान नहीं है। इसे लिखें।"
+        }
+        "settings.mcp.fail.start" => "“{{command}}” शुरू नहीं हो सका",
+        "settings.mcp.fail.stopped" => "सर्वर बंद हो गया",
+        "settings.mcp.fail.timeout" => "सर्वर ने समय पर जवाब नहीं दिया",
+        "settings.mcp.fail.unreachable" => "पते तक नहीं पहुँच सके",
+        "settings.mcp.fail.refused" => "सर्वर ने कुंजी या हेडर अस्वीकार किया ({{status}})",
+        "settings.mcp.fail.protocol" => "सर्वर का जवाब मान्य MCP नहीं था",
+        "chat.permission.externalTool" => "क्या एजेंट को MCP सर्वर पर {{target}} चलाने दें?",
+        "settings.fonts.noneImported" => "अभी तक कोई फ़ॉन्ट आयात नहीं किया गया है।",
         _ => return None,
     })
 }

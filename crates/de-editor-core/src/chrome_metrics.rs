@@ -1,7 +1,7 @@
 //! Editor chrome sizes by density (#402): the one table the chrome reads
 //! its spacing, row heights, type sizes, radii and panel widths from.
 //!
-//! [`ChromeDensity`] is the user's choice (Settings > System); each surface
+//! [`ChromeDensity`] is the user's choice (Settings > General); each surface
 //! moves onto [`ChromeMetrics`] in its own phase of the redesign: so far the
 //! property panel's rows, the left panel and the composer. A size only one
 //! density will ever have (a 16 px glyph, a popover's own width) stays with

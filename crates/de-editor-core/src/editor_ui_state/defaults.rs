@@ -216,6 +216,7 @@ impl Default for EditorUiState {
             active_guides: Vec::new(),
             pencil_cursor_style: PencilCursorStyle::default(),
             pencil_smoothing: PencilSmoothing::default(),
+            prefs: Default::default(),
             chrome_density: Default::default(),
             custom_shader_bodies: Default::default(),
             browser_live: Default::default(),

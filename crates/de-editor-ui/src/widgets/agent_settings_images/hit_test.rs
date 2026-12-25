@@ -3,8 +3,21 @@
 //! all rect maths lives on the spine so paint and hit-test agree.
 
 use super::*;
+use crate::widgets::label_widths::LabelWidths;
+use de_editor_core::Locale;
 
-pub fn hit_test(content: Rect, settings: &AgentSettings, scrolled: Point2D) -> ImagesHit {
+/// "Add" where paint put it: its width is that of the label in `locale`.
+fn add_rect(content: Rect, settings: &AgentSettings, locale: Locale) -> Rect {
+    let label = de_i18n::translate(locale, "settings.images.add");
+    add_btn_rect(content, settings, label, &mut LabelWidths::cached())
+}
+
+pub fn hit_test(
+    content: Rect,
+    settings: &AgentSettings,
+    scrolled: Point2D,
+    locale: Locale,
+) -> ImagesHit {
     if (advanced_toggle_rect_for_ui(content)).contains(scrolled) {
         return ImagesHit::ToggleAdvanced;
     }
@@ -24,7 +37,7 @@ pub fn hit_test(content: Rect, settings: &AgentSettings, scrolled: Point2D) -> I
             return ImagesHit::TestSearch;
         }
     }
-    if (add_btn_rect_for_ui(content, settings)).contains(scrolled) {
+    if add_rect(content, settings, locale).contains(scrolled) {
         return ImagesHit::AddGenConfig;
     }
     for (index, profile) in settings.image_gen_profiles.iter().enumerate() {
@@ -74,14 +87,6 @@ pub fn hit_test(content: Rect, settings: &AgentSettings, scrolled: Point2D) -> I
     ImagesHit::None
 }
 
-pub fn search_test_button_hover_at(
-    content: Rect,
-    settings: &AgentSettings,
-    scrolled: Point2D,
-) -> bool {
-    search_test_button_hover_at_for_ui(content, settings, scrolled)
-}
-
 pub fn search_test_button_hover_at_for_ui(
     content: Rect,
     settings: &AgentSettings,
@@ -90,24 +95,13 @@ pub fn search_test_button_hover_at_for_ui(
     settings.images_advanced_open && (test_btn_rect_for_ui(content, settings)).contains(scrolled)
 }
 
-pub fn add_gen_button_hover_at(content: Rect, settings: &AgentSettings, scrolled: Point2D) -> bool {
-    add_gen_button_hover_at_for_ui(content, settings, scrolled)
-}
-
 pub fn add_gen_button_hover_at_for_ui(
     content: Rect,
     settings: &AgentSettings,
     scrolled: Point2D,
+    locale: Locale,
 ) -> bool {
-    (add_btn_rect_for_ui(content, settings)).contains(scrolled)
-}
-
-pub fn profile_test_button_hover_at(
-    content: Rect,
-    settings: &AgentSettings,
-    scrolled: Point2D,
-) -> Option<usize> {
-    profile_test_button_hover_at_for_ui(content, settings, scrolled)
+    add_rect(content, settings, locale).contains(scrolled)
 }
 
 pub fn profile_test_button_hover_at_for_ui(

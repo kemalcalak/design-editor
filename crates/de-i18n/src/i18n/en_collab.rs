@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fade",
         "fill.presetGlow" => "Glow",
         "settings.system.density" => "Density",
-        "settings.system.densityDesc" => "Size of the prompt bar over the canvas, the left panel and the properties panel.",
+        "settings.system.densityDesc" => "Comfortable keeps the larger rows of earlier versions.",
         "settings.system.densityCompact" => "Compact",
         "settings.system.densityComfortable" => "Comfortable",
         "settings.system.pencilSmoothing" => "Pencil smoothing",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "What are you designing?",
         "tooltip.rail.moreTools" => "right-click for more tools",
         "tooltip.rail.commands" => "Commands",
+        "settings.tab.general" => "General",
+        "settings.tab.shortcuts" => "Shortcuts",
+        "settings.system.appearanceSystem" => "System",
+        "settings.general.interface" => "Interface",
+        "settings.general.canvas" => "Canvas",
+        "settings.general.agent" => "Agent",
+        "settings.general.application" => "Application",
+        "settings.general.animations" => "Animations and effects",
+        "settings.general.wheelZooms" => "Zoom with the scroll wheel",
+        "settings.general.wheelZoomsDesc" => "Off: the wheel pans and {{key}} wheel zooms.",
+        "settings.general.invertZoom" => "Invert zoom direction",
+        "settings.general.nudge" => "Arrow key nudge",
+        "settings.general.nudgeDesc" => "The second value applies while Shift is held.",
+        "settings.general.agentCursor" => "Agent cursor",
+        "settings.general.agentCursorSize" => "Agent cursor size",
+        "settings.general.agentCursorName" => "Show the agent's name",
+        "settings.general.sizeSmall" => "Small",
+        "settings.general.sizeMedium" => "Medium",
+        "settings.general.sizeLarge" => "Large",
+        "settings.images.testing" => "Testing…",
+        "settings.images.testPassed" => "Works",
+        "settings.images.testFailed" => "Test failed",
+        "settings.mcp.sectionServer" => "Server",
+        "settings.mcp.editorServer" => "Design Editor server",
+        "settings.mcp.sectionAgents" => "Agents that can use this canvas",
+        "settings.mcp.lastConnected" => "Last connected",
+        "settings.mcp.sectionServers" => "Servers the built-in agent can use",
+        "settings.mcp.editJson" => "Edit JSON",
+        "settings.mcp.addServer" => "Add server",
+        "settings.mcp.noServers" => {
+            "No servers yet. A server you add stays off until you turn it on."
+        }
+        "settings.mcp.toolCount" => "{{count}} tools",
+        "settings.mcp.connecting" => "Connecting…",
+        "settings.mcp.notSetUp" => "Not set up",
+        "settings.mcp.customServer" => "Other server…",
+        "settings.mcp.json.hint" => {
+            "Saved keys and headers show as dots. Leave the dots to keep a value."
+        }
+        "settings.mcp.json.syntax" => "Not valid JSON at line {{line}}, column {{column}}.",
+        "settings.mcp.json.noServers" => "The JSON needs an “mcpServers” object.",
+        "settings.mcp.json.tooMany" => "At most {{count}} servers.",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” needs a “command” or an http(s) “url”, with text values."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "No saved value for {{key}} of “{{name}}”. Type it in."
+        }
+        "settings.mcp.fail.start" => "Could not start “{{command}}”",
+        "settings.mcp.fail.stopped" => "The server stopped",
+        "settings.mcp.fail.timeout" => "The server did not answer in time",
+        "settings.mcp.fail.unreachable" => "Could not reach the address",
+        "settings.mcp.fail.refused" => "The server refused the key or header ({{status}})",
+        "settings.mcp.fail.protocol" => "The server's answer was not valid MCP",
+        "chat.permission.externalTool" => "Let the agent run {{target}} on an MCP server?",
+        "settings.fonts.noneImported" => "No imported fonts yet.",
         _ => return None,
     })
 }

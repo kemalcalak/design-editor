@@ -207,3 +207,55 @@ fn desktop_shift_wheel_pans_sideways_and_modifier_zooms() {
         "Cmd/Ctrl+wheel up zooms in"
     );
 }
+
+fn zoom_after(app: &mut DesktopApp, notches: f32) -> f32 {
+    let before = app.host.editor_state().viewport.zoom;
+    app.on_mouse_wheel(MouseScrollDelta::LineDelta(0.0, notches));
+    app.host.editor_state().viewport.zoom / before
+}
+
+/// Settings ▸ General (#402): the wheel zooms the canvas, either way round.
+#[test]
+fn a_wheel_set_to_zoom_zooms_the_canvas_only() {
+    let mut app = app_over_canvas();
+    let prefs = |app: &mut DesktopApp, zooms, inverted| {
+        let prefs = &mut app.host.editor_state_mut().editor_ui.prefs;
+        prefs.wheel_zooms = zooms;
+        prefs.invert_wheel_zoom = inverted;
+    };
+    prefs(&mut app, true, false);
+    assert!(zoom_after(&mut app, 1.0) > 1.0);
+    prefs(&mut app, true, true);
+    assert!(zoom_after(&mut app, 1.0) < 1.0);
+    // Inverting alone turns the modifier's zoom round and leaves the pan.
+    prefs(&mut app, false, true);
+    assert_eq!(zoom_after(&mut app, 1.0), 1.0);
+    app.zoom_modifier = true;
+    assert!(zoom_after(&mut app, 1.0) < 1.0);
+    app.zoom_modifier = false;
+
+    prefs(&mut app, true, false);
+    app.shift_modifier = true;
+    assert_eq!(zoom_after(&mut app, 1.0), 1.0, "Shift still pans");
+    app.shift_modifier = false;
+    let trackpad = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 30.0));
+    let zoom = app.host.editor_state().viewport.zoom;
+    app.on_mouse_wheel(trackpad);
+    assert_eq!(
+        app.host.editor_state().viewport.zoom,
+        zoom,
+        "a trackpad pans"
+    );
+
+    // Over the layers, and under a dialog, the canvas stays as it is.
+    app.host.editor_state_mut().editor_ui.sidebar_open = true;
+    let layers = de_editor_ui::widgets::host_canvas_geometry::layer_panel_rect(
+        app.host.editor_state(),
+        VIEWPORT.1,
+    );
+    (app.cursor_x, app.cursor_y) = (layers.origin.x + 60.0, layers.origin.y + 60.0);
+    assert_eq!(zoom_after(&mut app, 1.0), 1.0);
+    (app.cursor_x, app.cursor_y) = (VIEWPORT.0 / 2.0, VIEWPORT.1 / 2.0);
+    app.host.editor_state_mut().editor_ui.agent_settings_open = true;
+    assert_eq!(zoom_after(&mut app, 1.0), 1.0);
+}

@@ -227,6 +227,7 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // model picker or Settings → Agents (`start_cli_probes_on_demand`).
         self.load_remembered_connections();
         crate::ui_prefs::load_ui_prefs().apply(self.host.editor_state_mut());
+        self.follow_system_theme();
 
         if let Some(window) = self.window.as_ref() {
             let size = window.inner_size();
@@ -616,6 +617,10 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
             self.request_redraw(true);
         }
         if self.reconcile_mcp_cli_integrations(mcp_cli_before) {
+            self.request_redraw(true);
+        }
+        // The system's own theme change arrives here as an event too.
+        if self.follow_system_theme() {
             self.request_redraw(true);
         }
         if let Some(before) = settings_before {

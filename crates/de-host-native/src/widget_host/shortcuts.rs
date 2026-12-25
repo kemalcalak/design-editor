@@ -548,6 +548,8 @@ impl WidgetHostNative {
             ) {
                 ui.close_font_picker();
             }
+            ui.close_mcp_servers_editor();
+            ui.agent_settings.close_page_menus();
             ui.agent_settings_open = false;
             ui.agent_settings_drag = None;
             ui.ime_preedit = None;
@@ -579,6 +581,8 @@ impl WidgetHostNative {
             ui.component_browser_hover = None;
             ui.layer_context_menu = None;
             ui.agent_settings_open = true;
+            ui.close_mcp_servers_editor();
+            ui.agent_settings.close_page_menus();
             ui.agent_settings.tab = tab;
             ui.agent_settings.scroll_y.offset = 0.0;
             ui.agent_settings_drag = None;

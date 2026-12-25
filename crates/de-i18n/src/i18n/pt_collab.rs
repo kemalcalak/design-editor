@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Esmaecer",
         "fill.presetGlow" => "Brilho",
         "settings.system.density" => "Densidade",
-        "settings.system.densityDesc" => "Tamanho da barra de texto sobre a tela, do painel esquerdo e do painel de propriedades.",
+        "settings.system.densityDesc" => "Confortável mantém as linhas maiores das versões anteriores.",
         "settings.system.densityCompact" => "Compacta",
         "settings.system.densityComfortable" => "Confortável",
         "settings.system.pencilSmoothing" => "Suavização do lápis",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "O que você vai criar?",
         "tooltip.rail.moreTools" => "clique com o botão direito para mais ferramentas",
         "tooltip.rail.commands" => "Comandos",
+        "settings.tab.general" => "Geral",
+        "settings.tab.shortcuts" => "Atalhos",
+        "settings.system.appearanceSystem" => "Sistema",
+        "settings.general.interface" => "Interface",
+        "settings.general.canvas" => "Tela",
+        "settings.general.agent" => "Agente",
+        "settings.general.application" => "Aplicativo",
+        "settings.general.animations" => "Animações e efeitos",
+        "settings.general.wheelZooms" => "Zoom com a roda do mouse",
+        "settings.general.wheelZoomsDesc" => "Desligado: a roda move e {{key}} + roda aplica zoom.",
+        "settings.general.invertZoom" => "Inverter direção do zoom",
+        "settings.general.nudge" => "Deslocamento com as setas",
+        "settings.general.nudgeDesc" => "O segundo valor vale com Shift pressionado.",
+        "settings.general.agentCursor" => "Cursor do agente",
+        "settings.general.agentCursorSize" => "Tamanho do cursor do agente",
+        "settings.general.agentCursorName" => "Mostrar o nome do agente",
+        "settings.general.sizeSmall" => "Pequeno",
+        "settings.general.sizeMedium" => "Médio",
+        "settings.general.sizeLarge" => "Grande",
+        "settings.images.testing" => "Testando…",
+        "settings.images.testPassed" => "Funciona",
+        "settings.images.testFailed" => "O teste falhou",
+        "settings.mcp.sectionServer" => "Servidor",
+        "settings.mcp.editorServer" => "Servidor do Design Editor",
+        "settings.mcp.sectionAgents" => "Agentes que podem usar esta tela",
+        "settings.mcp.lastConnected" => "Última conexão",
+        "settings.mcp.sectionServers" => "Servidores que o agente integrado pode usar",
+        "settings.mcp.editJson" => "Editar JSON",
+        "settings.mcp.addServer" => "Adicionar servidor",
+        "settings.mcp.noServers" => {
+            "Nenhum servidor ainda. Um servidor novo fica desligado até você ligá-lo."
+        }
+        "settings.mcp.toolCount" => "{{count}} ferramentas",
+        "settings.mcp.connecting" => "Conectando…",
+        "settings.mcp.notSetUp" => "Não configurado",
+        "settings.mcp.customServer" => "Outro servidor…",
+        "settings.mcp.json.hint" => {
+            "Chaves e cabeçalhos salvos aparecem como pontos. Deixe os pontos para manter o valor."
+        }
+        "settings.mcp.json.syntax" => "JSON inválido na linha {{line}}, coluna {{column}}.",
+        "settings.mcp.json.noServers" => "O JSON precisa de um objeto “mcpServers”.",
+        "settings.mcp.json.tooMany" => "No máximo {{count}} servidores.",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” precisa de “command” ou de uma “url” http(s), com valores de texto."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Não há valor salvo para {{key}} de “{{name}}”. Digite-o."
+        }
+        "settings.mcp.fail.start" => "Não foi possível iniciar “{{command}}”",
+        "settings.mcp.fail.stopped" => "O servidor parou",
+        "settings.mcp.fail.timeout" => "O servidor não respondeu a tempo",
+        "settings.mcp.fail.unreachable" => "Não foi possível acessar o endereço",
+        "settings.mcp.fail.refused" => "O servidor recusou a chave ou o cabeçalho ({{status}})",
+        "settings.mcp.fail.protocol" => "A resposta do servidor não é MCP válido",
+        "chat.permission.externalTool" => "Deixar o agente executar {{target}} em um servidor MCP?",
+        "settings.fonts.noneImported" => "Ainda não há fontes importadas.",
         _ => return None,
     })
 }

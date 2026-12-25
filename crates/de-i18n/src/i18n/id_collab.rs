@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Pudar",
         "fill.presetGlow" => "Pendar",
         "settings.system.density" => "Kepadatan",
-        "settings.system.densityDesc" => "Ukuran bilah prompt di atas kanvas, panel kiri, dan panel properti.",
+        "settings.system.densityDesc" => "Lapang mempertahankan baris lebih besar dari versi sebelumnya.",
         "settings.system.densityCompact" => "Ringkas",
         "settings.system.densityComfortable" => "Lapang",
         "settings.system.pencilSmoothing" => "Penghalusan pensil",
@@ -667,6 +667,64 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Apa yang Anda rancang?",
         "tooltip.rail.moreTools" => "klik kanan untuk alat lainnya",
         "tooltip.rail.commands" => "Perintah",
+        "settings.tab.general" => "Umum",
+        "settings.tab.shortcuts" => "Pintasan",
+        "settings.system.appearanceSystem" => "Sistem",
+        "settings.general.interface" => "Antarmuka",
+        "settings.general.canvas" => "Kanvas",
+        "settings.general.agent" => "Agen",
+        "settings.general.application" => "Aplikasi",
+        "settings.general.animations" => "Animasi dan efek",
+        "settings.general.wheelZooms" => "Zoom dengan roda gulir",
+        "settings.general.wheelZoomsDesc" => {
+            "Mati: roda menggeser dan {{key}} + roda melakukan zoom."
+        }
+        "settings.general.invertZoom" => "Balik arah zoom",
+        "settings.general.nudge" => "Geser dengan tombol panah",
+        "settings.general.nudgeDesc" => "Nilai kedua berlaku saat Shift ditahan.",
+        "settings.general.agentCursor" => "Kursor agen",
+        "settings.general.agentCursorSize" => "Ukuran kursor agen",
+        "settings.general.agentCursorName" => "Tampilkan nama agen",
+        "settings.general.sizeSmall" => "Kecil",
+        "settings.general.sizeMedium" => "Sedang",
+        "settings.general.sizeLarge" => "Besar",
+        "settings.images.testing" => "Menguji…",
+        "settings.images.testPassed" => "Berfungsi",
+        "settings.images.testFailed" => "Uji gagal",
+        "settings.mcp.sectionServer" => "Server",
+        "settings.mcp.editorServer" => "Server Design Editor",
+        "settings.mcp.sectionAgents" => "Agen yang dapat memakai kanvas ini",
+        "settings.mcp.lastConnected" => "Terakhir terhubung",
+        "settings.mcp.sectionServers" => "Server yang dapat dipakai agen bawaan",
+        "settings.mcp.editJson" => "Edit JSON",
+        "settings.mcp.addServer" => "Tambah server",
+        "settings.mcp.noServers" => {
+            "Belum ada server. Server yang ditambahkan tetap mati sampai Anda menyalakannya."
+        }
+        "settings.mcp.toolCount" => "{{count}} alat",
+        "settings.mcp.connecting" => "Menghubungkan…",
+        "settings.mcp.notSetUp" => "Belum disiapkan",
+        "settings.mcp.customServer" => "Server lain…",
+        "settings.mcp.json.hint" => {
+            "Kunci dan header tersimpan tampil sebagai titik. Biarkan titik untuk mempertahankan nilainya."
+        }
+        "settings.mcp.json.syntax" => "JSON tidak valid di baris {{line}}, kolom {{column}}.",
+        "settings.mcp.json.noServers" => "JSON memerlukan objek “mcpServers”.",
+        "settings.mcp.json.tooMany" => "Maksimal {{count}} server.",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” memerlukan “command” atau “url” http(s) dengan nilai teks."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Tidak ada nilai tersimpan untuk {{key}} dari “{{name}}”. Ketikkan."
+        }
+        "settings.mcp.fail.start" => "Tidak dapat menjalankan “{{command}}”",
+        "settings.mcp.fail.stopped" => "Server berhenti",
+        "settings.mcp.fail.timeout" => "Server tidak menjawab tepat waktu",
+        "settings.mcp.fail.unreachable" => "Alamat tidak dapat dijangkau",
+        "settings.mcp.fail.refused" => "Server menolak kunci atau header ({{status}})",
+        "settings.mcp.fail.protocol" => "Jawaban server bukan MCP yang valid",
+        "chat.permission.externalTool" => "Izinkan agen menjalankan {{target}} di server MCP?",
+        "settings.fonts.noneImported" => "Belum ada font yang diimpor.",
         _ => return None,
     })
 }

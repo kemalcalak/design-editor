@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Затухание",
         "fill.presetGlow" => "Свечение",
         "settings.system.density" => "Плотность",
-        "settings.system.densityDesc" => "Размер строки запроса на холсте, левой панели и панели свойств.",
+        "settings.system.densityDesc" => "«Просторная» сохраняет более высокие строки прежних версий.",
         "settings.system.densityCompact" => "Компактная",
         "settings.system.densityComfortable" => "Просторная",
         "settings.system.pencilSmoothing" => "Сглаживание карандаша",
@@ -667,6 +667,64 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Что вы проектируете?",
         "tooltip.rail.moreTools" => "правый клик — другие инструменты",
         "tooltip.rail.commands" => "Команды",
+        "settings.tab.general" => "Общие",
+        "settings.tab.shortcuts" => "Клавиши",
+        "settings.system.appearanceSystem" => "Системное",
+        "settings.general.interface" => "Интерфейс",
+        "settings.general.canvas" => "Холст",
+        "settings.general.agent" => "Агент",
+        "settings.general.application" => "Приложение",
+        "settings.general.animations" => "Анимация и эффекты",
+        "settings.general.wheelZooms" => "Масштаб колесом мыши",
+        "settings.general.wheelZoomsDesc" => {
+            "Выкл.: колесо двигает холст, {{key}} + колесо меняет масштаб."
+        }
+        "settings.general.invertZoom" => "Обратить направление масштаба",
+        "settings.general.nudge" => "Сдвиг стрелками",
+        "settings.general.nudgeDesc" => "Второе значение действует при нажатой Shift.",
+        "settings.general.agentCursor" => "Курсор агента",
+        "settings.general.agentCursorSize" => "Размер курсора агента",
+        "settings.general.agentCursorName" => "Показывать имя агента",
+        "settings.general.sizeSmall" => "Малый",
+        "settings.general.sizeMedium" => "Средний",
+        "settings.general.sizeLarge" => "Большой",
+        "settings.images.testing" => "Проверка…",
+        "settings.images.testPassed" => "Работает",
+        "settings.images.testFailed" => "Проверка не пройдена",
+        "settings.mcp.sectionServer" => "Сервер",
+        "settings.mcp.editorServer" => "Сервер Design Editor",
+        "settings.mcp.sectionAgents" => "Агенты с доступом к этому холсту",
+        "settings.mcp.lastConnected" => "Последнее подключение",
+        "settings.mcp.sectionServers" => "Серверы для встроенного агента",
+        "settings.mcp.editJson" => "Изменить JSON",
+        "settings.mcp.addServer" => "Добавить сервер",
+        "settings.mcp.noServers" => {
+            "Серверов пока нет. Добавленный сервер выключен, пока вы его не включите."
+        }
+        "settings.mcp.toolCount" => "Инструменты: {{count}}",
+        "settings.mcp.connecting" => "Подключение…",
+        "settings.mcp.notSetUp" => "Не настроен",
+        "settings.mcp.customServer" => "Другой сервер…",
+        "settings.mcp.json.hint" => {
+            "Сохранённые ключи и заголовки показаны точками. Оставьте точки, чтобы сохранить значение."
+        }
+        "settings.mcp.json.syntax" => "Ошибка JSON: строка {{line}}, столбец {{column}}.",
+        "settings.mcp.json.noServers" => "В JSON нужен объект «mcpServers».",
+        "settings.mcp.json.tooMany" => "Не более {{count}} серверов.",
+        "settings.mcp.json.entry" => {
+            "Для «{{name}}» нужен «command» или «url» http(s) с текстовыми значениями."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Для {{key}} сервера «{{name}}» нет сохранённого значения. Введите его."
+        }
+        "settings.mcp.fail.start" => "Не удалось запустить «{{command}}»",
+        "settings.mcp.fail.stopped" => "Сервер остановился",
+        "settings.mcp.fail.timeout" => "Сервер не ответил вовремя",
+        "settings.mcp.fail.unreachable" => "Адрес недоступен",
+        "settings.mcp.fail.refused" => "Сервер отклонил ключ или заголовок ({{status}})",
+        "settings.mcp.fail.protocol" => "Ответ сервера не соответствует MCP",
+        "chat.permission.externalTool" => "Разрешить агенту запустить {{target}} на сервере MCP?",
+        "settings.fonts.noneImported" => "Импортированных шрифтов пока нет.",
         _ => return None,
     })
 }

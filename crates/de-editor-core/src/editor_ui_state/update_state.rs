@@ -64,7 +64,7 @@ pub enum UpdateAction {
     Restart,
     /// Open the releases page in the browser.
     OpenReleases,
-    /// Ask the release API whether a newer build exists (the System tab's
+    /// Ask the release API whether a newer build exists (the General page's
     /// Check now button; the app menu's Check for Updates does the same).
     Check,
 }
@@ -132,7 +132,7 @@ impl UpdateModalState {
 }
 
 impl super::EditorUiState {
-    /// The release the System tab's Update button acts on: the job in
+    /// The release the General page's Update button acts on: the job in
     /// progress, else the probe's newer release. `None` hides the button.
     pub fn update_button_version(&self) -> Option<&str> {
         if let Some(modal) = &self.update_modal {
@@ -144,7 +144,7 @@ impl super::EditorUiState {
         }
     }
 
-    /// Whether the System tab's button restarts into a staged update
+    /// Whether the General page's button restarts into a staged update
     /// rather than starting a download.
     pub fn update_staged(&self) -> bool {
         self.update_modal
@@ -152,7 +152,7 @@ impl super::EditorUiState {
             .is_some_and(|m| m.phase == UpdatePhase::ReadyToRestart)
     }
 
-    /// Whether the System tab offers Check now: no newer release is known
+    /// Whether the General page offers Check now: no newer release is known
     /// and no check is running. Hidden while the Update / Restart button
     /// holds the slot.
     pub fn can_check_for_update(&self) -> bool {

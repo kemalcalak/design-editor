@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Verblassen",
         "fill.presetGlow" => "Leuchten",
         "settings.system.density" => "Dichte",
-        "settings.system.densityDesc" => "Größe der Eingabeleiste auf der Leinwand, des linken Panels und des Eigenschaften-Panels.",
+        "settings.system.densityDesc" => "Komfortabel behält die größeren Zeilen früherer Versionen.",
         "settings.system.densityCompact" => "Kompakt",
         "settings.system.densityComfortable" => "Komfortabel",
         "settings.system.pencilSmoothing" => "Bleistift-Glättung",
@@ -667,6 +667,66 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Was möchtest du gestalten?",
         "tooltip.rail.moreTools" => "Rechtsklick für weitere Werkzeuge",
         "tooltip.rail.commands" => "Befehle",
+        "settings.tab.general" => "Allgemein",
+        "settings.tab.shortcuts" => "Tastenkürzel",
+        "settings.system.appearanceSystem" => "System",
+        "settings.general.interface" => "Oberfläche",
+        "settings.general.canvas" => "Leinwand",
+        "settings.general.agent" => "Agent",
+        "settings.general.application" => "Anwendung",
+        "settings.general.animations" => "Animationen und Effekte",
+        "settings.general.wheelZooms" => "Mit dem Mausrad zoomen",
+        "settings.general.wheelZoomsDesc" => "Aus: Das Rad verschiebt, {{key}} + Rad zoomt.",
+        "settings.general.invertZoom" => "Zoomrichtung umkehren",
+        "settings.general.nudge" => "Schrittweite der Pfeiltasten",
+        "settings.general.nudgeDesc" => "Der zweite Wert gilt bei gedrückter Umschalttaste.",
+        "settings.general.agentCursor" => "Cursor des Agenten",
+        "settings.general.agentCursorSize" => "Größe des Agenten-Cursors",
+        "settings.general.agentCursorName" => "Namen des Agenten anzeigen",
+        "settings.general.sizeSmall" => "Klein",
+        "settings.general.sizeMedium" => "Mittel",
+        "settings.general.sizeLarge" => "Groß",
+        "settings.images.testing" => "Wird getestet…",
+        "settings.images.testPassed" => "Funktioniert",
+        "settings.images.testFailed" => "Test fehlgeschlagen",
+        "settings.mcp.sectionServer" => "Server",
+        "settings.mcp.editorServer" => "Design Editor-Server",
+        "settings.mcp.sectionAgents" => "Agenten, die diese Leinwand nutzen können",
+        "settings.mcp.lastConnected" => "Zuletzt verbunden",
+        "settings.mcp.sectionServers" => "Server für den integrierten Agenten",
+        "settings.mcp.editJson" => "JSON bearbeiten",
+        "settings.mcp.addServer" => "Server hinzufügen",
+        "settings.mcp.noServers" => {
+            "Noch keine Server. Neue Server bleiben aus, bis Sie sie einschalten."
+        }
+        "settings.mcp.toolCount" => "{{count}} Tools",
+        "settings.mcp.connecting" => "Verbindet…",
+        "settings.mcp.notSetUp" => "Nicht eingerichtet",
+        "settings.mcp.customServer" => "Anderer Server…",
+        "settings.mcp.json.hint" => {
+            "Gespeicherte Schlüssel und Header erscheinen als Punkte. Punkte stehen lassen behält den Wert."
+        }
+        "settings.mcp.json.syntax" => "Ungültiges JSON in Zeile {{line}}, Spalte {{column}}.",
+        "settings.mcp.json.noServers" => "Das JSON braucht ein Objekt „mcpServers“.",
+        "settings.mcp.json.tooMany" => "Höchstens {{count}} Server.",
+        "settings.mcp.json.entry" => {
+            "„{{name}}“ braucht „command“ oder eine http(s)-„url“ mit Textwerten."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Kein gespeicherter Wert für {{key}} von „{{name}}“. Bitte eingeben."
+        }
+        "settings.mcp.fail.start" => "„{{command}}“ konnte nicht gestartet werden",
+        "settings.mcp.fail.stopped" => "Der Server wurde beendet",
+        "settings.mcp.fail.timeout" => "Der Server hat nicht rechtzeitig geantwortet",
+        "settings.mcp.fail.unreachable" => "Adresse nicht erreichbar",
+        "settings.mcp.fail.refused" => {
+            "Der Server hat Schlüssel oder Header abgelehnt ({{status}})"
+        }
+        "settings.mcp.fail.protocol" => "Die Antwort des Servers war kein gültiges MCP",
+        "chat.permission.externalTool" => {
+            "Darf der Agent {{target}} auf einem MCP-Server ausführen?"
+        }
+        "settings.fonts.noneImported" => "Noch keine importierten Schriften.",
         _ => return None,
     })
 }

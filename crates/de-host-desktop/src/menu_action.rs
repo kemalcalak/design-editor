@@ -287,7 +287,7 @@ impl DesktopApp {
                 // startup probe may already be running, so reveal that same
                 // worker instead of stacking another request.
                 self.host.apply_open_agent_settings_tab(
-                    de_editor_core::agent_settings::AgentSettingsTab::System,
+                    de_editor_core::agent_settings::AgentSettingsTab::General,
                 );
                 self.host.editor_state_mut().editor_ui.update_status =
                     de_editor_core::UpdateStatus::Checking;

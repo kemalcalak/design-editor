@@ -1,4 +1,4 @@
-//! The System tab's Memory row (#456): the undo history, the editor's
+//! The General page's Memory row (#456): the undo history, the editor's
 //! caches and the process memory in use, from the reading the desktop
 //! publishes on a timer (`de_editor_core::memory_reading`).
 //!
@@ -42,7 +42,7 @@ pub(super) fn paint_memory_row(cx: &mut PaintCx<'_>, theme: &Theme, ui: &EditorU
             row,
             t_settings(ui, "settings.system.memory"),
             line,
-            16.0,
+            0.0,
         );
     });
 }

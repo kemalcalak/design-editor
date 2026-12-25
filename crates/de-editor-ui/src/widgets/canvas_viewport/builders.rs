@@ -50,7 +50,9 @@ impl<'a> CanvasViewport<'a> {
                 .as_ref()
                 .map(|id| id.as_str().to_string()),
             starter_ghost: state.editor_ui.starter_ghost,
-            pencil_cursor_style: state.editor_ui.pencil_cursor_style,
+            agent_cursor: crate::widgets::canvas_agent_cursor::AgentCursorLook::of(
+                &state.editor_ui,
+            ),
             pen_cursor_doc: state.ui.pen_cursor_doc.map(|p| Point2D::new(p.x, p.y)),
             pen_dragging_handle: state.ui.pen_dragging_handle,
             pencil_stroke: state
@@ -144,7 +146,7 @@ impl<'a> CanvasViewport<'a> {
             tool: de_editor_core::Tool::Select,
             pen_in_progress: None,
             starter_ghost: None,
-            pencil_cursor_style: Default::default(),
+            agent_cursor: Default::default(),
             pen_cursor_doc: None,
             pen_dragging_handle: false,
             pencil_stroke: Vec::new(),

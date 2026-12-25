@@ -11,45 +11,47 @@ use crate::widgets::home_surface::MONO;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_input_backend::BaselineAdjustingBackend;
-use crate::widgets::text_metrics::measure_in_family_weighted;
+use crate::widgets::text_metrics::{fit_in_family, measure_in_family_weighted};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 
-pub(crate) const TITLE_FONT: f32 = 17.0;
-pub(crate) const SUBTITLE_FONT: f32 = 12.5;
-pub(crate) const LABEL_FONT: f32 = 12.5;
-pub(crate) const VALUE_FONT: f32 = 13.0;
+pub(crate) const TITLE_FONT: f32 = 14.0;
+pub(crate) const SUBTITLE_FONT: f32 = 12.0;
+pub(crate) const LABEL_FONT: f32 = 12.0;
+pub(crate) const VALUE_FONT: f32 = 12.0;
 /// Title block: title over one muted line.
-pub(crate) const HEADER_H: f32 = 60.0;
+pub(crate) const HEADER_H: f32 = 48.0;
 /// Baselines of the title and its muted line, from the block's top.
-const TITLE_BASELINE: f32 = 20.0;
-const SUBTITLE_BASELINE: f32 = 42.0;
+const TITLE_BASELINE: f32 = 16.0;
+const SUBTITLE_BASELINE: f32 = 35.0;
 /// A field label's band above its input.
 pub(crate) const LABEL_H: f32 = 24.0;
-pub(crate) const INPUT_H: f32 = 36.0;
-pub(crate) const INPUT_PAD_X: f32 = 12.0;
+pub(crate) const INPUT_H: f32 = 30.0;
+pub(crate) const INPUT_PAD_X: f32 = 10.0;
 /// Vertical space between two fields.
-pub(crate) const FIELD_GAP: f32 = 16.0;
-pub(crate) const BUTTON_H: f32 = 34.0;
-pub(crate) const CHECK_ROW_H: f32 = 30.0;
+pub(crate) const FIELD_GAP: f32 = 12.0;
+pub(crate) const BUTTON_H: f32 = 28.0;
+pub(crate) const CHECK_ROW_H: f32 = 28.0;
 pub(crate) const CHECK_BOX_PAD: f32 = 4.0;
 /// Rows a checklist shows before it scrolls.
 pub(crate) const CHECK_MAX_ROWS: usize = 8;
 const CHECK_SIZE: f32 = 16.0;
 /// Segmented control: label size, room around each label, track inset.
-const SEGMENT_FONT: f32 = 12.5;
+const SEGMENT_FONT: f32 = 12.0;
 const SEGMENT_PAD_X: f32 = 18.0;
+/// The least room a cut label keeps on each side.
+const SEGMENT_MIN_PAD_X: f32 = 4.0;
 const SEGMENT_TRACK_PAD: f32 = 4.0;
 /// Footer button: padding the width estimate adds per side, the smaller
 /// padding the painted label is fitted within, and an icon's slot.
-const BUTTON_PAD_X: f32 = 16.0;
+const BUTTON_PAD_X: f32 = 14.0;
 const BUTTON_FIT_PAD_X: f32 = 10.0;
-const ICON_SLOT: f32 = 22.0;
+const ICON_SLOT: f32 = 20.0;
 /// Gap between the title block and the first field, and between the last
 /// field and the footer row.
 pub(crate) const BODY_TOP_GAP: f32 = 8.0;
-pub(crate) const FOOTER_GAP: f32 = 28.0;
-const RADIUS: f32 = 8.0;
+pub(crate) const FOOTER_GAP: f32 = 20.0;
+const RADIUS: f32 = 7.0;
 
 /// One run of text at a baseline.
 #[allow(clippy::too_many_arguments)]
@@ -156,13 +158,7 @@ pub(crate) fn paint_label(cx: &mut PaintCx<'_>, theme: &Theme, label: &str, inpu
 
 /// An input box; focused boxes take the primary ring.
 pub(crate) fn paint_input_box(cx: &mut PaintCx<'_>, theme: &Theme, input: Rect, focused: bool) {
-    cx.backend.fill_round_rect(input, RADIUS, theme.background);
-    cx.backend.stroke_round_rect(
-        input,
-        RADIUS,
-        if focused { theme.primary } else { theme.border },
-        1.0,
-    );
+    crate::widgets::agent_settings_controls::paint_field(cx, theme, input, focused);
 }
 
 /// The static value of an unfocused input, ellipsized to the box.
@@ -183,14 +179,15 @@ pub(crate) fn paint_input_value(
         (value, theme.foreground)
     };
     let budget = (input.size.x - INPUT_PAD_X * 2.0 - trailing).max(0.0);
-    let fitted = fit_text(cx, shown, budget, VALUE_FONT);
+    let family = if mono { MONO } else { SETTINGS_FONT_FAMILY };
+    let fitted = fit_in_family(cx.backend, shown, budget, VALUE_FONT, family);
     text(
         cx,
         &fitted,
         VALUE_FONT,
         color,
         400,
-        if mono { MONO } else { SETTINGS_FONT_FAMILY },
+        family,
         input.origin.x + INPUT_PAD_X,
         centred_baseline(input, VALUE_FONT),
     );
@@ -204,8 +201,21 @@ pub(crate) fn paint_segmented(
     labels: &[&str],
     active: Option<usize>,
 ) {
+    // A narrow pane gives a cell less than its label wants: cut the label
+    // there, or it paints over its neighbour.
+    let cell = (rect.size.x - SEGMENT_TRACK_PAD * 2.0) / labels.len().max(1) as f32;
+    let fitted: Vec<String> = labels
+        .iter()
+        .map(|label| {
+            let room = (cell - SEGMENT_MIN_PAD_X * 2.0).max(0.0);
+            fit_in_family(cx.backend, label, room, SEGMENT_FONT, SEGMENT_FAMILY)
+        })
+        .collect();
+    let labels: Vec<&str> = fitted.iter().map(String::as_str).collect();
+    // The track under the cells: in Light the chosen white one needs it.
+    cx.backend.fill_round_rect(rect, RADIUS, theme.muted);
     jian_widgets::components::toggle_group::ToggleGroup {
-        options: labels,
+        options: &labels,
         icons: None,
         active: active.unwrap_or(usize::MAX),
         hover: None,
@@ -231,7 +241,7 @@ pub(crate) fn paint_segmented(
 /// primary-filled button: a choice between formats, not an action.
 fn segment_tokens(theme: &Theme) -> jian_widgets::Tokens {
     let mut tokens = tokens_from_theme(theme);
-    tokens.primary = theme.muted;
+    tokens.primary = crate::widgets::agent_settings_controls::segment_fill(theme);
     tokens.primary_foreground = theme.foreground;
     tokens
 }
@@ -308,7 +318,7 @@ pub(crate) struct CheckRow<'a> {
     pub(crate) checked: bool,
 }
 
-/// A bordered list of mono model ids with checkboxes.
+/// An outlined list of mono model ids with checkboxes.
 pub(crate) fn paint_checklist(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -317,7 +327,6 @@ pub(crate) fn paint_checklist(
     scroll: f32,
     hover: Option<usize>,
 ) {
-    cx.backend.fill_round_rect(boxed, RADIUS, theme.background);
     cx.backend
         .stroke_round_rect(boxed, RADIUS, theme.border, 1.0);
     cx.backend.save();
@@ -381,11 +390,11 @@ pub(crate) fn paint_checklist(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ButtonKind {
     Primary,
-    Outline,
+    Secondary,
 }
 
 /// Weight a footer button's label is painted (and measured) at.
-const BUTTON_LABEL_WEIGHT: u16 = 500;
+const BUTTON_LABEL_WEIGHT: u16 = 600;
 
 /// A footer button's width: its label as [`paint_button`] draws it, the
 /// padding and the icon slot (#440).
@@ -409,10 +418,8 @@ pub(crate) fn paint_button(
             cx.backend.fill_round_rect(rect, RADIUS, theme.primary);
             theme.primary_foreground
         }
-        ButtonKind::Outline => {
-            cx.backend.fill_round_rect(rect, RADIUS, theme.card);
-            cx.backend
-                .stroke_round_rect(rect, RADIUS, theme.border, 1.0);
+        ButtonKind::Secondary => {
+            cx.backend.fill_round_rect(rect, RADIUS, theme.muted);
             theme.foreground
         }
     };
@@ -438,8 +445,8 @@ pub(crate) fn paint_button(
         draw_icon(
             cx.backend,
             icon,
-            Point2D::new(x, rect.origin.y + (rect.size.y - 15.0) / 2.0),
-            15.0,
+            Point2D::new(x, rect.origin.y + (rect.size.y - 14.0) / 2.0),
+            14.0,
             ink,
             1.7,
         );
@@ -465,17 +472,15 @@ pub(crate) fn paint_icon_button(
     icon: Icon,
     color: Color,
 ) {
-    cx.backend.fill_round_rect(rect, RADIUS, theme.card);
-    cx.backend
-        .stroke_round_rect(rect, RADIUS, theme.border, 1.0);
+    cx.backend.fill_round_rect(rect, RADIUS, theme.muted);
     draw_icon(
         cx.backend,
         icon,
         Point2D::new(
-            rect.origin.x + (rect.size.x - 15.0) / 2.0,
-            rect.origin.y + (rect.size.y - 15.0) / 2.0,
+            rect.origin.x + (rect.size.x - 14.0) / 2.0,
+            rect.origin.y + (rect.size.y - 14.0) / 2.0,
         ),
-        15.0,
+        14.0,
         color,
         1.7,
     );
@@ -493,7 +498,7 @@ pub(crate) fn paint_status(
     label: &str,
     max_w: f32,
 ) {
-    let glyph = 15.0;
+    let glyph = 14.0;
     draw_icon(
         cx.backend,
         icon,
@@ -538,5 +543,19 @@ mod tests {
             checklist_row_at(boxed, 10, 0.0, Point2D::new(40.0, -5.0)),
             None
         );
+    }
+
+    /// Two labels wider than their cells used to run over each other.
+    #[test]
+    fn a_segment_too_narrow_for_its_label_cuts_it() {
+        let mut backend = crate::widgets::test_family_gap_backend::FamilyGapBackend::default();
+        let mut cx = PaintCx {
+            backend: &mut backend,
+        };
+        let rect = Rect::xywh(0.0, 0.0, 112.0, 30.0);
+        let labels = ["OpenAI-compatible", "Anthropic"];
+        paint_segmented(&mut cx, &Theme::light(), rect, &labels, Some(0));
+        let first = &backend.runs[0].text;
+        assert!(first.ends_with('…'), "{first}");
     }
 }

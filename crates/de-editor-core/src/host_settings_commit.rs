@@ -62,6 +62,9 @@ pub fn commit_settings_focus(
                 state.editor_ui.agent_settings.mcp_server.port = port.max(1024);
             }
         }
+        SettingsFocus::Nudge { large } => {
+            state.editor_ui.prefs.set_nudge_text(large, trimmed);
+        }
         SettingsFocus::ImageSearch(field) => {
             commit_image_search(&mut state.editor_ui, scope, field, trimmed);
         }

@@ -28,6 +28,9 @@ use crate::state::EditorState;
 
 /// Lines the editor shows at once; the widget sizes its text area by it.
 pub const VISIBLE_LINES: usize = 18;
+/// Lines shown over Settings: the smallest window holds them with the
+/// buttons under them.
+pub const SETTINGS_VISIBLE_LINES: usize = 14;
 
 /// What Tab inserts.
 const INDENT: &str = "    ";
@@ -50,6 +53,9 @@ pub enum SourceTarget {
     Shader(ShaderTarget),
     /// A script node's JavaScript (#19). Never sent to the SkSL check.
     Script,
+    /// The agent's MCP servers as JSON (#402): app settings, not part of the
+    /// document, edited over the Settings window.
+    McpServers,
 }
 
 /// The open source editor.
@@ -68,6 +74,14 @@ pub struct ShaderSourceEditor {
 }
 
 impl ShaderSourceEditor {
+    /// How many lines its code area shows.
+    pub fn visible_lines(&self) -> usize {
+        match self.target {
+            SourceTarget::McpServers => SETTINGS_VISIBLE_LINES,
+            _ => VISIBLE_LINES,
+        }
+    }
+
     /// `(line, column)` of the caret; the column counts chars.
     pub fn caret_line_col(&self) -> (usize, usize) {
         line_col(self.input.text(), self.input.caret())
@@ -78,8 +92,8 @@ impl ShaderSourceEditor {
         let (line, _) = self.caret_line_col();
         if line < self.scroll_line {
             self.scroll_line = line;
-        } else if line >= self.scroll_line + VISIBLE_LINES {
-            self.scroll_line = line + 1 - VISIBLE_LINES;
+        } else if line >= self.scroll_line + self.visible_lines() {
+            self.scroll_line = line + 1 - self.visible_lines();
         }
     }
 
@@ -89,7 +103,7 @@ impl ShaderSourceEditor {
 
     /// Scroll by `lines` (negative = up), clamped to the text.
     pub fn scroll_by(&mut self, lines: i32) -> bool {
-        let max = self.line_count().saturating_sub(VISIBLE_LINES);
+        let max = self.line_count().saturating_sub(self.visible_lines());
         let next = (self.scroll_line as i64 + i64::from(lines)).clamp(0, max as i64) as usize;
         let changed = next != self.scroll_line;
         self.scroll_line = next;
@@ -160,6 +174,10 @@ impl EditorState {
         true
     }
 
+    pub(crate) fn open_mcp_servers_editor(&mut self, text: String) {
+        self.open_source_editor(SourceTarget::McpServers, text);
+    }
+
     fn open_source_editor(&mut self, target: SourceTarget, text: String) {
         let mut input = TextInputState::with_text(text);
         input.set_caret(0, 0);
@@ -193,6 +211,7 @@ impl EditorState {
                 sksl: text,
             }),
             SourceTarget::Script => self.set_script_source(node_id, &text),
+            SourceTarget::McpServers => self.apply_agent_mcp_json(&text),
         }
     }
 
@@ -212,6 +231,8 @@ impl EditorState {
                 }
                 _ => None,
             },
+            // Only the panel of a node asks.
+            SourceTarget::McpServers => None,
         };
         stored != Some(editor.input.text())
     }

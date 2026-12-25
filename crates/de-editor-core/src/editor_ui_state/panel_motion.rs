@@ -50,6 +50,10 @@ impl EditorUiState {
         let from = self.panel_reveal();
         self.sidebar_open = !self.sidebar_open;
         self.left_panel_preferred_open = self.sidebar_open;
+        if !self.prefs.animations {
+            self.panel_motion = None;
+            return;
+        }
         let to = if self.sidebar_open { 1.0 } else { 0.0 };
         self.panel_motion = Some(PanelMotion {
             started_at_ms: now_ms,

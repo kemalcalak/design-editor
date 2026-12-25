@@ -431,7 +431,14 @@ pub(crate) fn apply_entry_hit(
         | AgentSettingsHit::ToggleConfirmAgentActions
         | AgentSettingsHit::SelectThemeMode(_)
         | AgentSettingsHit::ToggleExperimental
-        | AgentSettingsHit::FocusMcpPort => {
+        | AgentSettingsHit::FocusMcpPort
+        | AgentSettingsHit::AgentMcp(_)
+        | AgentSettingsHit::ToggleLanguageMenu
+        | AgentSettingsHit::SelectLanguage(_)
+        | AgentSettingsHit::ToggleEditorPref(_)
+        | AgentSettingsHit::FocusNudge { .. }
+        | AgentSettingsHit::SelectAgentCursorSize(_)
+        | AgentSettingsHit::MenuInside => {
             debug_assert!(false, "handled by apply_agent_settings_hit");
             SettingsPressOutcome::handled()
         }

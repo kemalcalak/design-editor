@@ -674,11 +674,11 @@ pub struct EditorUiState {
     /// never part of the undo snapshot.
     pub active_guides: Vec<crate::align_guides::AlignmentGuide>,
     /// Which pencil-cursor silhouette the generation overlay draws.
-    /// User-selectable in Settings > System; persisted across launches.
     pub pencil_cursor_style: PencilCursorStyle,
-    /// Pencil-tool curve-fit tolerance (Settings > System, #88), persisted.
+    /// Pencil-tool curve-fit tolerance (Settings > General, #88), persisted.
     pub pencil_smoothing: PencilSmoothing,
-    /// Chrome density (Settings > System, #402), persisted across launches.
+    pub prefs: crate::editor_prefs::EditorPrefs,
+    /// Chrome density (Settings > General, #402), persisted across launches.
     pub chrome_density: crate::chrome_metrics::ChromeDensity,
     /// The custom (non-preset) shader program a preset pick replaced, per
     /// node id, so the preset row's "Custom" cell can bring it back (#141).
@@ -709,7 +709,7 @@ pub struct EditorUiState {
     /// desktop host runs, painted over everything. `None` when no update
     /// is in progress. Transient.
     pub update_modal: Option<UpdateModalState>,
-    /// Update work queued by the modal or the System tab for the desktop
+    /// Update work queued by the modal or the General page for the desktop
     /// host to drain.
     pub pending_update_action: Option<UpdateAction>,
     /// "What's new" window (#251), opened once after an update. Transient.

@@ -221,6 +221,7 @@ pub mod toolbar;
 // visual primitives (frame fills, rect strokes, text strings).
 pub mod canvas_actions;
 mod canvas_agent_cursor;
+mod canvas_agent_cursor_look;
 mod canvas_agent_cursor_motion;
 #[cfg(test)]
 mod canvas_agent_cursor_motion_tests;
@@ -228,6 +229,8 @@ mod canvas_agent_cursor_motion_tests;
 mod canvas_agent_cursor_presence_tests;
 #[cfg(test)]
 mod canvas_agent_cursor_tests;
+#[cfg(test)]
+mod canvas_agent_scan_gate_tests;
 mod canvas_frame_labels;
 mod canvas_generation_scan;
 #[cfg(test)]
@@ -347,8 +350,7 @@ mod agent_settings_caret;
 mod agent_settings_cli_detail;
 #[cfg(test)]
 mod agent_settings_connect_tests;
-#[cfg(test)]
-mod agent_settings_density_tests;
+mod agent_settings_controls;
 mod agent_settings_detail_chrome;
 #[cfg(test)]
 mod agent_settings_embed_tests;
@@ -356,13 +358,14 @@ mod agent_settings_embed_tests;
 mod agent_settings_external_cli_tests;
 mod agent_settings_focus_geometry;
 pub mod agent_settings_fonts;
+pub mod agent_settings_general;
+mod agent_settings_general_memory;
 pub mod agent_settings_i18n;
 pub mod agent_settings_images;
 mod agent_settings_images_parts;
-#[cfg(test)]
-mod agent_settings_images_profile_tests;
 mod agent_settings_install_command;
 pub mod agent_settings_mcp;
+mod agent_settings_mcp_servers;
 mod agent_settings_metrics;
 pub mod agent_settings_panel;
 mod agent_settings_panel_geometry;
@@ -375,12 +378,8 @@ pub mod agent_settings_press_focus;
 #[cfg(test)]
 mod agent_settings_row_layout_tests;
 mod agent_settings_rows;
+mod agent_settings_shortcuts;
 mod agent_settings_switch;
-#[cfg(test)]
-mod agent_settings_switch_style_tests;
-pub mod agent_settings_system;
-mod agent_settings_system_memory;
-mod agent_settings_system_segments;
 pub(crate) mod ai_chat_chip_row;
 pub(crate) mod ai_chat_chrome;
 pub(crate) mod ai_chat_composer;

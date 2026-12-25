@@ -90,25 +90,6 @@ fn tab_renders_missing_rows_and_empty_copy() {
 }
 
 #[test]
-fn desktop_font_geometry_keeps_legacy_density() {
-    let mut state = state_with_missing(&["Katibeh"]);
-    state.editor_ui.imported_font_families = Arc::new(vec!["Imported".into()]);
-    let content = content_rect(492.0);
-    let missing = missing_row_rect(content, 0);
-    assert_eq!(missing.size.y, 72.0);
-    assert_eq!(
-        settings_row_button_rect(missing, &state.editor_ui).size.y,
-        28.0
-    );
-    assert_eq!(imported_row_rect(content, &state.editor_ui, 0).size.y, 44.0);
-    assert_eq!(
-        imported_remove_rect(content, &state.editor_ui, 0).size.y,
-        28.0
-    );
-    assert_eq!(content_height(&state.editor_ui), 252.0);
-}
-
-#[test]
 fn downloaded_families_get_their_own_section_and_remove_button() {
     let mut state = state_with_missing(&["Katibeh"]);
     state.editor_ui.imported_font_families =
@@ -160,7 +141,7 @@ fn settings_rows_offer_download_when_the_host_can_download() {
     let row = missing_row_rect(content, 0);
     let hits = |ui: &EditorUiState| {
         (0..row.size.x as i32)
-            .map(|dx| Point2D::new(row.origin.x + dx as f32, row.origin.y + 36.0))
+            .map(|dx| Point2D::new(row.origin.x + dx as f32, row.origin.y + row.size.y / 2.0))
             .any(|point| hit_test(panel, content, ui, point, 0.0) == FontsHit::Download(0))
     };
     assert!(!hits(&state.editor_ui));

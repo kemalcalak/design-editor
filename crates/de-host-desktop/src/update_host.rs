@@ -1,5 +1,5 @@
 //! Runner arm of the in-app update (#111): run the actions the update
-//! modal and the System tab queue, and drain the job's progress into
+//! modal and the General page queue, and drain the job's progress into
 //! `editor_ui.update_modal`.
 
 use de_editor_core::{UpdateAction, UpdateFailure, UpdatePhase};

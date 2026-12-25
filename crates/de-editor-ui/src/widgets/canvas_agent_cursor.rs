@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 
+pub(crate) use super::canvas_agent_cursor_look::AgentCursorLook;
 use super::canvas_agent_cursor_motion::{cursor_kinematics, parked_cursor_position, Waypoint};
 use crate::layout_scene::SceneNode;
 use crate::widgets::text_metrics;
@@ -562,10 +563,11 @@ pub(crate) fn paint_agent_cursors(
     zoom: f32,
     now_ms: u64,
     indicators: &AgentIndicators,
-    style: de_editor_core::PencilCursorStyle,
+    look: AgentCursorLook,
     canvas: Rect,
 ) {
-    let silhouette = silhouette_for(style);
+    let silhouette = silhouette_for(look.style);
+    let scale = look.size.scale();
     let viewport_center = Point2D::new(
         canvas.origin.x + canvas.size.x / 2.0,
         canvas.origin.y + canvas.size.y / 2.0,
@@ -579,12 +581,13 @@ pub(crate) fn paint_agent_cursors(
         Some(viewport_center),
     ) {
         // A cursor in view keeps the 60 fps cadence (#17); the sprite
-        // reaches about 40 px from its tip.
-        let reach = Rect::xywh(sprite.pos.x - 40.0, sprite.pos.y - 40.0, 80.0, 80.0);
+        // reaches about 40 px from its tip at the medium size.
+        let far = 40.0 * scale.max(1.0);
+        let reach = Rect::xywh(sprite.pos.x - far, sprite.pos.y - far, 2.0 * far, 2.0 * far);
         if sprite.alpha > 0.0 && super::canvas_generation_visibility::on_screen(reach, canvas) {
             super::canvas_generation_visibility::mark_animating();
         }
-        paint_sprite(cx, &sprite, now_ms, &silhouette);
+        paint_sprite(cx, &sprite, now_ms, &silhouette, look);
     }
 }
 
@@ -596,7 +599,7 @@ use silhouette_geometry::{paint_rim, paint_soft_shadow};
 const BREATH_PERIOD_MS: u64 = 1_800;
 
 /// Draw one style's silhouette at settings-swatch scale (unanimated,
-/// theme-primary body) — the Settings > System picker's preview.
+/// theme-primary body) — the Settings > General picker's preview.
 pub(crate) fn paint_cursor_swatch(
     cx: &mut PaintCx<'_>,
     style: de_editor_core::PencilCursorStyle,
@@ -629,7 +632,13 @@ pub(crate) fn paint_cursor_swatch(
     }
 }
 
-fn paint_sprite(cx: &mut PaintCx<'_>, sprite: &CursorSprite, now_ms: u64, silhouette: &Silhouette) {
+fn paint_sprite(
+    cx: &mut PaintCx<'_>,
+    sprite: &CursorSprite,
+    now_ms: u64,
+    silhouette: &Silhouette,
+    look: AgentCursorLook,
+) {
     if sprite.alpha <= 0.0 {
         return;
     }
@@ -648,6 +657,22 @@ fn paint_sprite(cx: &mut PaintCx<'_>, sprite: &CursorSprite, now_ms: u64, silhou
             );
         }
     }
+    // The pointer and its name grow from the tip, which stays on the spot.
+    let scale = look.size.scale();
+    if scale != 1.0 {
+        cx.backend.save();
+        cx.backend.scale(Point2D::new(scale, scale), sprite.pos);
+    }
+    paint_pointer(cx, sprite, silhouette);
+    if let Some(name) = sprite.name.as_ref().filter(|_| look.show_name) {
+        paint_name_pill(cx, sprite, name);
+    }
+    if scale != 1.0 {
+        cx.backend.restore();
+    }
+}
+
+fn paint_pointer(cx: &mut PaintCx<'_>, sprite: &CursorSprite, silhouette: &Silhouette) {
     let at = |points: &[(f32, f32)]| -> Vec<Point2D> {
         points
             .iter()
@@ -698,9 +723,6 @@ fn paint_sprite(cx: &mut PaintCx<'_>, sprite: &CursorSprite, now_ms: u64, silhou
             Color::WHITE.with_alpha(0.8 * sprite.alpha),
             1.2,
         );
-    }
-    if let Some(name) = &sprite.name {
-        paint_name_pill(cx, sprite, name);
     }
 }
 

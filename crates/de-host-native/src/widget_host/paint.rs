@@ -632,7 +632,9 @@ impl WidgetHostNative {
 
         // 9z. Shader source editor (#164) — floats left of the properties
         //     card, under the modals and the colour picker.
-        self.paint_shader_source_editor(frame, viewport_width, viewport_height);
+        if !self.editor_state.editor_ui.editing_mcp_servers() {
+            self.paint_shader_source_editor(frame, viewport_width, viewport_height);
+        }
 
         // 10a. Agent-settings modal — top-most overlay when open.
         self.paint_agent_settings_modal_overlay(frame, viewport_width, viewport_height);

@@ -101,18 +101,19 @@ impl WidgetHostNative {
         }
         frame.fill_rect(
             Rect::xywh(0.0, 0.0, viewport_width, viewport_height),
-            de_editor_ui::Color {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: 0.45,
-            },
+            de_editor_ui::widgets::agent_settings_panel::window_scrim(
+                &de_editor_ui::widgets::editor_state_ext::theme_for(&self.editor_state.editor_ui),
+            ),
         );
         let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
         let mut cx = PaintCx {
             backend: &mut *frame,
         };
         panel.paint(&mut cx, panel_rect);
+        drop(panel);
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            self.paint_shader_source_editor(frame, viewport_width, viewport_height);
+        }
     }
 
     /// The Home-anchored picker card.

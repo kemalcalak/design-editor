@@ -1,6 +1,6 @@
 //! Ask before destructive agent actions (#398).
 //!
-//! With Settings ▸ System ▸ "Ask before destructive agent actions" on (off
+//! With Settings ▸ General ▸ "Ask before destructive agent actions" on (off
 //! by default, `AgentSettings::confirm_destructive_agent_actions`), a tool
 //! call that deletes a layer (also the selection, or by cutting it), page,
 //! component or variable, replaces a layer or all variables, deletes or
@@ -51,6 +51,9 @@ pub enum DestructiveAction {
     WriteFile,
     /// `set_variables` with `replace`: every variable not in the call goes.
     ReplaceVariables,
+    /// A tool of an MCP server the user added, which does not say it only
+    /// reads (#402).
+    ExternalTool,
 }
 
 impl DestructiveAction {
@@ -66,6 +69,7 @@ impl DestructiveAction {
             DestructiveAction::ScriptedBatch => "chat.permission.batchScript",
             DestructiveAction::WriteFile => "chat.permission.writeFile",
             DestructiveAction::ReplaceVariables => "chat.permission.replaceVariables",
+            DestructiveAction::ExternalTool => "chat.permission.externalTool",
         }
     }
 }
@@ -293,6 +297,10 @@ impl PermissionPrompt {
             DestructiveAction::WriteFile => {
                 first_str(&args, &["outputPath", "outputDir", "filePath", "path"])
                     .map(str::to_string)
+            }
+            // `mcp__server__tool`, as `server · tool`.
+            DestructiveAction::ExternalTool => {
+                Some(tool.trim_start_matches("mcp__").replacen("__", " · ", 1))
             }
             DestructiveAction::DeleteInBatch { .. }
             | DestructiveAction::ScriptedBatch

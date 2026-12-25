@@ -28,6 +28,17 @@ impl WidgetHostNative {
         canvas_geometry::over_canvas(&self.editor_state, x, y, viewport_w, viewport_h)
     }
 
+    /// Whether a wheel at the point turns over the design canvas itself: no
+    /// page, dialog or panel above it, and no preview running in it.
+    pub fn wheel_reaches_canvas(&self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        !self.home_visible()
+            && self.preview.is_none()
+            && !self.device_mode_active()
+            && !self.editor_state.editor_ui.pointer_modal_open()
+            && self.over_canvas(x, y, viewport_w, viewport_h)
+            && !self.over_floating_overlay(x, y, viewport_w, viewport_h)
+    }
+
     /// True when the cursor is over either resize gutter — used by
     /// the runner to set `CursorIcon::EwResize`. None = no gutter.
     pub fn panel_resize_hover(

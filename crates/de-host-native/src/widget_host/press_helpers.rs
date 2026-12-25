@@ -65,6 +65,9 @@ impl WidgetHostNative {
         vw: f32,
         vh: f32,
     ) -> bool {
+        if self.press_mcp_servers_editor(x, y, vw, vh) {
+            return true;
+        }
         self.refresh_layout_scene();
         let (panel, panel_rect) = self.agent_settings_geometry(vw, vh);
         let point = Point2D::new(x, y);

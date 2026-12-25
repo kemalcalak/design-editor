@@ -56,6 +56,16 @@ impl EditorUiState {
         if !self.agent_settings_open {
             return false;
         }
+        // The servers' JSON, then an open list, close before the window
+        // under them.
+        if self.close_mcp_servers_editor() {
+            return true;
+        }
+        if self.agent_settings.language_menu.open || self.agent_settings.agent_mcp_ui.add_menu_open
+        {
+            self.agent_settings.close_page_menus();
+            return true;
+        }
         self.agent_settings_open = false;
         self.agent_settings_drag = None;
         true
@@ -278,7 +288,6 @@ impl EditorUiState {
         self.agent_settings.image_gen_provider_menu_open = None;
         self.agent_settings.hover_image_gen_provider_option = None;
         self.agent_settings.hover_agent_settings_close = false;
-        self.agent_settings.hover_mcp_server_button = false;
         self.agent_settings.hover_mcp_client_config_copy = false;
         self.agent_settings.hover_image_search_test_button = false;
         self.agent_settings.hover_image_search_register_link = false;
@@ -290,6 +299,9 @@ impl EditorUiState {
         self.agent_settings.hover_agents_row = None;
         self.agent_settings.agents_checklist_hover = None;
         self.agent_settings.hover_nav = None;
+        self.agent_settings.hover_button = None;
+        self.agent_settings.close_page_menus();
+        self.close_mcp_servers_editor();
         self.settings_input.reset_transient();
 
         self.locale_picker = Default::default();

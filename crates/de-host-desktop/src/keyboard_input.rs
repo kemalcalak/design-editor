@@ -32,7 +32,6 @@ impl DesktopApp {
             return;
         }
         let mut consumed = false;
-        let nudge = if self.shift_modifier { 10.0 } else { 1.0 };
         // Settings and Git inputs retain text, navigation, and clipboard
         // chords while blocking document shortcuts.
         let settings_focused = self.host.settings_focus_active()
@@ -51,6 +50,10 @@ impl DesktopApp {
         // document behind it.
         let rename_layers_open = self.host.rename_layers_open();
         let home_visible = self.host.home_visible();
+        let home_takes_arrows = home_visible
+            && !self.zoom_modifier
+            && !settings_focused
+            && !self.host.shader_source_editor_focused();
         match logical_key {
             // Named-key shortcuts fire only when no Cmd/Ctrl is held.
             Key::Named(NamedKey::Backspace) if !self.zoom_modifier => {
@@ -98,10 +101,10 @@ impl DesktopApp {
                     self.request_redraw(true);
                 }
             }
-            Key::Named(NamedKey::ArrowLeft) if home_visible && !self.zoom_modifier => {
+            Key::Named(NamedKey::ArrowLeft) if home_takes_arrows => {
                 consumed = self.host.apply_home_caret(false, self.shift_modifier);
             }
-            Key::Named(NamedKey::ArrowRight) if home_visible && !self.zoom_modifier => {
+            Key::Named(NamedKey::ArrowRight) if home_takes_arrows => {
                 consumed = self.host.apply_home_caret(true, self.shift_modifier);
             }
             // Home's Recent pager (#487): PageUp / PageDown turn the page.
@@ -210,10 +213,10 @@ impl DesktopApp {
             }
             // The bare-arrow priority chains live in `keyboard_input_arrows`.
             Key::Named(NamedKey::ArrowUp) if !self.zoom_modifier && !settings_focused => {
-                consumed = self.arrow_vertical(false, nudge);
+                consumed = self.arrow_vertical(false);
             }
             Key::Named(NamedKey::ArrowDown) if !self.zoom_modifier && !settings_focused => {
-                consumed = self.arrow_vertical(true, nudge);
+                consumed = self.arrow_vertical(true);
             }
             Key::Named(NamedKey::ArrowLeft)
                 if !self.zoom_modifier && self.host.settings_focus_active() =>
@@ -235,10 +238,10 @@ impl DesktopApp {
                 consumed = self.host.apply_text_edit_line_edge(true);
             }
             Key::Named(NamedKey::ArrowLeft) if !self.zoom_modifier && !settings_focused => {
-                consumed = self.arrow_horizontal(false, nudge);
+                consumed = self.arrow_horizontal(false);
             }
             Key::Named(NamedKey::ArrowRight) if !self.zoom_modifier && !settings_focused => {
-                consumed = self.arrow_horizontal(true, nudge);
+                consumed = self.arrow_horizontal(true);
             }
             // Cmd/Ctrl+Alt+U/S/I/X — path boolean ops (Paper.js
             // parity). Gated on `!settings_focused` so they

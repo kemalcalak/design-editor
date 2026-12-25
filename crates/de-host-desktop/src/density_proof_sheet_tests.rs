@@ -1,4 +1,4 @@
-//! Proof sheets for the chrome density (#402): the System settings tab and
+//! Proof sheets for the chrome density (#402): the General settings page and
 //! the property panel in Compact and Comfortable, English and German.
 //! Ignored by default because they write files; run with
 //!
@@ -41,14 +41,14 @@ fn density_proof_sheets() {
         let mut h = host(ThemeMode::Dark);
         let ui = &mut h.editor_state_mut().editor_ui;
         ui.locale = locale;
-        ui.agent_settings.tab = de_editor_core::AgentSettingsTab::System;
+        ui.agent_settings.tab = de_editor_core::AgentSettingsTab::General;
         shoot(&mut h, &format!("settings-locale-{locale:?}"));
     }
     for density in ChromeDensity::ALL {
         for (theme, suffix) in [(ThemeMode::Dark, "dark"), (ThemeMode::Light, "light")] {
             let mut h = host(theme);
             let ui = &mut h.editor_state_mut().editor_ui;
-            ui.agent_settings.tab = de_editor_core::AgentSettingsTab::System;
+            ui.agent_settings.tab = de_editor_core::AgentSettingsTab::General;
             ui.set_chrome_density(density);
             shoot(&mut h, &format!("settings-{}-{suffix}", density.id()));
         }

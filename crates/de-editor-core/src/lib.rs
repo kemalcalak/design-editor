@@ -10,6 +10,7 @@
 pub mod acp_agent_presets;
 pub mod agent_indicators;
 mod agent_indicators_tests;
+pub mod agent_mcp_servers;
 pub mod agent_permission;
 mod agent_provider_wire;
 pub mod agent_reveals;
@@ -87,6 +88,7 @@ pub mod document_install;
 pub mod document_version;
 pub mod drag_mutators;
 pub mod draw_constraints;
+pub mod editor_prefs;
 pub mod editor_toast;
 pub mod grid_geometry;
 pub mod home_mcp_setup;

@@ -87,8 +87,8 @@ pub struct CanvasViewport<'a> {
     /// Ghost of the blank starter frame `(x, y, w, h)` doc-px — painted
     /// after a design prompt clears the real node, until the generated
     /// design's sized root arrives, so the canvas never flashes empty.
-    /// User-selected pencil-cursor silhouette (Settings > System).
-    pub(super) pencil_cursor_style: de_editor_core::PencilCursorStyle,
+    /// User-selected pencil-cursor silhouette (Settings > General).
+    pub(super) agent_cursor: super::canvas_agent_cursor::AgentCursorLook,
     pub(super) starter_ghost: Option<[f32; 4]>,
     pub(super) pen_cursor_doc: Option<Point2D>,
     /// True while the Pen press-drag is minting handles — hides the
@@ -400,7 +400,7 @@ impl<'a> Widget for CanvasViewport<'a> {
                     viewport.zoom,
                     self.now_ms,
                     indicators,
-                    self.pencil_cursor_style,
+                    self.agent_cursor,
                     rect,
                 );
             }

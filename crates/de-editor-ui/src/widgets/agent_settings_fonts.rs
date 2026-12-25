@@ -1,6 +1,11 @@
 //! Fonts tab of the settings modal.
 
 use crate::theme::Theme;
+use crate::widgets::agent_settings_metrics::CONTENT_TAIL_PAD;
+use crate::widgets::agent_settings_rows::{
+    group_title_rect, paint_group_title, paint_row_hairline, paint_row_label, paint_run,
+    row_height, RowLines, GROUP_TITLE_BLOCK_H, ROW_DESC_FONT, ROW_DESC_WEIGHT,
+};
 use crate::widgets::editor_state_ext::translate;
 use crate::widgets::missing_fonts_panel::{
     paint_missing_font_row, paint_text, row_button_rect, row_download_hit_rect, ROW_HEIGHT,
@@ -15,13 +20,12 @@ use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::missing_fonts::{MissingFontEntry, MissingFontsHover};
 use jian_widgets::centered_text_baseline_y;
 
-const TOP_PAD: f32 = 12.0;
-const SECTION_TITLE_HEIGHT: f32 = 36.0;
-const EMPTY_BODY_HEIGHT: f32 = 44.0;
-const SECTION_GAP: f32 = 28.0;
-const BOTTOM_PAD: f32 = 24.0;
 const REMOVE_HEIGHT: f32 = 28.0;
-const FAMILY_ROW_HEIGHT: f32 = 44.0;
+
+/// Height of a one-line row: a family, or the "nothing missing" line.
+fn line_h() -> f32 {
+    row_height(RowLines::One)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FontsHit {
@@ -74,14 +78,14 @@ fn missing_entries(ui: &EditorUiState) -> &[MissingFontEntry] {
 fn missing_body_height(ui: &EditorUiState) -> f32 {
     let rows = missing_entries(ui).len();
     if rows == 0 {
-        EMPTY_BODY_HEIGHT
+        line_h()
     } else {
         rows as f32 * ROW_HEIGHT
     }
 }
 
 fn downloaded_section_top(content: Rect, ui: &EditorUiState) -> f32 {
-    content.origin.y + TOP_PAD + SECTION_TITLE_HEIGHT + missing_body_height(ui) + SECTION_GAP
+    content.origin.y + GROUP_TITLE_BLOCK_H + missing_body_height(ui)
 }
 
 /// Height of the downloaded section, title included; the section is left
@@ -89,7 +93,7 @@ fn downloaded_section_top(content: Rect, ui: &EditorUiState) -> f32 {
 fn downloaded_section_height(ui: &EditorUiState) -> f32 {
     match ui.downloaded_font_families.len() {
         0 => 0.0,
-        rows => SECTION_TITLE_HEIGHT + rows as f32 * FAMILY_ROW_HEIGHT + SECTION_GAP,
+        rows => GROUP_TITLE_BLOCK_H + rows as f32 * line_h(),
     }
 }
 
@@ -100,7 +104,7 @@ fn imported_section_top(content: Rect, ui: &EditorUiState) -> f32 {
 pub(crate) fn missing_row_rect(content: Rect, row: usize) -> Rect {
     Rect::xywh(
         content.origin.x,
-        content.origin.y + TOP_PAD + SECTION_TITLE_HEIGHT + row as f32 * ROW_HEIGHT,
+        content.origin.y + GROUP_TITLE_BLOCK_H + row as f32 * ROW_HEIGHT,
         content.size.x,
         ROW_HEIGHT,
     )
@@ -110,9 +114,9 @@ pub(crate) fn missing_row_rect(content: Rect, row: usize) -> Rect {
 fn family_row_rect(content: Rect, section_top: f32, row: usize) -> Rect {
     Rect::xywh(
         content.origin.x,
-        section_top + SECTION_TITLE_HEIGHT + row as f32 * FAMILY_ROW_HEIGHT,
+        section_top + GROUP_TITLE_BLOCK_H + row as f32 * line_h(),
         content.size.x,
-        FAMILY_ROW_HEIGHT,
+        line_h(),
     )
 }
 
@@ -153,14 +157,10 @@ fn remove_rect_in(row: Rect, ui: &EditorUiState) -> Rect {
 }
 
 pub(super) fn content_height(ui: &EditorUiState) -> f32 {
-    TOP_PAD
-        + SECTION_TITLE_HEIGHT
-        + missing_body_height(ui)
-        + SECTION_GAP
-        + downloaded_section_height(ui)
-        + SECTION_TITLE_HEIGHT
-        + user_imported_count(ui) as f32 * FAMILY_ROW_HEIGHT
-        + BOTTOM_PAD
+    imported_section_top(Rect::ZERO, ui)
+        + GROUP_TITLE_BLOCK_H
+        + (user_imported_count(ui).max(1)) as f32 * line_h()
+        + CONTENT_TAIL_PAD
 }
 
 fn picker_row(ui: &EditorUiState) -> Option<usize> {
@@ -338,50 +338,34 @@ pub(super) fn paint_fonts_tab(
         &[translate(ui, "common.delete")],
     );
     super::missing_fonts_row::measure_row_button_labels(cx.backend, ui);
-    paint_section_title(
-        cx,
-        theme,
-        translate(ui, "missingFonts.title"),
-        content.origin.x,
-        content.origin.y + TOP_PAD,
-    );
+    let title = |cx: &mut PaintCx<'_>, key, y| {
+        let rect = group_title_rect(content, y);
+        paint_group_title(cx, theme, rect, translate(ui, key), 0.0);
+    };
+    title(cx, "missingFonts.title", content.origin.y);
 
     let entries = missing_entries(ui);
     if entries.is_empty() {
-        paint_text(
+        paint_empty_line(
             cx,
-            translate(ui, "missingFonts.noneMissing"),
-            Point2D::new(
+            theme,
+            Rect::xywh(
                 content.origin.x,
-                content.origin.y + TOP_PAD + SECTION_TITLE_HEIGHT + 20.0,
+                content.origin.y + GROUP_TITLE_BLOCK_H,
+                content.size.x,
+                line_h(),
             ),
-            12.0,
-            400,
-            theme.muted_foreground,
+            translate(ui, "missingFonts.noneMissing"),
         );
-    } else {
-        for (row, entry) in entries.iter().enumerate() {
-            paint_settings_missing_row(
-                cx,
-                theme,
-                ui,
-                entry,
-                row,
-                missing_row_rect(content, row),
-                row > 0,
-            );
-        }
+    }
+    for (row, entry) in entries.iter().enumerate() {
+        let rect = missing_row_rect(content, row);
+        paint_missing_font_row(cx, theme, ui, entry, row, rect, row > 0);
     }
 
     if !ui.downloaded_font_families.is_empty() {
         let top = downloaded_section_top(content, ui);
-        paint_section_title(
-            cx,
-            theme,
-            translate(ui, "missingFonts.downloadedSection"),
-            content.origin.x,
-            top,
-        );
+        title(cx, "missingFonts.downloadedSection", top);
         paint_family_rows(
             cx,
             theme,
@@ -394,21 +378,43 @@ pub(super) fn paint_fonts_tab(
     }
 
     let imported_top = imported_section_top(content, ui);
-    paint_section_title(
-        cx,
-        theme,
-        translate(ui, "missingFonts.importedSection"),
-        content.origin.x,
-        imported_top,
-    );
+    title(cx, "missingFonts.importedSection", imported_top);
+    let imported = user_imported_families(ui);
+    if imported.is_empty() {
+        paint_empty_line(
+            cx,
+            theme,
+            family_row_rect(content, imported_top, 0),
+            translate(ui, "settings.fonts.noneImported"),
+        );
+    }
     paint_family_rows(
         cx,
         theme,
         ui,
         content,
         imported_top,
-        &user_imported_families(ui),
+        &imported,
         MissingFontsHover::RemoveImported,
+    );
+}
+
+/// The muted line a section with nothing in it shows.
+fn paint_empty_line(cx: &mut PaintCx<'_>, theme: &Theme, row: Rect, text: &str) {
+    let text = crate::widgets::agent_settings_rows::fit_text_weighted(
+        cx,
+        text,
+        row.size.x,
+        ROW_DESC_FONT,
+        ROW_DESC_WEIGHT,
+    );
+    paint_run(
+        cx,
+        &text,
+        ROW_DESC_FONT,
+        ROW_DESC_WEIGHT,
+        theme.muted_foreground,
+        Point2D::new(row.origin.x, centered_text_baseline_y(row, ROW_DESC_FONT)),
     );
 }
 
@@ -425,84 +431,28 @@ fn paint_family_rows(
     for (row, family) in families.iter().enumerate() {
         let row_rect = family_row_rect(content, top, row);
         let remove = remove_rect_in(row_rect, ui);
-        if row > 0 {
-            cx.backend.fill_rect(
-                Rect::xywh(row_rect.origin.x, row_rect.origin.y, row_rect.size.x, 1.0),
-                theme.border,
-            );
+        paint_row_label(cx, theme, row_rect, family, None, remove.size.x);
+        if row + 1 < families.len() {
+            paint_row_hairline(cx, theme, row_rect);
         }
-        let family_font = 13.0;
-        let family_w = (remove.origin.x - row_rect.origin.x - 16.0).max(1.0);
-        let family = crate::util::ellipsize_to_width(family, family_w, |text| {
-            crate::widgets::text_metrics::measure_chrome_weighted(
-                cx.backend,
-                text,
-                family_font,
-                500,
-            )
-        });
-        cx.backend.save();
-        cx.backend.clip_rect(Rect::xywh(
-            row_rect.origin.x,
-            row_rect.origin.y + 1.0,
-            family_w,
-            (row_rect.size.y - 2.0).max(1.0),
-        ));
-        paint_text(
-            cx,
-            &family,
-            Point2D::new(
-                row_rect.origin.x,
-                centered_text_baseline_y(row_rect, family_font),
-            ),
-            family_font,
-            500,
-            theme.foreground,
-        );
-        cx.backend.restore();
-        let remove_hovered = ui.missing_fonts_hover == Some(hover_of(row));
-        let remove_bg = if remove_hovered {
+        let ground = if ui.missing_fonts_hover == Some(hover_of(row)) {
             theme.border
         } else {
             theme.muted
         };
-        cx.backend.fill_round_rect(remove, 6.0, remove_bg);
+        cx.backend.fill_round_rect(remove, 7.0, ground);
         paint_text(
             cx,
             translate(ui, "common.delete"),
             Point2D::new(
                 remove.origin.x + 12.0,
-                centered_text_baseline_y(remove, 11.0),
+                centered_text_baseline_y(remove, REMOVE_FONT),
             ),
-            11.0,
+            REMOVE_FONT,
             500,
             theme.destructive,
         );
     }
-}
-
-fn paint_settings_missing_row(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    ui: &EditorUiState,
-    entry: &MissingFontEntry,
-    row_index: usize,
-    row: Rect,
-    divider: bool,
-) {
-    paint_missing_font_row(cx, theme, ui, entry, row_index, row, divider);
-}
-
-fn paint_section_title(cx: &mut PaintCx<'_>, theme: &Theme, title: &str, x: f32, y: f32) {
-    let font_size = 15.0;
-    paint_text(
-        cx,
-        title,
-        Point2D::new(x, y + 20.0),
-        font_size,
-        500,
-        theme.foreground,
-    );
 }
 
 #[cfg(test)]

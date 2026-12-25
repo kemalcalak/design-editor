@@ -1,34 +1,36 @@
 use crate::theme::Theme;
 use crate::widgets::button::tokens_from_theme;
 use crate::widgets::PaintCx;
-use crate::Rect;
+use crate::{Color, Rect};
 use jian_widgets::components::switch::Switch;
 
-pub(super) const SETTINGS_SWITCH_W: f32 = 36.0;
-pub(super) const SETTINGS_SWITCH_H: f32 = 20.0;
+pub(super) const SETTINGS_SWITCH_W: f32 = 30.0;
+pub(super) const SETTINGS_SWITCH_H: f32 = 18.0;
 
-/// Paint the settings switch via the canonical jian `Switch` (pill track,
-/// white round knob). `enabled` here is the switch's ON state — the
-/// control is always interactive, so jian's `enabled` is fixed `true`.
-///
-/// The ON track reads `status_success` rather than `primary`: across the
-/// settings modal a switch answers "is this on / connected", which is the
-/// same green the status pills and the MCP running dot use, and it keeps
-/// primary reserved for actions. jian's `Switch` paints its ON track from
-/// the `primary` token, so the green is injected by overriding that one
-/// token instead of forking the component. This is the only caller of
-/// jian's `Switch` in the workspace, so every settings toggle moves
-/// together and nothing outside the modal is touched.
-pub(super) fn paint_settings_switch(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    rect: Rect,
-    enabled: bool,
-) {
+/// The track of a switch that is off: 3:1 or better against the window, so
+/// an off switch still reads as a control.
+fn off_track(theme: &Theme) -> Color {
+    let grey = |v: u8| f32::from(v) / 255.0;
+    let (r, g, b) = if theme.card.r > 0.5 {
+        (0x85, 0x89, 0x95)
+    } else {
+        (0x62, 0x65, 0x71)
+    };
+    Color {
+        r: grey(r),
+        g: grey(g),
+        b: grey(b),
+        a: 1.0,
+    }
+}
+
+/// Paint a settings switch: accent when on, grey when off, white knob.
+/// `on` is the setting; the control itself is always live.
+pub(super) fn paint_settings_switch(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, on: bool) {
     let mut tokens = tokens_from_theme(theme);
-    tokens.primary = theme.status_success;
+    tokens.input = off_track(theme);
     Switch {
-        on: enabled,
+        on,
         enabled: true,
         hovered: false,
         pressed: false,

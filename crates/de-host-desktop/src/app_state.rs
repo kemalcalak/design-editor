@@ -169,7 +169,7 @@ impl DesktopApp {
         host.editor_state_mut().mark_saved_revision();
         host.mark_editor_state_dirty();
         // The one network request at launch: the GitHub release check, and
-        // only while Settings → System → "automatic updates" is on (the
+        // only while Settings → General → "automatic updates" is on (the
         // default). Unit tests never reach the network.
         let auto_update = !cfg!(test)
             && host

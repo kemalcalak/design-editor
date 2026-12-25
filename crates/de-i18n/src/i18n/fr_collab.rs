@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fondu",
         "fill.presetGlow" => "Lueur",
         "settings.system.density" => "Densité",
-        "settings.system.densityDesc" => "Taille de la barre de saisie sur le canevas, du panneau de gauche et du panneau des propriétés.",
+        "settings.system.densityDesc" => "Confortable garde les lignes plus grandes des versions précédentes.",
         "settings.system.densityCompact" => "Compacte",
         "settings.system.densityComfortable" => "Confortable",
         "settings.system.pencilSmoothing" => "Lissage du crayon",
@@ -667,6 +667,66 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Que voulez-vous créer ?",
         "tooltip.rail.moreTools" => "clic droit pour plus d’outils",
         "tooltip.rail.commands" => "Commandes",
+        "settings.tab.general" => "Général",
+        "settings.tab.shortcuts" => "Raccourcis",
+        "settings.system.appearanceSystem" => "Système",
+        "settings.general.interface" => "Interface",
+        "settings.general.canvas" => "Canevas",
+        "settings.general.agent" => "Agent",
+        "settings.general.application" => "Application",
+        "settings.general.animations" => "Animations et effets",
+        "settings.general.wheelZooms" => "Zoomer avec la molette",
+        "settings.general.wheelZoomsDesc" => {
+            "Désactivé : la molette déplace, {{key}} + molette zoome."
+        }
+        "settings.general.invertZoom" => "Inverser le sens du zoom",
+        "settings.general.nudge" => "Déplacement avec les flèches",
+        "settings.general.nudgeDesc" => "La seconde valeur s'applique quand Maj est enfoncée.",
+        "settings.general.agentCursor" => "Curseur de l'agent",
+        "settings.general.agentCursorSize" => "Taille du curseur de l'agent",
+        "settings.general.agentCursorName" => "Afficher le nom de l'agent",
+        "settings.general.sizeSmall" => "Petit",
+        "settings.general.sizeMedium" => "Moyen",
+        "settings.general.sizeLarge" => "Grand",
+        "settings.images.testing" => "Test en cours…",
+        "settings.images.testPassed" => "Fonctionne",
+        "settings.images.testFailed" => "Échec du test",
+        "settings.mcp.sectionServer" => "Serveur",
+        "settings.mcp.editorServer" => "Serveur Design Editor",
+        "settings.mcp.sectionAgents" => "Agents pouvant utiliser ce canevas",
+        "settings.mcp.lastConnected" => "Dernière connexion",
+        "settings.mcp.sectionServers" => "Serveurs utilisables par l'agent intégré",
+        "settings.mcp.editJson" => "Modifier le JSON",
+        "settings.mcp.addServer" => "Ajouter un serveur",
+        "settings.mcp.noServers" => {
+            "Aucun serveur. Un serveur ajouté reste désactivé jusqu'à ce que vous l'activiez."
+        }
+        "settings.mcp.toolCount" => "{{count}} outils",
+        "settings.mcp.connecting" => "Connexion…",
+        "settings.mcp.notSetUp" => "Non configuré",
+        "settings.mcp.customServer" => "Autre serveur…",
+        "settings.mcp.json.hint" => {
+            "Les clés et en-têtes enregistrés s'affichent en points. Laissez les points pour garder la valeur."
+        }
+        "settings.mcp.json.syntax" => "JSON non valide à la ligne {{line}}, colonne {{column}}.",
+        "settings.mcp.json.noServers" => "Le JSON doit contenir un objet « mcpServers ».",
+        "settings.mcp.json.tooMany" => "{{count}} serveurs au maximum.",
+        "settings.mcp.json.entry" => {
+            "« {{name}} » a besoin de « command » ou d'une « url » http(s), avec des valeurs texte."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Aucune valeur enregistrée pour {{key}} de « {{name}} ». Saisissez-la."
+        }
+        "settings.mcp.fail.start" => "Impossible de lancer « {{command}} »",
+        "settings.mcp.fail.stopped" => "Le serveur s'est arrêté",
+        "settings.mcp.fail.timeout" => "Le serveur n'a pas répondu à temps",
+        "settings.mcp.fail.unreachable" => "Adresse injoignable",
+        "settings.mcp.fail.refused" => "Le serveur a refusé la clé ou l'en-tête ({{status}})",
+        "settings.mcp.fail.protocol" => "La réponse du serveur n'est pas du MCP valide",
+        "chat.permission.externalTool" => {
+            "Laisser l'agent exécuter {{target}} sur un serveur MCP ?"
+        }
+        "settings.fonts.noneImported" => "Aucune police importée pour le moment.",
         _ => return None,
     })
 }

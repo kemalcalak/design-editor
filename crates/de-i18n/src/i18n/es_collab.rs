@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fundido",
         "fill.presetGlow" => "Resplandor",
         "settings.system.density" => "Densidad",
-        "settings.system.densityDesc" => "Tamaño de la barra de texto sobre el lienzo, del panel izquierdo y del panel de propiedades.",
+        "settings.system.densityDesc" => "Amplia conserva las filas más grandes de versiones anteriores.",
         "settings.system.densityCompact" => "Compacta",
         "settings.system.densityComfortable" => "Amplia",
         "settings.system.pencilSmoothing" => "Suavizado del lápiz",
@@ -667,6 +667,66 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "¿Qué vas a diseñar?",
         "tooltip.rail.moreTools" => "clic derecho para más herramientas",
         "tooltip.rail.commands" => "Comandos",
+        "settings.tab.general" => "General",
+        "settings.tab.shortcuts" => "Atajos",
+        "settings.system.appearanceSystem" => "Sistema",
+        "settings.general.interface" => "Interfaz",
+        "settings.general.canvas" => "Lienzo",
+        "settings.general.agent" => "Agente",
+        "settings.general.application" => "Aplicación",
+        "settings.general.animations" => "Animaciones y efectos",
+        "settings.general.wheelZooms" => "Ampliar con la rueda",
+        "settings.general.wheelZoomsDesc" => {
+            "Desactivado: la rueda desplaza y {{key}} + rueda amplía."
+        }
+        "settings.general.invertZoom" => "Invertir la dirección del zoom",
+        "settings.general.nudge" => "Desplazamiento con las flechas",
+        "settings.general.nudgeDesc" => "El segundo valor se aplica al mantener pulsada Mayús.",
+        "settings.general.agentCursor" => "Cursor del agente",
+        "settings.general.agentCursorSize" => "Tamaño del cursor del agente",
+        "settings.general.agentCursorName" => "Mostrar el nombre del agente",
+        "settings.general.sizeSmall" => "Pequeño",
+        "settings.general.sizeMedium" => "Mediano",
+        "settings.general.sizeLarge" => "Grande",
+        "settings.images.testing" => "Probando…",
+        "settings.images.testPassed" => "Funciona",
+        "settings.images.testFailed" => "La prueba falló",
+        "settings.mcp.sectionServer" => "Servidor",
+        "settings.mcp.editorServer" => "Servidor de Design Editor",
+        "settings.mcp.sectionAgents" => "Agentes que pueden usar este lienzo",
+        "settings.mcp.lastConnected" => "Última conexión",
+        "settings.mcp.sectionServers" => "Servidores que puede usar el agente integrado",
+        "settings.mcp.editJson" => "Editar JSON",
+        "settings.mcp.addServer" => "Añadir servidor",
+        "settings.mcp.noServers" => {
+            "Aún no hay servidores. Los que añadas estarán desactivados hasta que los actives."
+        }
+        "settings.mcp.toolCount" => "{{count}} herramientas",
+        "settings.mcp.connecting" => "Conectando…",
+        "settings.mcp.notSetUp" => "Sin configurar",
+        "settings.mcp.customServer" => "Otro servidor…",
+        "settings.mcp.json.hint" => {
+            "Las claves y cabeceras guardadas se muestran con puntos. Déjalos para conservar el valor."
+        }
+        "settings.mcp.json.syntax" => "JSON no válido en la línea {{line}}, columna {{column}}.",
+        "settings.mcp.json.noServers" => "El JSON necesita un objeto «mcpServers».",
+        "settings.mcp.json.tooMany" => "Como máximo {{count}} servidores.",
+        "settings.mcp.json.entry" => {
+            "«{{name}}» necesita «command» o una «url» http(s), con valores de texto."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "No hay valor guardado para {{key}} de «{{name}}». Escríbelo."
+        }
+        "settings.mcp.fail.start" => "No se pudo iniciar «{{command}}»",
+        "settings.mcp.fail.stopped" => "El servidor se detuvo",
+        "settings.mcp.fail.timeout" => "El servidor no respondió a tiempo",
+        "settings.mcp.fail.unreachable" => "No se pudo acceder a la dirección",
+        "settings.mcp.fail.refused" => "El servidor rechazó la clave o la cabecera ({{status}})",
+        "settings.mcp.fail.protocol" => "La respuesta del servidor no es MCP válido",
+        "chat.permission.externalTool" => {
+            "¿Dejar que el agente ejecute {{target}} en un servidor MCP?"
+        }
+        "settings.fonts.noneImported" => "Aún no hay fuentes importadas.",
         _ => return None,
     })
 }

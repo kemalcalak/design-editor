@@ -232,6 +232,7 @@ pub fn preserve_app_preferences(previous: &EditorState, next: &mut EditorState) 
     next.editor_ui.layer_panel_width = previous.editor_ui.layer_panel_width;
     next.editor_ui.pencil_cursor_style = previous.editor_ui.pencil_cursor_style;
     next.editor_ui.pencil_smoothing = previous.editor_ui.pencil_smoothing;
+    next.editor_ui.prefs = previous.editor_ui.prefs;
     next.editor_ui
         .browser_live
         .set_live_pages(previous.editor_ui.browser_live.live_pages());

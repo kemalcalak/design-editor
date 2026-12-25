@@ -2,6 +2,7 @@
 //! non-secret editor chrome choices that should survive a restart.
 
 use de_editor_core::chrome_metrics::ChromeDensity;
+use de_editor_core::editor_prefs::{AgentCursorSize, EditorPrefs};
 use de_editor_core::{EditorState, PencilCursorStyle, PencilSmoothing};
 
 const FILE: &str = "ui.json";
@@ -30,6 +31,52 @@ struct UiPrefs {
     left_panel_open: Option<bool>,
     #[serde(default, deserialize_with = "points")]
     left_panel_width: Option<u32>,
+    /// The General page's small preferences (#402), by name.
+    #[serde(default)]
+    editor: serde_json::Value,
+}
+
+/// [`EditorPrefs`] as the file writes them.
+fn editor_to_json(prefs: &EditorPrefs) -> serde_json::Value {
+    serde_json::json!({
+        "wheel_zooms": prefs.wheel_zooms,
+        "invert_wheel_zoom": prefs.invert_wheel_zoom,
+        "nudge_px": prefs.nudge_px,
+        "nudge_large_px": prefs.nudge_large_px,
+        "agent_cursor_size": prefs.agent_cursor_size.id(),
+        "agent_cursor_name": prefs.agent_cursor_name,
+        "animations": prefs.animations,
+        "theme_follows_system": prefs.theme_follows_system,
+    })
+}
+
+/// The defaults with whatever `saved` states readably on top: one odd value
+/// costs only itself.
+fn editor_from_json(saved: &serde_json::Value) -> EditorPrefs {
+    let mut prefs = EditorPrefs::default();
+    for (key, value) in [
+        ("wheel_zooms", &mut prefs.wheel_zooms),
+        ("invert_wheel_zoom", &mut prefs.invert_wheel_zoom),
+        ("agent_cursor_name", &mut prefs.agent_cursor_name),
+        ("animations", &mut prefs.animations),
+        ("theme_follows_system", &mut prefs.theme_follows_system),
+    ] {
+        if let Some(on) = saved.get(key).and_then(serde_json::Value::as_bool) {
+            *value = on;
+        }
+    }
+    for (key, large) in [("nudge_px", false), ("nudge_large_px", true)] {
+        if let Some(step) = saved.get(key).and_then(serde_json::Value::as_u64) {
+            prefs.set_nudge_text(large, &step.to_string());
+        }
+    }
+    let size = saved
+        .get("agent_cursor_size")
+        .and_then(serde_json::Value::as_str);
+    if let Some(size) = size.and_then(AgentCursorSize::from_id) {
+        prefs.agent_cursor_size = size;
+    }
+    prefs
 }
 
 /// Whole points from any JSON value. A typed field would make one odd value
@@ -54,6 +101,7 @@ pub(crate) struct UiPrefValues {
     pub(crate) left_panel_open: bool,
     /// Whole points, so the preferences stay comparable.
     pub(crate) left_panel_width: u32,
+    pub(crate) editor: EditorPrefs,
 }
 
 impl UiPrefValues {
@@ -68,6 +116,7 @@ impl UiPrefValues {
             chrome_density: ui.chrome_density,
             left_panel_open: ui.left_panel_preferred_open,
             left_panel_width: ui.layer_panel_width.round() as u32,
+            editor: ui.prefs,
         }
     }
 }
@@ -84,6 +133,7 @@ pub(crate) struct LoadedUiPrefs {
     pub(crate) chrome_density: Option<ChromeDensity>,
     pub(crate) left_panel_open: Option<bool>,
     pub(crate) left_panel_width: Option<u32>,
+    pub(crate) editor: Option<EditorPrefs>,
 }
 
 impl LoadedUiPrefs {
@@ -113,6 +163,9 @@ impl LoadedUiPrefs {
             // Clamped like a drag: a hand-edited file cannot lose the panel.
             ui.set_layer_panel_width(width as f32);
         }
+        if let Some(prefs) = self.editor {
+            ui.prefs = prefs;
+        }
         if let Some(on) = self.snap_pixel_grid {
             state.ui.pixel_grid_snap_off = !on;
         }
@@ -130,6 +183,7 @@ impl From<UiPrefValues> for UiPrefs {
             chrome_density: Some(values.chrome_density.id().to_string()),
             left_panel_open: Some(values.left_panel_open),
             left_panel_width: Some(values.left_panel_width),
+            editor: editor_to_json(&values.editor),
         }
     }
 }
@@ -171,6 +225,10 @@ impl From<UiPrefs> for LoadedUiPrefs {
                 .and_then(ChromeDensity::from_id),
             left_panel_open: value.left_panel_open,
             left_panel_width: value.left_panel_width,
+            editor: value
+                .editor
+                .is_object()
+                .then(|| editor_from_json(&value.editor)),
         }
     }
 }
@@ -178,6 +236,20 @@ impl From<UiPrefs> for LoadedUiPrefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every field away from its default.
+    fn other_editor_prefs() -> EditorPrefs {
+        EditorPrefs {
+            wheel_zooms: true,
+            invert_wheel_zoom: true,
+            nudge_px: 4,
+            nudge_large_px: 32,
+            agent_cursor_size: AgentCursorSize::Large,
+            agent_cursor_name: false,
+            animations: false,
+            theme_follows_system: true,
+        }
+    }
 
     #[test]
     fn style_ids_round_trip() {
@@ -218,6 +290,23 @@ mod tests {
             assert!(state.editor_ui.sidebar_open);
             assert_eq!(state.editor_ui.layer_panel_width, width);
         }
+    }
+
+    #[test]
+    fn an_odd_editor_preference_costs_only_itself() {
+        let file = r#"{"live_pages":false,"editor":{"wheel_zooms":"yes","nudge_px":-4,
+            "nudge_large_px":25,"agent_cursor_size":"huge","animations":false}}"#;
+        let read: UiPrefs = serde_json::from_str(file).unwrap();
+        let read = LoadedUiPrefs::from(read);
+        assert_eq!(read.live_pages, Some(false));
+        let expected = EditorPrefs {
+            nudge_large_px: 25,
+            animations: false,
+            ..Default::default()
+        };
+        assert_eq!(read.editor, Some(expected));
+        let odd: UiPrefs = serde_json::from_str(r#"{"editor":7}"#).unwrap();
+        assert_eq!(LoadedUiPrefs::from(odd).editor, None);
     }
 
     /// One odd value must not cost the user every other preference.
@@ -280,6 +369,7 @@ mod tests {
                 chrome_density: density,
                 left_panel_open: true,
                 left_panel_width: 344,
+                editor: other_editor_prefs(),
             };
             let file = serde_json::to_string(&UiPrefs::from(values)).unwrap();
             let read: UiPrefs = serde_json::from_str(&file).unwrap();
@@ -294,6 +384,7 @@ mod tests {
                     chrome_density: Some(density),
                     left_panel_open: Some(true),
                     left_panel_width: Some(344),
+                    editor: Some(other_editor_prefs()),
                 }
             );
         }
@@ -321,6 +412,7 @@ mod tests {
             chrome_density: Some(density),
             left_panel_open: Some(!defaults.left_panel_open),
             left_panel_width: Some(defaults.left_panel_width + 40),
+            editor: Some(other_editor_prefs()),
         };
         let mut previous = EditorState::default();
         chosen.apply(&mut previous);
@@ -336,6 +428,7 @@ mod tests {
             chrome_density,
             left_panel_open,
             left_panel_width,
+            editor,
         } = saved;
         assert_ne!(pencil_cursor, defaults.pencil_cursor);
         assert_ne!(pencil_smoothing, defaults.pencil_smoothing);
@@ -345,6 +438,7 @@ mod tests {
         assert_ne!(chrome_density, defaults.chrome_density);
         assert_ne!(left_panel_open, defaults.left_panel_open);
         assert_ne!(left_panel_width, defaults.left_panel_width);
+        assert_ne!(editor, defaults.editor);
 
         let mut next = EditorState::default();
         de_host_services::doc_io::preserve_app_preferences(&previous, &mut next);

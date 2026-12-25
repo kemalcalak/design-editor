@@ -63,10 +63,14 @@ fn single_line_metrics(focus: SettingsFocus) -> Option<(f32, f32)> {
         SettingsFocus::AcpAgent { field, .. } | SettingsFocus::AcpAgentDraft(field) => (field
             != de_editor_core::agent_settings::AcpAgentField::Env)
             .then_some(detail_input_metrics()),
-        // `agent_settings_images_parts::paint_search_input_row`.
-        SettingsFocus::ImageSearch(_) => Some((13.0, 12.0)),
-        // `agent_settings_images_parts` gen-profile field paint.
-        SettingsFocus::ImageGenProfile { .. } => Some((11.0, 6.0)),
+        SettingsFocus::ImageSearch(_) | SettingsFocus::ImageGenProfile { .. } => Some((
+            crate::widgets::agent_settings_images_parts::FIELD_FONT,
+            crate::widgets::agent_settings_images_parts::FIELD_PAD_X,
+        )),
+        SettingsFocus::Nudge { .. } => Some((
+            crate::widgets::agent_settings_controls::CONTROL_FONT,
+            crate::widgets::agent_settings_controls::NUMBER_PAD_X,
+        )),
         SettingsFocus::McpPort => None,
     }
 }

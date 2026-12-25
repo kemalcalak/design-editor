@@ -659,7 +659,7 @@ fn paint_footer(
             layout.secondary,
             t_settings(ui, "common.cancel"),
             None,
-            ButtonKind::Outline,
+            ButtonKind::Secondary,
         ),
     }
     paint_button(
@@ -668,7 +668,7 @@ fn paint_footer(
         layout.fetch,
         t_settings(ui, "settings.agents.fetchModels"),
         None,
-        ButtonKind::Outline,
+        ButtonKind::Secondary,
     );
     paint_button(
         cx,

@@ -374,8 +374,14 @@ impl WidgetHostNative {
         Some(true)
     }
 
+    /// Whether Home's prompt takes the keys: Settings opened over Home has
+    /// fields of its own.
+    pub(in crate::widget_host) fn home_owns_keys(&self) -> bool {
+        self.home_visible() && !self.editor_state.editor_ui.agent_settings_open
+    }
+
     pub(in crate::widget_host) fn home_delete(&mut self) -> Option<bool> {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return None;
         }
         self.editor_state.editor_ui.home.delete_forward(self.now_ms);
@@ -396,7 +402,7 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn home_select_all(&mut self) -> bool {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return false;
         }
         self.editor_state.editor_ui.home.select_all(self.now_ms);

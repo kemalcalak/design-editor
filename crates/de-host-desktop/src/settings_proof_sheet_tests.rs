@@ -120,6 +120,8 @@ fn with_claude_connected(host: &mut WidgetHostNative) {
         .editor_ui
         .agent_settings
         .toggle_cli_model_hidden(AgentProvider::ClaudeCode, "claude-haiku-5-5");
+    // As the app does once the check has landed.
+    state.rebuild_chat_models();
 }
 
 #[test]
@@ -237,3 +239,6 @@ mod inspector_proof_sheet_tests;
 
 #[path = "chrome_proof_sheet_tests.rs"]
 mod chrome_proof_sheet_tests;
+
+#[path = "settings_window_proof_sheet_tests.rs"]
+mod settings_window_proof_sheet_tests;

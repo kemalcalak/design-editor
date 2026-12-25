@@ -8,7 +8,7 @@
 use crate::theme::Theme;
 use crate::widgets::agent_settings_detail_chrome::{paint_button, text, ButtonKind, BUTTON_H};
 use crate::widgets::agent_settings_i18n::t as t_settings;
-use crate::widgets::agent_settings_rows::{fit_text, SETTINGS_FONT_FAMILY};
+use crate::widgets::agent_settings_rows::{fit_text, paint_group_title, SETTINGS_FONT_FAMILY};
 use crate::widgets::icons::Icon;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
@@ -21,11 +21,16 @@ use de_editor_core::{builtin_agent_preset, BuiltinAgentPresetKey};
 pub(crate) const LIST_W: f32 = 220.0;
 /// Space between the list's divider and the detail pane on each side.
 pub(crate) const COLUMN_GAP: f32 = 24.0;
-const SECTION_H: f32 = 32.0;
-const ROW_H: f32 = 44.0;
-const SECTION_GAP: f32 = 12.0;
+/// The list and the gap in a window too narrow for a readable detail pane.
+const NARROW_LIST_W: f32 = 164.0;
+const NARROW_GAP: f32 = 12.0;
+/// The detail pane's width below which the list starts giving way.
+const DETAIL_COMFORT_W: f32 = 260.0;
+const SECTION_H: f32 = 24.0;
+const ROW_H: f32 = 42.0;
+const SECTION_GAP: f32 = 14.0;
 const ADD_GAP: f32 = 8.0;
-const NAME_FONT: f32 = 13.5;
+const NAME_FONT: f32 = 13.0;
 const SUB_FONT: f32 = 12.0;
 const DOT: f32 = 7.0;
 
@@ -57,10 +62,23 @@ pub(crate) enum ListItem {
     AddAcp,
 }
 
+/// The list's width and the gap beside the divider. Both give way together
+/// once the detail pane would drop under [`DETAIL_COMFORT_W`].
+fn split(body_w: f32) -> (f32, f32) {
+    let span = (LIST_W - NARROW_LIST_W) + (COLUMN_GAP - NARROW_GAP) * 2.0;
+    let missing = DETAIL_COMFORT_W - (body_w - LIST_W - COLUMN_GAP * 2.0);
+    let narrow = (missing / span).clamp(0.0, 1.0);
+    (
+        LIST_W - (LIST_W - NARROW_LIST_W) * narrow,
+        COLUMN_GAP - (COLUMN_GAP - NARROW_GAP) * narrow,
+    )
+}
+
 /// The two columns inside the tab body.
 pub(crate) fn columns(body: Rect) -> (Rect, Rect) {
-    let list = Rect::xywh(body.origin.x, body.origin.y, LIST_W, body.size.y);
-    let detail_x = body.origin.x + LIST_W + COLUMN_GAP * 2.0;
+    let (list_w, gap) = split(body.size.x);
+    let list = Rect::xywh(body.origin.x, body.origin.y, list_w, body.size.y);
+    let detail_x = body.origin.x + list_w + gap * 2.0;
     let detail = Rect::xywh(
         detail_x,
         body.origin.y,
@@ -72,7 +90,8 @@ pub(crate) fn columns(body: Rect) -> (Rect, Rect) {
 
 /// The x of the divider between the columns.
 pub(crate) fn divider_x(body: Rect) -> f32 {
-    body.origin.x + LIST_W + COLUMN_GAP
+    let (list_w, gap) = split(body.size.x);
+    body.origin.x + list_w + gap
 }
 
 fn items(settings: &AgentSettings, external: bool) -> Vec<ListItem> {
@@ -275,18 +294,7 @@ pub(crate) fn paint_list(
                     ListSection::Api => "settings.agents.apiProviders",
                     ListSection::Machine => "settings.agents.onThisMachine",
                 };
-                let title = t_settings(ui, key).to_uppercase();
-                let title = fit_text(cx, &title, rect.size.x, 11.0);
-                text(
-                    cx,
-                    &title,
-                    11.0,
-                    theme.muted_foreground,
-                    600,
-                    SETTINGS_FONT_FAMILY,
-                    rect.origin.x + 4.0,
-                    rect.origin.y + 20.0,
-                );
+                paint_group_title(cx, theme, rect, t_settings(ui, key), 0.0);
             }
             ListItem::AddCustom | ListItem::AddAcp => {
                 let key = if item == ListItem::AddCustom {
@@ -294,19 +302,16 @@ pub(crate) fn paint_list(
                 } else {
                     "settings.agents.addAcpAgent"
                 };
-                if active || hover == Some(index) {
-                    cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-                }
                 paint_button(
                     cx,
                     theme,
                     rect,
                     t_settings(ui, key),
                     Some(Icon::Plus),
-                    ButtonKind::Outline,
+                    ButtonKind::Secondary,
                 );
                 if active || hover == Some(index) {
-                    cx.backend.stroke_round_rect(rect, 8.0, theme.primary, 1.0);
+                    cx.backend.stroke_round_rect(rect, 7.0, theme.primary, 1.0);
                 }
             }
             _ => {
@@ -318,7 +323,7 @@ pub(crate) fn paint_list(
                 }
                 let (dot, status) = row_status(theme, ui, settings, item);
                 cx.backend.fill_round_rect(
-                    Rect::xywh(rect.origin.x + 12.0, rect.origin.y + 13.0, DOT, DOT),
+                    Rect::xywh(rect.origin.x + 12.0, rect.origin.y + 10.0, DOT, DOT),
                     DOT / 2.0,
                     dot,
                 );
@@ -334,10 +339,10 @@ pub(crate) fn paint_list(
                     } else {
                         theme.card_foreground
                     },
-                    if active { 600 } else { 500 },
+                    600,
                     SETTINGS_FONT_FAMILY,
                     x,
-                    rect.origin.y + 18.0,
+                    rect.origin.y + 17.0,
                 );
                 let status = fit_text(cx, &status, budget, SUB_FONT);
                 text(
@@ -348,7 +353,7 @@ pub(crate) fn paint_list(
                     400,
                     SETTINGS_FONT_FAMILY,
                     x,
-                    rect.origin.y + 34.0,
+                    rect.origin.y + 33.0,
                 );
             }
         }
@@ -361,6 +366,15 @@ mod tests {
 
     fn list() -> Rect {
         Rect::xywh(0.0, 100.0, LIST_W, 600.0)
+    }
+
+    #[test]
+    fn the_list_gives_way_before_the_detail_pane_is_unreadable() {
+        let at = |w| columns(Rect::xywh(0.0, 0.0, w, 400.0));
+        assert_eq!(at(700.0).0.size.x, LIST_W);
+        let (list, detail) = at(380.0);
+        assert_eq!(list.size.x, NARROW_LIST_W);
+        assert!(detail.size.x >= 190.0, "{detail:?}");
     }
 
     #[test]

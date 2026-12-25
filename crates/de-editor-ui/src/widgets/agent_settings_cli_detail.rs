@@ -313,8 +313,6 @@ pub(crate) fn paint_cli_detail(
         layout.status,
     );
     cx.backend
-        .fill_round_rect(layout.status, 8.0, theme.background);
-    cx.backend
         .stroke_round_rect(layout.status, 8.0, theme.border, 1.0);
     paint_status_card(cx, theme, settings, ui, &layout, provider, now_ms);
     paint_button(
@@ -323,7 +321,7 @@ pub(crate) fn paint_cli_detail(
         layout.recheck,
         t_settings(ui, "settings.agents.checkAgain"),
         Some(Icon::RefreshCw),
-        ButtonKind::Outline,
+        ButtonKind::Secondary,
     );
     paint_label(
         cx,
@@ -333,8 +331,6 @@ pub(crate) fn paint_cli_detail(
     );
     let ids = cli_model_rows(discovered, provider);
     if ids.is_empty() {
-        cx.backend
-            .fill_round_rect(layout.models, 8.0, theme.background);
         cx.backend
             .stroke_round_rect(layout.models, 8.0, theme.border, 1.0);
         let hint = fit_text(
@@ -388,7 +384,7 @@ pub(crate) fn paint_cli_detail(
         t_settings(ui, connect_label(settings, provider)),
         None,
         if connected {
-            ButtonKind::Outline
+            ButtonKind::Secondary
         } else {
             ButtonKind::Primary
         },

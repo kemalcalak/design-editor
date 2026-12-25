@@ -3,6 +3,7 @@
 //! puts the exact command on the desktop clipboard queue.
 
 use super::super::WidgetHostNative;
+use super::agents_host;
 use de_editor_core::agent_settings::{AgentsEntry, ProviderConnectPhase};
 use de_editor_core::AgentProvider;
 use de_editor_ui::widgets::agent_settings_panel::{AgentSettingsHit, AgentSettingsPanel};
@@ -33,7 +34,7 @@ fn press_at(host: &mut WidgetHostNative, hit: AgentSettingsHit, w: f32, h: f32) 
 }
 
 fn missing_claude() -> WidgetHostNative {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.set_now_ms(5_000);
     let state = host.editor_state_mut();
     state.editor_ui.agent_settings_open = true;
@@ -96,7 +97,7 @@ fn an_installed_agent_offers_no_copy_button() {
 
 #[test]
 fn copying_a_missing_acp_presets_install_hint_queues_the_exact_text() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     let state = host.editor_state_mut();
     state.editor_ui.agent_settings_open = true;
     let settings = &mut state.editor_ui.agent_settings;

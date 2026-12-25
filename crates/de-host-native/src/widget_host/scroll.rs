@@ -99,6 +99,31 @@ impl WidgetHostNative {
         true
     }
 
+    fn try_scroll_language_menu(
+        &mut self,
+        x: f32,
+        y: f32,
+        delta: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> bool {
+        let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
+        let max = panel.language_menu_scroll_max_at(panel_rect, Point2D::new(x, y));
+        drop(panel);
+        let settings = &mut self.editor_state.editor_ui.agent_settings;
+        let Some(max) = max else {
+            // The list hangs off a row of the page: scrolling the page
+            // under it closes it.
+            settings.close_page_menus();
+            return false;
+        };
+        if scroll_by_max(&mut settings.language_menu.scroll, -delta, max) {
+            self.refresh_agent_settings_hover_after_scroll(x, y);
+            self.mark_dirty();
+        }
+        true
+    }
+
     /// Route a vertical delta to Agent Settings without leaking to the canvas.
     pub(in crate::widget_host) fn scroll_agent_settings_at(
         &mut self,
@@ -111,6 +136,10 @@ impl WidgetHostNative {
         if !self.editor_state.editor_ui.agent_settings_open {
             return false;
         }
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            self.wheel_shader_source_editor(x, y, delta_y, viewport_width, viewport_height);
+            return true;
+        }
         self.refresh_layout_scene();
         let point = Point2D::new(x, y);
         let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
@@ -122,6 +151,9 @@ impl WidgetHostNative {
             return true;
         }
         if self.try_scroll_agent_preset_menu(x, y, delta_y, viewport_width, viewport_height) {
+            return true;
+        }
+        if self.try_scroll_language_menu(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
 

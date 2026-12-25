@@ -34,6 +34,8 @@ use de_editor_core::{BuiltinAgentKind, ImageGenProvider};
 
 #[path = "settings_io_checked.rs"]
 mod settings_io_checked;
+#[path = "settings_io_mcp.rs"]
+mod settings_io_mcp;
 #[path = "settings_io_providers.rs"]
 mod settings_io_providers;
 #[path = "settings_io_temp.rs"]
@@ -76,6 +78,7 @@ pub struct Fingerprint {
     cli_hidden_models: [std::collections::BTreeSet<String>; 7],
     builtin_agents: Vec<BuiltinAgentConfig>,
     acp_agents: Vec<AcpAgentConfig>,
+    agent_mcp_servers: Vec<de_editor_core::agent_mcp_servers::AgentMcpServer>,
     image_gen_profiles: Vec<ImageGenProfile>,
     active_image_gen_profile_id: Option<String>,
     preferred_agent_team_size: u32,
@@ -104,6 +107,7 @@ pub fn fingerprint(state: &EditorState) -> Fingerprint {
         cli_hidden_models: eui.agent_settings.cli_hidden_models.clone(),
         builtin_agents: eui.agent_settings.builtin_agents.clone(),
         acp_agents: eui.agent_settings.acp_agents.clone(),
+        agent_mcp_servers: eui.agent_settings.agent_mcp_servers.clone(),
         image_gen_profiles: eui.agent_settings.image_gen_profiles.clone(),
         active_image_gen_profile_id: eui.agent_settings.active_image_gen_profile_id.clone(),
         preferred_agent_team_size: eui.preferred_agent_team_size,
@@ -203,6 +207,9 @@ struct SettingsPayload {
     builtin_agents: Option<Vec<BuiltinAgentPayload>>,
     #[serde(default)]
     acp_agents: Option<Vec<AcpAgentPayload>>,
+    /// The built-in agent's MCP servers (#402).
+    #[serde(default)]
+    agent_mcp_servers: Option<Vec<settings_io_mcp::AgentMcpServerPayload>>,
     #[serde(default)]
     image_gen_profiles: Option<Vec<ImageGenProfilePayload>>,
     #[serde(default)]
@@ -313,6 +320,9 @@ fn to_payload(state: &EditorState) -> SettingsPayload {
                 .map(acp_agent_to_payload)
                 .collect(),
         ),
+        agent_mcp_servers: Some(settings_io_mcp::to_payload(
+            &eui.agent_settings.agent_mcp_servers,
+        )),
         image_gen_profiles: Some(
             eui.agent_settings
                 .image_gen_profiles
@@ -407,6 +417,9 @@ fn apply_payload_with_options(
             .filter_map(acp_agent_from_payload)
             .collect();
         eui.agent_settings.next_acp_agent_id = next_acp_agent_id(&eui.agent_settings.acp_agents);
+    }
+    if let Some(servers) = payload.agent_mcp_servers {
+        eui.agent_settings.agent_mcp_servers = settings_io_mcp::from_payload(servers);
     }
     if let Some(profiles) = payload.image_gen_profiles {
         eui.agent_settings.image_gen_profiles = profiles

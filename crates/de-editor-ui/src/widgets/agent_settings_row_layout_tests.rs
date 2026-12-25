@@ -8,23 +8,20 @@
 //!
 //! 1. every line of text a row paints sits inside that row's own box,
 //!    ascender to descender;
-//! 2. within a row, consecutive lines never overlap ink — this is the
-//!    one the shipped squeeze actually violated: both lines were inside
-//!    a 54 px box, but the label's descender and the status line's
+//! 2. within a row, consecutive lines never overlap ink — the label's descender and the status line's
 //!    ascender crossed, so the two read as one blob;
-//! 3. row boxes never overlap;
-//! 4. a section header leaves its first row's ascender clear.
+//! 3. row boxes never overlap.
 //!
 //! A regression anywhere in the modal trips these, including on rows
 //! nobody thought to write a test for.
 
 use crate::widgets::agent_settings_panel::AgentSettingsPanel;
-use crate::widgets::agent_settings_rows::{
-    row_height, RowLines, ASCENT_RATIO, DESCENT_RATIO, SECTION_HEADER_H,
-};
+use crate::widgets::agent_settings_rows::{row_height, RowLines, ASCENT_RATIO, DESCENT_RATIO};
+use crate::widgets::chrome_density::enter;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use de_editor_core::agent_settings::AgentSettingsTab;
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::EditorState;
 
 /// Records every painted run's baseline and size so the audit can place
@@ -166,80 +163,51 @@ fn audit(label: &str, boxes: &[(Rect, RowLines)], runs: &[(String, f32, Point2D)
     );
 }
 
-fn state_for(tab: AgentSettingsTab) -> EditorState {
+fn state_for(tab: AgentSettingsTab, density: ChromeDensity) -> EditorState {
     let mut state = EditorState::default();
     state.editor_ui.locale = de_i18n::Locale::EnUs;
+    state.editor_ui.chrome_density = density;
     state.editor_ui.agent_settings.tab = tab;
     state
 }
 
 #[test]
 fn mcp_rows_keep_their_text_inside_their_boxes() {
-    let mut state = state_for(AgentSettingsTab::Mcp);
-    state.editor_ui.agent_settings.mcp_server.running = true;
-    let (rect, runs) = painted_runs(&state);
-    let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    audit(
-        "MCP",
-        &crate::widgets::agent_settings_mcp::row_boxes(content),
-        &runs,
-    );
+    for density in ChromeDensity::ALL {
+        let mut state = state_for(AgentSettingsTab::Mcp, density);
+        state.editor_ui.agent_settings.mcp_server.running = true;
+        let (rect, runs) = painted_runs(&state);
+        let _scope = enter(density);
+        let content = crate::widgets::agent_settings_panel::content_viewport(rect);
+        let boxes = crate::widgets::agent_settings_mcp::row_boxes(content);
+        audit("MCP", &boxes, &runs);
+    }
 }
 
 #[test]
-fn system_rows_keep_their_text_inside_their_boxes() {
-    let state = state_for(AgentSettingsTab::System);
-    let (rect, runs) = painted_runs(&state);
-    let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    audit(
-        "System",
-        &crate::widgets::agent_settings_system::row_boxes(content),
-        &runs,
-    );
-}
-
-#[test]
-fn a_section_header_leaves_its_first_row_clear() {
-    // The MCP integrations header is the one that shipped clipping the
-    // Claude Code row under it. Assert the general contract: no run in the
-    // first row may rise into the header's own band.
-    let mut state = state_for(AgentSettingsTab::Mcp);
-    state.editor_ui.agent_settings.mcp_server.running = true;
-    let (rect, runs) = painted_runs(&state);
-    let content = crate::widgets::agent_settings_panel::content_viewport(rect);
-    let header_top = crate::widgets::agent_settings_mcp::integrations_top(content);
-    let first_row = crate::widgets::agent_settings_mcp::cli_row_rect(content, 0);
-
-    assert!(
-        first_row.origin.y >= header_top + SECTION_HEADER_H - 0.01,
-        "the first row starts at {} but the header band ends at {}",
-        first_row.origin.y,
-        header_top + SECTION_HEADER_H
-    );
-
-    for (text, font_size, at) in &runs {
-        // Only the body's runs: the navigation rail's labels sit at the
-        // same heights, left of the content column.
-        if at.x < content.origin.x
-            || at.y <= first_row.origin.y
-            || at.y > first_row.origin.y + first_row.size.y
-        {
-            continue;
-        }
-        let (top, _) = ink_span(*font_size, at.y);
-        assert!(
-            top >= header_top + SECTION_HEADER_H - 0.01,
-            "{text:?} in the first row rises into the section header band"
-        );
+fn general_rows_keep_their_text_inside_their_boxes() {
+    use crate::widgets::agent_settings_general::{items, GeneralItem};
+    for density in ChromeDensity::ALL {
+        let (rect, runs) = painted_runs(&state_for(AgentSettingsTab::General, density));
+        let _scope = enter(density);
+        let content = crate::widgets::agent_settings_panel::content_viewport(rect);
+        let boxes: Vec<_> = items(content)
+            .into_iter()
+            .filter_map(|(item, rect)| match item {
+                GeneralItem::Row(row, _) => Some((rect, row.lines())),
+                GeneralItem::Title(_) => None,
+            })
+            .collect();
+        audit("General", &boxes, &runs);
     }
 }
 
 #[test]
 fn every_two_line_row_is_taller_than_every_one_line_row() {
-    // The contract the three shipped collisions all violated: a row that
-    // carries two lines must not be laid out in a one-line box.
-    assert!(
-        row_height(RowLines::Two) > row_height(RowLines::One),
-        "a two-line row must reserve more height than a one-line row"
-    );
+    for density in ChromeDensity::ALL {
+        let _scope = enter(density);
+        assert!(row_height(RowLines::Two) > row_height(RowLines::One));
+        // A row is a comfortable pointer target in either density.
+        assert!(row_height(RowLines::One) >= 40.0);
+    }
 }

@@ -131,6 +131,8 @@ fn model_menu_wheel_recomputes_the_stationary_pointer_hover() {
     let mut host = WidgetHostNative::new();
     host.publish_viewport_geometry(VIEWPORT_W, VIEWPORT_H);
     host.editor_state_mut().editor_ui.agent_settings_open = true;
+    host.editor_state_mut().editor_ui.agent_settings.tab =
+        de_editor_core::agent_settings::AgentSettingsTab::Agents;
     let id = host
         .editor_state_mut()
         .editor_ui

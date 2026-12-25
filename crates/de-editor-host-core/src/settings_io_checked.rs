@@ -27,6 +27,7 @@ pub(super) fn validate_payload_fields(raw: &serde_json::Value) -> Result<()> {
             "cli_hidden_models",
             "builtin_agents",
             "acp_agents",
+            "agent_mcp_servers",
             "image_gen_profiles",
             "active_image_gen_profile_id",
             "recent_files",
@@ -72,6 +73,11 @@ pub(super) fn validate_payload_fields(raw: &serde_json::Value) -> Result<()> {
             "enabled",
         ],
         "ACP agent",
+    )?;
+    validate_array_object_fields(
+        root.get("agent_mcp_servers"),
+        &["name", "enabled", "command", "args", "env", "url", "headers"],
+        "agent MCP server",
     )?;
     validate_array_object_fields(
         root.get("image_gen_profiles"),

@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Mờ dần",
         "fill.presetGlow" => "Phát sáng",
         "settings.system.density" => "Mật độ",
-        "settings.system.densityDesc" => "Kích thước thanh nhập trên canvas, bảng bên trái và bảng thuộc tính.",
+        "settings.system.densityDesc" => "Thoáng giữ các hàng lớn hơn của phiên bản trước.",
         "settings.system.densityCompact" => "Gọn",
         "settings.system.densityComfortable" => "Thoáng",
         "settings.system.pencilSmoothing" => "Làm mượt bút chì",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "Bạn đang thiết kế gì?",
         "tooltip.rail.moreTools" => "nhấp chuột phải để xem thêm công cụ",
         "tooltip.rail.commands" => "Lệnh",
+        "settings.tab.general" => "Chung",
+        "settings.tab.shortcuts" => "Phím tắt",
+        "settings.system.appearanceSystem" => "Hệ thống",
+        "settings.general.interface" => "Giao diện",
+        "settings.general.canvas" => "Canvas",
+        "settings.general.agent" => "Tác tử",
+        "settings.general.application" => "Ứng dụng",
+        "settings.general.animations" => "Hoạt ảnh và hiệu ứng",
+        "settings.general.wheelZooms" => "Thu phóng bằng con lăn",
+        "settings.general.wheelZoomsDesc" => {
+            "Tắt: con lăn để di chuyển, {{key}} + con lăn để thu phóng."
+        }
+        "settings.general.invertZoom" => "Đảo chiều thu phóng",
+        "settings.general.nudge" => "Dịch bằng phím mũi tên",
+        "settings.general.nudgeDesc" => "Giá trị thứ hai áp dụng khi giữ Shift.",
+        "settings.general.agentCursor" => "Con trỏ của tác tử",
+        "settings.general.agentCursorSize" => "Cỡ con trỏ của tác tử",
+        "settings.general.agentCursorName" => "Hiện tên tác tử",
+        "settings.general.sizeSmall" => "Nhỏ",
+        "settings.general.sizeMedium" => "Vừa",
+        "settings.general.sizeLarge" => "Lớn",
+        "settings.images.testing" => "Đang kiểm tra…",
+        "settings.images.testPassed" => "Hoạt động",
+        "settings.images.testFailed" => "Kiểm tra thất bại",
+        "settings.mcp.sectionServer" => "Máy chủ",
+        "settings.mcp.editorServer" => "Máy chủ Design Editor",
+        "settings.mcp.sectionAgents" => "Tác tử có thể dùng canvas này",
+        "settings.mcp.lastConnected" => "Kết nối gần nhất",
+        "settings.mcp.sectionServers" => "Máy chủ mà tác tử tích hợp có thể dùng",
+        "settings.mcp.editJson" => "Sửa JSON",
+        "settings.mcp.addServer" => "Thêm máy chủ",
+        "settings.mcp.noServers" => "Chưa có máy chủ. Máy chủ bạn thêm sẽ tắt cho đến khi bạn bật.",
+        "settings.mcp.toolCount" => "{{count}} công cụ",
+        "settings.mcp.connecting" => "Đang kết nối…",
+        "settings.mcp.notSetUp" => "Chưa thiết lập",
+        "settings.mcp.customServer" => "Máy chủ khác…",
+        "settings.mcp.json.hint" => {
+            "Khóa và header đã lưu hiện dưới dạng dấu chấm. Giữ nguyên dấu chấm để giữ giá trị."
+        }
+        "settings.mcp.json.syntax" => "JSON không hợp lệ ở dòng {{line}}, cột {{column}}.",
+        "settings.mcp.json.noServers" => "JSON cần có đối tượng “mcpServers”.",
+        "settings.mcp.json.tooMany" => "Tối đa {{count}} máy chủ.",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” cần “command” hoặc “url” http(s), với giá trị dạng văn bản."
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "Chưa có giá trị lưu cho {{key}} của “{{name}}”. Hãy nhập."
+        }
+        "settings.mcp.fail.start" => "Không thể khởi chạy “{{command}}”",
+        "settings.mcp.fail.stopped" => "Máy chủ đã dừng",
+        "settings.mcp.fail.timeout" => "Máy chủ không phản hồi kịp",
+        "settings.mcp.fail.unreachable" => "Không truy cập được địa chỉ",
+        "settings.mcp.fail.refused" => "Máy chủ từ chối khóa hoặc header ({{status}})",
+        "settings.mcp.fail.protocol" => "Phản hồi của máy chủ không phải MCP hợp lệ",
+        "chat.permission.externalTool" => "Cho tác tử chạy {{target}} trên máy chủ MCP?",
+        "settings.fonts.noneImported" => "Chưa có phông chữ nào được nhập.",
         _ => return None,
     })
 }

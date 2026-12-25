@@ -1,7 +1,7 @@
 //! Press feedback for the Agents tab's footer buttons (#26): a press sets
 //! the shared `pressed_button` target and the release clears it.
 
-use super::agent_settings_tests::{press_hit, VIEWPORT_H, VIEWPORT_W};
+use super::agent_settings_tests::{agents_host, press_hit, VIEWPORT_H, VIEWPORT_W};
 use super::WidgetHostNative;
 use de_editor_core::{AgentSettingsButton, BuiltinAgentPresetKey, ButtonPressTarget};
 use de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit;
@@ -22,7 +22,7 @@ fn assert_press_feedback(
 
 #[test]
 fn builtin_remove_press_sets_and_release_clears_its_button() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -42,7 +42,7 @@ fn builtin_remove_press_sets_and_release_clears_its_button() {
 
 #[test]
 fn builtin_draft_save_and_cancel_press_feedback() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(
         &mut host,
         AgentSettingsHit::SelectApiPreset(BuiltinAgentPresetKey::OpenAi)
@@ -65,7 +65,7 @@ fn builtin_draft_save_and_cancel_press_feedback() {
 
 #[test]
 fn acp_footer_buttons_press_feedback() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(&mut host, AgentSettingsHit::AddAcpAgent));
     assert_press_feedback(
         &mut host,

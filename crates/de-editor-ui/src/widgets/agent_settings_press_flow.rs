@@ -93,6 +93,7 @@ pub fn is_settings_focus_press(hit: AgentSettingsHit) -> bool {
             | AgentSettingsHit::FocusSearchField(_)
             | AgentSettingsHit::FocusGenConfig { .. }
             | AgentSettingsHit::FocusMcpPort
+            | AgentSettingsHit::FocusNudge { .. }
     )
 }
 
@@ -118,6 +119,7 @@ pub fn apply_agent_settings_hit(
         AgentSettingsHit::Close | AgentSettingsHit::Outside => {
             commit(state);
             state.editor_ui.close_font_picker();
+            state.editor_ui.agent_settings.close_page_menus();
             state.editor_ui.agent_settings_open = false;
             // A modal dismissed mid-drag must not resume dragging when
             // it reopens (only the native twin cleared this).
@@ -127,6 +129,7 @@ pub fn apply_agent_settings_hit(
         AgentSettingsHit::SelectTab(tab) => {
             commit(state);
             state.editor_ui.close_font_picker();
+            state.editor_ui.agent_settings.close_page_menus();
             state.editor_ui.agent_settings.tab = tab;
             state.editor_ui.agent_settings.scroll_y.offset = 0.0;
             let out = SettingsPressOutcome::handled();
@@ -207,6 +210,11 @@ pub fn apply_agent_settings_hit(
             }
             SettingsPressOutcome::handled()
         }
+        AgentSettingsHit::AgentMcp(action) => {
+            commit(state);
+            state.apply_agent_mcp_action(action);
+            SettingsPressOutcome::handled()
+        }
         AgentSettingsHit::Fonts(hit) => apply_fonts_hit(state, hit),
         AgentSettingsHit::ToggleImagesAdvanced => {
             state.editor_ui.agent_settings.images_advanced_open ^= true;
@@ -259,7 +267,47 @@ pub fn apply_agent_settings_hit(
             SettingsPressOutcome::handled()
         }
         AgentSettingsHit::SelectThemeMode(mode) => {
-            state.editor_ui.theme_mode = mode;
+            let ui = &mut state.editor_ui;
+            // Following the system, the host sets the mode on its next event.
+            ui.prefs.theme_follows_system = mode.is_none();
+            if let Some(mode) = mode {
+                ui.theme_mode = mode;
+            }
+            SettingsPressOutcome::handled()
+        }
+        AgentSettingsHit::ToggleLanguageMenu => {
+            commit(state);
+            let menu = &mut state.editor_ui.agent_settings.language_menu;
+            let open = !menu.open;
+            *menu = Default::default();
+            menu.open = open;
+            SettingsPressOutcome::handled()
+        }
+        AgentSettingsHit::SelectLanguage(locale) => {
+            state.editor_ui.locale = locale;
+            state.editor_ui.agent_settings.close_page_menus();
+            SettingsPressOutcome::handled()
+        }
+        AgentSettingsHit::MenuInside => SettingsPressOutcome::handled(),
+        AgentSettingsHit::ToggleEditorPref(switch) => {
+            commit(state);
+            state.editor_ui.prefs.toggle(switch);
+            SettingsPressOutcome::handled()
+        }
+        AgentSettingsHit::SelectAgentCursorSize(size) => {
+            state.editor_ui.prefs.agent_cursor_size = size;
+            SettingsPressOutcome::handled()
+        }
+        AgentSettingsHit::FocusNudge { large } => {
+            commit(state);
+            let prefs = &state.editor_ui.prefs;
+            let step = if large {
+                prefs.nudge_large_px
+            } else {
+                prefs.nudge_px
+            };
+            let focus = SettingsFocus::Nudge { large };
+            focus_with_text(state, focus, step.to_string(), now_ms);
             SettingsPressOutcome::handled()
         }
         AgentSettingsHit::SelectDensity(density) => {

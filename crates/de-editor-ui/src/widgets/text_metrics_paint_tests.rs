@@ -91,12 +91,7 @@ fn sample_state() -> EditorState {
 fn settings_modal_holds_its_content_column_in_the_painted_family() {
     use crate::widgets::agent_settings_panel::{content_viewport, AgentSettingsPanel};
 
-    for tab in [
-        de_editor_core::AgentSettingsTab::Agents,
-        de_editor_core::AgentSettingsTab::Mcp,
-        de_editor_core::AgentSettingsTab::Images,
-        de_editor_core::AgentSettingsTab::System,
-    ] {
+    for tab in de_editor_core::AgentSettingsTab::ALL {
         for locale in de_i18n::Locale::ALL {
             let mut state = EditorState::default();
             state.editor_ui.locale = locale;

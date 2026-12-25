@@ -2,7 +2,7 @@
 //! across frames, from the document's undo history down to the backend's
 //! decoded rasters, as one `MemoryReport`.
 //!
-//! Built on demand (Settings ▸ System, the debug tool, benchmarks); it
+//! Built on demand (Settings ▸ General, the debug tool, benchmarks); it
 //! walks the undo history and the scene once, so it is never called per
 //! frame.
 
@@ -21,7 +21,7 @@ impl WidgetHostNative {
 
     /// [`Self::memory_report`] without the undo history: no line here
     /// walks the document, so a timer on the UI thread may build it
-    /// (Settings ▸ System, #456). The history is estimated off the thread
+    /// (Settings ▸ General, #456). The history is estimated off the thread
     /// from [`Self::history_nodes`].
     pub fn cache_report(&self, backend: &NativeBackend) -> MemoryReport {
         let mut report = MemoryReport::default();
@@ -55,11 +55,11 @@ impl WidgetHostNative {
         self.editor_state.document_generation()
     }
 
-    /// Whether Settings ▸ System, which shows the memory row, is on screen.
+    /// Whether Settings ▸ General, which shows the memory row, is on screen.
     pub fn settings_system_tab_open(&self) -> bool {
         let ui = &self.editor_state.editor_ui;
         ui.agent_settings_open
-            && ui.agent_settings.tab == de_editor_core::agent_settings::AgentSettingsTab::System
+            && ui.agent_settings.tab == de_editor_core::agent_settings::AgentSettingsTab::General
     }
 
     /// When the host should wake for the idle memory trim (#456): once per

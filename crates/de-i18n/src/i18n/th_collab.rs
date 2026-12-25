@@ -288,7 +288,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "จางหาย",
         "fill.presetGlow" => "เรืองแสง",
         "settings.system.density" => "ความหนาแน่น",
-        "settings.system.densityDesc" => "ขนาดของแถบพิมพ์บนแคนวาส แผงด้านซ้าย และแผงคุณสมบัติ",
+        "settings.system.densityDesc" => "โปร่งสบายคงแถวขนาดใหญ่แบบรุ่นก่อนไว้",
         "settings.system.densityCompact" => "กระชับ",
         "settings.system.densityComfortable" => "โปร่งสบาย",
         "settings.system.pencilSmoothing" => "ความเรียบของดินสอ",
@@ -667,6 +667,62 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "home.heading" => "คุณกำลังออกแบบอะไร",
         "tooltip.rail.moreTools" => "คลิกขวาเพื่อดูเครื่องมือเพิ่มเติม",
         "tooltip.rail.commands" => "คำสั่ง",
+        "settings.tab.general" => "ทั่วไป",
+        "settings.tab.shortcuts" => "ปุ่มลัด",
+        "settings.system.appearanceSystem" => "ตามระบบ",
+        "settings.general.interface" => "อินเทอร์เฟซ",
+        "settings.general.canvas" => "แคนวาส",
+        "settings.general.agent" => "เอเจนต์",
+        "settings.general.application" => "แอปพลิเคชัน",
+        "settings.general.animations" => "แอนิเมชันและเอฟเฟกต์",
+        "settings.general.wheelZooms" => "ซูมด้วยล้อเมาส์",
+        "settings.general.wheelZoomsDesc" => "ปิด: ล้อเมาส์เลื่อนภาพ และ {{key}} + ล้อเมาส์ซูม",
+        "settings.general.invertZoom" => "กลับทิศทางการซูม",
+        "settings.general.nudge" => "ระยะเลื่อนด้วยปุ่มลูกศร",
+        "settings.general.nudgeDesc" => "ค่าที่สองใช้เมื่อกด Shift ค้างไว้",
+        "settings.general.agentCursor" => "เคอร์เซอร์ของเอเจนต์",
+        "settings.general.agentCursorSize" => "ขนาดเคอร์เซอร์ของเอเจนต์",
+        "settings.general.agentCursorName" => "แสดงชื่อเอเจนต์",
+        "settings.general.sizeSmall" => "เล็ก",
+        "settings.general.sizeMedium" => "กลาง",
+        "settings.general.sizeLarge" => "ใหญ่",
+        "settings.images.testing" => "กำลังทดสอบ…",
+        "settings.images.testPassed" => "ใช้งานได้",
+        "settings.images.testFailed" => "ทดสอบไม่สำเร็จ",
+        "settings.mcp.sectionServer" => "เซิร์ฟเวอร์",
+        "settings.mcp.editorServer" => "เซิร์ฟเวอร์ Design Editor",
+        "settings.mcp.sectionAgents" => "เอเจนต์ที่ใช้แคนวาสนี้ได้",
+        "settings.mcp.lastConnected" => "เชื่อมต่อล่าสุด",
+        "settings.mcp.sectionServers" => "เซิร์ฟเวอร์ที่เอเจนต์ในตัวใช้ได้",
+        "settings.mcp.editJson" => "แก้ไข JSON",
+        "settings.mcp.addServer" => "เพิ่มเซิร์ฟเวอร์",
+        "settings.mcp.noServers" => {
+            "ยังไม่มีเซิร์ฟเวอร์ เซิร์ฟเวอร์ที่เพิ่มจะปิดอยู่จนกว่าคุณจะเปิด"
+        }
+        "settings.mcp.toolCount" => "{{count}} เครื่องมือ",
+        "settings.mcp.connecting" => "กำลังเชื่อมต่อ…",
+        "settings.mcp.notSetUp" => "ยังไม่ได้ตั้งค่า",
+        "settings.mcp.customServer" => "เซิร์ฟเวอร์อื่น…",
+        "settings.mcp.json.hint" => {
+            "คีย์และเฮดเดอร์ที่บันทึกไว้จะแสดงเป็นจุด คงจุดไว้เพื่อเก็บค่าเดิม"
+        }
+        "settings.mcp.json.syntax" => "JSON ไม่ถูกต้องที่บรรทัด {{line}} คอลัมน์ {{column}}",
+        "settings.mcp.json.noServers" => "JSON ต้องมีออบเจ็กต์ “mcpServers”",
+        "settings.mcp.json.tooMany" => "สูงสุด {{count}} เซิร์ฟเวอร์",
+        "settings.mcp.json.entry" => {
+            "“{{name}}” ต้องมี “command” หรือ “url” แบบ http(s) โดยค่าต้องเป็นข้อความ"
+        }
+        "settings.mcp.json.noStoredValue" => {
+            "ไม่มีค่าที่บันทึกไว้สำหรับ {{key}} ของ “{{name}}” โปรดพิมพ์ค่า"
+        }
+        "settings.mcp.fail.start" => "เริ่ม “{{command}}” ไม่ได้",
+        "settings.mcp.fail.stopped" => "เซิร์ฟเวอร์หยุดทำงาน",
+        "settings.mcp.fail.timeout" => "เซิร์ฟเวอร์ไม่ตอบภายในเวลา",
+        "settings.mcp.fail.unreachable" => "เข้าถึงที่อยู่ไม่ได้",
+        "settings.mcp.fail.refused" => "เซิร์ฟเวอร์ปฏิเสธคีย์หรือเฮดเดอร์ ({{status}})",
+        "settings.mcp.fail.protocol" => "คำตอบของเซิร์ฟเวอร์ไม่ใช่ MCP ที่ถูกต้อง",
+        "chat.permission.externalTool" => "ให้เอเจนต์เรียกใช้ {{target}} บนเซิร์ฟเวอร์ MCP ไหม",
+        "settings.fonts.noneImported" => "ยังไม่มีฟอนต์ที่นำเข้า",
         _ => return None,
     })
 }

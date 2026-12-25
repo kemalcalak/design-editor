@@ -137,6 +137,28 @@ impl DesktopApp {
         }
     }
 
+    /// Light or dark as the operating system has it, when Settings says to
+    /// follow it. `true` when the theme changed.
+    pub(crate) fn follow_system_theme(&mut self) -> bool {
+        if !self
+            .host
+            .editor_state()
+            .editor_ui
+            .prefs
+            .theme_follows_system
+        {
+            return false;
+        }
+        let system = self.window.as_ref().and_then(|window| window.theme());
+        let ui = &mut self.host.editor_state_mut().editor_ui;
+        let Some(mode) = followed_theme(ui, system) else {
+            return false;
+        };
+        ui.theme_mode = mode;
+        self.host.mark_editor_state_dirty();
+        true
+    }
+
     /// The window gained or lost keyboard focus: live pages pause without
     /// it (#324) and resume with it.
     pub(crate) fn on_focused(&mut self, focused: bool) {
@@ -304,4 +326,43 @@ impl DesktopApp {
 /// A client area that can be painted. Windows reports 0×0 while minimized.
 fn has_area(size: PhysicalSize<u32>) -> bool {
     size.width > 0 && size.height > 0
+}
+
+/// The theme to change to so the window matches the operating system;
+/// `None` when it does, or when the user chose light or dark.
+fn followed_theme(
+    ui: &de_editor_core::EditorUiState,
+    system: Option<winit::window::Theme>,
+) -> Option<de_editor_core::ThemeMode> {
+    if !ui.prefs.theme_follows_system {
+        return None;
+    }
+    let mode = match system? {
+        winit::window::Theme::Light => de_editor_core::ThemeMode::Light,
+        winit::window::Theme::Dark => de_editor_core::ThemeMode::Dark,
+    };
+    (ui.theme_mode != mode).then_some(mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use de_editor_core::{EditorUiState, ThemeMode};
+    use winit::window::Theme;
+
+    #[test]
+    fn the_theme_follows_the_system_only_when_asked() {
+        let mut ui = EditorUiState {
+            theme_mode: ThemeMode::Dark,
+            ..Default::default()
+        };
+        assert_eq!(followed_theme(&ui, Some(Theme::Light)), None);
+        ui.prefs.theme_follows_system = true;
+        assert_eq!(
+            followed_theme(&ui, Some(Theme::Light)),
+            Some(ThemeMode::Light)
+        );
+        assert_eq!(followed_theme(&ui, Some(Theme::Dark)), None, "already dark");
+        assert_eq!(followed_theme(&ui, None), None, "the system does not say");
+    }
 }

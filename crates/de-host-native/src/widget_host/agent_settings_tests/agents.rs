@@ -12,7 +12,7 @@ use super::{VIEWPORT_H, VIEWPORT_W};
 
 #[test]
 fn close_press_sets_and_release_clears_agent_settings_button() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     let panel = AgentSettingsPanel::for_editor(host.editor_state());
     let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
     let close = de_editor_ui::widgets::agent_settings_panel::close_button_rect(rect);
@@ -31,7 +31,7 @@ fn close_press_sets_and_release_clears_agent_settings_button() {
 
 #[test]
 fn builtin_agent_api_key_focus_accepts_text_and_rebuilds_models() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     let id = host
         .editor_state_mut()
         .editor_ui
@@ -79,7 +79,7 @@ fn builtin_agent_api_key_focus_accepts_text_and_rebuilds_models() {
 
 #[test]
 fn editing_browser_owned_builtin_agent_transfers_it_to_operator_ownership() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     let settings = &mut host.editor_state_mut().editor_ui.agent_settings;
     settings.add_builtin_agent_with_defaults("Browser", "sk-browser", "browser-model");
     settings.builtin_agents[0].id = "web-credential:builtin:builtin-web-1".into();
@@ -109,7 +109,7 @@ fn editing_browser_owned_builtin_agent_transfers_it_to_operator_ownership() {
 
 #[test]
 fn builtin_agent_switch_toggles_enabled_and_models() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     let id = host
         .editor_state_mut()
         .editor_ui
@@ -139,7 +139,7 @@ fn builtin_agent_switch_toggles_enabled_and_models() {
 
 #[test]
 fn builtin_agent_name_press_focuses_the_field_with_a_live_caret() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.set_now_ms(1234);
     host.editor_state_mut()
         .editor_ui
@@ -187,7 +187,7 @@ fn builtin_agent_name_press_focuses_the_field_with_a_live_caret() {
 
 #[test]
 fn builtin_agent_kind_toggle_commits_focused_api_key_draft() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -224,7 +224,7 @@ fn builtin_agent_kind_toggle_commits_focused_api_key_draft() {
 
 #[test]
 fn pure_builtin_agent_base_url_commit_is_ignored_like_ts_read_only_input() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -256,7 +256,7 @@ fn pure_builtin_agent_base_url_commit_is_ignored_like_ts_read_only_input() {
 
 #[test]
 fn add_custom_endpoint_opens_unsaved_builtin_agent_draft() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.set_now_ms(1234);
 
     assert!(press_hit(&mut host, AgentSettingsHit::AddProvider));
@@ -294,7 +294,7 @@ fn add_custom_endpoint_opens_unsaved_builtin_agent_draft() {
 
 #[test]
 fn builtin_provider_select_retargets_the_draft_preset() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(&mut host, AgentSettingsHit::AddProvider));
     assert!(press_hit(
         &mut host,
@@ -323,7 +323,7 @@ fn builtin_provider_select_retargets_the_draft_preset() {
 
 #[test]
 fn save_builtin_agent_draft_persists_provider() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(
         &mut host,
         AgentSettingsHit::SelectApiPreset(BuiltinAgentPresetKey::Anthropic)
@@ -345,7 +345,7 @@ fn save_builtin_agent_draft_persists_provider() {
 
 #[test]
 fn add_acp_agent_press_opens_unsaved_draft() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.set_now_ms(1234);
 
     assert!(press_hit(&mut host, AgentSettingsHit::AddAcpAgent));
@@ -377,7 +377,7 @@ fn add_acp_agent_press_opens_unsaved_draft() {
 
 #[test]
 fn save_acp_agent_draft_persists_agent_and_starts_its_probe() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(&mut host, AgentSettingsHit::AddAcpAgent));
     for c in "op-agent".chars() {
         assert!(host.apply_text(c));
@@ -394,7 +394,7 @@ fn save_acp_agent_draft_persists_agent_and_starts_its_probe() {
 
 #[test]
 fn cancel_acp_agent_draft_discards_unsaved_agent() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     assert!(press_hit(&mut host, AgentSettingsHit::AddAcpAgent));
     for c in "op-agent".chars() {
         assert!(host.apply_text(c));
@@ -409,7 +409,7 @@ fn cancel_acp_agent_draft_discards_unsaved_agent() {
 
 #[test]
 fn selecting_an_acp_row_then_its_name_focuses_the_field() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings

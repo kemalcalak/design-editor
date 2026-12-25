@@ -24,14 +24,16 @@ pub(crate) enum WheelAxis {
 
 impl DesktopApp {
     pub(super) fn on_mouse_wheel(&mut self, delta: MouseScrollDelta) {
-        let route = wheel_route(
-            delta,
-            self.shift_modifier,
-            self.zoom_modifier,
-            self.dpi,
-            (self.viewport_width, self.viewport_height),
-            platform_notch_scale,
-        );
+        let route = self.wheel_zoom_route(delta).unwrap_or_else(|| {
+            wheel_route(
+                delta,
+                self.shift_modifier,
+                self.zoom_modifier,
+                self.dpi,
+                (self.viewport_width, self.viewport_height),
+                platform_notch_scale,
+            )
+        });
         let consumed = match route {
             WheelRoute::Pan { dx, dy } => self.host.apply_pan_gesture(
                 self.cursor_x,
@@ -53,6 +55,50 @@ impl DesktopApp {
             self.request_redraw(true);
         }
     }
+}
+
+impl DesktopApp {
+    /// The zoom a mouse wheel makes by the user's wheel preferences;
+    /// `None` leaves the event to [`wheel_route`].
+    fn wheel_zoom_route(&self, delta: MouseScrollDelta) -> Option<WheelRoute> {
+        let MouseScrollDelta::LineDelta(_, y) = delta else {
+            return None;
+        };
+        // A panel under the pointer scrolls, whatever the wheel does to the
+        // canvas.
+        let on_canvas = self.host.wheel_reaches_canvas(
+            self.cursor_x,
+            self.cursor_y,
+            self.viewport_width,
+            self.viewport_height,
+        );
+        wheel_zoom(
+            y,
+            self.shift_modifier,
+            self.zoom_modifier,
+            on_canvas,
+            &self.host.editor_state().editor_ui.prefs,
+        )
+    }
+}
+
+/// What a wheel turn of `notches` zooms: always with ⌘ / Ctrl, and on the
+/// canvas without a modifier when the wheel is set to zoom. Shift keeps
+/// panning sideways.
+pub(crate) fn wheel_zoom(
+    notches: f32,
+    shift: bool,
+    zoom: bool,
+    on_canvas: bool,
+    prefs: &de_editor_core::editor_prefs::EditorPrefs,
+) -> Option<WheelRoute> {
+    if !zoom && (shift || !on_canvas || !prefs.wheel_zooms) {
+        return None;
+    }
+    let sign = if prefs.invert_wheel_zoom { -1.0 } else { 1.0 };
+    Some(WheelRoute::Zoom {
+        delta_y: sign * notches * WHEEL_ZOOM_PER_NOTCH,
+    })
 }
 
 /// Map one winit scroll event to a pan or zoom in logical pixels.

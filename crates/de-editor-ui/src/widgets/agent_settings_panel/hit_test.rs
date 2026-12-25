@@ -4,32 +4,24 @@
 //! `agent_settings_panel.rs` to keep every file under the 800-line cap.
 
 use super::*;
+use crate::widgets::agent_settings_general::LanguageMenuHit;
+use crate::widgets::agent_settings_mcp_servers::{self, AddMenuHit};
+use de_editor_core::agent_mcp_servers::AgentMcpAction;
 
-/// The Agents body under the tab intro.
+use crate::widgets::agent_settings_panel_geometry::nav_item_rect;
+use de_editor_core::agent_settings::SettingsFocus;
+
+/// Space between the page title and the Agents page's columns.
+const AGENTS_TOP_GAP: f32 = 14.0;
+
+/// The Agents body below the page title.
 pub(super) fn agents_body(content: Rect) -> Rect {
     Rect::xywh(
         content.origin.x,
-        content.origin.y + AGENTS_HERO_HEIGHT,
+        content.origin.y + AGENTS_TOP_GAP,
         content.size.x,
-        (content.size.y - AGENTS_HERO_HEIGHT).max(0.0),
+        (content.size.y - AGENTS_TOP_GAP).max(0.0),
     )
-}
-
-/// The Agents body width [`AgentSettingsPanel::content_total_height`]
-/// assumes, since it is given no panel rect: a full-size modal's. Most detail fields
-/// keep their height at any width, but an install command wraps (#304),
-/// so scrolling measures at the real width instead.
-const AGENTS_BODY_REFERENCE_W: f32 = 704.0;
-use crate::widgets::agent_settings_panel_geometry::SECONDARY_HEADING_HAS_DESC;
-use de_editor_core::agent_settings::SettingsFocus;
-
-/// The desktop card's top and bottom padding around a secondary body.
-fn secondary_card_pad() -> f32 {
-    2.0 * crate::widgets::agent_settings_panel_geometry::SECONDARY_CARD_PAD_Y
-}
-
-fn secondary_hero_height() -> f32 {
-    crate::widgets::agent_settings_rows::tab_intro_height(SECONDARY_HEADING_HAS_DESC)
 }
 
 impl AgentSettingsPanel<'_> {
@@ -37,6 +29,7 @@ impl AgentSettingsPanel<'_> {
     /// Hosts subtract [`Self::effective_scroll`] before comparing it with the
     /// visible content viewport.
     pub fn focused_input_rect(&self, panel: Rect) -> Option<Rect> {
+        let _density = self.density();
         if self.active_tab() == AgentSettingsTab::Agents {
             let body = agents_body(self.resolved_content_viewport(panel));
             return self.agents_tab().focused_input_rect(body);
@@ -83,6 +76,7 @@ impl AgentSettingsPanel<'_> {
     }
 
     pub fn hit_test(&self, panel: Rect, point: Point2D) -> AgentSettingsHit {
+        let _density = self.density();
         if !panel.contains(point) {
             return AgentSettingsHit::Outside;
         }
@@ -90,28 +84,44 @@ impl AgentSettingsPanel<'_> {
         if layout.close_target.contains(point) {
             return AgentSettingsHit::Close;
         }
-        let tabs = self.mode.visible_tabs();
-        for (i, tab) in tabs.iter().enumerate() {
-            if layout.nav_item_rect(i, tabs.len()).contains(point) {
-                return AgentSettingsHit::SelectTab(*tab);
-            }
+        if let Some(tab) = self.nav_at(panel, point) {
+            return AgentSettingsHit::SelectTab(tab);
         }
         let active_tab = self.mode.active_tab(&self.settings);
         let scroll = self.effective_scroll(panel);
-        // The Fonts popup deliberately escapes the body clip and is painted
-        // as a modal child. Route it before the body gate; close and tab
-        // controls above already retained priority.
+        // The menus over a page escape the body's clip: route them before
+        // the body gate. Close and the sidebar above keep priority.
         if active_tab == AgentSettingsTab::Fonts && self.font_picker_layout(panel).is_some() {
-            let hit = agent_settings_fonts::hit_test(
-                panel,
-                hero_body_rect_for_ui(layout.content),
-                self.ui,
-                point,
-                scroll,
-            );
+            let hit = agent_settings_fonts::hit_test(panel, layout.content, self.ui, point, scroll);
             if hit != FontsHit::None {
                 return AgentSettingsHit::Fonts(hit);
             }
+        }
+        if active_tab == AgentSettingsTab::General && self.settings.language_menu.open {
+            return match agent_settings_general::language_menu_hit(
+                self.ui,
+                panel,
+                layout.content,
+                scroll,
+                point,
+            ) {
+                LanguageMenuHit::Row(locale) => AgentSettingsHit::SelectLanguage(locale),
+                LanguageMenuHit::Inside => AgentSettingsHit::MenuInside,
+                LanguageMenuHit::Outside => AgentSettingsHit::ToggleLanguageMenu,
+            };
+        }
+        if active_tab == AgentSettingsTab::Mcp && self.settings.agent_mcp_ui.add_menu_open {
+            return match agent_settings_mcp_servers::add_menu_hit(
+                self.ui,
+                panel,
+                layout.content,
+                scroll,
+                point,
+            ) {
+                AddMenuHit::Action(action) => AgentSettingsHit::AgentMcp(action),
+                AddMenuHit::Inside => AgentSettingsHit::MenuInside,
+                AddMenuHit::Outside => AgentSettingsHit::AgentMcp(AgentMcpAction::ToggleAddMenu),
+            };
         }
         // Painted tab bodies are clipped to this viewport. Gate dispatch by
         // the same rect so a scrolled-off control cannot fire through the
@@ -139,14 +149,16 @@ impl AgentSettingsPanel<'_> {
                     McpHit::ExpandCli(cli) => return AgentSettingsHit::ExpandMcpCli(cli),
                     McpHit::CopySnippet(cli) => return AgentSettingsHit::CopyMcpSnippet(cli),
                     McpHit::ToggleShowAll => return AgentSettingsHit::ToggleMcpShowAll,
+                    McpHit::Agent(action) => return AgentSettingsHit::AgentMcp(action),
                     McpHit::None => {}
                 }
             }
             AgentSettingsTab::Images => {
                 match agent_settings_images::hit_test(
-                    hero_body_rect_for_ui(content),
+                    content,
                     &self.settings,
                     scrolled,
+                    self.ui.effective_locale(),
                 ) {
                     ImagesHit::ToggleAdvanced => return AgentSettingsHit::ToggleImagesAdvanced,
                     ImagesHit::FocusSearchField(field) => {
@@ -182,42 +194,47 @@ impl AgentSettingsPanel<'_> {
                 }
             }
             AgentSettingsTab::Fonts => {
-                let hit = agent_settings_fonts::hit_test(
-                    panel,
-                    hero_body_rect_for_ui(content),
-                    self.ui,
-                    point,
-                    scroll,
-                );
+                let hit = agent_settings_fonts::hit_test(panel, content, self.ui, point, scroll);
                 if hit != FontsHit::None {
                     return AgentSettingsHit::Fonts(hit);
                 }
             }
-            AgentSettingsTab::System => {
-                match agent_settings_system::hit_test(content, self.ui, scrolled) {
-                    SystemHit::SelectThemeMode(mode) => {
+            AgentSettingsTab::General => {
+                match agent_settings_general::hit_test(content, self.ui, scrolled) {
+                    GeneralHit::SelectThemeMode(mode) => {
                         return AgentSettingsHit::SelectThemeMode(mode)
                     }
-                    SystemHit::ToggleAutoUpdate => return AgentSettingsHit::ToggleAutoUpdate,
-                    SystemHit::UpdateButton => return AgentSettingsHit::UpdateButton,
-                    SystemHit::CheckUpdatesButton => return AgentSettingsHit::CheckUpdatesButton,
-                    SystemHit::ToggleExperimental => return AgentSettingsHit::ToggleExperimental,
-                    SystemHit::SelectDensity(density) => {
+                    GeneralHit::ToggleLanguageMenu => return AgentSettingsHit::ToggleLanguageMenu,
+                    GeneralHit::SelectDensity(density) => {
                         return AgentSettingsHit::SelectDensity(density)
                     }
-                    SystemHit::SelectPencilCursor(style) => {
-                        return AgentSettingsHit::SelectPencilCursor(style)
+                    GeneralHit::ToggleEditorPref(switch) => {
+                        return AgentSettingsHit::ToggleEditorPref(switch)
                     }
-                    SystemHit::SelectPencilSmoothing(level) => {
+                    GeneralHit::FocusNudge { large } => {
+                        return AgentSettingsHit::FocusNudge { large }
+                    }
+                    GeneralHit::SelectPencilSmoothing(level) => {
                         return AgentSettingsHit::SelectPencilSmoothing(level)
                     }
-                    SystemHit::ToggleLivePages => return AgentSettingsHit::ToggleLivePages,
-                    SystemHit::ToggleConfirmAgentActions => {
+                    GeneralHit::ToggleLivePages => return AgentSettingsHit::ToggleLivePages,
+                    GeneralHit::SelectPencilCursor(style) => {
+                        return AgentSettingsHit::SelectPencilCursor(style)
+                    }
+                    GeneralHit::SelectAgentCursorSize(size) => {
+                        return AgentSettingsHit::SelectAgentCursorSize(size)
+                    }
+                    GeneralHit::ToggleConfirmAgentActions => {
                         return AgentSettingsHit::ToggleConfirmAgentActions
                     }
-                    SystemHit::None => {}
+                    GeneralHit::ToggleAutoUpdate => return AgentSettingsHit::ToggleAutoUpdate,
+                    GeneralHit::UpdateButton => return AgentSettingsHit::UpdateButton,
+                    GeneralHit::CheckUpdatesButton => return AgentSettingsHit::CheckUpdatesButton,
+                    GeneralHit::ToggleExperimental => return AgentSettingsHit::ToggleExperimental,
+                    GeneralHit::None => {}
                 }
             }
+            AgentSettingsTab::Shortcuts => {}
         }
         AgentSettingsHit::Inside
     }
@@ -248,14 +265,26 @@ impl AgentSettingsPanel<'_> {
     }
 
     pub fn nav_at(&self, panel: Rect, point: Point2D) -> Option<AgentSettingsTab> {
-        let layout = self.resolved_layout(panel);
-        let tabs = self.mode.visible_tabs();
-        for (i, tab) in tabs.iter().enumerate() {
-            if layout.nav_item_rect(i, tabs.len()).contains(point) {
-                return Some(*tab);
-            }
+        let _density = self.density();
+        self.navigation_tabs()
+            .iter()
+            .enumerate()
+            .find(|(i, _)| nav_item_rect(panel, *i).contains(point))
+            .map(|(_, tab)| *tab)
+    }
+
+    /// General page: how far the open Language list scrolls when `point` is
+    /// over it.
+    pub fn language_menu_scroll_max_at(&self, panel: Rect, point: Point2D) -> Option<f32> {
+        let _density = self.density();
+        if self.active_tab() != AgentSettingsTab::General || !self.settings.language_menu.open {
+            return None;
         }
-        None
+        let content = self.resolved_content_viewport(panel);
+        let scroll = self.effective_scroll(panel);
+        let hit = agent_settings_general::language_menu_hit(self.ui, panel, content, scroll, point);
+        (hit != LanguageMenuHit::Outside)
+            .then(crate::widgets::locale_picker::LocalePicker::max_scroll)
     }
 
     /// Agents tab: the scrolled point when `point` is inside the body,
@@ -268,6 +297,7 @@ impl AgentSettingsPanel<'_> {
 
     /// Agents tab: the hovered list line's index (see `hover_agents_row`).
     pub fn agents_row_at(&self, panel: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density();
         let scrolled = self.agents_point(panel, point)?;
         let body = agents_body(self.resolved_content_viewport(panel));
         self.agents_tab().row_at(body, scrolled)
@@ -279,6 +309,7 @@ impl AgentSettingsPanel<'_> {
         panel: Rect,
         point: Point2D,
     ) -> Option<BuiltinAgentPresetKey> {
+        let _density = self.density();
         let scrolled = self.agents_point(panel, point)?;
         let body = agents_body(self.resolved_content_viewport(panel));
         self.agents_tab().preset_hover_at(body, scrolled)
@@ -286,6 +317,7 @@ impl AgentSettingsPanel<'_> {
 
     /// Wheel-scroll cap for the provider dropdown under `point`.
     pub fn builtin_preset_scroll_max_at(&self, panel: Rect, point: Point2D) -> Option<f32> {
+        let _density = self.density();
         let scrolled = self.agents_point(panel, point)?;
         let body = agents_body(self.resolved_content_viewport(panel));
         self.agents_tab().preset_scroll_max_at(body, scrolled)
@@ -293,6 +325,7 @@ impl AgentSettingsPanel<'_> {
 
     /// Agents tab: the hovered row of the detail's model checklist.
     pub fn agents_checklist_hover_at(&self, panel: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density();
         let scrolled = self.agents_point(panel, point)?;
         let body = agents_body(self.resolved_content_viewport(panel));
         self.agents_tab().model_row_at(body, scrolled)
@@ -301,34 +334,34 @@ impl AgentSettingsPanel<'_> {
     /// Wheel-scroll cap for the model checklist under `point`; `None`
     /// when the cursor is not over one.
     pub fn agents_checklist_scroll_max_at(&self, panel: Rect, point: Point2D) -> Option<f32> {
+        let _density = self.density();
         let scrolled = self.agents_point(panel, point)?;
         let body = agents_body(self.resolved_content_viewport(panel));
         self.agents_tab().model_scroll_max_at(body, scrolled)
     }
 
     pub fn image_search_test_button_hover_at(&self, panel: Rect, point: Point2D) -> bool {
+        let _density = self.density();
         let content = self.resolved_content_viewport(panel);
         if !content.contains(point) {
             return false;
         }
         let scrolled = Point2D::new(point.x, point.y + self.effective_scroll(panel));
-        agent_settings_images::search_test_button_hover_at_for_ui(
-            hero_body_rect_for_ui(content),
-            &self.settings,
-            scrolled,
-        )
+        agent_settings_images::search_test_button_hover_at_for_ui(content, &self.settings, scrolled)
     }
 
     pub fn image_gen_add_button_hover_at(&self, panel: Rect, point: Point2D) -> bool {
+        let _density = self.density();
         let content = self.resolved_content_viewport(panel);
         if !content.contains(point) {
             return false;
         }
         let scrolled = Point2D::new(point.x, point.y + self.effective_scroll(panel));
         agent_settings_images::add_gen_button_hover_at_for_ui(
-            hero_body_rect_for_ui(content),
+            content,
             &self.settings,
             scrolled,
+            self.ui.effective_locale(),
         )
     }
 
@@ -337,40 +370,34 @@ impl AgentSettingsPanel<'_> {
         panel: Rect,
         point: Point2D,
     ) -> Option<usize> {
+        let _density = self.density();
         let content = self.resolved_content_viewport(panel);
         if !content.contains(point) {
             return None;
         }
         let scrolled = Point2D::new(point.x, point.y + self.effective_scroll(panel));
         agent_settings_images::profile_test_button_hover_at_for_ui(
-            hero_body_rect_for_ui(content),
+            content,
             &self.settings,
             scrolled,
         )
     }
 
-    /// The Agents tab's content height when its body is `width` wide.
-    pub(crate) fn agents_content_height_at(&self, width: f32) -> f32 {
-        // Only the body's width matters for the walk.
-        let body = Rect::xywh(0.0, 0.0, width, 0.0);
-        AGENTS_HERO_HEIGHT + self.agents_tab().body_height(body) + CONTENT_TAIL_PAD
-    }
-
-    pub fn content_total_height(&self) -> f32 {
-        match self.mode.active_tab(&self.settings) {
-            AgentSettingsTab::Agents => self.agents_content_height_at(AGENTS_BODY_REFERENCE_W),
-            AgentSettingsTab::Mcp => agent_settings_mcp::content_height(&self.settings),
+    /// Height of the active page laid out `width` wide.
+    pub(crate) fn content_height_at(&self, width: f32) -> f32 {
+        let _density = self.density();
+        let content = Rect::xywh(0.0, 0.0, width, 0.0);
+        match self.active_tab() {
+            AgentSettingsTab::General => agent_settings_general::content_height(content),
+            AgentSettingsTab::Agents => {
+                AGENTS_TOP_GAP + self.agents_tab().body_height(content) + CONTENT_TAIL_PAD
+            }
+            AgentSettingsTab::Mcp => agent_settings_mcp::content_height_at(&self.settings, width),
             AgentSettingsTab::Images => {
-                secondary_hero_height()
-                    + secondary_card_pad()
-                    + agent_settings_images::responsive_content_height(&self.settings)
+                agent_settings_images::responsive_content_height(&self.settings)
             }
-            AgentSettingsTab::Fonts => {
-                secondary_hero_height()
-                    + secondary_card_pad()
-                    + agent_settings_fonts::content_height(self.ui)
-            }
-            AgentSettingsTab::System => agent_settings_system::content_height(),
+            AgentSettingsTab::Fonts => agent_settings_fonts::content_height(self.ui),
+            AgentSettingsTab::Shortcuts => agent_settings_shortcuts::content_height(content),
         }
     }
 
@@ -378,9 +405,10 @@ impl AgentSettingsPanel<'_> {
         &self,
         panel: Rect,
     ) -> Option<crate::widgets::property_panel_typography::FontPickerLayout> {
+        let _density = self.density();
         agent_settings_fonts::picker_layout(
             panel,
-            hero_body_rect_for_ui(self.resolved_content_viewport(panel)),
+            self.resolved_content_viewport(panel),
             self.ui,
             self.effective_scroll(panel),
         )

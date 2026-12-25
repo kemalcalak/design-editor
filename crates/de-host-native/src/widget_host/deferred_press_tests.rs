@@ -1,3 +1,4 @@
+use super::agent_settings_tests::press_hit;
 use super::WidgetHostNative;
 use de_editor_core::agent_settings::{
     AgentSettingsTab, ImageGenField, ImageGenProvider, SettingsFocus,
@@ -6,7 +7,7 @@ use de_editor_core::chat::{AgentProvider, ModelEntry};
 use de_editor_core::{
     AgentSettingsButton, ButtonPressTarget, GitCandidateFile, GitOverflowView, GitPanelState,
 };
-use de_editor_ui::widgets::agent_settings_panel::AgentSettingsPanel;
+use de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit;
 use de_editor_ui::widgets::{
     ai_chat_model_picker, AIChatPlaceholder, GitPanel, LayerPanel, LayerPanelHit, PropertyPanel,
     PropertyPanelAction, WINDOW_STRIP_H,
@@ -400,32 +401,15 @@ fn image_provider_option_press_defers_selection_until_release() {
         field: ImageGenField::Name,
     });
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(1200.0, 800.0);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-    let row_y = gen_top + 36.0 + 8.0;
-    let provider_y = row_y + 32.0 + 8.0 + 36.0;
-
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 12.0,
-        1200.0,
-        800.0
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::ToggleGenProviderMenu(0)
     ));
     assert!(host.apply_release_with_viewport(1200.0, 800.0));
 
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 60.0,
-        1200.0,
-        800.0
-    ));
+    let (index, provider) = (0, ImageGenProvider::Gemini);
+    let gemini = AgentSettingsHit::SelectGenProvider { index, provider };
+    assert!(press_hit(&mut host, gemini));
 
     let settings = &host.editor_state().editor_ui.agent_settings;
     assert_eq!(
