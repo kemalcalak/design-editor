@@ -20,8 +20,9 @@ use crate::widgets::property_panel::{
 use crate::widgets::property_panel_action::SizingMode;
 use crate::widgets::property_panel_field::{self as field, Field, Lead};
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, paint_section_divider, paint_section_label, row_columns, row_full,
-    section_bottom, section_button_rect, section_gap, section_header_height, ROW_GAP,
+    column_gap, field_box, field_row_gap, field_row_height, input_height, pad_x,
+    paint_section_divider, paint_section_label, row_columns, row_full, section_bottom,
+    section_button_rect, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_layout_menu as menu;
 use crate::widgets::property_panel_position::paint_toggle;
@@ -30,7 +31,6 @@ use crate::widgets::property_panel_segments::{
     paint_icon_segments, paint_segment_row, segment_rects,
 };
 use crate::widgets::property_panel_visibility::VisibleSections;
-use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
 use de_editor_core::interaction_edit::InteractionMenuTarget;
@@ -116,36 +116,43 @@ struct LayoutRects {
 
 fn rects(shape: LayoutShape, x: f32, top: f32, width: f32) -> LayoutRects {
     let mut y = top + section_header_height();
-    let mut row = |height: f32| {
+    let mut last_gap = 0.0;
+    let mut row = |height: f32, gap: f32| {
         let at = y;
-        y += height + ROW_GAP;
+        y += height + gap;
+        last_gap = gap;
         at
     };
     let one = input_height();
-    let size = shape.size.then(|| row_columns(x, row(one), width));
-    let growth = shape.growth.then(|| row_full(x, row(one), width));
-    let direction = shape.flex.then(|| row_full(x, row(one), width));
+    let (field_h, field_gap) = (field_row_height(), field_row_gap());
+    let size = shape
+        .size
+        .then(|| row_columns(x, row(field_h, field_gap), width).map(field_box));
+    let growth = shape
+        .growth
+        .then(|| row_full(x, row(one, field_gap), width));
+    let direction = shape.flex.then(|| row_full(x, row(one, field_gap), width));
     let arrange = shape.arranges().then(|| {
         // The grid is a square as tall as the two fields beside it.
-        let side = one * 2.0 + ROW_GAP;
-        let y = row(side);
+        let side = field_h * 2.0 + field_gap;
+        let y = row(side, field_gap);
         let grid = Rect::xywh(x + pad_x(), y, side, side);
-        let left = x + pad_x() + side + ROW_GAP;
+        let left = x + pad_x() + side + column_gap();
         let field_w = (x + width - pad_x() - left).max(0.0);
         [
             grid,
-            Rect::xywh(left, y, field_w, one),
-            Rect::xywh(left, y + one + ROW_GAP, field_w, one),
+            field_box(Rect::xywh(left, y, field_w, field_h)),
+            field_box(Rect::xywh(left, y + field_h + field_gap, field_w, field_h)),
         ]
     });
     let extra = match shape.mode {
         FlexLayout::Horizontal if shape.arranges() && shape.wrap => {
-            let gap = row_full(x, row(one), width);
+            let gap = field_box(row_full(x, row(field_h, field_gap), width));
             [Some((PropertyFocus::LayoutRowGap, gap)), None, None]
         }
         FlexLayout::Grid if shape.arranges() => {
-            let columns = row_full(x, row(one), width);
-            let [rows, gap] = row_columns(x, row(one), width);
+            let columns = field_box(row_full(x, row(field_h, field_gap), width));
+            let [rows, gap] = row_columns(x, row(field_h, field_gap), width).map(field_box);
             [
                 Some((PropertyFocus::GridColumns, columns)),
                 Some((PropertyFocus::GridRows, rows)),
@@ -160,7 +167,7 @@ fn rects(shape: LayoutShape, x: f32, top: f32, width: f32) -> LayoutRects {
         direction,
         arrange,
         extra,
-        bottom: y - ROW_GAP,
+        bottom: y - last_gap,
     }
 }
 
@@ -367,9 +374,19 @@ pub(crate) fn paint(
     }
     if let Some([w, h]) = r.size {
         let (w_mode, h_mode) = (snapshot.sizing_mode(true), snapshot.sizing_mode(false));
+        // Above its field a label is spelled out.
+        let above = crate::widgets::chrome_density::metrics().field_label_height > 0.0;
+        let name = |short, key| {
+            if above {
+                de_i18n::translate(locale, key)
+            } else {
+                short
+            }
+        };
+        let (w_name, h_name) = (name("W", "motion.width"), name("H", "motion.height"));
         for (focus, rect, label, value, mode) in [
-            (PropertyFocus::SizeW, w, "W", snapshot.width, w_mode),
-            (PropertyFocus::SizeH, h, "H", snapshot.height, h_mode),
+            (PropertyFocus::SizeW, w, w_name, snapshot.width, w_mode),
+            (PropertyFocus::SizeH, h, h_name, snapshot.height, h_mode),
         ] {
             let mode = modes.then(|| labels.sizing_mode(mode));
             paint_size_field(cx, theme, edit, focus, rect, label, value, mode);
@@ -391,7 +408,7 @@ pub(crate) fn paint(
         if is_space(shape.justify) {
             let auto = Field {
                 rect: gap,
-                lead: Lead::Label(gap_label),
+                lead: Lead::Above(gap_label),
                 value: de_i18n::translate(locale, "layout.auto"),
                 unit: None,
                 tail: 0.0,
@@ -400,17 +417,17 @@ pub(crate) fn paint(
         } else {
             let value = format_panel_number(snapshot.layout_gap);
             let focus = PropertyFocus::LayoutGap;
-            edit.paint_labeled(cx, theme, focus, gap, gap_label, &value, None);
+            edit.paint_number(cx, theme, focus, gap, gap_label, &value, None);
         }
         let pad_label = de_i18n::translate(locale, "padding.short");
         let value = snapshot.layout_padding.shorthand();
         let focus = PropertyFocus::Padding;
-        edit.paint_labeled(cx, theme, focus, pad, pad_label, &value, None);
+        edit.paint_number(cx, theme, focus, pad, pad_label, &value, None);
     }
     for (focus, rect) in r.extra.into_iter().flatten() {
         let (key, value) = extra_field(focus, snapshot, locale);
         let label = de_i18n::translate(locale, key);
-        edit.paint_labeled(cx, theme, focus, rect, label, &value, None);
+        edit.paint_number(cx, theme, focus, rect, label, &value, None);
     }
     let bottom = r.bottom + section_bottom();
     paint_section_divider(cx, theme, x, bottom, width);
@@ -453,22 +470,23 @@ fn paint_size_field(
     let mut tail = 0.0;
     if let Some(mode) = mode {
         // The number comes first: a long mode name is cut to what is left.
-        let taken: f32 = [
-            (label, m.input_prefix_size, 500),
-            (value.as_str(), 12.0, 600),
-        ]
-        .into_iter()
-        .map(|(text, size, weight)| {
-            text_metrics::measure_chrome_weighted(cx.backend, text, size, weight)
-        })
-        .sum();
-        let room = rect.size.x - m.input_pad * 2.0 - m.input_label_gap - taken - 4.0;
+        let label_w = if m.field_label_height > 0.0 {
+            0.0
+        } else {
+            field::width(cx, label, m.input_prefix_size, 500) + m.input_label_gap
+        };
+        let taken = label_w + field::width(cx, &value, 12.0, 600);
+        let room = rect.size.x - m.input_pad * 2.0 - taken - 4.0;
         let room = room.clamp(0.0, MODE_W + 4.0);
-        let mode = field::fit(cx, mode, room, MODE_FONT, 600);
-        tail = text_metrics::measure_chrome_weighted(cx.backend, &mode, MODE_FONT, 600);
+        let whole = mode;
+        let mode = field::fit(cx, whole, room, MODE_FONT, 600);
+        if mode != whole {
+            crate::widgets::property_panel_cut_labels::note(rect, whole);
+        }
+        tail = field::width(cx, &mode, MODE_FONT, 600);
         let field = Field {
             rect,
-            lead: Lead::Label(label),
+            lead: Lead::Above(label),
             value: &value,
             unit: None,
             tail: tail + 4.0,
@@ -481,7 +499,7 @@ fn paint_size_field(
         field::paint_run(cx, &mode, at, MODE_FONT, 600, theme.muted_subtle);
     }
     if tail == 0.0 {
-        edit.paint_labeled(cx, theme, focus, rect, label, &value, None);
+        edit.paint_number(cx, theme, focus, rect, label, &value, None);
     }
 }
 

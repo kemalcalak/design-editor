@@ -663,6 +663,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "Properties",
         "inspector.slots" => "Slots",
         "inspector.instance" => "Instance",
+        "inspector.appearance" => "Appearance",
         "inspector.more" => "More",
         _ => return None,
     })

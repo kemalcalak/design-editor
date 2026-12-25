@@ -7,6 +7,7 @@
 
 use super::{action_wash_rect, PropertyPanel, PropertyPanelAction};
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::property_panel_cut_labels as cut_labels;
 use crate::widgets::property_panel_sections as sections;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
@@ -30,6 +31,7 @@ impl Widget for PropertyPanel {
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let _density = self.density_scope();
+        cut_labels::begin();
         // The hairline is the floating card's (#86): hosts paint the panel
         // through `floating_panels::paint_card`.
         cx.backend.fill_rect(rect, self.theme.card);
@@ -384,6 +386,7 @@ impl Widget for PropertyPanel {
         // before every floating menu so a stale hover/press wash can never be
         // composited over popup chrome. The menu-specific hover states below
         // then remain the sole feedback on the top-most surface.
+        let mut explained = false;
         if self.action_hover.is_some() || self.action_pressed.is_some() {
             let rects = sections::action_button_rects_with_fill_picker(
                 self.scrolled_rect(rect),
@@ -411,6 +414,7 @@ impl Widget for PropertyPanel {
                         self.action_pressed == Some(i),
                     );
                     if let Some(label) = self.action_tooltip(action) {
+                        explained = true;
                         crate::widgets::property_panel_corner::paint_tooltip(
                             cx,
                             &self.theme,
@@ -428,6 +432,9 @@ impl Widget for PropertyPanel {
                     }
                 }
             }
+        }
+        if let (false, Some(index)) = (explained, self.sections_open.cut_label_hover) {
+            cut_labels::paint_tooltip(cx, &self.theme, rect, index);
         }
         // Effects "+" add-menu overlay.
         if self.effect_add_picker_open {

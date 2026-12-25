@@ -10,8 +10,8 @@ use de_editor_ui::widgets::{PropertyPanel, PropertyPanelAction as A};
 use de_editor_ui::{Point2D, Rect};
 use serde_json::{json, Value};
 
-const W: f32 = 1200.0;
-const H: f32 = 1600.0;
+pub(super) const W: f32 = 1200.0;
+pub(super) const H: f32 = 1600.0;
 
 const DOC: &str = r##"{
   "version":"1.0.0",
@@ -37,7 +37,7 @@ const DOC: &str = r##"{
   ]
 }"##;
 
-fn host(density: ChromeDensity, selected: &str) -> WidgetHostNative {
+pub(super) fn host(density: ChromeDensity, selected: &str) -> WidgetHostNative {
     let mut host = WidgetHostNative::new();
     let doc = jian_ops_schema::load_str(DOC)
         .expect("fixture parses")
@@ -52,53 +52,53 @@ fn host(density: ChromeDensity, selected: &str) -> WidgetHostNative {
     host
 }
 
-fn both(selected: &str, check: impl Fn(&mut WidgetHostNative)) {
+pub(super) fn both(selected: &str, check: impl Fn(&mut WidgetHostNative)) {
     for density in [ChromeDensity::Compact, ChromeDensity::Comfortable] {
         check(&mut host(density, selected));
     }
 }
 
-fn node(host: &WidgetHostNative, id: &str) -> Value {
+pub(super) fn node(host: &WidgetHostNative, id: &str) -> Value {
     let node =
         de_editor_core::walkers::find_node(host.editor_state().active_children(), &NodeId::new(id))
             .expect("node");
     serde_json::to_value(node).expect("serializes")
 }
 
-fn panel(host: &WidgetHostNative) -> (PropertyPanel, Rect) {
+pub(super) fn panel(host: &WidgetHostNative) -> (PropertyPanel, Rect) {
     (
         PropertyPanel::for_selection(host.editor_state()).expect("panel"),
         host.property_rect(W, H),
     )
 }
 
-fn click(host: &mut WidgetHostNative, at: Point2D) {
+pub(super) fn click(host: &mut WidgetHostNative, at: Point2D) {
     assert!(host.apply_press(at.x, at.y, W, H));
     host.apply_release_with_viewport(W, H);
 }
 
 /// Where a press reaches the button for `want`.
-fn at(host: &WidgetHostNative, want: &A) -> Point2D {
+pub(super) fn at(host: &WidgetHostNative, want: &A) -> Point2D {
     find(host, |panel, rect, p| {
         panel.hit_test_action(rect, p).as_ref() == Some(want)
     })
     .unwrap_or_else(|| panic!("no button for {want:?}"))
 }
 
-fn offers(host: &WidgetHostNative, want: impl Fn(&A) -> bool) -> bool {
+pub(super) fn offers(host: &WidgetHostNative, want: impl Fn(&A) -> bool) -> bool {
     find(host, |panel, rect, p| {
         panel.hit_test_action(rect, p).as_ref().is_some_and(&want)
     })
     .is_some()
 }
 
-fn press(host: &mut WidgetHostNative, want: A) {
+pub(super) fn press(host: &mut WidgetHostNative, want: A) {
     let point = at(host, &want);
     click(host, point);
 }
 
 /// The first point of the panel that `found` accepts, a little inside it.
-fn find(
+pub(super) fn find(
     host: &WidgetHostNative,
     found: impl Fn(&PropertyPanel, Rect, Point2D) -> bool,
 ) -> Option<Point2D> {
@@ -118,11 +118,14 @@ fn find(
     None
 }
 
-fn scan(host: &WidgetHostNative, found: impl Fn(&PropertyPanel, Rect, Point2D) -> bool) -> Point2D {
+pub(super) fn scan(
+    host: &WidgetHostNative,
+    found: impl Fn(&PropertyPanel, Rect, Point2D) -> bool,
+) -> Point2D {
     find(host, found).expect("a point for it")
 }
 
-fn type_into(host: &mut WidgetHostNative, focus: PropertyFocus, text: &str) {
+pub(super) fn type_into(host: &mut WidgetHostNative, focus: PropertyFocus, text: &str) {
     let point = scan(host, |panel, rect, p| {
         panel.hit_test(rect, p) == Some(focus) && panel.hit_test_action(rect, p).is_none()
     });
@@ -135,12 +138,12 @@ fn type_into(host: &mut WidgetHostNative, focus: PropertyFocus, text: &str) {
     assert!(host.apply_send());
 }
 
-fn undos(host: &WidgetHostNative) -> usize {
+pub(super) fn undos(host: &WidgetHostNative) -> usize {
     host.editor_state().history.past.len()
 }
 
 /// Open the sizing list of one side and press the row for `mode`.
-fn pick_sizing(host: &mut WidgetHostNative, width: bool, mode: SizingMode) {
+pub(super) fn pick_sizing(host: &mut WidgetHostNative, width: bool, mode: SizingMode) {
     use de_editor_core::interaction_edit::InteractionMenuTarget;
     use de_editor_ui::widgets::property_panel_interactions::InteractionMenuHit;
     press(
@@ -231,6 +234,12 @@ fn lock_stroke_and_the_collapsed_sections_open_from_their_titles() {
         press(host, A::ToggleNodeLock);
         assert_eq!(node(host, "row")["locked"], json!(true));
         press(host, A::ToggleNodeLock);
+        assert_ne!(node(host, "row")["locked"], json!(true));
+        // Each press is an undo step of its own.
+        assert_eq!(undos(host), 2);
+        assert!(host.apply_undo());
+        assert_eq!(node(host, "row")["locked"], json!(true));
+        assert!(host.apply_undo());
         assert_ne!(node(host, "row")["locked"], json!(true));
 
         assert!(!offers(host, |a| *a == A::RemoveStroke));

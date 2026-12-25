@@ -69,6 +69,25 @@ pub fn row_full(x: f32, y: f32, width: f32) -> Rect {
     let usable = (width - pad_x() * 2.0).max(0.0);
     Rect::xywh(x + pad_x(), y, usable, input_height())
 }
+/// A row of the number fields that carry their label above them in
+/// Comfortable: the label's band and the field.
+pub fn field_row_height() -> f32 {
+    metrics().field_label_height + metrics().field_height
+}
+/// Between two such rows.
+pub fn field_row_gap() -> f32 {
+    metrics().field_row_gap
+}
+/// The field itself in a cell of such a row.
+pub fn field_box(cell: Rect) -> Rect {
+    let label = metrics().field_label_height;
+    Rect::xywh(
+        cell.origin.x,
+        cell.origin.y + label,
+        cell.size.x,
+        metrics().field_height,
+    )
+}
 pub fn input_height() -> f32 {
     metrics().input_height
 }

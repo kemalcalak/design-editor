@@ -7,8 +7,9 @@
 //! the widget-facade value enums, so they belong here — the hosts keep
 //! only the layout-scene-dependent size resolution.
 
+use de_editor_core::host_press_transitions::with_doc_history;
 use de_editor_core::{EditorState, PropertyFocus};
-use jian_ops_schema::node::{PenNode, ScriptNode};
+use jian_ops_schema::node::{PenNode, ScriptNode, TextGrowth};
 use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 
 use crate::widgets::property_panel::{
@@ -71,78 +72,131 @@ pub fn toggle_selected_wrap(state: &mut EditorState) {
     });
 }
 
-/// Toggle a Fill / Hug sizing keyword on one axis.
-///
-/// Leaving Fill / Hug must freeze the layout-resolved canvas size: the
-/// canonical keyword has no literal pixels, so `aggregate_bounds` can
-/// collapse to the much smaller descendant-content union. The caller
-/// passes `resolved_fallback` — the size read off the real layout scene
-/// BEFORE any instance-write redirect — and it wins over the aggregate.
-fn toggle_selected_sizing(
-    state: &mut EditorState,
-    width: bool,
-    keyword: SizingKeyword,
-    resolved_fallback: Option<f64>,
-) {
-    let id = state.selection.anchor.clone();
-    if !id.is_real() {
-        return;
-    }
-    let (is_current, aggregate_fallback) = {
-        let Some(node) = state.selected_node() else {
-            return;
-        };
-        let sizing = selected_sizing(node, width);
-        let is_current = matches!(sizing, Some(SizingBehavior::Keyword(k)) if *k == keyword);
-        let bounds = de_editor_core::aggregate_bounds(node);
-        (is_current, if width { bounds.w } else { bounds.h })
-    };
-    let fallback = resolved_fallback.unwrap_or(aggregate_fallback);
-    state.commit_history();
-    if is_current {
-        let focus = if width {
-            PropertyFocus::SizeW
-        } else {
-            PropertyFocus::SizeH
-        };
-        let _ = state.commit_property_edit(focus, fallback.max(0.0) as f32);
-    } else {
-        let prop = if width { "width" } else { "height" };
-        let value = match keyword {
-            SizingKeyword::FitContent => "fit_content",
-            SizingKeyword::FillContainer => "fill_container",
-        };
-        let _ = state.apply(de_editor_core::EditorCommand::SetNodeLayoutProp {
-            node_id: id,
-            property: prop.to_string(),
-            value: de_editor_core::LayoutPropValue::Keyword(value.to_string()),
-        });
+/// How `node` takes one side of its size, as the layout engine reads it. A
+/// size nobody wrote is not a fixed one: a container then wraps its children
+/// and a text its words, and an auto-width text ignores its numbers.
+pub(crate) fn sizing_mode_of(node: &PenNode, width: bool) -> SizingMode {
+    let ignores_numbers =
+        matches!(node, PenNode::Text(text) if text.text_growth == Some(TextGrowth::Auto));
+    match selected_sizing(node, width) {
+        Some(SizingBehavior::Keyword(SizingKeyword::FillContainer)) => SizingMode::Fill,
+        Some(SizingBehavior::Keyword(SizingKeyword::FitContent)) => SizingMode::Hug,
+        Some(_) if !ignores_numbers => SizingMode::Fixed,
+        _ => match node {
+            PenNode::Frame(_)
+            | PenNode::Script(_)
+            | PenNode::Group(_)
+            | PenNode::Boolean(_)
+            | PenNode::Text(_) => SizingMode::Hug,
+            PenNode::Rectangle(n) if n.children.as_ref().is_some_and(|c| !c.is_empty()) => {
+                SizingMode::Hug
+            }
+            _ => SizingMode::Fixed,
+        },
     }
 }
 
+/// Whether `width` / `height` accept Fill and Hug on this kind.
+pub(crate) fn takes_sizing_modes(node: &PenNode) -> bool {
+    matches!(
+        node,
+        PenNode::Frame(_)
+            | PenNode::Script(_)
+            | PenNode::Group(_)
+            | PenNode::Boolean(_)
+            | PenNode::Rectangle(_)
+            | PenNode::Ellipse(_)
+            | PenNode::Polygon(_)
+            | PenNode::Path(_)
+            | PenNode::Text(_)
+            | PenNode::TextInput(_)
+            | PenNode::Image(_)
+            | PenNode::IconFont(_)
+    )
+}
+
 /// Give one side of the selected node `mode`. Fixed freezes the size it has
-/// now (`resolved_fallback`, or its own bounds); the mode it already has
-/// changes nothing and leaves no undo step.
+/// on the canvas now: `resolved` (`(width, height)`, read off the layout
+/// scene BEFORE any instance-write redirect), or the node's own bounds,
+/// which a keyword can leave much smaller. The mode it already has, or one
+/// its kind does not take, changes nothing and leaves no undo step.
 pub fn set_selected_sizing(
     state: &mut EditorState,
     width: bool,
     mode: SizingMode,
-    resolved_fallback: Option<f64>,
+    resolved: Option<(f64, f64)>,
 ) {
-    let current = match state
-        .selected_node()
-        .and_then(|node| selected_sizing(node, width))
-    {
-        Some(SizingBehavior::Keyword(keyword)) => Some(keyword.clone()),
-        _ => None,
+    let Some(node) = state.selected_node() else {
+        return;
     };
-    if current == mode.keyword() {
+    let authored = matches!(
+        selected_sizing(node, width),
+        Some(SizingBehavior::Number(_))
+    );
+    let unchanged = sizing_mode_of(node, width) == mode && (mode != SizingMode::Fixed || authored);
+    if unchanged || !takes_sizing_modes(node) {
         return;
     }
-    // Toggling the current keyword off writes the number.
-    if let Some(keyword) = mode.keyword().or(current) {
-        toggle_selected_sizing(state, width, keyword, resolved_fallback);
+    let bounds = de_editor_core::aggregate_bounds(node);
+    let (w, h) = resolved.unwrap_or((bounds.w, bounds.h));
+    let growth = match node {
+        PenNode::Text(text) => Some(text.text_growth.clone()),
+        _ => None,
+    };
+    with_doc_history(state, |state| {
+        let mut wrote = match mode.keyword() {
+            None => {
+                let (focus, size) = if width {
+                    (PropertyFocus::SizeW, w)
+                } else {
+                    (PropertyFocus::SizeH, h)
+                };
+                state.commit_property_edit(focus, size.max(0.0) as f32)
+            }
+            Some(keyword) => set_sizing_keyword(state, width, &keyword),
+        };
+        if let Some(growth) = growth {
+            wrote |= follow_text_growth(state, width, mode, growth, w);
+        }
+        wrote
+    });
+}
+
+/// A text's growth has to allow the size it was just given: `auto` ignores
+/// numbers, and a fixed height never wraps, so it is not one that hugs.
+fn follow_text_growth(
+    state: &mut EditorState,
+    width: bool,
+    mode: SizingMode,
+    growth: Option<TextGrowth>,
+    resolved_w: f64,
+) -> bool {
+    match (width, mode, growth) {
+        // The width is pinned with it, at what it was on the canvas.
+        (false, SizingMode::Fixed, Some(TextGrowth::Auto)) => {
+            state.commit_property_edit(PropertyFocus::SizeW, resolved_w.max(0.0) as f32);
+            set_layout_keyword(state, "textGrowth", "fixed-width-height")
+        }
+        // The height goes on hugging, whatever number it still carries.
+        (true, SizingMode::Fixed, Some(TextGrowth::Auto)) => {
+            set_sizing_keyword(state, false, &SizingKeyword::FitContent)
+        }
+        (false, SizingMode::Hug, Some(TextGrowth::FixedWidthHeight)) => {
+            set_layout_keyword(state, "textGrowth", "fixed-width")
+        }
+        (true, SizingMode::Hug, Some(TextGrowth::FixedWidth)) => {
+            set_layout_keyword(state, "textGrowth", "auto")
+        }
+        _ => false,
     }
+}
+
+fn set_sizing_keyword(state: &mut EditorState, width: bool, keyword: &SizingKeyword) -> bool {
+    let value = match keyword {
+        SizingKeyword::FitContent => "fit_content",
+        SizingKeyword::FillContainer => "fill_container",
+    };
+    set_layout_keyword(state, if width { "width" } else { "height" }, value)
 }
 
 /// Flip `clipContent` on the selected container.
@@ -231,16 +285,22 @@ pub fn set_selected_font_weight(state: &mut EditorState, weight: u16) {
 }
 
 fn set_selected_layout_keyword(state: &mut EditorState, property: &str, keyword: &str) {
-    let id = state.selection.anchor.clone();
-    if !id.is_real() {
+    if !state.selection.anchor.is_real() {
         return;
     }
     state.commit_history();
-    let _ = state.apply(de_editor_core::EditorCommand::SetNodeLayoutProp {
-        node_id: id,
-        property: property.to_string(),
-        value: de_editor_core::LayoutPropValue::Keyword(keyword.to_string()),
-    });
+    set_layout_keyword(state, property, keyword);
+}
+
+/// Write one keyword property on the anchor; the caller owns the undo step.
+fn set_layout_keyword(state: &mut EditorState, property: &str, keyword: &str) -> bool {
+    let node_id = state.selection.anchor.clone();
+    node_id.is_real()
+        && state.apply(de_editor_core::EditorCommand::SetNodeLayoutProp {
+            node_id,
+            property: property.to_string(),
+            value: de_editor_core::LayoutPropValue::Keyword(keyword.to_string()),
+        })
 }
 
 fn selected_sizing(node: &PenNode, width: bool) -> Option<&SizingBehavior> {

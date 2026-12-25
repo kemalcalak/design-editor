@@ -168,14 +168,19 @@ impl WidgetHostNative {
         changed
     }
 
-    /// The panel toggle and the File menu both shut the left panel from
-    /// inside the ladder; its fields let go of the keyboard here for both.
+    /// A press can shut the left panel or change its tab from many places
+    /// inside the ladder; its fields let go of the keyboard here for all.
     fn apply_press_checked(&mut self, x: f32, y: f32, w: f32, h: f32) -> bool {
-        let was_open = self.editor_state.editor_ui.sidebar_open;
+        let shown = |host: &Self| {
+            let ui = &host.editor_state.editor_ui;
+            (ui.sidebar_open, ui.slides_panel.tab)
+        };
+        let before = shown(self);
         let consumed = self.apply_press_inner(x, y, w, h);
-        if self.editor_state.editor_ui.sidebar_open != was_open {
+        if shown(self) != before {
             self.release_hidden_fields();
         }
+        self.chat_takes_the_keyboard();
         consumed
     }
 

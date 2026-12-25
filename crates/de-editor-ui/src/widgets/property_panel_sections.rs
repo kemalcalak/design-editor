@@ -191,7 +191,7 @@ impl PropertyLabels {
             corner_smoothing: pick("property.cornerSmoothing", "Smoothing"),
             mixed: pick("property.mixed", "Mixed"),
             layout: pick("textLayout.title", "Layout"),
-            appearance: pick("settings.system.appearance", "Appearance"),
+            appearance: pick("inspector.appearance", "Appearance"),
             component: pick("palette.kind.component", "Component"),
             properties: pick("inspector.properties", "Properties"),
             slots: pick("inspector.slots", "Slots"),

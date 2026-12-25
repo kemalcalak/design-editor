@@ -8,7 +8,7 @@ use crate::widgets::property_panel_section_tops::SectionTops;
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_slots::SlotAction;
 use crate::widgets::PaintCx;
-use crate::Rect;
+use crate::{Point2D, Rect};
 
 impl PropertyPanel {
     /// Paint the three sections; `rect` is the unscrolled panel, whose edges
@@ -96,6 +96,20 @@ impl PropertyPanel {
         self.instance_component_name
             .as_deref()
             .unwrap_or(self.labels.component)
+    }
+
+    /// The cut label under `point` ([`property_panel_cut_labels`]).
+    ///
+    /// [`property_panel_cut_labels`]: crate::widgets::property_panel_cut_labels
+    pub fn cut_label_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
+        if self.page_only
+            || matches!(self.tab, de_editor_core::PropertyTab::Code)
+            || !self.point_in_section_viewport(panel_rect, point)
+        {
+            return None;
+        }
+        crate::widgets::property_panel_cut_labels::at(point)
     }
 
     /// What an icon-only button does, shown while the pointer rests on it.

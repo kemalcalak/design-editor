@@ -228,7 +228,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "effects.spread" => "Sebaran",
         "effects.color" => "Warna",
         "property.cornerPerCorner" => "Edit tiap sudut",
-        "property.mixed" => "Campuran",
+        "property.mixed" => "Campur",
         "fill.ruleNonzero" => "Tak nol",
         "fill.ruleEvenodd" => "Genap-ganjil",
         "effects.addShadow" => "Bayangan",

@@ -369,6 +369,7 @@ impl EditorUiState {
         self.editor_toast = None;
         self.pressed_button = None;
         self.property_action_hover = None;
+        self.inspector_sections.cut_label_hover = None;
         self.property_close_hover = false;
         self.toolbar_hover = None;
         self.align_toolbar_hover = None;

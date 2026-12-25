@@ -251,6 +251,9 @@ pub struct NodeSnapshot {
     pub size_fill_height: bool,
     pub size_hug_width: bool,
     pub size_hug_height: bool,
+    /// Fill and Hug mean something for this kind; a line or a note only has
+    /// numbers.
+    pub takes_sizing_modes: bool,
     pub size_clip_content: bool,
     pub can_clip_content: bool,
     pub has_corner_radius: bool,

@@ -14,8 +14,9 @@ use crate::widgets::property_panel_action::{CompositingTarget, PropertyPanelActi
 use crate::widgets::property_panel_corner::{self as corner, CORNERS};
 use crate::widgets::property_panel_corner_smoothing as smoothing;
 use crate::widgets::property_panel_inputs::{
-    input_height, paint_section_divider, paint_section_label, row_columns, row_full,
-    section_bottom, section_button_rect, section_gap, section_header_height, ROW_GAP,
+    field_box, field_row_gap, field_row_height, input_height, paint_section_divider,
+    paint_section_label, row_columns, row_full, section_bottom, section_button_rect, section_gap,
+    section_header_height, ROW_GAP,
 };
 use crate::widgets::property_panel_position::paint_toggle;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
@@ -39,11 +40,12 @@ struct AppearanceRects {
 
 fn rects(visible: &VisibleSections, x: f32, top: f32, width: f32) -> AppearanceRects {
     let mut y = top + section_header_height();
-    let mut row = || {
+    let mut row = |height: f32, gap: f32| {
         let at = y;
-        y += input_height() + ROW_GAP;
+        y += height + gap;
         at
     };
+    let (field_h, field_gap) = (field_row_height(), field_row_gap());
     let mut fields = Vec::with_capacity(8);
     let flowed = [
         (true, PropertyFocus::Opacity),
@@ -57,18 +59,18 @@ fn rects(visible: &VisibleSections, x: f32, top: f32, width: f32) -> AppearanceR
     let mut columns = [Rect::ZERO; 2];
     for (i, focus) in shown.enumerate() {
         if i % 2 == 0 {
-            columns = row_columns(x, row(), width);
+            columns = row_columns(x, row(field_h, field_gap), width).map(field_box);
         }
         fields.push((focus, columns[i % 2]));
     }
     if visible.corner_grid_expanded() {
         for pair in CORNERS.chunks(2) {
-            let columns = row_columns(x, row(), width);
+            let columns = row_columns(x, row(field_h, field_gap), width).map(field_box);
             fields.extend(pair.iter().map(|(focus, _)| *focus).zip(columns));
         }
     }
     if visible.ellipse_arc {
-        let line = row_full(x, row(), width);
+        let line = field_box(row_full(x, row(field_h, field_gap), width));
         let w = (line.size.x - ROW_GAP * 2.0) / 3.0;
         for (i, focus) in [
             PropertyFocus::EllipseStart,
@@ -84,12 +86,18 @@ fn rects(visible: &VisibleSections, x: f32, top: f32, width: f32) -> AppearanceR
     }
     let smoothing = visible
         .corner_smoothing_row()
-        .then(|| smoothing::row_rects(x, row(), width));
+        .then(|| smoothing::row_rects(x, row(input_height(), ROW_GAP), width));
     if let Some(row) = smoothing {
         fields.push((PropertyFocus::CornerSmoothing, row.value));
     }
     let compositing = (visible.compositing && visible.appearance_more)
-        .then(|| std::array::from_fn(|_| row_full(x, row(), width)));
+        .then(|| std::array::from_fn(|_| row_full(x, row(input_height(), ROW_GAP), width)));
+    // The space under the last row belongs to no row.
+    let last_gap = if smoothing.is_some() || compositing.is_some() {
+        ROW_GAP
+    } else {
+        field_gap
+    };
     let more_button = visible.compositing && visible.appearance_more_button;
     AppearanceRects {
         fields,
@@ -99,7 +107,7 @@ fn rects(visible: &VisibleSections, x: f32, top: f32, width: f32) -> AppearanceR
             .then(|| section_button_rect(x, top, width, more_button as usize)),
         smoothing,
         compositing,
-        bottom: y - ROW_GAP,
+        bottom: y - last_gap,
     }
 }
 
@@ -185,7 +193,7 @@ pub(crate) fn paint(
         let Some((label, value, unit)) = field_text(*focus, snapshot, labels) else {
             continue;
         };
-        edit.paint_labeled(cx, theme, *focus, *rect, label, &value, unit);
+        edit.paint_number(cx, theme, *focus, *rect, label, &value, unit);
     }
     if let (Some(row), Some(value)) = (r.smoothing, snapshot.corner_smoothing) {
         smoothing::paint(cx, theme, labels.corner_smoothing, value, edit, row);

@@ -72,9 +72,9 @@ pub enum InstanceLifecycleOutcome {
 /// call site so the borrows stay disjoint from `&mut EditorState`.
 pub struct PropertyActionContext<'a> {
     pub now_ms: u64,
-    /// Fill/Hug pixel size read off the real layout scene BEFORE the
+    /// `(width, height)` read off the real layout scene BEFORE the
     /// instance-write redirect swapped in a merged display node.
-    pub resolved_sizing_fallback: Option<f64>,
+    pub resolved_sizing_fallback: Option<(f64, f64)>,
     pub image_adjustment_drag: &'a mut Option<de_editor_core::ImageAdjustmentField>,
     pub effect_radius_drag: &'a mut Option<usize>,
     /// The corner smoothing slider is mid-drag (#389).
@@ -97,7 +97,6 @@ pub fn updates_document(action: &PropertyPanelAction) -> bool {
             | PropertyPanelAction::SetStrokeAlign(_)
             | PropertyPanelAction::SetStrokeStyle(_)
             | PropertyPanelAction::FlipSelection(_)
-            | PropertyPanelAction::ToggleNodeLock
             | PropertyPanelAction::AddStroke
             | PropertyPanelAction::RemoveStroke
             | PropertyPanelAction::SetShaderPreset(_)
@@ -159,7 +158,9 @@ pub fn apply_instance_lifecycle_action(
         // The lock is the picked node's own, not the display node's.
         A::ToggleNodeLock => {
             let id = state.selection.anchor.clone();
-            let _ = state.toggle_node_locked(&id);
+            de_editor_core::host_press_transitions::with_doc_history(state, |s| {
+                s.toggle_node_locked(&id)
+            });
             InstanceLifecycleOutcome::Handled {
                 page_switched: false,
                 select: None,

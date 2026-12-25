@@ -659,10 +659,11 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.step" => "Bước {{step}} / {{total}}",
         "inspector.fill" => "Đầy",
         "inspector.hug" => "Ôm",
-        "inspector.radius" => "Bán kính",
+        "inspector.radius" => "Bo góc",
         "inspector.properties" => "Thuộc tính",
         "inspector.slots" => "Khe",
         "inspector.instance" => "Bản thể",
+        "inspector.appearance" => "Diện mạo",
         "inspector.more" => "Thêm",
         _ => return None,
     })

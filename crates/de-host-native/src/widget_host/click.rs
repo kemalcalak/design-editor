@@ -277,3 +277,6 @@ mod left_panel_tests;
 #[cfg(test)]
 #[path = "inspector_tests.rs"]
 mod inspector_tests;
+#[cfg(test)]
+#[path = "inspector_values_tests.rs"]
+mod inspector_values_tests;

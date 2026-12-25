@@ -366,6 +366,9 @@ pub fn commit_property_focus(state: &mut EditorState) -> bool {
     state.ui.property_input.set_text("");
     state.ui.property_input_draft.clear();
     state.ui.property_caret_pos = 0;
+    if state.ui.property_seed.take() == Some((focus, draft.clone())) {
+        return true;
+    }
     if let PropertyFocus::VariantText(index) = focus {
         // Set renames (#368) write the set as their own undo step.
         let _ = state.commit_selected_variant_text(index, &draft);

@@ -62,7 +62,9 @@ impl WidgetHostNative {
         // what the user sees, without rebuilding a scene from the temporary
         // instance-write representation.
         let resolved_sizing_fallback = match action {
-            A::SetSizing { width, .. } => self.resolved_selected_sizing_axis(width),
+            A::SetSizing { .. } => self
+                .resolved_selected_sizing_axis(true)
+                .zip(self.resolved_selected_sizing_axis(false)),
             _ => None,
         };
         // CHOKE POINT (GAP #10): when the anchor is a Ref, swap in

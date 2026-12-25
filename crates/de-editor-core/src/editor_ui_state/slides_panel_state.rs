@@ -217,6 +217,9 @@ impl EditorUiState {
             self.slides_panel.clear_pointer();
             changed = true;
         }
+        // The Components tab's search box is off screen now.
+        self.component_browser_search_focused = false;
+        self.component_browser_select_all = false;
         changed
     }
 

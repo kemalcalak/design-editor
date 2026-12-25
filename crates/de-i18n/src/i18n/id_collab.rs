@@ -277,7 +277,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.center" => "Tengah",
         "stroke.outside" => "Luar",
         "stroke.cap" => "Ujung",
-        "stroke.join" => "Sambungan",
+        "stroke.join" => "Sudut",
         "stroke.dash" => "Putus",
         "stroke.capNone" => "Tidak ada",
         "stroke.capSquare" => "Persegi",
@@ -663,6 +663,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "Properti",
         "inspector.slots" => "Slot",
         "inspector.instance" => "Instance",
+        "inspector.appearance" => "Tampilan",
         "inspector.more" => "Lainnya",
         _ => return None,
     })

@@ -13,7 +13,6 @@ use jian_ops_schema::node::base::NumberOrExpression;
 use jian_ops_schema::node::container::LayoutMode;
 use jian_ops_schema::node::container::{AlignItems, JustifyContent, Padding};
 use jian_ops_schema::node::{PenNode, ScriptNode};
-use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 
 pub(super) fn node_opacity_percent(node: &PenNode) -> f32 {
     match node.base().opacity.as_ref() {
@@ -213,74 +212,6 @@ pub(super) fn layout_padding_of(node: &PenNode) -> LayoutPaddingSummary {
         },
         Some(Padding::Expression(_)) | None => LayoutPaddingSummary::ZERO,
     }
-}
-
-pub(super) fn node_width_sizing(node: &PenNode) -> Option<&SizingBehavior> {
-    match node {
-        PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-            n.container.width.as_ref()
-        }
-        PenNode::Group(n)
-        | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-            n.container.width.as_ref()
-        }
-        PenNode::Rectangle(n) => n.container.width.as_ref(),
-        PenNode::Ellipse(n) => n.width.as_ref(),
-        PenNode::Polygon(n) => n.width.as_ref(),
-        PenNode::Path(n) => n.width.as_ref(),
-        PenNode::Text(n) => n.width.as_ref(),
-        PenNode::TextInput(n) => n.width.as_ref(),
-        PenNode::TextArea(n) => n.width.as_ref(),
-        PenNode::Select(n) => n.width.as_ref(),
-        PenNode::Switch(n) => n.width.as_ref(),
-        PenNode::Checkbox(n) => n.width.as_ref(),
-        PenNode::Slider(n) => n.width.as_ref(),
-        PenNode::RadioGroup(n) => n.width.as_ref(),
-        PenNode::NumberInput(n) => n.width.as_ref(),
-        PenNode::Progress(n) => n.width.as_ref(),
-        PenNode::Tabs(n) => n.width.as_ref(),
-        PenNode::Image(n) => n.width.as_ref(),
-        PenNode::IconFont(n) => n.width.as_ref(),
-        PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => n.width.as_ref(),
-        PenNode::Browser(n) => n.width.as_ref(),
-        PenNode::Line(_) | PenNode::Ref(_) => None,
-    }
-}
-
-pub(super) fn node_height_sizing(node: &PenNode) -> Option<&SizingBehavior> {
-    match node {
-        PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-            n.container.height.as_ref()
-        }
-        PenNode::Group(n)
-        | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-            n.container.height.as_ref()
-        }
-        PenNode::Rectangle(n) => n.container.height.as_ref(),
-        PenNode::Ellipse(n) => n.height.as_ref(),
-        PenNode::Polygon(n) => n.height.as_ref(),
-        PenNode::Path(n) => n.height.as_ref(),
-        PenNode::Text(n) => n.height.as_ref(),
-        PenNode::TextInput(n) => n.height.as_ref(),
-        PenNode::TextArea(n) => n.height.as_ref(),
-        PenNode::Select(n) => n.height.as_ref(),
-        PenNode::Switch(n) => n.height.as_ref(),
-        PenNode::Checkbox(n) => n.height.as_ref(),
-        PenNode::Slider(n) => n.height.as_ref(),
-        PenNode::RadioGroup(n) => n.height.as_ref(),
-        PenNode::NumberInput(n) => n.height.as_ref(),
-        PenNode::Progress(n) => n.height.as_ref(),
-        PenNode::Tabs(n) => n.height.as_ref(),
-        PenNode::Image(n) => n.height.as_ref(),
-        PenNode::IconFont(n) => n.height.as_ref(),
-        PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => n.height.as_ref(),
-        PenNode::Browser(n) => n.height.as_ref(),
-        PenNode::Line(_) | PenNode::Ref(_) => None,
-    }
-}
-
-pub(super) fn sizing_is(sizing: Option<&SizingBehavior>, keyword: SizingKeyword) -> bool {
-    matches!(sizing, Some(SizingBehavior::Keyword(k)) if *k == keyword)
 }
 
 pub(super) fn clip_content_of(node: &PenNode) -> bool {

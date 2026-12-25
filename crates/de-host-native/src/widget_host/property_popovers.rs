@@ -38,6 +38,7 @@ impl WidgetHostNative {
                     .unwrap_or_default();
                     let ui = &mut self.editor_state.ui;
                     ui.property_focus = Some(focus);
+                    ui.property_seed = Some((focus, initial.clone()));
                     ui.property_input.set_text(initial.clone());
                     ui.property_input.touch(self.now_ms);
                     ui.property_input_draft = initial;

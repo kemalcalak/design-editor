@@ -228,7 +228,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "effects.spread" => "Ausdehnung",
         "effects.color" => "Farbe",
         "property.cornerPerCorner" => "Ecken einzeln bearbeiten",
-        "property.mixed" => "Gemischt",
+        "property.mixed" => "Mehrere",
         "fill.ruleNonzero" => "Nichtnull",
         "fill.ruleEvenodd" => "Gerade-ungerade",
         "effects.addShadow" => "Schatten",

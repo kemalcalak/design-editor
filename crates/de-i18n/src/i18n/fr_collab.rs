@@ -276,8 +276,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.inside" => "Intérieur",
         "stroke.center" => "Centre",
         "stroke.outside" => "Extérieur",
-        "stroke.cap" => "Extrémité",
-        "stroke.join" => "Jointure",
+        "stroke.cap" => "Bouts",
+        "stroke.join" => "Angles",
         "stroke.dash" => "Tirets",
         "stroke.capNone" => "Aucune",
         "stroke.capSquare" => "Carrée",
@@ -663,6 +663,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "Propriétés",
         "inspector.slots" => "Emplacements",
         "inspector.instance" => "Instance",
+        "inspector.appearance" => "Apparence",
         "inspector.more" => "Plus",
         _ => return None,
     })

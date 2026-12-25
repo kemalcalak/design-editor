@@ -14,6 +14,9 @@ pub struct InspectorSections {
     pub appearance_more: bool,
     /// The Code section shows its framework chips.
     pub code: bool,
+    /// The label under the pointer that was painted cut, by its place in the
+    /// last paint; its whole text shows as a tooltip.
+    pub cut_label_hover: Option<usize>,
 }
 
 impl EditorUiState {

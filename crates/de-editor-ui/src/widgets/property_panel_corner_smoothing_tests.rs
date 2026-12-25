@@ -158,7 +158,9 @@ fn the_row_sits_under_the_radius_and_grows_the_section() {
             .find(|(focus, _)| *focus == PropertyFocus::CornerSmoothing)
             .map(|(_, rect)| rect)
             .unwrap();
-    assert_eq!(shifted.origin.y - value.origin.y, 2.0 * row);
+    use crate::widgets::property_panel_inputs::{field_row_gap, field_row_height};
+    let grid_row = field_row_height() + field_row_gap();
+    assert_eq!(shifted.origin.y - value.origin.y, 2.0 * grid_row);
 }
 
 #[test]

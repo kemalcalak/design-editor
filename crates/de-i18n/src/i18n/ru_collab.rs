@@ -523,7 +523,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "renameLayers.apply" => "Переименовать",
         "renameLayers.empty" => "У всех слоёв уже есть осмысленные имена",
         "layout.wrap" => "Перенос",
-        "layout.rowGap" => "Отступ строк",
+        "layout.rowGap" => "Интервал строк",
         "layout.columns" => "Столбцы",
         "layout.rows" => "Строки",
         "menu.path" => "Контур",
@@ -663,6 +663,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "Свойства",
         "inspector.slots" => "Слоты",
         "inspector.instance" => "Экземпляр",
+        "inspector.appearance" => "Оформление",
         "inspector.more" => "Ещё",
         _ => return None,
     })

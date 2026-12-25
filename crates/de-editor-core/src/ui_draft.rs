@@ -448,6 +448,10 @@ pub struct UiDraftState {
     /// Draft, caret, selection, and blink state for the focused
     /// property-panel input.
     pub property_input: jian_core::text_input::TextInputState,
+    /// The text the focused field was seeded with. A draft that still reads
+    /// the same commits nothing: a Fill width shows its size on the canvas,
+    /// and passing through the field must not pin it.
+    pub property_seed: Option<(PropertyFocus, String)>,
     /// Legacy compatibility mirror for focused property / variables
     /// inputs while older paint and preset-name paths are being
     /// migrated. New focused property edits live in `property_input`.

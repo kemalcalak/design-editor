@@ -665,6 +665,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "속성",
         "inspector.slots" => "슬롯",
         "inspector.instance" => "인스턴스",
+        "inspector.appearance" => "모양",
         "inspector.more" => "더 보기",
         _ => return None,
     })

@@ -81,6 +81,12 @@ pub struct ChromeMetrics {
     /// Input fields, dropdowns, segmented rows.
     pub input_height: f32,
     pub input_radius: f32,
+    /// The number fields of Position, Layout and Appearance: the band their
+    /// label takes above them (0 keeps it inside the field), their height, and
+    /// the space between two rows of them.
+    pub field_label_height: f32,
+    pub field_height: f32,
+    pub field_row_gap: f32,
     /// From an input's edge to its label, and from the label to the value.
     pub input_pad: f32,
     pub input_label_gap: f32,
@@ -208,6 +214,9 @@ impl ChromeMetrics {
         section_title_size: 11.5,
         input_height: 26.0,
         input_radius: 7.0,
+        field_label_height: 0.0,
+        field_height: 26.0,
+        field_row_gap: 6.0,
         input_pad: 8.0,
         input_label_gap: 6.0,
         input_prefix_size: 11.0,
@@ -291,6 +300,9 @@ impl ChromeMetrics {
         section_title_size: 13.0,
         input_height: 28.0,
         input_radius: 8.0,
+        field_label_height: 20.0,
+        field_height: 32.0,
+        field_row_gap: 8.0,
         input_pad: 10.0,
         input_label_gap: 8.0,
         input_prefix_size: 12.0,

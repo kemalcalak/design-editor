@@ -93,6 +93,7 @@ mod property_panel_component_sections;
 pub mod property_panel_compositing;
 pub mod property_panel_corner;
 pub mod property_panel_corner_smoothing;
+pub mod property_panel_cut_labels;
 #[cfg(test)]
 mod property_panel_density_tests;
 pub mod property_panel_dispatch;

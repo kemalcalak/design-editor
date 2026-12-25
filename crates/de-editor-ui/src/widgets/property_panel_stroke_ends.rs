@@ -276,15 +276,16 @@ pub fn cut_end_labels(
     );
     let label_size = crate::widgets::property_panel_stroke_style::LABEL_FONT_SIZE;
     let name_size = crate::widgets::property_panel_compositing::TRIGGER_FONT_SIZE;
+    let gap = super::property_panel_stroke_style::ROW_LABEL_GAP;
     let mut cut = Vec::new();
-    // `paint_row_label` fits a label into `LABEL_W - 6`.
+    // `paint_row_label` fits a label into what the gap leaves of `LABEL_W`.
     for label in [
         labels.stroke_start,
         labels.stroke_end,
         labels.stroke_miter,
         labels.stroke_profile,
     ] {
-        if fit_chrome(backend, label, LABEL_W - 6.0, label_size) != label {
+        if fit_chrome(backend, label, LABEL_W - gap, label_size) != label {
             cut.push(label);
         }
     }

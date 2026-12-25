@@ -9,6 +9,7 @@
 
 use crate::layout_scene::SceneStrokeAlign;
 use crate::theme::Theme;
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{input_height, input_text_baseline, pad_x};
@@ -28,7 +29,9 @@ const STYLE_ROWS_TOP_GAP: f32 = 6.0;
 /// Gap between two style rows.
 const STYLE_ROW_GAP: f32 = 6.0;
 /// Width of the Cap / Join / Dash row label column.
-const ROW_LABEL_W: f32 = 44.0;
+const ROW_LABEL_W: f32 = 48.0;
+/// Between a row's label and its control.
+pub(crate) const ROW_LABEL_GAP: f32 = 4.0;
 pub(crate) const LABEL_FONT_SIZE: f32 = 11.0;
 
 /// Alignment cells, left to right.
@@ -302,7 +305,15 @@ pub(crate) fn paint_row_label(
     row: Rect,
     label_w: f32,
 ) {
-    let fitted = text_metrics::fit_chrome(cx.backend, label, label_w - 6.0, LABEL_FONT_SIZE);
+    let fitted = LabelWidths::measuring(cx.backend).fit_chrome(
+        label,
+        label_w - ROW_LABEL_GAP,
+        LABEL_FONT_SIZE,
+    );
+    if *fitted != *label {
+        let area = Rect::xywh(row.origin.x, row.origin.y, label_w, row.size.y);
+        crate::widgets::property_panel_cut_labels::note(area, label);
+    }
     let layout = TextLayout::single_run(
         &fitted,
         text_metrics::CHROME_FONT_FAMILY,

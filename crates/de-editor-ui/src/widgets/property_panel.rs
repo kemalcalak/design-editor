@@ -420,7 +420,7 @@ impl PropertyPanel {
             layout_justify: self.snapshot.layout_justify,
             layout_align: self.snapshot.layout_align,
             size_options: caps.size_options,
-            size_modes: !self.is_multi,
+            size_modes: self.snapshot.takes_sizing_modes,
             clip_content: self.snapshot.can_clip_content,
             text: caps.text && self.snapshot.text.is_some(),
             icon: self.snapshot.icon.is_some(),

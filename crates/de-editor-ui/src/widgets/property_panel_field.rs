@@ -13,10 +13,12 @@ use jian_core::text_input::TextInputState;
 use crate::theme::Theme;
 use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::label_widths::{Fitted, LabelWidths};
+use crate::widgets::property_panel_cut_labels as cut_labels;
 use crate::widgets::property_panel_inputs::input_radius;
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_text_input::paint_text_input_view_value_weighted;
-use crate::widgets::text_metrics::{self, CHROME_FONT_FAMILY};
+use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 
@@ -27,6 +29,9 @@ pub const VALUE_WEIGHT: u16 = 600;
 const LABEL_WEIGHT: u16 = 500;
 /// The glyph a field leads with instead of a label.
 const GLYPH: f32 = 12.0;
+/// A label above its field, and the space under it.
+const ABOVE_SIZE: f32 = 12.0;
+const ABOVE_GAP: f32 = 4.0;
 /// Between the label and the value once they need the room.
 const TIGHT_GAP: f32 = 4.0;
 
@@ -34,6 +39,9 @@ const TIGHT_GAP: f32 = 4.0;
 #[derive(Clone, Copy)]
 pub enum Lead<'a> {
     Label(&'a str),
+    /// A label over the field instead of in it, where the density gives it
+    /// the room (`field_label_height`); inside the field elsewhere.
+    Above(&'a str),
     Glyph(Icon),
 }
 
@@ -76,12 +84,15 @@ pub fn fit<'a>(
     size: f32,
     weight: u16,
 ) -> Cow<'a, str> {
-    if text_metrics::measure_chrome_weighted(cx.backend, text, size, weight) <= max_w {
-        return Cow::Borrowed(text);
+    match LabelWidths::measuring(cx.backend).fit(text, max_w, size, CHROME_FONT_FAMILY, weight) {
+        Fitted::Whole(text) => Cow::Borrowed(text),
+        Fitted::Cut(cut) => Cow::Owned(cut.to_string()),
     }
-    Cow::Owned(text_metrics::fit_chrome_weighted(
-        cx.backend, text, max_w, size, weight,
-    ))
+}
+
+/// Width of a chrome run; kept, so a repaint measures nothing.
+pub fn width(cx: &mut PaintCx<'_>, text: &str, size: f32, weight: u16) -> f32 {
+    LabelWidths::measuring(cx.backend).chrome_weighted(text, size, weight)
 }
 
 /// One run of chrome text on `baseline`.
@@ -127,23 +138,39 @@ pub fn paint_field(cx: &mut PaintCx<'_>, theme: &Theme, field: Field<'_>, edit: 
     let rect = field.rect;
     let Field { value, unit, .. } = field;
     paint_frame(cx, theme, rect, edit.focused);
+    let lead = match field.lead {
+        Lead::Above(label) if m.field_label_height > 0.0 => {
+            let band = Rect::xywh(
+                rect.origin.x,
+                rect.origin.y - m.field_label_height,
+                rect.size.x,
+                m.field_label_height - ABOVE_GAP,
+            );
+            let color = theme.muted_foreground;
+            paint_in(cx, label, band, ABOVE_SIZE, LABEL_WEIGHT, color);
+            if width(cx, label, ABOVE_SIZE, LABEL_WEIGHT) > band.size.x + 0.5 {
+                let below = rect.size.y + m.field_label_height;
+                let area = Rect::xywh(band.origin.x, band.origin.y, rect.size.x, below);
+                cut_labels::note(area, label);
+            }
+            Lead::Label("")
+        }
+        Lead::Above(label) => Lead::Label(label),
+        lead => lead,
+    };
     cx.backend.save();
     cx.backend.clip_rect(rect);
 
     let baseline = rect.origin.y + rect.size.y / 2.0 + 4.0;
     let left = rect.origin.x + m.input_pad;
     let mut right = rect.origin.x + rect.size.x - m.input_pad - field.tail;
-    let unit_w = unit.map_or(0.0, |unit| {
-        text_metrics::measure_chrome_weighted(cx.backend, unit, VALUE_SIZE, VALUE_WEIGHT)
-    });
-    let value_w =
-        text_metrics::measure_chrome_weighted(cx.backend, value, VALUE_SIZE, VALUE_WEIGHT);
-    let value_x = match field.lead {
+    let unit_w = unit.map_or(0.0, |unit| width(cx, unit, VALUE_SIZE, VALUE_WEIGHT));
+    let value_w = width(cx, value, VALUE_SIZE, VALUE_WEIGHT);
+    let value_x = match lead {
         Lead::Label("") => left,
         Lead::Label(label) => {
             let size = m.input_prefix_size;
-            let label_w =
-                text_metrics::measure_chrome_weighted(cx.backend, label, size, LABEL_WEIGHT);
+            let label_w = width(cx, label, size, LABEL_WEIGHT);
             let free = right - left - value_w - unit_w - label_w;
             // Before a translated label loses a letter, it takes the slack
             // around the value: some of the gap and of the right-hand pad.
@@ -156,13 +183,16 @@ pub fn paint_field(cx: &mut PaintCx<'_>, theme: &Theme, field: Field<'_>, edit: 
                 right += TIGHT_GAP;
             }
             let room = (right - left - value_w - unit_w - gap).max(0.0);
-            let label = fit(cx, label, room, size, LABEL_WEIGHT);
+            let whole = label;
+            let label = fit(cx, whole, room, size, LABEL_WEIGHT);
+            if label != whole {
+                cut_labels::note(rect, whole);
+            }
             let at = Point2D::new(left, baseline);
             paint_run(cx, &label, at, size, LABEL_WEIGHT, theme.muted_subtle);
-            let width =
-                text_metrics::measure_chrome_weighted(cx.backend, &label, size, LABEL_WEIGHT);
-            left + width + gap
+            left + width(cx, &label, size, LABEL_WEIGHT) + gap
         }
+        Lead::Above(_) => left,
         Lead::Glyph(icon) => {
             let at = Point2D::new(left, rect.origin.y + (rect.size.y - GLYPH) / 2.0);
             draw_icon(cx.backend, icon, at, GLYPH, theme.muted_subtle, 1.4);
@@ -216,7 +246,7 @@ pub fn paint_field(cx: &mut PaintCx<'_>, theme: &Theme, field: Field<'_>, edit: 
     }
     if let Some(caret) = edit.caret {
         let before = &value[..caret.min(value.len())];
-        let w = text_metrics::measure_chrome_weighted(cx.backend, before, VALUE_SIZE, VALUE_WEIGHT);
+        let w = width(cx, before, VALUE_SIZE, VALUE_WEIGHT);
         let caret = Rect::xywh(value_x + w, rect.origin.y + 6.0, 1.5, rect.size.y - 12.0);
         cx.backend.fill_rect(caret, theme.foreground);
     }
@@ -263,6 +293,29 @@ impl<'a> EditContext<'a> {
         let field = Field {
             rect,
             lead: Lead::Label(label),
+            value,
+            unit,
+            tail: 0.0,
+        };
+        self.paint(cx, theme, focus, field);
+    }
+
+    /// [`Self::paint_labeled`] for the number fields whose label stands above
+    /// them in Comfortable.
+    #[allow(clippy::too_many_arguments)]
+    pub fn paint_number(
+        &self,
+        cx: &mut PaintCx<'_>,
+        theme: &Theme,
+        focus: PropertyFocus,
+        rect: Rect,
+        label: &str,
+        value: &str,
+        unit: Option<&str>,
+    ) {
+        let field = Field {
+            rect,
+            lead: Lead::Above(label),
             value,
             unit,
             tail: 0.0,

@@ -56,6 +56,16 @@ impl WidgetHostNative {
         self.release_chat_without_room();
     }
 
+    /// The chat input has the keyboard alone: the Components tab's search box
+    /// would get the letters first.
+    pub(in crate::widget_host) fn chat_takes_the_keyboard(&mut self) {
+        if self.editor_state.chat.focused {
+            let ui = &mut self.editor_state.editor_ui;
+            ui.component_browser_search_focused = false;
+            ui.component_browser_select_all = false;
+        }
+    }
+
     /// The open panel or a narrow window can leave the chat pill no room.
     pub(in crate::widget_host) fn release_chat_without_room(&mut self) {
         if !self.editor_state.chat.focused {

@@ -658,11 +658,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.earlier" => "Öncekiler",
         "composer.step" => "Adım {{step}} / {{total}}",
         "inspector.fill" => "Dolu",
-        "inspector.hug" => "Sığ",
+        "inspector.hug" => "Sığdır",
         "inspector.radius" => "Yarıçap",
         "inspector.properties" => "Özellikler",
         "inspector.slots" => "Yuvalar",
         "inspector.instance" => "Örnek",
+        "inspector.appearance" => "Görünüm",
         "inspector.more" => "Daha fazla",
         _ => return None,
     })

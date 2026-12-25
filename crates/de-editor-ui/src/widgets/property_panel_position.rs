@@ -13,8 +13,9 @@ use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_field::{Field, Lead};
 use crate::widgets::property_panel_inputs::{
-    column_gap, input_height, pad_x, paint_icon_button, paint_section_divider, paint_section_label,
-    row_columns, section_bottom, section_gap, section_header_height, ROW_GAP,
+    column_gap, field_box, field_row_gap, field_row_height, input_height, pad_x, paint_icon_button,
+    paint_section_divider, paint_section_label, row_columns, section_bottom, section_gap,
+    section_header_height,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::PaintCx;
@@ -36,8 +37,8 @@ struct PositionRects {
 /// The section's controls, for the section whose top is `top`.
 fn rects(x: f32, top: f32, width: f32) -> PositionRects {
     let first = top + section_header_height();
-    let [x_rect, y_rect] = row_columns(x, first, width);
-    let row_y = first + input_height() + ROW_GAP;
+    let [x_rect, y_rect] = row_columns(x, first, width).map(field_box);
+    let row_y = first + field_row_height() + field_row_gap();
     let side = input_height();
     let group = side * BUTTONS as f32 + BUTTON_GAP * (BUTTONS - 1) as f32;
     let left = x + pad_x();
@@ -60,7 +61,12 @@ fn rects(x: f32, top: f32, width: f32) -> PositionRects {
 
 /// Full height, up to the next section's top.
 pub(crate) fn section_height() -> f32 {
-    section_header_height() + input_height() * 2.0 + ROW_GAP + section_bottom() + section_gap()
+    section_header_height()
+        + field_row_height()
+        + field_row_gap()
+        + input_height()
+        + section_bottom()
+        + section_gap()
 }
 
 pub(crate) fn push_input_rects(out: &mut Vec<(PropertyFocus, Rect)>, x: f32, top: f32, width: f32) {
@@ -108,7 +114,7 @@ pub(crate) fn paint(
         (PropertyFocus::PositionX, r.x, "X", snapshot.x),
         (PropertyFocus::PositionY, r.y, "Y", snapshot.y),
     ] {
-        edit.paint_labeled(cx, theme, focus, rect, label, &value.to_string(), None);
+        edit.paint_number(cx, theme, focus, rect, label, &value.to_string(), None);
     }
     let rotation = Field {
         rect: r.rotation,

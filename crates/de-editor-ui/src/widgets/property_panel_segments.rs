@@ -6,7 +6,6 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_field as field;
 use crate::widgets::property_panel_inputs::input_radius;
-use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect};
 
@@ -112,9 +111,12 @@ fn paint_segments<'a>(
         match cell {
             Segment::Label(label) => {
                 let room = (fill.size.x - CELL_INSET * 2.0).max(0.0);
-                let label = field::fit(cx, label, room, font_size, WEIGHT);
-                let w =
-                    text_metrics::measure_chrome_weighted(cx.backend, &label, font_size, WEIGHT);
+                let whole = label;
+                let label = field::fit(cx, whole, room, font_size, WEIGHT);
+                if label != whole {
+                    crate::widgets::property_panel_cut_labels::note(fill, whole);
+                }
+                let w = field::width(cx, &label, font_size, WEIGHT);
                 let at = Point2D::new(
                     fill.origin.x + (fill.size.x - w) / 2.0,
                     jian_widgets::centered_text_baseline_y(fill, font_size),

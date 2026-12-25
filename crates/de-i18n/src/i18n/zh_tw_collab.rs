@@ -663,6 +663,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.properties" => "屬性",
         "inspector.slots" => "插槽",
         "inspector.instance" => "實例",
+        "inspector.appearance" => "外觀",
         "inspector.more" => "更多",
         _ => return None,
     })

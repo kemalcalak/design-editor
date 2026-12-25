@@ -80,7 +80,10 @@ fn home(
         ("Delivery app", 90_000),
         ("Ops dashboard", 260_000),
         ("Roadmap deck", 700_000),
-        ("Onboarding flow for the new mobile app, second draft", 900_000),
+        (
+            "Onboarding flow for the new mobile app, second draft",
+            900_000,
+        ),
     ]
     .iter()
     .take(files)
@@ -148,7 +151,12 @@ fn chrome_proof_sheets() {
             let mut h = home(theme, density, en, 5);
             h.editor_state_mut().editor_ui.home.recent_view = RecentView::List;
             shoot_at(&mut h, &name("home-list"), W, H);
-            shoot_at(&mut home(theme, density, en, 5), &name("home-narrow"), 860.0, 700.0);
+            shoot_at(
+                &mut home(theme, density, en, 5),
+                &name("home-narrow"),
+                860.0,
+                700.0,
+            );
         }
     }
 }

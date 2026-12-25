@@ -278,6 +278,7 @@ impl WidgetHostNative {
                     .unwrap_or_default();
                 // shell-core `PropertyFocus` → de-editor-core.
                 self.editor_state.ui.property_focus = Some(focus);
+                self.editor_state.ui.property_seed = Some((focus, initial.clone()));
                 self.editor_state
                     .ui
                     .property_input
