@@ -173,3 +173,45 @@ fn both_walks_visit_instance_content_in_the_same_order() {
     assert_eq!(shared, exclusive);
     assert_eq!(shared.len(), 5, "{shared:?}");
 }
+
+#[test]
+fn a_key_through_content_inside_content_follows_every_renamed_node() {
+    // A card in the dialog's slot, a button in the card's slot, and an
+    // override of the button's label written on the dialog.
+    let map = json!({
+        "body": {"children": [{
+            "type": "ref", "id": "n5", "ref": "card",
+            "descendants": {
+                "actions": {"children": [{"type": "ref", "id": "n6", "ref": "button"}]},
+                "n6/label": {"opacity": 0.5}
+            }
+        }]},
+        "n5/n6/label": {"content": "Three deep"},
+        "n5/title": {"content": "Two deep"}
+    });
+    let mut descendants: BTreeMap<String, Value> = serde_json::from_value(map).expect("map");
+    let mut allocator = SequentialIdAllocator::new(80);
+    remint_owned_ids(&mut descendants, &mut allocator, &mut HashSet::new()).expect("ids");
+
+    let id_at = |path: &str| {
+        let id = descendants["body"].pointer(path).and_then(Value::as_str);
+        id.expect("id").to_owned()
+    };
+    let card = id_at("/children/0/id");
+    let button = id_at("/children/0/descendants/actions/children/0/id");
+    assert_ne!(card, "n5");
+    assert_ne!(button, "n6");
+    let keys: Vec<&String> = descendants.keys().collect();
+    assert_eq!(
+        descendants.get(&format!("{card}/{button}/label")),
+        Some(&json!({"content": "Three deep"})),
+        "{keys:?}"
+    );
+    assert!(
+        descendants.contains_key(&format!("{card}/title")),
+        "{keys:?}"
+    );
+    assert!(descendants["body"]
+        .pointer(&format!("/children/0/descendants/{button}~1label"))
+        .is_some());
+}

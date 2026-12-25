@@ -228,16 +228,26 @@ pub fn remint_forest_owned_ids(nodes: &mut [PenNode], next: &mut u64) -> Result<
     done
 }
 
-/// The keys whose first segment is a renamed id, each with its new spelling
-/// (`old/rest` → `new/rest`).
+/// The keys that name a renamed id, each with its new spelling. Any segment
+/// can: content of a slot inside another slot's content is addressed as
+/// `outer/inner/label`, and both leading nodes are the instance's own.
 fn moved_keys<'k>(
     keys: impl Iterator<Item = &'k String>,
     renamed: &HashMap<String, String>,
 ) -> Vec<(String, String)> {
     keys.filter_map(|key| {
-        let (first, rest) = split_first_segment(key);
-        let fresh = renamed.get(first)?;
-        Some((key.clone(), format!("{fresh}{rest}")))
+        let mut moved = false;
+        let segments: Vec<&str> = key
+            .split(PATH_SEPARATOR)
+            .map(|segment| match renamed.get(segment) {
+                Some(fresh) => {
+                    moved = true;
+                    fresh.as_str()
+                }
+                None => segment,
+            })
+            .collect();
+        moved.then(|| (key.clone(), segments.join(&PATH_SEPARATOR.to_string())))
     })
     .collect()
 }
