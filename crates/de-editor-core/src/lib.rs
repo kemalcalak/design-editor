@@ -44,6 +44,7 @@ pub mod chat_context;
 mod chat_design_apply;
 pub mod chat_mentions;
 mod chat_model_mutators;
+pub mod chat_reply_notice;
 pub mod chat_sessions;
 mod chat_title;
 pub mod chat_usage_label;

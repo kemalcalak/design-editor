@@ -1,9 +1,11 @@
-//! What the composer's bar says while an agent works (#402): the step the
-//! turn is on, and how far through its plan that is when it has one.
+//! What the composer's bar says about a turn (#402): while an agent works,
+//! the step it is on and how far through its plan that is when it has one;
+//! after a turn nobody watched, one line of how it ended.
 
 use super::ai_chat_tool_verbs::verb_for_tool;
 use de_editor_core::chat::ChatState;
-use de_editor_core::ChatActivityStatus;
+use de_editor_core::chat_reply_notice::ReplyNoticeKind;
+use de_editor_core::{ChatActivityStatus, EditorState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RunStatus<'a> {
@@ -42,6 +44,28 @@ pub(crate) fn run_status(chat: &ChatState) -> Option<RunStatus<'_>> {
         title: Some(step.title.as_str()),
         detail: step.detail.as_deref().filter(|detail| !detail.is_empty()),
         progress: planned.then_some((current + 1, steps.len())),
+    })
+}
+
+/// How the last unseen turn ended, ready to paint on one line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReplyLine {
+    pub(crate) kind: ReplyNoticeKind,
+    pub(crate) text: String,
+}
+
+pub(crate) fn reply_line(state: &EditorState) -> Option<ReplyLine> {
+    if !state.editor_ui.chat_composer_only() {
+        return None;
+    }
+    let notice = state.reply_notice()?;
+    Some(ReplyLine {
+        kind: notice.kind,
+        // The bar has one style, so the inline markers go.
+        text: super::ai_chat_transcript_richtext::parse_spans(notice.line)
+            .into_iter()
+            .map(|span| span.text)
+            .collect(),
     })
 }
 

@@ -215,6 +215,9 @@ pub struct ChatState {
     /// Raised when the user clicks a transcript copy affordance; hosts
     /// drain this into the platform clipboard.
     pub pending_copy_text: Option<String>,
+    /// A turn ran in this chat while it was not on show, and the user has
+    /// not dealt with how it ended (`chat_reply_notice`).
+    pub reply_unseen: bool,
     /// Which pipeline the next drained `pending_send` must take. Home and
     /// the 成品视图's restyle set [`LaunchRoute::Orchestrator`] because
     /// their briefs are whole-design requests that reasoning-tuned models
@@ -342,6 +345,7 @@ impl Default for ChatState {
             pending_new_chat: false,
             pending_stop_chat: false,
             pending_copy_text: None,
+            reply_unseen: false,
             launch_route: LaunchRoute::Auto,
             discovered_models: Vec::new(),
             available_models: Vec::new(),

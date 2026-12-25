@@ -16,6 +16,7 @@ use super::text_metrics::CHROME_FONT_FAMILY;
 use super::tooltip::{self, TooltipPlacement};
 use super::PaintCx;
 use crate::{Color, Point2D, Rect};
+use de_editor_core::chat_reply_notice::ReplyNoticeKind;
 use de_editor_core::{ChatFooterButton, ChatHeaderButton};
 
 /// Glyph stroke, thin as in the design: the row is dense with them.
@@ -23,6 +24,7 @@ const STROKE: f32 = 1.3;
 const PLUS_GLYPH: f32 = 16.0;
 const SEND_GLYPH: f32 = 15.0;
 const RUN_DOT: f32 = 8.0;
+const REPLY_ICON: f32 = 14.0;
 const RUN_PAD: f32 = 12.0;
 const RUN_GAP: f32 = 8.0;
 /// Least room a step's detail is still worth painting in.
@@ -85,6 +87,15 @@ impl AIChatPlaceholder<'_> {
             ) => {
                 self.paint_tabs(cx, rect, items, labelled);
             }
+            (
+                Some(ComposerBar::Reply {
+                    rect,
+                    open,
+                    labelled,
+                    dismiss,
+                }),
+                _,
+            ) => self.paint_reply(cx, rect, open, labelled, dismiss),
             _ => {}
         }
         let edge = if self.state.focused {
@@ -278,15 +289,71 @@ impl AIChatPlaceholder<'_> {
         centred_glyph(cx, Icon::ArrowUp, circle, SEND_GLYPH, ink);
     }
 
+    /// The wash under a hovered bar button. Returns its ink.
+    fn bar_button(&self, cx: &mut PaintCx<'_>, tab: ChatHeaderButton, rect: Rect) -> Color {
+        let p = &self.palette;
+        if self.header_hover == Some(tab) || self.header_pressed == Some(tab) {
+            cx.backend.fill_round_rect(rect, 7.0, p.subtle);
+            p.text
+        } else {
+            p.text_2
+        }
+    }
+
+    /// How a turn nobody watched ended: an icon for answer, question or
+    /// error, its line, and the way to the whole of it.
+    fn paint_reply(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        open: Rect,
+        labelled: bool,
+        dismiss: Rect,
+    ) {
+        let p = &self.palette;
+        let Some(reply) = self.reply_notice.as_ref() else {
+            return;
+        };
+        self.paint_card(cx, rect, BAR_RADIUS + 1.0, p.border);
+        let (icon, ink) = match reply.kind {
+            ReplyNoticeKind::Answer => (Icon::CheckCircle, p.accent),
+            ReplyNoticeKind::Question => (Icon::HelpCircle, p.accent),
+            ReplyNoticeKind::Error => (Icon::AlertCircle, self.theme.destructive),
+        };
+        let x = rect.origin.x + RUN_PAD;
+        let y = rect.origin.y + (rect.size.y - REPLY_ICON) / 2.0;
+        draw_icon(
+            cx.backend,
+            icon,
+            Point2D::new(x, y),
+            REPLY_ICON,
+            ink,
+            STROKE,
+        );
+        let x = x + REPLY_ICON + RUN_GAP;
+        let room = open.origin.x - RUN_GAP - x;
+        label(cx, &reply.text, LABEL_WEIGHT, p.text, x, room, rect);
+
+        let ink = self.bar_button(cx, ChatHeaderButton::ToggleMaximize, open);
+        let x = open.origin.x + BAR_ITEM_PAD;
+        let y = open.origin.y + (open.size.y - BAR_ICON) / 2.0;
+        let at = Point2D::new(x, y);
+        draw_icon(cx.backend, Icon::PanelLeft, at, BAR_ICON, ink, STROKE);
+        if labelled {
+            let x = x + BAR_ICON + BAR_ICON_GAP;
+            let room = open.origin.x + open.size.x - BAR_ITEM_PAD - x;
+            let text = self.composer_tab_label(ChatHeaderButton::ToggleMaximize);
+            label(cx, text, LABEL_WEIGHT, ink, x, room, open);
+        }
+        let ink = self.bar_button(cx, ChatHeaderButton::DismissReply, dismiss);
+        centred_glyph(cx, Icon::Close, dismiss, CHIP_CLEAR + 1.0, ink);
+    }
+
     fn paint_tabs(&self, cx: &mut PaintCx<'_>, rect: Rect, items: [Rect; 3], labelled: bool) {
         let p = &self.palette;
         self.paint_card(cx, rect, BAR_RADIUS, p.border);
         for (tab, item) in TABS.into_iter().zip(items) {
-            let active = self.header_hover == Some(tab) || self.header_pressed == Some(tab);
-            if active {
-                cx.backend.fill_round_rect(item, 7.0, p.subtle);
-            }
-            let ink = if active { p.text } else { p.text_2 };
+            let ink = self.bar_button(cx, tab, item);
             let icon = match tab {
                 ChatHeaderButton::NewChat => Icon::Plus,
                 ChatHeaderButton::SessionMenu => Icon::History,

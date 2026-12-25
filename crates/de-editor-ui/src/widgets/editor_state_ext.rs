@@ -249,6 +249,7 @@ pub fn chat_header_hover(
         W::ToggleMaximize => Some(O::ToggleMaximize),
         W::NewChat => Some(O::NewChat),
         W::ToggleSessionMenu => Some(O::SessionMenu),
+        W::DismissReply => Some(O::DismissReply),
         _ => None,
     }
 }

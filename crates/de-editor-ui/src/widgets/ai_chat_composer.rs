@@ -3,7 +3,8 @@
 //!
 //! From the bottom up: the pill (add, what the request is about, the draft,
 //! the model, send), a small bar while the pill has focus (open the chat,
-//! a new chat, earlier ones) or while an agent works (its step, Stop), and
+//! a new chat, earlier ones), while an agent works (its step, Stop) or once
+//! a turn ended with the chat closed (its first line, Open chat, ✕), and
 //! a band when an agent asks for permission or lacks its MCP setup.
 //!
 //! The draft stays on the pill's line until it no longer fits there; then
@@ -64,6 +65,8 @@ pub(crate) const BAR_PAD: f32 = 4.0;
 pub(crate) const BAR_ITEM_PAD: f32 = 10.0;
 pub(crate) const BAR_ICON: f32 = 13.0;
 pub(crate) const BAR_ICON_GAP: f32 = 6.0;
+/// Least room for the reply's line, its icon and padding included.
+const REPLY_LINE_MIN_W: f32 = 180.0;
 const STOP_PAD: f32 = 10.0;
 pub(crate) const STOP_ICON: f32 = 12.0;
 
@@ -89,12 +92,22 @@ pub(crate) enum ComposerBar {
     },
     /// An agent works on this chat.
     Run { rect: Rect, stop: Rect },
+    /// A turn ended while the chat was closed.
+    Reply {
+        rect: Rect,
+        open: Rect,
+        /// Off when the label would leave the line too little room.
+        labelled: bool,
+        dismiss: Rect,
+    },
 }
 
 impl ComposerBar {
     pub(crate) fn rect(&self) -> Rect {
         match self {
-            ComposerBar::Tabs { rect, .. } | ComposerBar::Run { rect, .. } => *rect,
+            ComposerBar::Tabs { rect, .. }
+            | ComposerBar::Run { rect, .. }
+            | ComposerBar::Reply { rect, .. } => *rect,
         }
     }
 }
@@ -417,10 +430,35 @@ impl AIChatPlaceholder<'_> {
             );
             return Some(ComposerBar::Run { rect, stop });
         }
+        let glyph = BAR_ITEM_PAD * 2.0 + BAR_ICON;
+        // Focused or not: the reply may be what the next words answer.
+        if self.reply_notice.is_some() {
+            let rect = centred(m.composer_run_width.min(card.size.x), m.composer_run_height);
+            let height = m.composer_chip_height;
+            let inset = (rect.size.y - height) / 2.0;
+            let y = rect.origin.y + inset;
+            let dismiss = Rect::xywh(
+                rect.origin.x + rect.size.x - inset - height,
+                y,
+                height,
+                height,
+            );
+            let full = glyph
+                + BAR_ICON_GAP
+                + widths.chrome_weighted(self.t("composer.openChat"), label, LABEL_WEIGHT);
+            let labelled = rect.size.x - full - height - inset * 2.0 >= REPLY_LINE_MIN_W;
+            let width = if labelled { full } else { glyph };
+            let open = Rect::xywh(dismiss.origin.x - 2.0 - width, y, width, height);
+            return Some(ComposerBar::Reply {
+                rect,
+                open,
+                labelled,
+                dismiss,
+            });
+        }
         if !self.state.focused {
             return None;
         }
-        let glyph = BAR_ITEM_PAD * 2.0 + BAR_ICON;
         let full = TABS.map(|tab| {
             glyph
                 + BAR_ICON_GAP
@@ -450,6 +488,7 @@ impl AIChatPlaceholder<'_> {
 
     pub(crate) fn composer_tab_label(&self, tab: ChatHeaderButton) -> &'static str {
         self.t(match tab {
+            ChatHeaderButton::DismissReply => "updater.dismiss",
             ChatHeaderButton::NewChat => "ai.newChat",
             ChatHeaderButton::SessionMenu => "composer.earlier",
             ChatHeaderButton::ToggleMaximize | ChatHeaderButton::ToggleCollapse => {

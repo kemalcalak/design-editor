@@ -70,6 +70,13 @@ fn work(state: &mut EditorState) {
     state.chat.messages.push(reply);
 }
 
+/// A turn that ended with `reply` while the chat was closed.
+fn answered(state: &mut EditorState, reply: &str) {
+    state.chat.messages.push(ChatMessage::user("Bolder"));
+    state.chat.messages.push(ChatMessage::assistant(reply));
+    state.chat.reply_unseen = true;
+}
+
 /// Every state the composer has, as `(name, set up)`.
 type SetUp = fn(&mut EditorState);
 const STATES: &[(&str, SetUp)] = &[
@@ -90,6 +97,9 @@ const STATES: &[(&str, SetUp)] = &[
         type_in(s, LONG);
     }),
     ("working", work),
+    ("answered", |s| {
+        answered(s, "The hero is bolder now, and the cards line up.")
+    }),
     ("no provider", |s| {
         s.editor_ui.agent_settings.connected = Default::default();
         s.chat.available_models.clear();
@@ -205,6 +215,29 @@ fn every_box_fits_and_every_label_is_whole_in_every_locale() {
                             assert!(within(bar, rect) && within(stop, bar), "{what}: Stop");
                             let label = panel.t("settings.mcp.stop");
                             assert_inside(run(&backend, label, &what), stop, 0.0, &what);
+                        }
+                        Some(ComposerBar::Reply {
+                            rect: bar,
+                            open,
+                            labelled,
+                            dismiss,
+                        }) => {
+                            assert!(within(bar, rect) && within(open, bar), "{what}: the bar");
+                            assert!(within(dismiss, bar), "{what}: the cross");
+                            assert!(right(open) <= dismiss.origin.x, "{what}: overlap");
+                            if labelled {
+                                let label = panel.t("composer.openChat");
+                                assert_inside(run(&backend, label, &what), open, 0.0, &what);
+                            }
+                            let line = backend
+                                .runs
+                                .iter()
+                                .find(|run| run.text.starts_with("The"))
+                                .unwrap_or_else(|| panic!("{what}: the reply is not named"));
+                            assert!(
+                                line.right_edge() <= open.origin.x,
+                                "{what}: over the button"
+                            );
                         }
                         None => {}
                     }
@@ -388,10 +421,12 @@ fn a_running_turn_shows_its_step_and_stops() {
             panel.hit_test(rect, centre(layout.send)),
             Some(AIChatHit::Inside)
         );
-        assert_eq!(
+        // The text does take a press: the send gave up focus, and the next
+        // request can be written while this one runs.
+        assert!(matches!(
             panel.hit_test(rect, centre(layout.field)),
-            Some(AIChatHit::Inside)
-        );
+            Some(AIChatHit::SelectInputText(_))
+        ));
     }
 }
 
@@ -446,4 +481,35 @@ fn the_plus_menu_reaches_the_context_panel() {
         panel.hit_test(rect, point),
         Some(AIChatHit::ToggleContextPanel)
     );
+}
+
+#[test]
+fn a_finished_turn_is_named_until_it_is_opened_or_dismissed() {
+    for density in ChromeDensity::ALL {
+        for (reply, shown) in [
+            ("**Done**, it is blue.\n\nMore.", "Done, it is blue."),
+            ("Two ways.\nWhich one?", "Which one?"),
+            ("error: no key", "no key"),
+        ] {
+            for focused in [false, true] {
+                let mut state = state(density);
+                state.chat.focused = focused;
+                answered(&mut state, reply);
+                let panel = AIChatPlaceholder::from_editor(&state);
+                let (backend, rect, layout) = paint(&panel, density.metrics().composer_width);
+                let Some(ComposerBar::Reply { open, dismiss, .. }) = layout.bar else {
+                    panic!("{reply:?}: no notice, focused {focused}");
+                };
+                let line = run(&backend, shown, "the reply");
+                let at = Point2D::new(line.origin.x + 4.0, line.origin.y - 4.0);
+                for point in [at, centre(open)] {
+                    assert_eq!(panel.hit_test(rect, point), Some(AIChatHit::ToggleMaximize));
+                }
+                assert_eq!(
+                    panel.hit_test(rect, centre(dismiss)),
+                    Some(AIChatHit::DismissReply)
+                );
+            }
+        }
+    }
 }

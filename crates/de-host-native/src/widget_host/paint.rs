@@ -48,6 +48,8 @@ impl WidgetHostNative {
         // The left card's open / close motion (#86) advances once per
         // frame, before anything below reads its rects.
         self.editor_state.editor_ui.tick_panel_motion(self.now_ms);
+        // Which running turns the user can see, for the composer's notice.
+        self.editor_state.sync_reply_notice();
         // 1. Background fill so previous-frame pixels never bleed.
         frame.fill_rect(
             Rect {

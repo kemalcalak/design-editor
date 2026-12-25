@@ -101,11 +101,19 @@ impl AIChatPlaceholder<'_> {
                     AIChatHit::ToggleMaximize
                 });
             }
+            Some(ComposerBar::Reply { rect, dismiss, .. }) if on(rect) => {
+                return Some(if on(dismiss) {
+                    AIChatHit::DismissReply
+                } else {
+                    AIChatHit::ToggleMaximize
+                });
+            }
             _ => {}
         }
         let working = self.is_streaming();
-        // The text takes no press while a turn runs, as in the open chat.
-        let idle = if working {
+        // Only the text itself takes a press while a turn runs: a send gives
+        // up focus, and this is the way back to writing the next request.
+        let idle = if working && !on(layout.field) {
             AIChatHit::Inside
         } else {
             AIChatHit::FocusInput
@@ -140,7 +148,7 @@ impl AIChatPlaceholder<'_> {
             let staged = self.state.pending_attachments.len();
             return Some(attachment_row_hit(row, point, staged).unwrap_or(idle));
         }
-        if !working && on(layout.field) && !self.state.input.text().is_empty() {
+        if on(layout.field) && !self.state.input.text().is_empty() {
             let mut widths = LabelWidths::cached();
             let text = self.composer_text(&layout, &mut widths);
             return Some(AIChatHit::SelectInputText(
@@ -197,16 +205,23 @@ impl AIChatPlaceholder<'_> {
         }
         match hovered(self.header_hover, self.footer_hover)? {
             ComposerControl::Tab(tab) => {
-                let Some(ComposerBar::Tabs {
-                    items,
-                    labelled: false,
-                    ..
-                }) = layout.bar
-                else {
-                    return None;
+                let anchor = match layout.bar? {
+                    ComposerBar::Tabs {
+                        items,
+                        labelled: false,
+                        ..
+                    } => items[TABS.iter().position(|t| *t == tab)?],
+                    ComposerBar::Reply { dismiss, .. } if tab == ChatHeaderButton::DismissReply => {
+                        dismiss
+                    }
+                    ComposerBar::Reply {
+                        open,
+                        labelled: false,
+                        ..
+                    } => open,
+                    _ => return None,
                 };
-                let index = TABS.iter().position(|t| *t == tab)?;
-                Some((items[index], self.composer_tab_label(tab)))
+                Some((anchor, self.composer_tab_label(tab)))
             }
             ComposerControl::Footer(ChatFooterButton::PlusMenu) => {
                 Some((layout.plus, self.t("chat.plus.attach")))

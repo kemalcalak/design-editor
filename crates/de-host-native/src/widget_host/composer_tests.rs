@@ -3,6 +3,7 @@
 //! focused, and its bar wired to the chat's own actions.
 
 use super::{CursorHint, WidgetHostNative};
+use crate::backend::{NativeBackend, NativeFrameBackend};
 use de_editor_core::agent_settings::ProviderConnectPhase;
 use de_editor_core::chat::{AgentProvider, ModelEntry};
 use de_editor_core::chrome_metrics::ChromeDensity;
@@ -220,4 +221,145 @@ fn point_in_window(
         .flat_map(|x| (0..(window.1 / 4.0) as usize).map(move |y| Point2D::new(x, y as f32 * 4.0)))
         .find(|point| panel.hit_test(rect, *point).as_ref() == Some(wanted))
         .map(|point| Point2D::new(point.x + 2.0, point.y + 2.0))
+}
+
+/// End the running turn the way the desktop's pump does.
+fn end_turn(host: &mut WidgetHostNative, reply: &str) {
+    let chat = &mut host.editor_state_mut().chat;
+    chat.pending_send = None;
+    let last = chat.messages.last_mut().expect("a reply bubble");
+    last.content = reply.into();
+    last.streaming = false;
+}
+
+/// One painted frame, which is when the host looks at who watches the chat.
+fn frame(host: &mut WidgetHostNative, window: (f32, f32)) {
+    let mut backend = NativeBackend::with_dpi(1.0);
+    let size = (window.0 as i32, window.1 as i32);
+    let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("raster surface");
+    let mut frame = NativeFrameBackend::new(&mut backend, surface.canvas());
+    host.paint(&mut frame, window.0, window.1);
+}
+
+fn ready_to_send(density: ChromeDensity) -> WidgetHostNative {
+    let mut host = host(density);
+    let chat = &mut host.editor_state_mut().chat;
+    chat.available_models = vec![ModelEntry::new(AgentProvider::ClaudeCode, "one", "one")];
+    chat.set_input_text("Make it blue");
+    chat.focused = true;
+    host
+}
+
+#[test]
+fn a_send_stays_on_the_canvas_and_the_bar_shows_at_once() {
+    let window = (1600.0, 1000.0);
+    for by_enter in [false, true] {
+        for card_open in [false, true] {
+            let mut host = ready_to_send(ChromeDensity::Compact);
+            host.editor_state_mut().editor_ui.sidebar_open = card_open;
+            let sent = if by_enter {
+                host.apply_send()
+            } else {
+                let send = point_in_window(&host, window, &AIChatHit::Send).expect("on screen");
+                host.apply_click(send.x, send.y, window.0, window.1)
+            };
+            assert!(sent);
+            let state = host.editor_state();
+            assert_eq!(state.chat.pending_send.as_deref(), Some("Make it blue"));
+            assert_eq!(state.editor_ui.sidebar_open, card_open);
+            assert_eq!(state.editor_ui.slides_panel.tab, LeftPanelTab::Layers);
+            assert!(!state.chat.focused, "the canvas has the keyboard again");
+            assert!(state.chat.input.text().is_empty());
+            assert!(
+                point_in_window(&host, window, &AIChatHit::Stop).is_some(),
+                "the step and Stop, before any answer"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_send_from_the_agent_tab_stays_there_with_focus() {
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    host.editor_state_mut().editor_ui.enter_chat_tab();
+    assert!(host.apply_send());
+    let state = host.editor_state();
+    assert_eq!(state.editor_ui.slides_panel.tab, LeftPanelTab::Chat);
+    assert!(state.editor_ui.sidebar_open && state.chat.focused);
+}
+
+#[test]
+fn a_reply_waits_on_the_canvas_and_opens_with_one_press() {
+    let window = (1600.0, 1000.0);
+    for reply in ["It is blue now.", "Which blue?", "error: no key"] {
+        let mut host = ready_to_send(ChromeDensity::Comfortable);
+        assert!(host.apply_send());
+        frame(&mut host, window);
+        end_turn(&mut host, reply);
+        frame(&mut host, window);
+        // Nothing left to animate once the answer stands there.
+        host.set_now_ms(60_000);
+        frame(&mut host, window);
+        assert_eq!(host.next_animation_deadline_ms(), None, "{reply}");
+
+        let open = point_in_window(&host, window, &AIChatHit::ToggleMaximize)
+            .unwrap_or_else(|| panic!("{reply}: no way to it"));
+        assert!(host.apply_click(open.x, open.y, window.0, window.1));
+        let ui = &host.editor_state().editor_ui;
+        assert!(ui.sidebar_open && ui.slides_panel.tab == LeftPanelTab::Chat);
+        host.editor_state_mut().editor_ui.sidebar_open = false;
+        frame(&mut host, window);
+        assert_eq!(
+            host.editor_state().reply_notice(),
+            None,
+            "read once is read"
+        );
+    }
+}
+
+#[test]
+fn a_dismissed_reply_is_gone_and_the_canvas_stays() {
+    let window = (1600.0, 1000.0);
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    assert!(host.apply_send());
+    end_turn(&mut host, "It is blue now.");
+    let cross = point_in_window(&host, window, &AIChatHit::DismissReply).expect("on screen");
+    assert!(host.apply_click(cross.x, cross.y, window.0, window.1));
+    assert_eq!(host.editor_state().reply_notice(), None);
+    assert!(!host.editor_state().editor_ui.sidebar_open);
+}
+
+#[test]
+fn a_reply_in_another_chat_opens_that_chat() {
+    let window = (1600.0, 1000.0);
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    assert!(host.apply_send());
+    end_turn(&mut host, "It is blue now.");
+    host.editor_state_mut().chat.new_tab();
+    let open = point_in_window(&host, window, &AIChatHit::ToggleMaximize).expect("on screen");
+    assert!(host.apply_click(open.x, open.y, window.0, window.1));
+    assert_eq!(host.editor_state().chat.active_index(), 0);
+}
+
+#[test]
+fn a_permission_question_is_answered_on_the_pill() {
+    use de_editor_core::agent_permission::{DestructiveAction, PermissionPrompt};
+    let window = (1600.0, 1000.0);
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    assert!(host.apply_send());
+    let state = host.editor_state_mut();
+    let action = DestructiveAction::DeleteLayer;
+    let prompt = PermissionPrompt::new(state, 1, "delete_node", action, r#"{"nodeId":"box"}"#);
+    state.chat.permission_prompt = Some(prompt);
+    let allow =
+        point_in_window(&host, window, &AIChatHit::AnswerPermission(true)).expect("on screen");
+    assert!(host.apply_click(allow.x, allow.y, window.0, window.1));
+    let state = host.editor_state();
+    let decision = state
+        .chat
+        .permission_prompt
+        .as_ref()
+        .and_then(|p| p.decision);
+    assert_eq!(decision, Some(true));
+    assert!(!state.editor_ui.sidebar_open);
 }

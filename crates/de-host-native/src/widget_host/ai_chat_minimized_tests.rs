@@ -132,7 +132,7 @@ fn a_stale_drag_position_cannot_move_the_composer_card_off_the_canvas_floor() {
 /// to expand the panel and hand over the caret, because the bar read as
 /// an input. The caret half of that promise lives on in the card: a
 /// click in the composer's text box focuses it — without taking the
-/// rail anywhere (only a send or a header glyph opens the Agent tab).
+/// rail anywhere (only the bar above the pill opens the Agent tab).
 #[test]
 fn clicking_the_composer_cards_input_hands_over_the_caret() {
     let mut host = WidgetHostNative::new();

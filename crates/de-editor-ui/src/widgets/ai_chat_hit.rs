@@ -29,6 +29,8 @@ pub enum AIChatHit {
     ToggleMaximize,
     /// Click on the plus affordance in the header.
     NewChat,
+    /// Click on the ✕ of the composer's notice of a finished turn.
+    DismissReply,
     /// Click on the session select — opens / closes the list of chats.
     ToggleSessionMenu,
     /// Click on the composer's "+" — opens / closes its menu. The menu's

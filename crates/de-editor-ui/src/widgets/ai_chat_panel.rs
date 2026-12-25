@@ -99,6 +99,8 @@ pub struct AIChatPlaceholder<'a> {
     pub(crate) density: de_editor_core::chrome_metrics::ChromeDensity,
     /// The step a streaming turn is on, for the composer's bar.
     pub(crate) run_status: Option<crate::widgets::ai_chat_composer_run::RunStatus<'a>>,
+    /// How the last unseen turn ended, for the same bar.
+    pub(crate) reply_notice: Option<crate::widgets::ai_chat_composer_run::ReplyLine>,
     /// The pointer has rested on a composer button long enough to name it.
     pub(crate) button_tooltip_due: bool,
     /// Installed agent CLIs not connected yet: the model picker offers
@@ -251,6 +253,7 @@ impl<'a> AIChatPlaceholder<'a> {
                 .unwrap_or_default(),
             density: ui.chrome_density,
             run_status: crate::widgets::ai_chat_composer_run::run_status(&state.chat),
+            reply_notice: crate::widgets::ai_chat_composer_run::reply_line(state),
             button_tooltip_due: crate::widgets::ai_chat_composer_hit::tooltip_due(ui, now_ms),
             offline_agents: crate::widgets::ai_chat_model_picker::offline_agents(state),
             session_menu_open: ui.chat_session_menu_open,

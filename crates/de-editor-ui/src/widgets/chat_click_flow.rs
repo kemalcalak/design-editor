@@ -154,14 +154,31 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             // conversation's one home is the rail's Agent tab; there is no
             // floating panel to maximize.
             if state.editor_ui.chat_composer_only() {
+                // A notice opens the chat it speaks of, which may not be
+                // the active one.
+                let other = state
+                    .reply_notice()
+                    .map(|notice| notice.tab)
+                    .filter(|tab| *tab != state.chat.active_index());
+                state.dismiss_reply_notice();
                 state.editor_ui.enter_chat_tab();
                 state.editor_ui.close_chat_model_picker();
+                if let Some(tab) = other {
+                    return apply_chat_hit(state, AIChatHit::SwitchTab(tab), now_ms);
+                }
                 return ChatClickStep::Dirty;
             }
             state.chat.maximized = !state.chat.maximized;
             state.chat.expand();
             state.editor_ui.close_chat_model_picker();
             ChatClickStep::Dirty
+        }
+        AIChatHit::DismissReply => {
+            if state.dismiss_reply_notice() {
+                ChatClickStep::Dirty
+            } else {
+                ChatClickStep::Clean
+            }
         }
         AIChatHit::NewChat => {
             // "+" opens a fresh, PRESERVED tab — the old tab keeps its

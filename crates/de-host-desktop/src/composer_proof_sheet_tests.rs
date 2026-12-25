@@ -132,6 +132,24 @@ fn work(h: &mut WidgetHostNative) {
     chat.messages.push(reply);
 }
 
+const ANSWER: &str =
+    "The hero is **bolder** now, and the three plan cards line up with it.\n\nI kept the padding.";
+const QUESTION: &str = "I can do this two ways.\nShould the button stay black or take the accent?";
+const ERROR: &str = "error: The provider refused the key (401). Check it in Settings.";
+
+/// Send from the pill, and end the turn with `reply` when there is one.
+fn sent(h: &mut WidgetHostNative, reply: Option<&str>) {
+    type_in(h, "Make the hero bolder");
+    assert!(h.apply_send());
+    if let Some(reply) = reply {
+        let chat = &mut h.editor_state_mut().chat;
+        chat.pending_send = None;
+        let last = chat.messages.last_mut().expect("a reply bubble");
+        last.content = reply.into();
+        last.streaming = false;
+    }
+}
+
 #[test]
 #[ignore]
 fn composer_proof_sheets() {
@@ -155,6 +173,16 @@ fn composer_proof_sheets() {
                 type_in(h, LONG);
             });
             shoot("working", W, H, &work);
+            // A request sent from the pill, right away and as it ended.
+            shoot("sent", W, H, &|h| sent(h, None));
+            shoot("answer", W, H, &|h| sent(h, Some(ANSWER)));
+            shoot("question", W, H, &|h| sent(h, Some(QUESTION)));
+            shoot("error", W, H, &|h| sent(h, Some(ERROR)));
+            shoot("error-focused", W, H, &|h| {
+                sent(h, Some(ERROR));
+                type_in(h, "Try again");
+            });
+            shoot("narrow-answer", 640.0, 400.0, &|h| sent(h, Some(ANSWER)));
             shoot("no-model", W, H, &|h| {
                 let state = h.editor_state_mut();
                 state.editor_ui.agent_settings.connected = Default::default();
@@ -193,12 +221,12 @@ fn composer_proof_sheets() {
     }
 }
 
-/// The bottom of the window in every locale: idle, a selection, focused and
-/// working, one column each.
+/// The bottom of the window in every locale: idle, a selection, focused,
+/// working and answered, one column each.
 fn locale_sheet(density: ChromeDensity) {
     const CELL_W: f32 = 680.0;
     const CELL_H: f32 = 108.0;
-    let states: [&dyn Fn(&mut WidgetHostNative); 5] = [
+    let states: [&dyn Fn(&mut WidgetHostNative); 6] = [
         &|_| {},
         &|h| {
             let state = h.editor_state_mut();
@@ -212,6 +240,7 @@ fn locale_sheet(density: ChromeDensity) {
             type_in(h, "");
         },
         &work,
+        &|h| sent(h, Some(ANSWER)),
     ];
     let size = (
         (CELL_W * DPI) as i32 * states.len() as i32,

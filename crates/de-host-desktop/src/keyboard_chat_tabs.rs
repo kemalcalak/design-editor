@@ -59,6 +59,8 @@ impl DesktopApp {
                 chat.agents_running = (0, 0);
                 chat.pending_send = None;
                 chat.pending_stop_chat = false;
+                // The user ended this turn; it left no reply to point at.
+                chat.reply_unseen = false;
                 // The aborted turn's waiting call is gone with it (#398).
                 chat.drop_turn_permission();
                 for message in &mut chat.messages {

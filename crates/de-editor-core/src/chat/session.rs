@@ -175,6 +175,8 @@ impl ChatState {
     pub fn stop_streaming(&mut self) -> bool {
         // Stop drops the turn, and with it the call that was waiting.
         self.drop_turn_permission();
+        // Whoever pressed Stop knows how the turn ended.
+        self.reply_unseen = false;
         let had_pending = self.pending_send.take().is_some();
         let mut had_streaming = false;
         for msg in &mut self.messages {
@@ -201,6 +203,7 @@ impl ChatState {
         self.pending_stop_chat = false;
         self.pending_copy_text = None;
         self.launch_route = LaunchRoute::Auto;
+        self.reply_unseen = false;
         self.transcript_selection = None;
         self.transcript_pinned = true;
         self.transcript_scroll.offset = 0.0;

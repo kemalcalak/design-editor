@@ -408,7 +408,7 @@ fn ai_chat_streaming_attachment_click_does_not_open_picker() {
 }
 
 #[test]
-fn sending_from_the_composer_card_lands_the_rail_on_the_agent_tab() {
+fn sending_from_the_composer_leaves_the_rail_as_it_is() {
     let mut host = WidgetHostNative::new();
     host.editor_state_mut()
         .chat
@@ -431,14 +431,9 @@ fn sending_from_the_composer_card_lands_the_rail_on_the_agent_tab() {
 
     assert_eq!(
         host.editor_state().editor_ui.slides_panel.tab,
-        de_editor_core::LeftPanelTab::Chat,
-        "a send from the card opens the conversation's one home"
+        de_editor_core::LeftPanelTab::Layers,
+        "a send from the pill stays on the canvas"
     );
     assert!(host.editor_state().chat.pending_send.is_some());
-    // The conversation continues in the rail, not on a second surface:
-    // the card is gone once the tab owns the rail.
-    let pinned = host
-        .ai_chat_rect(1200.0, 800.0)
-        .expect("pinned panel visible");
-    assert!(pinned.size.y > rect.size.y);
+    assert!(host.editor_state().editor_ui.chat_composer_only());
 }

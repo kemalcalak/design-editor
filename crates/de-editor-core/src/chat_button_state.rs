@@ -20,6 +20,8 @@ pub enum ChatHeaderButton {
     NewChat,
     /// Session select — opens the list of this file's chats.
     SessionMenu,
+    /// The ✕ on the composer's notice of a finished turn.
+    DismissReply,
 }
 
 /// Which footer control of the AI chat panel the cursor is over.
