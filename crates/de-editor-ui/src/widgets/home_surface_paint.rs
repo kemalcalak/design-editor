@@ -18,6 +18,7 @@ pub(super) fn paint_home(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, rect: 
 
     cx.backend.save();
     cx.backend.clip_rect(layout.viewport_body);
+    composer::paint_heading(surface, cx, &layout);
     composer::paint_chips(surface, cx, &layout);
     composer::paint_composer(surface, cx, &layout);
     imports::paint_imports(surface, cx, &layout);
@@ -73,22 +74,6 @@ pub(super) fn draw_text_weighted(
 /// The baseline that vertically centres `size`-px text in `rect`.
 pub(super) fn baseline(rect: Rect, size: f32) -> f32 {
     jian_widgets::centered_text_baseline_y(rect, size)
-}
-
-/// An outlined control: `surface` fill, hairline border, `subtle` wash on
-/// hover or press.
-pub(super) fn outline(
-    cx: &mut PaintCx<'_>,
-    surface: &HomeSurface<'_>,
-    rect: Rect,
-    radius: f32,
-    active: bool,
-) {
-    let p = surface.palette;
-    cx.backend
-        .fill_round_rect(rect, radius, if active { p.subtle } else { p.surface });
-    cx.backend
-        .stroke_round_rect(rect, radius, if active { p.text_3 } else { p.border }, 1.0);
 }
 
 /// A small UPPERCASE caption ("RECENT", "PAGE SIZE").

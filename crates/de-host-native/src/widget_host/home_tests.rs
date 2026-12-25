@@ -85,17 +85,17 @@ fn import_cards_route_to_the_existing_file_actions() {
         host.editor_state_mut().editor_ui.pending_file_action.take(),
         Some(FileAction::ImportFigma)
     );
-    press(&mut host, imports[1]);
+    press(&mut host, imports[2]);
     assert_eq!(
         host.editor_state_mut().editor_ui.pending_file_action.take(),
         Some(FileAction::ImportHtml)
     );
-    press(&mut host, imports[3]);
+    press(&mut host, imports[1]);
     assert_eq!(
         host.editor_state_mut().editor_ui.pending_file_action.take(),
         Some(FileAction::ImportPenDev)
     );
-    press(&mut host, imports[2]);
+    press(&mut host, imports[3]);
     assert!(host.editor_state().chat.pending_attachment_pick);
     assert!(
         !host.editor_state().editor_ui.home.draft.is_empty(),
@@ -117,6 +117,11 @@ fn top_bar_and_sidebar_ask_for_files_and_templates() {
         host.editor_state_mut().editor_ui.pending_file_action.take(),
         Some(FileAction::Open)
     );
+    press(&mut host, l.nav[1]);
+    assert_eq!(
+        host.editor_state().editor_ui.home.pending_template,
+        Some(HomeTemplate::SceneTemplates)
+    );
     press(&mut host, l.nav[2]);
     assert_eq!(
         host.editor_state().editor_ui.home.pending_template,
@@ -126,7 +131,7 @@ fn top_bar_and_sidebar_ask_for_files_and_templates() {
         host.editor_state_mut().editor_ui.pending_file_action.take(),
         Some(FileAction::New)
     );
-    press(&mut host, l.nav[4]);
+    press(&mut host, l.nav[3]);
     assert!(host.editor_state().editor_ui.agent_settings_open);
 }
 

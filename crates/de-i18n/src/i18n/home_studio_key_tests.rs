@@ -4,13 +4,12 @@
 /// keys — `translate`'s EN fallback must not mask a missing translation.
 #[test]
 fn studio_home_keys_exist_in_every_locale_table() {
-    const KEYS: [&str; 64] = [
+    const KEYS: [&str; 60] = [
         "home.title",
+        "home.heading",
         "home.nav.recents",
-        "home.nav.openFile",
         "home.nav.templates",
         "home.nav.designSystems",
-        "home.nav.sceneTemplates",
         "home.nav.settings",
         "home.top.openFile",
         "home.top.newFile",
@@ -34,11 +33,8 @@ fn studio_home_keys_exist_in_every_locale_table() {
         "home.size.slideHeader",
         "home.model.addProvider",
         "home.import.figma",
-        "home.import.figmaSub",
         "home.import.web",
-        "home.import.webSub",
         "home.import.screenshot",
-        "home.import.screenshotSub",
         "home.import.screenshotPrompt",
         "home.recent.title",
         "home.recent.edited",

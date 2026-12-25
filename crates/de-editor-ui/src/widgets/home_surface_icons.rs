@@ -15,11 +15,7 @@ pub enum HomeGlyph {
     File,
     List,
     Plug,
-    SwatchBook,
-    LayoutTemplate,
-    AppWindow,
     Presentation,
-    PanelsTopLeft,
     Command,
 }
 
@@ -57,32 +53,10 @@ impl HomeGlyph {
                 "M15 8V2",
                 "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z",
             ],
-            Self::SwatchBook => &[
-                "M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z",
-                "M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7",
-                "M7 17h.01",
-                "m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8",
-            ],
-            Self::LayoutTemplate => &[
-                "M4 3h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
-                "M4 14h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
-                "M17 14h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
-            ],
-            Self::AppWindow => &[
-                "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
-                "M10 4v4",
-                "M2 8h20",
-                "M6 4v4",
-            ],
             Self::Presentation => &[
                 "M2 3h20",
                 "M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3",
                 "m7 21 5-5 5 5",
-            ],
-            Self::PanelsTopLeft => &[
-                "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
-                "M3 9h18",
-                "M9 21V9",
             ],
         }
     }

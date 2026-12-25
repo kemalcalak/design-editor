@@ -344,7 +344,6 @@ pub enum HomeHit {
     /// One half of the grid / list toggle.
     RecentView(RecentView),
     NavRecents,
-    NavOpenFile,
     NavDesignSystems,
     NavSceneTemplates,
     NavSettings,

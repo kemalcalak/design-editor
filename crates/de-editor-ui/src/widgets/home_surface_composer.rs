@@ -1,15 +1,17 @@
-//! The kind chips, the prompt composer (input + toolbar) and the size
+//! The heading, the kind chips, the prompt composer (input + toolbar) and the size
 //! menu that opens under its size chip.
 
-use super::copy::{
-    kind_glyph, kind_label, placeholder, size_chip_label, size_glyph, size_name, tr,
-};
+use super::copy::{kind_label, placeholder, size_chip_label, size_glyph, size_name, tr};
 use super::icons::draw_glyph;
-use super::layout::{CHIP_FONT, SIZE_CHIP_FONT, SIZE_MENU_HEADER_H};
+use super::layout::{
+    button_font, BUTTON_WEIGHT, HEADING_FONT, HEADING_WEIGHT, SIZE_CHIP_FONT, SIZE_CHIP_WEIGHT,
+    SIZE_MENU_HEADER_H,
+};
 use super::model::paint_model_slot;
-use super::paint::{baseline, caption, draw_text, draw_text_weighted, outline};
+use super::paint::{baseline, caption, draw_text, draw_text_weighted};
 use super::{fade, HomeLayout, HomeSurface, MONO, SANS};
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, RenderBackend};
 use de_editor_core::{HomeFamily, HomeHit};
@@ -17,33 +19,50 @@ use jian_widgets::components::text_area::TextArea;
 use jian_widgets::Tokens;
 
 const INPUT_FONT: f32 = 15.0;
-/// jian's TextArea pads y by 4; the rect shifts so text sits 18 px in.
-const INPUT_PAD_Y: f32 = 14.0;
-const INPUT_PAD_X: f32 = 20.0;
+/// jian's TextArea pads y by 4; the rect shifts so text sits 16 px in.
+const INPUT_PAD_Y: f32 = 12.0;
+const INPUT_PAD_X: f32 = 19.0;
+/// The composer card's corners.
+const RADIUS: f32 = 18.0;
+
+pub(super) fn paint_heading(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
+    let rect = layout.heading;
+    let heading = LabelWidths::measuring(cx.backend).fit(
+        tr(surface.locale, "home.heading"),
+        rect.size.x,
+        HEADING_FONT,
+        SANS,
+        HEADING_WEIGHT,
+    );
+    draw_text_weighted(
+        cx,
+        &heading,
+        SANS,
+        HEADING_FONT,
+        surface.palette.text,
+        HEADING_WEIGHT,
+        Point2D::new(rect.origin.x, baseline(rect, HEADING_FONT)),
+    );
+}
 
 pub(super) fn paint_chips(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
     let p = surface.palette;
+    let font = button_font(surface.ui.chrome_density.metrics());
     for (rect, family) in layout.chips.iter().copied().zip(HomeFamily::ALL) {
         let selected = surface.state.task == family;
-        let hovered = surface.state.hover == Some(HomeHit::Kind(family));
-        outline(cx, surface, rect, 8.0, selected || hovered);
-        let color = if selected { p.text } else { p.text_2 };
-        draw_glyph(
-            cx.backend,
-            kind_glyph(family),
-            Point2D::new(rect.origin.x + 12.0, rect.origin.y + 9.0),
-            16.0,
-            color,
-            1.6,
-        );
+        cx.backend
+            .fill_round_rect(rect, 7.0, if selected { p.accent } else { p.control() });
+        if surface.state.hover == Some(HomeHit::Kind(family)) {
+            cx.backend.fill_round_rect(rect, 7.0, p.hover);
+        }
         draw_text_weighted(
             cx,
             kind_label(surface.locale, family),
             SANS,
-            CHIP_FONT,
-            color,
-            if selected { 600 } else { 500 },
-            Point2D::new(rect.origin.x + 36.0, baseline(rect, CHIP_FONT)),
+            font,
+            if selected { p.on_accent } else { p.text },
+            BUTTON_WEIGHT,
+            Point2D::new(rect.origin.x + 10.0, baseline(rect, font)),
         );
     }
 }
@@ -63,35 +82,17 @@ fn text_rect(input: Rect) -> Rect {
         input.origin.x,
         input.origin.y + INPUT_PAD_Y,
         input.size.x,
-        input.size.y - INPUT_PAD_Y - 8.0,
+        input.size.y - INPUT_PAD_Y,
     )
 }
 
 pub(super) fn paint_composer(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
     let p = surface.palette;
     let composer = layout.composer;
-    // A soft accent halo under the card, as in the frames.
-    cx.backend.fill_round_rect(
-        Rect::xywh(
-            composer.origin.x - 6.0,
-            composer.origin.y + 10.0,
-            composer.size.x + 12.0,
-            composer.size.y + 6.0,
-        ),
-        16.0,
-        fade(p.accent, 0.06),
-    );
-    cx.backend.fill_round_rect(composer, 12.0, p.surface);
-    cx.backend.stroke_round_rect(composer, 12.0, p.border, 1.0);
-    cx.backend.fill_rect(
-        Rect::xywh(
-            composer.origin.x + 1.0,
-            layout.toolbar.origin.y,
-            composer.size.x - 2.0,
-            1.0,
-        ),
-        p.border,
-    );
+    paint_shadow(cx, surface, composer, RADIUS, 0.35);
+    cx.backend.fill_round_rect(composer, RADIUS, p.surface);
+    cx.backend
+        .stroke_round_rect(composer, RADIUS, p.border, 1.0);
 
     let text_area = TextArea {
         state: &surface.state.input,
@@ -131,39 +132,42 @@ fn paint_toolbar(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeL
 
     let attach = layout.attach;
     if hover == Some(HomeHit::Attach) {
-        cx.backend.fill_round_rect(attach, 6.0, p.subtle);
+        cx.backend.fill_round_rect(attach, 7.0, p.subtle);
     }
     draw_icon(
         cx.backend,
         Icon::Plus,
-        Point2D::new(attach.origin.x + 5.0, attach.origin.y + 5.0),
+        Point2D::new(attach.origin.x + 7.0, attach.origin.y + 7.0),
         16.0,
         p.text_2,
-        1.7,
+        1.75,
     );
 
     let chip = layout.size_chip;
     let size = surface.state.task_draft().size;
-    let active = surface.state.size_menu_open || hover == Some(HomeHit::SizeChip);
-    cx.backend
-        .fill_round_rect(chip, 6.0, if active { p.subtle } else { p.surface });
-    cx.backend
-        .stroke_round_rect(chip, 6.0, if active { p.text_3 } else { p.border }, 1.0);
-    draw_glyph(
-        cx.backend,
-        size_glyph(size),
-        Point2D::new(chip.origin.x + 8.0, chip.origin.y + 5.5),
-        13.0,
-        p.text_3,
-        1.6,
-    );
-    draw_text(
+    cx.backend.fill_round_rect(chip, 7.0, p.control());
+    if surface.state.size_menu_open || hover == Some(HomeHit::SizeChip) {
+        cx.backend.fill_round_rect(chip, 7.0, p.hover);
+    }
+    draw_text_weighted(
         cx,
         &size_chip_label(surface.locale, size),
         SANS,
         SIZE_CHIP_FONT,
-        p.text_2,
-        Point2D::new(chip.origin.x + 27.0, baseline(chip, SIZE_CHIP_FONT)),
+        p.text,
+        SIZE_CHIP_WEIGHT,
+        Point2D::new(chip.origin.x + 10.0, baseline(chip, SIZE_CHIP_FONT)),
+    );
+    draw_icon(
+        cx.backend,
+        Icon::ChevronDown,
+        Point2D::new(
+            chip.origin.x + chip.size.x - 20.0,
+            chip.origin.y + (chip.size.y - 12.0) / 2.0,
+        ),
+        12.0,
+        p.text_3,
+        1.75,
     );
 
     // Staged attachments, as chips after the size chip while they fit.
@@ -177,11 +181,14 @@ fn paint_toolbar(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeL
             break;
         }
         let rect = Rect::xywh(x, chip.origin.y, w, chip.size.y);
-        cx.backend.fill_round_rect(rect, 6.0, p.subtle);
+        cx.backend.fill_round_rect(rect, 7.0, p.control());
         draw_icon(
             cx.backend,
             Icon::Image,
-            Point2D::new(rect.origin.x + 7.0, rect.origin.y + 6.0),
+            Point2D::new(
+                rect.origin.x + 7.0,
+                rect.origin.y + (rect.size.y - 12.0) / 2.0,
+            ),
             12.0,
             p.text_3,
             1.6,
@@ -202,26 +209,18 @@ fn paint_toolbar(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeL
     let send = layout.send;
     let enabled = surface.usable_agent && !surface.state.draft.trim().is_empty();
     let hovered = hover == Some(HomeHit::Send);
-    let fill = if !surface.usable_agent {
-        p.subtle
-    } else if enabled && hovered {
-        fade(p.accent, 0.88)
-    } else if enabled {
-        p.accent
-    } else {
-        fade(p.accent, 0.45)
+    let fill = match (enabled, hovered) {
+        (true, true) => fade(p.accent, 0.88),
+        (true, false) => p.accent,
+        (false, _) => p.control(),
     };
     cx.backend.fill_oval(send, fill);
     draw_icon(
         cx.backend,
         Icon::ArrowUp,
-        Point2D::new(send.origin.x + 8.0, send.origin.y + 8.0),
+        Point2D::new(send.origin.x + 7.0, send.origin.y + 7.0),
         14.0,
-        if surface.usable_agent {
-            p.on_accent
-        } else {
-            p.text_3
-        },
+        if enabled { p.on_accent } else { p.text_2 },
         2.0,
     );
 }
@@ -302,6 +301,19 @@ pub(super) fn paint_size_menu(
 /// `surface` fill and a hairline.
 pub(super) fn paint_popover_card(cx: &mut PaintCx<'_>, surface: &HomeSurface<'_>, rect: Rect) {
     let p = surface.palette;
+    paint_shadow(cx, surface, rect, 10.0, 0.35);
+    cx.backend.fill_round_rect(rect, 10.0, p.surface);
+    cx.backend.stroke_round_rect(rect, 10.0, p.border, 1.0);
+}
+
+/// A soft drop shadow under a card with corners of `radius`.
+fn paint_shadow(
+    cx: &mut PaintCx<'_>,
+    surface: &HomeSurface<'_>,
+    rect: Rect,
+    radius: f32,
+    strength: f32,
+) {
     for (spread, alpha) in [(10.0, 0.25), (5.0, 0.45), (2.0, 0.7)] {
         cx.backend.fill_round_rect(
             Rect::xywh(
@@ -310,12 +322,10 @@ pub(super) fn paint_popover_card(cx: &mut PaintCx<'_>, surface: &HomeSurface<'_>
                 rect.size.x + spread,
                 rect.size.y + spread / 2.0,
             ),
-            10.0 + spread / 2.0,
-            fade(p.shadow, alpha * 0.35),
+            radius + spread / 2.0,
+            fade(surface.palette.shadow, alpha * strength),
         );
     }
-    cx.backend.fill_round_rect(rect, 10.0, p.surface);
-    cx.backend.stroke_round_rect(rect, 10.0, p.border, 1.0);
 }
 
 /// Copies of jian `TextArea` constants, which jian keeps private

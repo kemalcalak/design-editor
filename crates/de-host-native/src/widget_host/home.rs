@@ -125,7 +125,7 @@ impl WidgetHostNative {
             }
             HomeHit::RecentView(view) => ui.home.recent_view = view,
             HomeHit::NavRecents => ui.home.scroll_y = 0.0,
-            HomeHit::NavOpenFile | HomeHit::OpenFile => {
+            HomeHit::OpenFile => {
                 ui.pending_file_action = Some(FileAction::Open);
             }
             HomeHit::NewFile => ui.pending_file_action = Some(FileAction::New),

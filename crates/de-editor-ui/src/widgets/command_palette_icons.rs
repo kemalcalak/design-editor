@@ -64,7 +64,7 @@ fn command_glyph(command: PaletteCommand) -> HomeGlyph {
         C::ToolPen => icon_for_tool(Tool::Pen),
         C::ToolPencil => icon_for_tool(Tool::Pencil),
         C::ToolText => icon_for_tool(Tool::Text),
-        C::ToolNote => icon_for_tool(Tool::Note),
+        C::ToolNote => Icon::StickyNote,
         C::ToolHand => icon_for_tool(Tool::Hand),
         C::ToolBrowser => icon_for_tool(Tool::Browser),
         C::InsertImage => Icon::Image,

@@ -3,8 +3,8 @@
 //! answer, and the geometry of the chat model picker opened above it.
 
 use super::copy::tr;
-use super::layout::MODEL_FONT;
-use super::paint::{draw_text, draw_text_weighted};
+use super::layout::{MODEL_FONT, MODEL_WEIGHT};
+use super::paint::draw_text_weighted;
 use super::{HomeLayout, HomeSurface, SANS};
 use crate::widgets::ai_chat_model_picker::picker_view_height;
 use crate::widgets::icons::{draw_icon, Icon};
@@ -96,12 +96,13 @@ pub(super) fn paint_model_slot(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, 
         rect.size.x - 20.0,
         rect.size.y,
     ));
-    draw_text(
+    draw_text_weighted(
         cx,
         &surface.chip_label,
         SANS,
         MODEL_FONT,
         if hovered { p.text } else { p.text_2 },
+        MODEL_WEIGHT,
         Point2D::new(rect.origin.x + 8.0, baseline),
     );
     cx.backend.restore();

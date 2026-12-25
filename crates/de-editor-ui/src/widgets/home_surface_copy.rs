@@ -22,17 +22,6 @@ pub(crate) fn kind_label(locale: Locale, family: HomeFamily) -> &'static str {
     )
 }
 
-pub(crate) fn kind_glyph(family: HomeFamily) -> HomeGlyph {
-    match family {
-        HomeFamily::LandingPage => HomeGlyph::PanelsTopLeft,
-        HomeFamily::MobileApp => HomeGlyph::Shared(Icon::Smartphone),
-        HomeFamily::WebApp => HomeGlyph::AppWindow,
-        HomeFamily::Slides => HomeGlyph::Presentation,
-        HomeFamily::Dashboard => HomeGlyph::Shared(Icon::LayoutDashboard),
-        HomeFamily::Other => HomeGlyph::Shared(Icon::Sparkles),
-    }
-}
-
 pub(crate) fn placeholder(locale: Locale, family: HomeFamily) -> &'static str {
     tr(
         locale,

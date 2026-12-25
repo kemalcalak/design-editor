@@ -20,7 +20,7 @@ use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Color, Point2D, Rect, TextLayout};
 use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::command_palette::{
-    CommandPaletteState, PaletteField, PaletteHover, PaletteMode, PaletteRow,
+    CommandPaletteState, PaletteField, PaletteGroup, PaletteHover, PaletteMode, PaletteRow,
 };
 use de_editor_core::{EditorState, EditorUiState};
 use jian_core::text_input::TextInputState;
@@ -479,8 +479,10 @@ impl CommandPalettePanel<'_> {
             theme.foreground,
         );
         x += label_width + ROW_GAP;
-        // Room for a word at least, or nothing.
-        if row.secondary.is_empty() || right - x < 24.0 {
+        // A selection command names the selection once: on the row it would
+        // run from. Room for a word at least, or nothing.
+        let repeats = row.group == Some(PaletteGroup::Selection) && !highlighted;
+        if row.secondary.is_empty() || repeats || right - x < 24.0 {
             return;
         }
         let detail = LabelWidths::measuring(cx.backend).fit(

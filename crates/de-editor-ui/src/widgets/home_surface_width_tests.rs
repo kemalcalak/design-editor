@@ -1,6 +1,6 @@
 //! Home's labelled controls are hit-tested at the size they are painted
 //! at, in every locale (#440): the kind chips, the size chip, the model
-//! slot, the language button, Open / New file, the import cards and the
+//! slot, the language button, Open / New file, the import links and the
 //! MCP connect popover.
 
 use super::copy::{kind_label, size_chip_label, tr};
@@ -11,6 +11,7 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::test_family_gap_backend::FamilyGapBackend;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Point2D, Rect};
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::home_mcp_setup::home_mcp_agent_name;
 use de_editor_core::{EditorState, HomeFamily, HomeHit, Locale};
 
@@ -39,8 +40,12 @@ fn right_edge(rect: Rect) -> Point2D {
 #[test]
 fn the_page_controls_agree_in_every_locale() {
     for locale in Locale::ALL {
-        for usable in [false, true] {
-            let state = home_state(locale);
+        for (usable, density) in [
+            (false, ChromeDensity::Compact),
+            (true, ChromeDensity::Comfortable),
+        ] {
+            let mut state = home_state(locale);
+            state.editor_ui.set_chrome_density(density);
             let mut home = HomeSurface::for_editor(&state).unwrap();
             if usable {
                 home.usable_agent = true;
@@ -60,7 +65,7 @@ fn the_page_controls_agree_in_every_locale() {
                 assert_inside(
                     run_in(&backend, kind_label(locale, family), rect, &what),
                     rect,
-                    12.0,
+                    10.0,
                     &what,
                 );
                 assert_eq!(
@@ -68,6 +73,23 @@ fn the_page_controls_agree_in_every_locale() {
                     Some(HomeHit::Kind(family))
                 );
             }
+            for ((rect, (hit, _)), key) in layout
+                .imports
+                .into_iter()
+                .zip(super::imports::LINKS)
+                .zip(super::layout::IMPORT_KEYS)
+            {
+                let label = run_in(&backend, tr(locale, key), rect, &what);
+                assert_inside(label, rect, 5.0, &what);
+                assert_eq!(home.hit_test(W, H, right_edge(rect)), Some(hit));
+            }
+            let heading = tr(locale, "home.heading");
+            assert_inside(
+                run_in(&backend, heading, layout.heading, &what),
+                layout.heading,
+                0.0,
+                &what,
+            );
             let size = home.state.task_draft().size;
             let size_label = size_chip_label(locale, size);
             assert_inside(
@@ -127,7 +149,7 @@ fn the_page_controls_agree_in_every_locale() {
                 layout.open_file,
                 &what,
             );
-            assert_inside(open, layout.open_file, 12.0, &what);
+            assert_inside(open, layout.open_file, 10.0, &what);
             assert_eq!(
                 home.hit_test(W, H, right_edge(layout.open_file)),
                 Some(HomeHit::OpenFile)
@@ -138,7 +160,7 @@ fn the_page_controls_agree_in_every_locale() {
                 layout.new_file,
                 &what,
             );
-            assert_inside(new, layout.new_file, 12.0, &what);
+            assert_inside(new, layout.new_file, 10.0, &what);
             assert_eq!(
                 home.hit_test(W, H, right_edge(layout.new_file)),
                 Some(HomeHit::NewFile)
@@ -147,7 +169,7 @@ fn the_page_controls_agree_in_every_locale() {
     }
 }
 
-/// A chip is exactly as wide as its semibold label plus the icon and
+/// A chip is exactly as wide as its semibold label plus its
 /// padding, under a face wider than the old estimate.
 #[test]
 fn a_chip_grows_with_its_painted_label() {
@@ -158,11 +180,11 @@ fn a_chip_grows_with_its_painted_label() {
     let label = crate::widgets::text_metrics::measure_in_family_weighted(
         &mut backend,
         kind_label(Locale::EnUs, HomeFamily::ALL[0]),
-        super::layout::CHIP_FONT,
+        super::layout::button_font(home.ui.chrome_density.metrics()),
         super::SANS,
         600,
     );
-    assert_eq!(measured.chips[0].size.x, 12.0 + 16.0 + 8.0 + label + 12.0);
+    assert_eq!(measured.chips[0].size.x, label + 20.0);
     crate::widgets::label_widths::reset();
     let narrow = home.measured_layout(W, H, &mut FamilyGapBackend::uniform());
     assert!(measured.chips[0].size.x > narrow.chips[0].size.x);
@@ -275,9 +297,10 @@ fn the_ime_caret_is_where_the_text_area_paints_its_caret() {
             input.set_composition(composition, cursor, NOW);
         }
         let home = HomeSurface::for_editor_at(&state, NOW).unwrap();
-        let layout = home.layout(W, H);
         let mut backend = fresh_backend();
         paint(&home, &mut backend);
+        // After paint measured the chips, which may wrap.
+        let layout = home.layout(W, H);
         let painted: Vec<Rect> = backend
             .rect_fills
             .iter()

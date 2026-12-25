@@ -94,6 +94,26 @@ impl HomePalette {
         }
     }
 
+    /// The segment on show in a `subtle` track.
+    pub fn segment(&self) -> Color {
+        if self.bg.r > 0.5 {
+            Color::WHITE
+        } else {
+            hex(0x33, 0x35, 0x3E)
+        }
+    }
+
+    /// The ground of Home's own controls (kind chips, New file, thumbnails,
+    /// the sidebar's selected row): a step deeper than `subtle`, which
+    /// hardly shows on the light page.
+    pub fn control(&self) -> Color {
+        if self.bg.r > 0.5 {
+            self.border
+        } else {
+            self.subtle
+        }
+    }
+
     pub const fn for_mode(mode: ThemeMode) -> Self {
         match mode {
             ThemeMode::Light => Self::light(),
