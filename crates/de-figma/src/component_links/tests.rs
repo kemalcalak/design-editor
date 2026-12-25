@@ -240,6 +240,21 @@ fn a_direct_override_of_a_bound_layer_becomes_the_value() {
 }
 
 #[test]
+fn a_value_on_a_hidden_layer_is_kept() {
+    let mut nodes = kit("HORIZONTAL");
+    nodes.push(button(
+        107,
+        "Quiet",
+        vec![over(&[BADGE], vec![("textData", characters("Sale"))])],
+        vec![],
+    ));
+    let import = linked(&document(nodes));
+    let patches = instance(&import.document, "Quiet").descendants.as_ref();
+    let badge = &patches.expect("the badge text")[find(&import.document, "Badge").id_str()];
+    assert_eq!(badge, &json!({"content": "Sale"}));
+}
+
+#[test]
 fn one_property_drives_several_layers() {
     let mut nodes = kit("HORIZONTAL");
     let mut second = label("Button");

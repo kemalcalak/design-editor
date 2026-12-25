@@ -49,6 +49,9 @@ use std::collections::{HashMap, HashSet};
 /// so the values travel under a private one.
 pub(crate) const ASSIGNED_KEY: &str = "__assignedProperties";
 
+/// Marks a layer inside an instance that the instance overrides.
+pub(crate) const OVERRIDDEN_KEY: &str = "__overridden";
+
 /// Whether instances of components with properties are linked back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LinkMode {
@@ -116,7 +119,10 @@ pub(crate) fn convert_hidden_child(
     ctx: &mut ConversionContext<'_>,
 ) -> Option<PenNode> {
     let links = ctx.links.as_ref()?;
-    if !links.keeps_hidden(&parent.figma, &child.figma) {
+    // In an instance only a changed one says more than the master's does.
+    if !links.keeps_hidden(&parent.figma, &child.figma)
+        || (links.is_expanding() && !is_overridden(child))
+    {
         return None;
     }
     // The master reports what its hidden layers lose; its instances repeat it.
@@ -129,6 +135,10 @@ pub(crate) fn convert_hidden_child(
     let mut node = node?;
     ctx.links.as_mut()?.hide(&mut node, &parent.figma);
     Some(node)
+}
+
+fn is_overridden(node: &TreeNode) -> bool {
+    node.figma.get(OVERRIDDEN_KEY).is_some() || node.children.iter().any(is_overridden)
 }
 
 /// Start converting the content of `component`, for one of its instances or

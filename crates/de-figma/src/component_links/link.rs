@@ -79,6 +79,8 @@ fn take_masters(
                 out.insert(component, (node.clone(), children));
             }
             Some(_) => {}
+            // An expanded instance holds no master.
+            None if links.instance(node).is_some() => {}
             None => {
                 if let Some(children) = node.children_mut() {
                     take_masters(children, links, out);

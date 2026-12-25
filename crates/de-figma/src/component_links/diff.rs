@@ -163,12 +163,15 @@ fn holds_image(patch: &Patch) -> bool {
 /// The fields that differ between two nodes, `null` where only the master
 /// has one.
 fn own_patch(master: &Patch, own: &Patch) -> Patch {
+    let compared = |key: &str| !matches!(key, "id" | "type" | "children");
     let mut patch = Patch::new();
-    for key in master.keys().chain(own.keys()) {
-        if matches!(key.as_str(), "id" | "type" | "children") || patch.contains_key(key) {
-            continue;
+    for (key, value) in own {
+        if compared(key) && master.get(key) != Some(value) {
+            patch.insert(key.clone(), value.clone());
         }
-        if master.get(key) != own.get(key) {
+    }
+    for key in master.keys() {
+        if compared(key) && !own.contains_key(key) {
             // Without the field a layer is visible, which the override of a
             // hidden one has to say.
             let absent = if key == "visible" {
@@ -176,7 +179,7 @@ fn own_patch(master: &Patch, own: &Patch) -> Patch {
             } else {
                 Value::Null
             };
-            patch.insert(key.clone(), own.get(key).cloned().unwrap_or(absent));
+            patch.insert(key.clone(), absent);
         }
     }
     patch

@@ -302,6 +302,11 @@ pub(super) fn apply_to_node(
         }
     }
 
+    // A hidden layer an instance changed is worth keeping (#419).
+    if ov.is_some() || nested_ov.is_some() {
+        figma.set(crate::component_links::OVERRIDDEN_KEY, FigValue::Bool(true));
+    }
+
     // Forward nested entries into nested INSTANCE nodes. Forwarded
     // entries MERGE with the node's own authored lists — replacing
     // them would strip a nested icon's scale / fill targets, and
