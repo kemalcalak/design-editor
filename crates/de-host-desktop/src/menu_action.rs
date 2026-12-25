@@ -273,11 +273,7 @@ impl DesktopApp {
             A::ToggleComponentBrowserPanel => {
                 // The browser lives in the rail's Components tab (#30): the
                 // menu item takes the user there with the search focused.
-                let ui = &mut self.host.editor_state_mut().editor_ui;
-                ui.image_panel.close_popovers();
-                ui.open_components_tab();
-                self.host.mark_editor_state_dirty();
-                true
+                self.host.apply_toggle_component_browser()
             }
             A::Quit => false,
             A::CommandPalette => self.host.apply_toggle_command_palette(

@@ -109,13 +109,18 @@ pub(crate) fn delete_page_target(row: Rect, m: LayerPanelMetrics) -> Rect {
 
 /// The `slot`-th square from the row's trailing edge.
 fn trailing_slot(row: Rect, slot: u8, m: LayerPanelMetrics) -> Rect {
-    let right = row.origin.x + row.size.x - 4.0 - f32::from(slot) * m.action_target;
+    let right = row.origin.x + row.size.x - TRAILING_SLOT_INSET - f32::from(slot) * m.action_target;
     Rect::xywh(
         right - m.action_target,
         row.origin.y + (row.size.y - m.action_target) / 2.0,
         m.action_target,
         m.action_target,
     )
+}
+
+/// From the panel's right edge to the eye, the first of the two slots.
+pub(crate) fn layer_actions_reserve(m: LayerPanelMetrics) -> f32 {
+    ROW_INSET_X + TRAILING_SLOT_INSET + 2.0 * m.action_target
 }
 
 /// `(eye, lock)` of a layer row. Fixed slots: an icon shown at rest, because
@@ -174,6 +179,8 @@ const CHEVRON_ICON_GAP: f32 = 6.0;
 const ICON_LABEL_GAP: f32 = 6.0;
 /// Horizontal inset of a layer row inside the panel, either side.
 pub(crate) const ROW_INSET_X: f32 = 6.0;
+/// Gap between the last trailing square and the row's edge.
+const TRAILING_SLOT_INSET: f32 = 4.0;
 /// Gap between the label's budget and the row's trailing edge at rest.
 pub(crate) const ROW_TRAILING_PAD: f32 = 8.0;
 

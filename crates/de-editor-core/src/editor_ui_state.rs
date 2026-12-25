@@ -46,6 +46,8 @@ use std::collections::HashSet;
 pub struct EditorUiState {
     // --- Sidebar + panel metrics -----------------------------------
     pub sidebar_open: bool,
+    /// The user's own choice for it: a run may open the panel unasked.
+    pub left_panel_preferred_open: bool,
     /// The left card's open / close motion while it runs (#86); `None`
     /// once settled. See `panel_motion.rs`.
     pub panel_motion: Option<PanelMotion>,

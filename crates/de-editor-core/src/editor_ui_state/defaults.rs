@@ -16,6 +16,7 @@ impl Default for EditorUiState {
     fn default() -> Self {
         Self {
             sidebar_open: false,
+            left_panel_preferred_open: false,
             panel_motion: None,
             layer_panel_width: crate::chrome_metrics::LEFT_PANEL_WIDTH,
             property_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width,

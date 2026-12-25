@@ -496,3 +496,25 @@ fn register_new_frames_still_tags_a_fresh_untagged_frame() {
     );
     agent_indicators::end_if_epoch(epoch);
 }
+
+/// The run's bubble gets the agent's name even while the user reads another
+/// conversation, which keeps its own.
+#[test]
+fn the_agent_name_lands_in_the_running_conversation() {
+    let _guard = lock_agent_indicators();
+    agent_indicators::clear();
+    let mut state = make_state();
+    mark_design_started(&mut state);
+    state.chat.agents_running = (1, 1);
+    state.chat.new_tab();
+    mark_design_started(&mut state);
+    let mut indicator = None;
+
+    pump_indicator(&mut indicator, &None, &mut state, Some(0));
+
+    let shown = state.chat.messages.last().unwrap();
+    assert_eq!(shown.agent_name, None);
+    let running = state.chat.run_tab_mut(Some(0)).messages.last().unwrap();
+    assert!(running.agent_name.is_some());
+    agent_indicators::clear();
+}

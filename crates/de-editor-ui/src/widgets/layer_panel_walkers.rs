@@ -11,7 +11,7 @@
 
 use crate::widgets::icons::Icon;
 use crate::widgets::layer_panel_metrics::{
-    layer_indent, layer_label_offset, LayerPanelMetrics, ROW_INSET_X,
+    layer_actions_reserve, layer_indent, layer_label_offset, LayerPanelMetrics, ROW_INSET_X,
 };
 use crate::widgets::layer_panel_paint::approx_text_width;
 use crate::Rect;
@@ -224,7 +224,10 @@ fn layer_item_content_w(item: &LayerItem, metrics: LayerPanelMetrics) -> f32 {
     // reachable by horizontal scroll.
     let indent = layer_indent(item.depth, f32::INFINITY, metrics);
     let label_w = approx_text_width(&item.label, metrics.row_font);
-    ROW_INSET_X + indent + layer_label_offset(metrics) + label_w + 24.0
+    // Any row shows its eye and lock when selected, so every name has to
+    // scroll clear of them.
+    let actions = layer_actions_reserve(metrics);
+    ROW_INSET_X + indent + layer_label_offset(metrics) + label_w + actions
 }
 
 pub(super) fn layers_content_width(

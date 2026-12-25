@@ -28,8 +28,17 @@ struct UiPrefs {
     /// The left panel as the user left it (#402).
     #[serde(default)]
     left_panel_open: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "points")]
     left_panel_width: Option<u32>,
+}
+
+/// Whole points from any JSON value. A typed field would make one odd value
+/// reject the whole file, and the next save would write defaults over every
+/// other preference.
+fn points<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<u32>, D::Error> {
+    let value: serde_json::Value = serde::Deserialize::deserialize(value)?;
+    let number = value.as_f64().filter(|number| number.is_finite());
+    Ok(number.map(|number| number.round() as u32))
 }
 
 /// The preferences this file carries, as the editor holds them.
@@ -57,7 +66,7 @@ impl UiPrefValues {
             pixel_grid: !ui.canvas_view.pixel_grid_hidden,
             snap_pixel_grid: !state.ui.pixel_grid_snap_off,
             chrome_density: ui.chrome_density,
-            left_panel_open: ui.sidebar_open,
+            left_panel_open: ui.left_panel_preferred_open,
             left_panel_width: ui.layer_panel_width.round() as u32,
         }
     }
@@ -98,6 +107,7 @@ impl LoadedUiPrefs {
         }
         if let Some(open) = self.left_panel_open {
             ui.sidebar_open = open;
+            ui.left_panel_preferred_open = open;
         }
         if let Some(width) = self.left_panel_width {
             // Clamped like a drag: a hand-edited file cannot lose the panel.
@@ -207,6 +217,54 @@ mod tests {
             LoadedUiPrefs::from(read).apply(&mut state);
             assert!(state.editor_ui.sidebar_open);
             assert_eq!(state.editor_ui.layer_panel_width, width);
+        }
+    }
+
+    /// One odd value must not cost the user every other preference.
+    #[test]
+    fn an_odd_panel_width_leaves_the_other_preferences_alone() {
+        for (saved, width) in [
+            ("288.5", 289.0),
+            ("-3", 240.0),
+            ("\"300\"", 288.0),
+            ("null", 288.0),
+            ("[300]", 288.0),
+        ] {
+            let file = format!(
+                r#"{{"left_panel_width":{saved},"live_pages":false,"chrome_density":"compact"}}"#
+            );
+            let read: UiPrefs = serde_json::from_str(&file).expect(saved);
+            let read = LoadedUiPrefs::from(read);
+            assert_eq!(read.live_pages, Some(false), "{saved}");
+            assert_eq!(read.chrome_density, Some(ChromeDensity::Compact));
+            let mut state = EditorState::default();
+            read.apply(&mut state);
+            assert_eq!(state.editor_ui.layer_panel_width, width, "{saved}");
+        }
+    }
+
+    /// Only the user's own toggle is their choice: a panel the app opened to
+    /// show a run stays out of the file, also after another document opens.
+    #[test]
+    fn a_panel_the_app_opened_is_not_the_users_choice() {
+        let mut state = EditorState::default();
+        state.editor_ui.open_workspace_for_generation(
+            Default::default(),
+            "a landing page",
+            Default::default(),
+            1,
+            0,
+            None,
+        );
+        assert!(state.editor_ui.sidebar_open);
+        assert!(!UiPrefValues::of(&state).left_panel_open);
+        let mut next = EditorState::default();
+        de_host_services::doc_io::preserve_app_preferences(&state, &mut next);
+        assert!(!UiPrefValues::of(&next).left_panel_open);
+
+        for open in [false, true] {
+            state.editor_ui.toggle_panel_animated(0);
+            assert_eq!(UiPrefValues::of(&state).left_panel_open, open);
         }
     }
 

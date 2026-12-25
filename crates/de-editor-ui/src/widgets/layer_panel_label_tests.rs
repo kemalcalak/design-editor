@@ -434,3 +434,31 @@ fn hovered_renaming_layer_action_points_fall_back_to_layer_hit() {
         );
     }
 }
+
+/// Scrolled fully right, the end of a long name clears the eye and the lock
+/// of a row that shows both (selected, hidden or locked).
+#[test]
+fn a_long_name_scrolls_clear_of_the_eye_and_lock() {
+    use super::layer_panel_walkers::layers_content_width;
+    for density in ChromeDensity::ALL {
+        let m = LayerPanelMetrics::of(density);
+        let mut state = state_with_layer_name(LONG_NAME);
+        state.editor_ui.chrome_density = density;
+        let panel = LayerPanel::from_editor(&state);
+        let item = &panel.items[0];
+        let width = 240.0;
+        let content = layers_content_width(&panel.items, width, m);
+        assert!(content > width, "the name needs scrolling");
+        let row = m.row_rect(Rect::xywh(0.0, 0.0, width, 400.0), 0.0, m.layer_row_height);
+        let indent = super::layer_panel_metrics::layer_indent(item.depth, f32::INFINITY, m);
+        let label_x = super::layer_panel_metrics::layer_label_x(row, indent, m);
+        let label_end = label_x
+            + super::layer_panel_paint::approx_text_width(&item.label, m.row_font)
+            - (content - width);
+        let gutter = layer_action_gutter_left(row, (true, true), m);
+        assert!(
+            label_end <= gutter + 0.01,
+            "{density:?}: {label_end} > {gutter}"
+        );
+    }
+}

@@ -218,8 +218,12 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) {
+        let resized = (self.last_viewport_w, self.last_viewport_h) != (viewport_w, viewport_h);
         self.last_viewport_w = viewport_w;
         self.last_viewport_h = viewport_h;
+        if resized {
+            self.release_chat_without_room();
+        }
     }
 
     /// Push the host's monotonic millisecond timestamp into the

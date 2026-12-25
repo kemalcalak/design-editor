@@ -285,3 +285,84 @@ fn the_agent_tab_holds_the_chat_and_its_composer() {
         assert!(host.editor_state().chat.messages.is_empty());
     }
 }
+
+/// A field that leaves the screen lets go of the keyboard, so the next letter
+/// is a tool shortcut again and not text in a hidden box.
+#[test]
+fn a_hidden_field_does_not_keep_the_keyboard() {
+    for density in ChromeDensity::ALL {
+        // The Components search, by the shortcut and by another tab.
+        let mut host = host(density, false);
+        assert!(host.apply_toggle_component_browser());
+        settle(&mut host);
+        assert!(host.apply_text('b'));
+        assert!(host.apply_toggle_panel());
+        assert!(!host.apply_text('v'), "{density:?}: the panel is shut");
+        assert_eq!(host.editor_state().editor_ui.component_browser_search, "b");
+
+        host.apply_toggle_component_browser();
+        settle(&mut host);
+        let card = layer_panel_rect(host.editor_state(), VH);
+        let tabs = tab_row(host.editor_state(), card).expect("tab row");
+        let layers = centre(tabs.rect_of(LeftPanelTab::Layers));
+        click(&mut host, layers);
+        assert!(!host.apply_text('v'), "{density:?}: another tab shows");
+        assert_eq!(host.editor_state().editor_ui.component_browser_search, "b");
+
+        // The panel's own close button.
+        host.apply_toggle_component_browser();
+        let close = panel_toggle_rect(host.editor_state());
+        click(&mut host, centre(close));
+        assert!(!host.apply_text('v'), "{density:?}: closed by its button");
+
+        // A row being renamed is saved, as a click elsewhere saves it.
+        for page in [false, true] {
+            let mut host = self::host(density, true);
+            if page {
+                assert!(host.editor_state_mut().start_rename_page(1));
+            } else {
+                assert!(host.editor_state_mut().start_rename_layer(NodeId::new("a")));
+            }
+            assert!(host.apply_text('s'));
+            assert!(host.apply_toggle_panel());
+            assert!(!host.apply_text('v'), "{density:?}: page {page}");
+            let doc = &host.editor_state().doc;
+            let pages = doc.pages.as_ref().unwrap();
+            let name = if page {
+                pages[1].name.clone()
+            } else {
+                pages[0].children[0].base().name.clone().unwrap()
+            };
+            assert_eq!(name, if page { "Pricings" } else { "Headers" });
+        }
+    }
+}
+
+/// In a narrow window the open panel leaves the chat pill no room. The draft
+/// waits for it; the keyboard does not.
+#[test]
+fn a_pill_without_room_keeps_its_draft_but_not_the_keyboard() {
+    for density in ChromeDensity::ALL {
+        for resize in [false, true] {
+            let mut host = host(density, resize);
+            let width = if resize { VW } else { 640.0 };
+            (host.last_viewport_w, host.last_viewport_h) = (width, 600.0);
+            assert!(host.ai_chat_rect(width, 600.0).is_some(), "a pill first");
+            host.editor_state_mut().chat.focused = true;
+            assert!(host.apply_text('h'));
+            if resize {
+                host.publish_viewport_geometry(640.0, 600.0);
+            } else {
+                assert!(host.apply_toggle_panel());
+                settle(&mut host);
+            }
+            assert!(host.ai_chat_rect(640.0, 600.0).is_none());
+            assert!(
+                !host.editor_state().chat.focused,
+                "{density:?}, resize {resize}"
+            );
+            assert!(!host.apply_text('v'));
+            assert_eq!(host.editor_state().chat.input.text(), "h");
+        }
+    }
+}

@@ -39,6 +39,38 @@ impl WidgetHostNative {
                 .is_some_and(|form| form.focus.is_some())
     }
 
+    /// Take the keyboard from fields that left the screen with the left
+    /// panel or its tab: a letter would go on typing into a box nobody
+    /// sees. Drafts stay; a rename commits, as it does on a click elsewhere.
+    pub(in crate::widget_host) fn release_hidden_fields(&mut self) {
+        use de_editor_core::LeftPanelTab;
+        let ui = &mut self.editor_state.editor_ui;
+        let shown = (ui.sidebar_open && !ui.preview.mode).then_some(ui.slides_panel.tab);
+        if shown != Some(LeftPanelTab::Components) {
+            ui.component_browser_search_focused = false;
+            ui.component_browser_select_all = false;
+        }
+        if shown != Some(LeftPanelTab::Layers) {
+            self.editor_state.rename_commit();
+        }
+        self.release_chat_without_room();
+    }
+
+    /// The open panel or a narrow window can leave the chat pill no room.
+    pub(in crate::widget_host) fn release_chat_without_room(&mut self) {
+        if !self.editor_state.chat.focused {
+            return;
+        }
+        // Where the pill ends up, not where it is while the panel slides:
+        // the next letter comes long before the slide lands.
+        let motion = self.editor_state.editor_ui.panel_motion.take();
+        let room = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
+        self.editor_state.editor_ui.panel_motion = motion;
+        if room.is_none() {
+            self.editor_state.chat.blur_input(self.now_ms);
+        }
+    }
+
     /// Commit + defocus every chrome text input. Returns `true` when
     /// any input was focused (or the chat model-picker popover was
     /// open) so blank-press callers can report a visible change.

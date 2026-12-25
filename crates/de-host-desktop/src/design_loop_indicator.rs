@@ -143,6 +143,7 @@ pub(super) fn pump_indicator(
         // label — Pencil's transcript reads "• Cosmo", never "Codex CLI".
         if let Some(msg) = state
             .chat
+            .run_tab_mut(running_tab)
             .messages
             .iter_mut()
             .rev()

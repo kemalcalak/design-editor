@@ -140,7 +140,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        self.apply_press_inner(x, y, viewport_width, viewport_height)
+        self.apply_press_checked(x, y, viewport_width, viewport_height)
     }
 
     /// Timestamped press variant: `t_ms` is the event's factual
@@ -163,9 +163,20 @@ impl WidgetHostNative {
         t_ms: u64,
     ) -> bool {
         let previous = self.preview_event_time_ms.replace(t_ms);
-        let changed = self.apply_press_inner(x, y, viewport_width, viewport_height);
+        let changed = self.apply_press_checked(x, y, viewport_width, viewport_height);
         self.preview_event_time_ms = previous;
         changed
+    }
+
+    /// The panel toggle and the File menu both shut the left panel from
+    /// inside the ladder; its fields let go of the keyboard here for both.
+    fn apply_press_checked(&mut self, x: f32, y: f32, w: f32, h: f32) -> bool {
+        let was_open = self.editor_state.editor_ui.sidebar_open;
+        let consumed = self.apply_press_inner(x, y, w, h);
+        if self.editor_state.editor_ui.sidebar_open != was_open {
+            self.release_hidden_fields();
+        }
+        consumed
     }
 
     fn apply_press_inner(

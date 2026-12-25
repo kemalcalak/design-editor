@@ -433,6 +433,7 @@ impl WidgetHostNative {
         ) {
             return false;
         }
+        self.release_hidden_fields();
         self.mark_dirty();
         true
     }
@@ -444,6 +445,7 @@ impl WidgetHostNative {
         self.close_image_popovers_for_higher_overlay();
         self.blur_text_inputs_on_blank_press();
         self.editor_state.editor_ui.open_components_tab();
+        self.release_hidden_fields();
         self.mark_dirty();
         true
     }
