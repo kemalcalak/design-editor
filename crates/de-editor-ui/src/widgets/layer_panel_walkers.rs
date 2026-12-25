@@ -292,7 +292,7 @@ pub(crate) fn icon_for_node(node: &PenNode) -> Icon {
             Icon::Component
         }
         PenNode::Ref(_) => Icon::Diamond,
-        PenNode::Frame(_) => Icon::Hash,
+        PenNode::Frame(_) => Icon::Frame,
         PenNode::Script(_) => Icon::Code,
         PenNode::Group(_) => Icon::Square,
         // A boolean group shows its operation (#388).
