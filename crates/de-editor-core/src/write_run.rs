@@ -250,8 +250,9 @@ fn only_appends(cmd: &EditorCommand) -> bool {
 }
 
 /// Whether applying `cmd` leaves the known ids right: it changes no id, or
-/// (an authored insert, an insert into a slot) records the ones it adds. A short list on purpose;
-/// anything else costs one more collection, never a wrong id.
+/// (an authored insert, an insert into a slot) records the ones it adds. A
+/// short list on purpose; anything else costs one more collection, never a
+/// wrong id.
 pub(crate) fn keeps_known_ids(cmd: &EditorCommand) -> bool {
     use EditorCommand as C;
     // An `instance/child` path writes into the instance's own content.
