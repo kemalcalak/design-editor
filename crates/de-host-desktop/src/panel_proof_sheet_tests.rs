@@ -66,7 +66,7 @@ fn planner(theme: ThemeMode, density: ChromeDensity, locale: Locale) -> WidgetHo
     ui.agent_settings_open = false;
     ui.theme_mode = theme;
     ui.locale = locale;
-    ui.chrome_density = density;
+    ui.set_chrome_density(density);
     ui.sidebar_open = false;
     ui.file_name_display = Some("Weekly planner".into());
     ui.agent_settings.connected[AgentProvider::ClaudeCode.index()] = true;

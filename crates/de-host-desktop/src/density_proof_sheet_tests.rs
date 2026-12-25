@@ -49,7 +49,7 @@ fn density_proof_sheets() {
             let mut h = host(theme);
             let ui = &mut h.editor_state_mut().editor_ui;
             ui.agent_settings.tab = de_editor_core::AgentSettingsTab::System;
-            ui.chrome_density = density;
+            ui.set_chrome_density(density);
             shoot(&mut h, &format!("settings-{}-{suffix}", density.id()));
         }
         for locale in [Locale::EnUs, Locale::De] {
@@ -63,7 +63,7 @@ fn density_proof_sheets() {
                 state.editor_ui.agent_settings_open = false;
                 state.editor_ui.theme_mode = ThemeMode::Dark;
                 state.editor_ui.locale = locale;
-                state.editor_ui.chrome_density = density;
+                state.editor_ui.set_chrome_density(density);
                 state.set_single_selection(NodeId::new(id));
                 shoot(&mut h, &format!("panel-{id}-{}-{locale:?}", density.id()));
             }

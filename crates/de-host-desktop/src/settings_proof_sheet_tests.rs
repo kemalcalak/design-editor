@@ -231,3 +231,6 @@ mod composer_proof_sheet_tests;
 
 #[path = "panel_proof_sheet_tests.rs"]
 mod panel_proof_sheet_tests;
+
+#[path = "inspector_proof_sheet_tests.rs"]
+mod inspector_proof_sheet_tests;
