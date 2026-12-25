@@ -593,6 +593,9 @@ pub struct ComponentDetail {
     /// JSON array of the master's component properties (#367), when it
     /// declares any.
     pub properties: Option<String>,
+    /// JSON array of the master's slots (#376): the names to fill, with
+    /// preferred components and default content.
+    pub slots: Option<String>,
     /// A variant master's `set` and `variantValues` (#368).
     pub variant: BTreeMap<String, String>,
 }
@@ -625,6 +628,9 @@ impl McpTool for GetComponent {
         out.insert("descendants".into(), detail.descendants.clone());
         if let Some(properties) = &detail.properties {
             out.insert("properties".into(), properties.clone());
+        }
+        if let Some(slots) = &detail.slots {
+            out.insert("slots".into(), slots.clone());
         }
         out.extend(detail.variant.clone());
         ToolOutcome::Ok(out)
@@ -663,19 +669,18 @@ pub fn get_component_snapshot(state: &EditorState) -> GetComponent {
                 let root = state.components.resolved_root(&state.doc, &c.id)?;
                 let mut records = Vec::new();
                 push_descendant_records(root, &mut records);
+                let context = de_editor_core::component_props::PropsContext {
+                    doc: &state.doc,
+                    components: &state.components,
+                };
                 Some(ComponentDetail {
                     id: c.id.as_str().to_string(),
                     name: c.name.clone(),
                     kind: kind_label(root).to_string(),
                     leaf_count: count_subtree(root),
                     descendants: records.join(";"),
-                    properties: crate::component_property_tools::properties_json(
-                        de_editor_core::component_props::PropsContext {
-                            doc: &state.doc,
-                            components: &state.components,
-                        },
-                        root,
-                    ),
+                    properties: crate::component_property_tools::properties_json(context, root),
+                    slots: crate::component_property_tools::slots_json(context, root),
                     variant: variants.remove(c.id.as_str()).unwrap_or_default(),
                 })
             })

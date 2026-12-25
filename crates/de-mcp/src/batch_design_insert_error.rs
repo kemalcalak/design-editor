@@ -27,6 +27,8 @@ pub(crate) enum InsertPayloadError {
     MissingOutline(MissingPathOutline),
     LocalImage(LocalImageError),
     Motion(de_editor_core::motion_guard::MotionWriteError),
+    /// `slots` that nothing would fill (#376).
+    Slots(crate::batch_program_slots::StraySlots),
 }
 
 impl std::fmt::Display for InsertPayloadError {
@@ -35,6 +37,7 @@ impl std::fmt::Display for InsertPayloadError {
             Self::MissingOutline(e) => e.fmt(f),
             Self::LocalImage(e) => e.fmt(f),
             Self::Motion(e) => e.fmt(f),
+            Self::Slots(stray) => stray.fmt(f),
         }
     }
 }

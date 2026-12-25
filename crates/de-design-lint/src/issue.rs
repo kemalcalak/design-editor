@@ -69,6 +69,9 @@ pub enum IssueCategory {
     /// Hand-built copies that could share one component (#369). Reported by
     /// MCP `lint_document` only; its fix is a `convert_to_instances` call.
     RepeatedStructure,
+    /// A slot holds a component its preferred list leaves out (#376).
+    /// Reported by MCP `lint_document` only; any content may go in a slot.
+    SlotContent,
 }
 
 /// The node property a fix targets. `Remove` is the `"__remove"` sentinel;

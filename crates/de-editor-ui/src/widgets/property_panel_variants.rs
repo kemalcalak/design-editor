@@ -124,12 +124,14 @@ pub fn props_top(visible: &VisibleSections, y: f32) -> f32 {
     rows_top(visible, y) + visible.variant_rows.height()
 }
 
-/// Where the block's own buttons start: an instance's move below both
-/// row groups.
+/// Where the block's own buttons start: an instance's move below its
+/// variant, property and slot rows.
 pub fn buttons_y(visible: &VisibleSections, y: f32) -> f32 {
     let base = props::buttons_y(visible.component_button, visible.component_props, y);
     match visible.component_button {
-        ComponentButtonState::Instance { .. } => base + visible.variant_rows.height(),
+        ComponentButtonState::Instance { .. } => {
+            base + visible.variant_rows.height() + visible.slot_rows.height()
+        }
         _ => base,
     }
 }

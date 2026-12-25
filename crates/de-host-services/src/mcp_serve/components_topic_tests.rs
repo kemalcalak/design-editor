@@ -319,6 +319,49 @@ fn example_4_instances_set_properties_by_name() {
     );
 }
 
+#[test]
+fn example_7_cards_fill_their_actions_slot() {
+    let mut state = EditorState::new();
+    run_example(&mut state, 7);
+    assert_linked_only(&mut state, &["Button", "Card/Action"], "Card/Action", 2);
+    let labels = |state: &EditorState| -> Vec<Vec<Value>> {
+        rendered_instances(state, "Card/Action")
+            .iter()
+            .map(|card| {
+                nodes(named(card, "Actions"))
+                    .into_iter()
+                    .filter(|node| node["type"] == "text")
+                    .map(|node| node["content"].clone())
+                    .collect()
+            })
+            .collect()
+    };
+    assert_eq!(
+        labels(&state),
+        [vec![json!("Buy")], vec![json!("Buy"), json!("Contact us")]]
+    );
+
+    let doc = doc_json(&state);
+    let (button, master) = (id_of(&doc, "Button"), id_of(&doc, "Card/Action"));
+    let detail = call(&mut state, "get_component", json!({"component_id": master}));
+    let slots: Value = serde_json::from_str(detail["slots"].as_str().expect("slots")).unwrap();
+    assert_eq!(slots[0]["name"], "actions");
+    assert_eq!(slots[0]["preferred"][0]["id"], button.as_str());
+
+    let first = named(&doc, "Plans")["children"][0]["id"].as_str().unwrap();
+    edit(
+        &mut state,
+        format!(
+            r#"I("{first}/actions",{{"type":"ref","ref":"{button}","props":{{"label":"Details"}}}})"#
+        ),
+    );
+    assert_eq!(
+        labels(&state)[0],
+        [json!("Buy"), json!("Details")],
+        "the slot path adds"
+    );
+}
+
 /// The refs of the document in order, and the name of the master each
 /// shows.
 fn refs_with_master_names(state: &EditorState) -> Vec<(String, String)> {

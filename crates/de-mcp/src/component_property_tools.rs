@@ -35,6 +35,11 @@ impl PropsSnapshot {
         }
     }
 
+    /// The snapshot, shared.
+    pub(crate) fn state(&self) -> SharedState {
+        self.state.clone()
+    }
+
     /// The snapshot's document.
     pub fn doc(&self) -> &PenDocument {
         &self.state.doc
@@ -113,7 +118,7 @@ impl UpsertComponentProperty {
         let bind: Option<Vec<PropertyBinding>> = json_arg(
             args,
             "bind",
-            "an array of {node, field} (field: content, visible, ref, fill or props.<name>)",
+            "an array of {node, field} (field: content, visible, ref, fill, children or props.<name>)",
         )?;
         let preferred: Option<Vec<String>> =
             json_arg(args, "preferred", "an array of component ids")?;
@@ -125,12 +130,19 @@ impl UpsertComponentProperty {
             .clone()
             .or(existing_kind)
             .unwrap_or(ComponentPropertyType::Text);
+        let is_slot = de_editor_core::component_props::is_slot(&effective_kind);
+        let default = match arg(args, &["default"]) {
+            Some(raw) if is_slot => {
+                Some(crate::batch_program_slots::parse_default_content(raw).map_err(invalid)?)
+            }
+            raw => raw.map(|raw| default_value(raw, &effective_kind)),
+        };
         let upsert = PropertyUpsert {
             component_id: component_id.clone(),
             name: new_name.clone().unwrap_or_else(|| name.clone()),
             rename_from: new_name.as_ref().map(|_| name.clone()),
             kind,
-            default: arg(args, &["default"]).map(|raw| default_value(raw, &effective_kind)),
+            default,
             bind,
             preferred,
         };
@@ -144,6 +156,9 @@ impl UpsertComponentProperty {
         });
         if let Some(default) = &planned.property.default {
             result["default"] = default.clone();
+        }
+        if let Some(preferred) = planned.slot.and_then(|slot| slot.preferred) {
+            result["preferred"] = json!(preferred);
         }
         if let Some(old) = &upsert.rename_from {
             result["renamedFrom"] = json!(old);
@@ -253,6 +268,12 @@ pub fn properties_json(context: PropsContext<'_>, master: &PenNode) -> Option<St
     (!summaries.is_empty()).then(|| {
         Value::Array(summaries.iter().map(|summary| summary.to_json()).collect()).to_string()
     })
+}
+
+/// The `slots` JSON `get_component` returns for one master (#376).
+pub fn slots_json(context: PropsContext<'_>, master: &PenNode) -> Option<String> {
+    let slots = de_editor_core::component_props::slot_summaries(context, master);
+    (!slots.is_empty()).then(|| Value::Array(slots).to_string())
 }
 
 /// `update_node` with `data.props` on an instance: the values merge by

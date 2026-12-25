@@ -279,12 +279,12 @@ fn drop_preview_reuses_container_index_across_pointer_frames() {
     });
     host.refresh_layout_scene();
     let drag = host.node_drag.expect("active drag");
-    super::canvas_select_drag::reset_drop_index_build_count();
+    let before = host.canvas_drop.builds();
 
     host.apply_live_node_drag_preview(&drag);
     host.apply_live_node_drag_preview(&drag);
 
-    assert_eq!(super::canvas_select_drag::drop_index_build_count(), 1);
+    assert_eq!(host.canvas_drop.builds() - before, 1);
 }
 
 #[test]

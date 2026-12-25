@@ -181,9 +181,10 @@ pub fn interaction_menu_rows(
                 })
                 .collect()
         }
-        // Served by the panel itself from its variant rows (#368) and its
-        // Stroke end rows (#389).
+        // Served by the panel itself from its variant rows (#368), slot
+        // rows (#376) and Stroke end rows (#389).
         InteractionMenuTarget::VariantAxis(_)
+        | InteractionMenuTarget::SlotContent { .. }
         | InteractionMenuTarget::StrokeEnd { .. }
         | InteractionMenuTarget::StrokeProfile => Vec::new(),
         InteractionMenuTarget::OverlayTarget { trigger, swap } => {

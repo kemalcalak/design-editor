@@ -10,6 +10,7 @@ use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::property_panel_sections as sections;
 use crate::widgets::property_panel_snapshot::color_from_hex;
 use crate::widgets::WidgetId;
+use de_editor_core::interaction_edit::InteractionMenuTarget;
 use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::EditorState;
 
@@ -277,6 +278,13 @@ impl PropertyPanel {
                 }
             }
             panel.component_props = state.panel_properties();
+            panel.slots = state.panel_slots();
+            if let (true, InteractionMenuTarget::SlotContent { slot, .. }) = (
+                state.editor_ui.interaction_menu_open,
+                state.editor_ui.interaction_menu_target,
+            ) {
+                panel.slot_choices = state.slot_choices(slot);
+            }
             panel.variants = state.panel_variants();
             panel.image_panel_view =
                 crate::widgets::property_panel_image_assets::image_panel_view(state, node);
@@ -395,6 +403,8 @@ impl PropertyPanel {
             instance_component_target: None,
             component_props: Default::default(),
             variants: Default::default(),
+            slots: Vec::new(),
+            slot_choices: Vec::new(),
             instance_component_picker_open: false,
             corner_expand_open,
             effect_add_picker_open: ui.effect_add_picker_open,

@@ -66,6 +66,7 @@ pub fn lint_document_snapshot(state: &EditorState) -> LintDocument {
     }
     lint_page(&state.doc.children);
     issues.extend(repeated_structure_issues(state));
+    issues.extend(slot_content_issues(state));
     LintDocument {
         issues,
         subtree_ids,
@@ -99,6 +100,34 @@ fn collect_subtree_ids(
     }
     subtree_ids.insert(node.id_str().to_string(), ids.clone());
     ids
+}
+
+/// One `Info` finding per component in a slot that does not list it as
+/// preferred (#376), on the instance that holds the slot.
+fn slot_content_issues(state: &EditorState) -> Vec<Issue> {
+    let context = de_editor_core::PropsContext {
+        doc: &state.doc,
+        components: &state.components,
+    };
+    de_editor_core::component_props::non_preferred_content(context)
+        .into_iter()
+        .map(|found| Issue {
+            node_id: found.instance_id,
+            category: IssueCategory::SlotContent,
+            severity: IssueSeverity::Info,
+            property: FixProperty::None,
+            reason: format!(
+                "slot {:?} holds component {}, which is not one of its preferred components",
+                found.slot, found.component_id
+            ),
+            current_value: serde_json::json!({
+                "slot": found.slot,
+                "contentId": found.content_id,
+                "componentId": found.component_id,
+            }),
+            suggested_value: serde_json::json!({ "preferred": found.preferred }),
+        })
+        .collect()
 }
 
 /// One `Info` finding per group of hand-built copies that could share a

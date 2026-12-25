@@ -102,6 +102,14 @@ impl PropertyPanel {
                     index,
                 );
             }
+            T::SlotContent { slot, page } => {
+                return crate::widgets::property_panel_slots::choice_menu_rows(
+                    &self.labels,
+                    &self.slot_choices,
+                    slot,
+                    page,
+                );
+            }
             T::StrokeProfile => {
                 return crate::widgets::property_panel_stroke_ends::profile_menu_rows(&self.labels);
             }
@@ -217,6 +225,8 @@ impl PropertyPanel {
             T::OverlayTarget { trigger, .. } => {
                 find(T::Trigger(trigger)).or_else(|| find(T::AddTrigger))
             }
+            // Every page of a slot's list drops from its add button (#376).
+            T::SlotContent { slot, .. } => find(T::SlotContent { slot, page: 0 }),
             _ => None,
         })
     }

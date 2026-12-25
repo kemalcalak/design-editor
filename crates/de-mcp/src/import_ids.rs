@@ -191,6 +191,12 @@ fn rename_refs_in_value(value: &mut serde_json::Value, ids: &Lookups, mode: Rewr
 /// the lookups like an instance's `descendants` keys.
 fn rename_property_ids(master: &mut jian_ops_schema::node::FrameNode, ids: &Lookups) {
     use jian_ops_schema::component_props::ComponentPropertyType;
+    // The preferred components of a slot frame (#376).
+    for id in master.slot.iter_mut().flatten() {
+        if let Some(fresh) = (ids.target)(id) {
+            *id = fresh;
+        }
+    }
     for property in master
         .component_properties
         .iter_mut()
@@ -201,7 +207,9 @@ fn rename_property_ids(master: &mut jian_ops_schema::node::FrameNode, ids: &Look
                 binding.node = fresh;
             }
         }
-        if property.kind != ComponentPropertyType::Instance {
+        if property.kind != ComponentPropertyType::Instance
+            && !de_editor_core::component_props::is_slot(&property.kind)
+        {
             continue;
         }
         for id in property.preferred.iter_mut().flatten() {
