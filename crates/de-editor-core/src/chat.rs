@@ -160,6 +160,10 @@ pub struct ChatState {
     /// Text input state for the chat textarea draft.
     pub input: TextInputState,
     pub focused: bool,
+    /// Where and when the press that focused the composer over the canvas
+    /// landed: `(ms, x, y)`. Focus moves the pill's boxes, so the next press
+    /// of the same double-click must not reach what slid under it.
+    pub focusing_press: Option<(u64, f32, f32)>,
     /// Text selection inside a visible transcript user message.
     pub transcript_selection: Option<ChatTranscriptSelection>,
     /// Which canvas corner the floating chat panel snaps to.
@@ -331,6 +335,7 @@ impl Default for ChatState {
             title: DEFAULT_CHAT_TITLE.to_string(),
             input: TextInputState::default(),
             focused: false,
+            focusing_press: None,
             transcript_selection: None,
             anchor: ChatAnchor::BottomLeft,
             panel_width: DEFAULT_CHAT_PANEL_WIDTH,

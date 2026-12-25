@@ -149,6 +149,75 @@ fn a_bar_that_slides_under_the_pointer_is_not_pressed() {
     }
 }
 
+/// The button of the bar a point is on, if any.
+fn on_bar_button(host: &WidgetHostNative, at: Point2D) -> bool {
+    matches!(
+        hit(host, at),
+        Some(AIChatHit::NewChat | AIChatHit::ToggleMaximize | AIChatHit::ToggleSessionMenu)
+    )
+}
+
+/// Points of a resting two-line draft that lie on a bar button once the
+/// press has focused the pill, each with a host right after that press.
+fn focused_onto_the_bar(density: ChromeDensity) -> Vec<(WidgetHostNative, Point2D)> {
+    let draft = wraps_only_at_rest(density);
+    let resting = field(&host(density, &draft));
+    let mut found = Vec::new();
+    for column in 0..resting.size.x as i32 / 40 {
+        let mut host = host(density, &draft);
+        host.set_now_ms(5_000);
+        let at = Point2D::new(
+            resting.origin.x + column as f32 * 40.0,
+            resting.origin.y + 6.0,
+        );
+        press(&mut host, at);
+        frame(&mut host);
+        host.apply_release_with_viewport(WINDOW.0, WINDOW.1);
+        if on_bar_button(&host, at) {
+            found.push((host, at));
+        }
+    }
+    assert!(!found.is_empty(), "{density:?}: no button slid under");
+    found
+}
+
+#[test]
+fn a_double_click_on_a_resting_draft_presses_no_bar_button() {
+    for density in ChromeDensity::ALL {
+        for (mut host, at) in focused_onto_the_bar(density) {
+            let placed = caret_and_selection(&host);
+            // A triple click too, and a hand that moves a little.
+            for (step, moved) in [(180, 0.0), (420, 2.0)] {
+                host.set_now_ms(5_000 + step);
+                press(&mut host, Point2D::new(at.x + moved, at.y));
+                host.apply_release_with_viewport(WINDOW.0, WINDOW.1);
+                let state = host.editor_state();
+                let ui = &state.editor_ui;
+                assert!(!ui.sidebar_open && !ui.chat_session_menu_open, "{at:?}");
+                assert_eq!(state.chat.tab_count(), 1, "{at:?}: a new chat");
+                assert!(state.chat.focused, "{at:?}");
+                assert_eq!(caret_and_selection(&host), placed, "{at:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_press_on_the_bar_after_a_double_click_works() {
+    for density in ChromeDensity::ALL {
+        for (mut host, at) in focused_onto_the_bar(density) {
+            host.set_now_ms(5_000 + 401);
+            press(&mut host, at);
+            let state = host.editor_state();
+            let ui = &state.editor_ui;
+            assert!(
+                ui.sidebar_open || ui.chat_session_menu_open || state.chat.tab_count() == 2,
+                "{density:?} {at:?}: the button did nothing"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_drag_in_the_focused_draft_selects_what_it_passes() {
     for density in ChromeDensity::ALL {

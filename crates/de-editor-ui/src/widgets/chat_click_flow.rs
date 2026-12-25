@@ -418,6 +418,38 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
     }
 }
 
+/// Presses this close in time and place are one double-click.
+const DOUBLE_CLICK_MS: u64 = 400;
+const DOUBLE_CLICK_PX: f32 = 4.0;
+
+/// Whether the press at `(x, y)` that hit `hit` is the second one of the
+/// double-click that focused the composer over the canvas, and lands on a
+/// button of the bar above it. Focus widens the pill, so a draft of two
+/// lines becomes one and the bar slides under a still pointer: the user
+/// double-clicked their text, not that button. Hosts ask this for every
+/// chat press, before acting on it.
+pub fn swallows_focusing_double_click(
+    state: &mut EditorState,
+    hit: &AIChatHit,
+    (x, y): (f32, f32),
+    now_ms: u64,
+) -> bool {
+    let over_canvas = state.editor_ui.chat_composer_only();
+    let on_bar = editor_state_ext::chat_header_hover(hit).is_some() || *hit == AIChatHit::Stop;
+    let repeats = state.chat.focusing_press.is_some_and(|(at, px, py)| {
+        now_ms.saturating_sub(at) <= DOUBLE_CLICK_MS
+            && (x - px).abs() <= DOUBLE_CLICK_PX
+            && (y - py).abs() <= DOUBLE_CLICK_PX
+    });
+    let swallows = over_canvas && on_bar && repeats;
+    let focuses = over_canvas
+        && !state.chat.focused
+        && matches!(hit, AIChatHit::FocusInput | AIChatHit::SelectInputText(_));
+    // A triple click is swallowed too, so each press renews the mark.
+    state.chat.focusing_press = (swallows || focuses).then_some((now_ms, x, y));
+    swallows
+}
+
 /// Start an input-text selection drag from a chat press (host stores
 /// its own drag-state struct around this).
 pub fn begin_chat_input_selection(state: &mut EditorState, anchor: usize, now_ms: u64) {

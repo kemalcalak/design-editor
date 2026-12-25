@@ -39,6 +39,14 @@ impl WidgetHostNative {
             let panel =
                 AIChatPlaceholder::from_editor(&self.editor_state).owned_by(self.chat_panel_owner);
             if let Some(hit) = panel.hit_test(chat_rect, Point2D::new(x, y)) {
+                if chat_click_flow::swallows_focusing_double_click(
+                    &mut self.editor_state,
+                    &hit,
+                    (x, y),
+                    self.now_ms,
+                ) {
+                    return Some(true);
+                }
                 // A column pins the chat (workspace dock, or the
                 // professional editor's Chat tab): its floating-state
                 // controls (drag, resize, minimize, maximize) must not
