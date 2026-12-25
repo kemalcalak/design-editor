@@ -36,24 +36,6 @@ impl WidgetHostNative {
             })
     }
 
-    /// Whether the wheel at `point` belongs to the composer over the canvas
-    /// and its open menus, so it never zooms or pans what is behind them.
-    pub(in crate::widget_host) fn chat_keeps_wheel(
-        &self,
-        point: Point2D,
-        viewport_w: f32,
-        viewport_h: f32,
-    ) -> bool {
-        if !self.editor_state.editor_ui.chat_composer_only() {
-            return false;
-        }
-        self.ai_chat_rect(viewport_w, viewport_h)
-            .is_some_and(|rect| {
-                let panel = AIChatPlaceholder::from_editor(&self.editor_state);
-                panel.surface_contains(rect, point) || panel.menu_contains(rect, point)
-            })
-    }
-
     /// The panel's width in BOTH states — minimizing changes the height
     /// only, so the bar and the panel must read this one function or their
     /// edges drift apart as soon as the user resizes.

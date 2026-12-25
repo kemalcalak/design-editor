@@ -222,6 +222,8 @@ pub struct ChatState {
     /// A turn ran in this chat while it was not on show, and the user has
     /// not dealt with how it ended (`chat_reply_notice`).
     pub reply_unseen: bool,
+    /// That ending as `EditorState::sync_reply_notice` read it.
+    pub reply_outcome: Option<crate::chat_reply_notice::ReplyOutcome>,
     /// Which pipeline the next drained `pending_send` must take. Home and
     /// the 成品视图's restyle set [`LaunchRoute::Orchestrator`] because
     /// their briefs are whole-design requests that reasoning-tuned models
@@ -351,6 +353,7 @@ impl Default for ChatState {
             pending_stop_chat: false,
             pending_copy_text: None,
             reply_unseen: false,
+            reply_outcome: None,
             launch_route: LaunchRoute::Auto,
             discovered_models: Vec::new(),
             available_models: Vec::new(),

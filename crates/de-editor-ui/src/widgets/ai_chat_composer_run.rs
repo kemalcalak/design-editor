@@ -20,7 +20,10 @@ pub(crate) struct RunStatus<'a> {
 
 /// The status of the turn streaming in `chat`, or `None` when none is.
 pub(crate) fn run_status(chat: &ChatState) -> Option<RunStatus<'_>> {
-    let message = chat.messages.iter().rev().find(|m| m.streaming)?;
+    // Between two sub-agents no bubble streams for a frame; the bar stays.
+    let streaming = chat.messages.iter().rev().find(|m| m.streaming);
+    let last = || chat.messages.last().filter(|_| chat.is_working());
+    let message = streaming.or_else(last)?;
     let steps = &message.activities;
     let current = steps
         .iter()
@@ -59,6 +62,12 @@ pub(crate) fn reply_line(state: &EditorState) -> Option<ReplyLine> {
         return None;
     }
     let notice = state.reply_notice()?;
+    if notice.line.is_empty() {
+        return Some(ReplyLine {
+            kind: notice.kind,
+            text: de_i18n::translate(state.editor_ui.locale, "workspace.phase.done").to_owned(),
+        });
+    }
     Some(ReplyLine {
         kind: notice.kind,
         // The bar has one style, so the inline markers go.

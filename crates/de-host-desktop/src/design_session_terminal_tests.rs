@@ -291,3 +291,35 @@ fn unused_design_session_disconnect_does_not_finish_plain_chat_bubble() {
         "the unused parked DesignSession must not terminate the real ChatSession bubble"
     );
 }
+
+#[test]
+fn a_quota_failure_is_noticed_in_full() {
+    let mut state = de_editor_core::EditorState::new();
+    let narration = "Laying out the page and choosing its colours first.";
+    let mut reply = ChatMessage::assistant_streaming();
+    reply.content = narration.into();
+    state
+        .chat
+        .messages
+        .push(ChatMessage::user("a landing page"));
+    state.chat.messages.push(reply);
+    let reply = state.chat.messages.last_mut().expect("the reply");
+    upsert_activity(reply, "hero", "Hero", ChatActivityStatus::Running, None);
+    state.sync_reply_notice();
+    let raw = "http 429: AccountQuotaExceeded";
+    assert!(workers::finish_design_error(
+        &mut state.chat.messages,
+        raw,
+        Locale::EnUs
+    ));
+    state.sync_reply_notice();
+    let notice = state.reply_notice().expect("a notice");
+    assert_eq!(
+        notice.kind,
+        de_editor_core::chat_reply_notice::ReplyNoticeKind::Error
+    );
+    assert!(
+        notice.line.starts_with("Model quota exhausted"),
+        "{notice:?}"
+    );
+}

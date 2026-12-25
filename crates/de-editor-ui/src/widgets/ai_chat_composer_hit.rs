@@ -113,7 +113,9 @@ impl AIChatPlaceholder<'_> {
         let working = self.is_streaming();
         // Only the text itself takes a press while a turn runs: a send gives
         // up focus, and this is the way back to writing the next request.
-        let idle = if working && !on(layout.field) {
+        // A draft being written keeps the keyboard: without it the next
+        // letters would pick tools.
+        let idle = if working && !on(layout.field) && !self.state.focused {
             AIChatHit::Inside
         } else {
             AIChatHit::FocusInput

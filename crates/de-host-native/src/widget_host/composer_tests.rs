@@ -279,6 +279,58 @@ fn a_send_stays_on_the_canvas_and_the_bar_shows_at_once() {
 }
 
 #[test]
+fn enter_in_the_pill_never_ends_a_running_turn() {
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    assert!(host.apply_send());
+    let chat = &mut host.editor_state_mut().chat;
+    chat.pending_send = None;
+    chat.set_input_text("And the footer");
+    chat.focused = true;
+    host.apply_send();
+    let chat = &host.editor_state().chat;
+    assert_eq!(chat.input.text(), "And the footer", "the draft waits");
+    assert_eq!(chat.pending_send, None);
+    assert!(chat.has_streaming_turn());
+}
+
+#[test]
+fn enter_over_the_canvas_leaves_a_draft_in_the_pill_alone() {
+    let mut host = ready_to_send(ChromeDensity::Compact);
+    host.editor_state_mut().chat.focused = false;
+    host.apply_send();
+    let chat = &host.editor_state().chat;
+    assert_eq!(chat.input.text(), "Make it blue");
+    assert_eq!(chat.pending_send, None);
+}
+
+#[test]
+fn a_press_beside_the_controls_keeps_a_draft_being_written_during_a_run() {
+    let window = (1600.0, 1000.0);
+    for density in ChromeDensity::ALL {
+        let mut host = ready_to_send(density);
+        assert!(host.apply_send());
+        host.editor_state_mut().chat.set_input_text("And");
+        host.editor_state_mut().chat.focused = true;
+        frame(&mut host, window);
+        let rect = host.ai_chat_rect(window.0, window.1).expect("on screen");
+        let panel = AIChatPlaceholder::from_editor(host.editor_state());
+        // The pill's own corner: under the field, beside every control.
+        let beside = (0..rect.size.x as i32)
+            .map(|x| Point2D::new(rect.origin.x + x as f32, rect.origin.y + rect.size.y - 3.0))
+            .find(|at| {
+                panel.surface_contains(rect, *at)
+                    && matches!(
+                        panel.hit_test(rect, *at),
+                        Some(AIChatHit::Inside | AIChatHit::FocusInput)
+                    )
+            })
+            .expect("a spot beside the controls");
+        host.apply_press(beside.x, beside.y, window.0, window.1);
+        assert!(host.editor_state().chat.focused, "{density:?}");
+    }
+}
+
+#[test]
 fn a_send_from_the_agent_tab_stays_there_with_focus() {
     let mut host = ready_to_send(ChromeDensity::Compact);
     host.editor_state_mut().editor_ui.enter_chat_tab();
@@ -323,6 +375,7 @@ fn a_dismissed_reply_is_gone_and_the_canvas_stays() {
     let mut host = ready_to_send(ChromeDensity::Compact);
     assert!(host.apply_send());
     end_turn(&mut host, "It is blue now.");
+    frame(&mut host, window);
     let cross = point_in_window(&host, window, &AIChatHit::DismissReply).expect("on screen");
     assert!(host.apply_click(cross.x, cross.y, window.0, window.1));
     assert_eq!(host.editor_state().reply_notice(), None);
@@ -336,6 +389,7 @@ fn a_reply_in_another_chat_opens_that_chat() {
     assert!(host.apply_send());
     end_turn(&mut host, "It is blue now.");
     host.editor_state_mut().chat.new_tab();
+    frame(&mut host, window);
     let open = point_in_window(&host, window, &AIChatHit::ToggleMaximize).expect("on screen");
     assert!(host.apply_click(open.x, open.y, window.0, window.1));
     assert_eq!(host.editor_state().chat.active_index(), 0);

@@ -82,7 +82,7 @@ fn pump_indicator_noop_when_agents_running_zero() {
     let mut state = make_state();
     let mut indicator: Option<DesignLoopIndicator> = None;
     // agents_running = (0,0), no session → stays idle.
-    pump_indicator(&mut indicator, &None, &mut state);
+    pump_indicator(&mut indicator, &None, &mut state, None);
     assert!(indicator.is_none());
     assert_eq!(state.chat.agents_running, (0, 0));
 }
@@ -104,7 +104,7 @@ fn pump_indicator_confirms_cursor_when_the_agent_name_is_published() {
     ));
     let mut indicator = None;
 
-    pump_indicator(&mut indicator, &current, &mut state);
+    pump_indicator(&mut indicator, &current, &mut state, None);
 
     let indicator = indicator.expect("the design-loop identity is published");
     assert_eq!(indicator.epoch, epoch);
@@ -135,7 +135,7 @@ fn pump_indicator_teardown_clears_indicator_and_agents_running() {
     });
     state.chat.agents_running = (1, 1);
     // Session gone (None) → teardown path.
-    pump_indicator(&mut indicator, &None, &mut state);
+    pump_indicator(&mut indicator, &None, &mut state, None);
     assert!(indicator.is_none(), "teardown must clear the indicator");
     assert_eq!(
         state.chat.agents_running,
@@ -421,7 +421,7 @@ fn chat_loop_and_design_session_drivers_do_not_interfere() {
     let mut design_indicator: Option<DesignLoopIndicator> = None;
 
     // Chat-loop driver: agents_running stays (0, 0) for this route.
-    pump_indicator(&mut chat_indicator, &None, &mut state);
+    pump_indicator(&mut chat_indicator, &None, &mut state, None);
     assert!(chat_indicator.is_none());
 
     // Design-session driver: drives off the same epoch independently.

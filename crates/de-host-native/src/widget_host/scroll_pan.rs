@@ -4,7 +4,7 @@
 //! surface `apply_wheel_inner` owns.
 
 use crate::widget_host::WidgetHostNative;
-use de_editor_ui::widgets::GitPanel;
+use de_editor_ui::widgets::{scroll_flow, GitPanel};
 use de_editor_ui::Point2D;
 
 impl WidgetHostNative {
@@ -92,17 +92,16 @@ impl WidgetHostNative {
         if self.over_topmost_panel(x, y, viewport_width, viewport_height) {
             return true;
         }
+        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
         // Open chat model-picker owns trackpad scroll over its
         // dropdown, same as the wheel path.
         if self.editor_state.editor_ui.chat_model_picker.open {
             use de_editor_ui::widgets::ai_chat_model_picker::max_picker_scroll;
             use de_editor_ui::widgets::AIChatPlaceholder;
-            let picker = self
-                .ai_chat_rect(viewport_width, viewport_height)
-                .and_then(|chat_rect| {
-                    AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
-                        .model_picker_bounds(chat_rect)
-                });
+            let picker = chat_rect.and_then(|chat_rect| {
+                AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
+                    .model_picker_bounds(chat_rect)
+            });
             if let Some(picker) = picker {
                 if (picker).contains(Point2D::new(x, y)) {
                     let max = max_picker_scroll(
@@ -120,10 +119,8 @@ impl WidgetHostNative {
                 }
             }
         }
-        if self.try_scroll_chat_input(x, y, dy, viewport_width, viewport_height) {
-            return true;
-        }
-        if self.try_scroll_chat_transcript(x, y, dy, viewport_width, viewport_height) {
+        let chat_wheel = self.scroll_chat(chat_rect, Point2D::new(x, y), dy);
+        if matches!(chat_wheel, scroll_flow::ChatWheel::Scrolled(_)) {
             return true;
         }
         // Agent-settings modal owns trackpad scroll same as wheel.
@@ -188,7 +185,7 @@ impl WidgetHostNative {
         {
             return true;
         }
-        if self.chat_keeps_wheel(Point2D::new(x, y), viewport_width, viewport_height) {
+        if chat_wheel == scroll_flow::ChatWheel::Keep {
             return true;
         }
         if !self.over_canvas(x, y, viewport_width, viewport_height) {

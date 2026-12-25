@@ -280,6 +280,44 @@ fn arrows_walk_the_composers_own_lines() {
     assert_eq!(host.editor_state().chat.input.caret(), 1);
 }
 
+/// Whether the pill, its bar or an open menu is painted at `point`.
+fn painted_at(host: &WidgetHostNative, point: Point2D) -> bool {
+    let rect = host.ai_chat_rect(WINDOW.0, WINDOW.1).expect("on screen");
+    let panel = AIChatPlaceholder::from_editor(host.editor_state());
+    panel.surface_contains(rect, point) || panel.menu_contains(rect, point)
+}
+
+#[test]
+fn the_wheel_scrolls_a_long_draft_in_a_chat_that_was_minimized() {
+    let draft = "one more line of the brief\n".repeat(60);
+    for by_pan in [false, true] {
+        let mut host = host(ChromeDensity::Compact, &draft);
+        host.editor_state_mut().chat.focused = true;
+        host.editor_state_mut().chat.minimize();
+        frame(&mut host);
+        let rect = host.ai_chat_rect(WINDOW.0, WINDOW.1).expect("on screen");
+        let field = AIChatPlaceholder::from_editor(host.editor_state()).input_text_rect(rect);
+        let at = field.origin + Point2D::new(40.0, 10.0);
+        let scroll = |host: &WidgetHostNative| {
+            AIChatPlaceholder::from_editor(host.editor_state())
+                .input_scroll_state(rect)
+                .0
+        };
+        let before = scroll(&host);
+        for delta in [60.0, -60.0] {
+            if by_pan {
+                host.apply_pan_gesture(at.x, at.y, 0.0, delta, WINDOW.0, WINDOW.1);
+            } else {
+                host.apply_wheel(at.x, at.y, delta, WINDOW.0, WINDOW.1);
+            }
+            if scroll(&host) != before {
+                break;
+            }
+        }
+        assert_ne!(scroll(&host), before, "pan {by_pan}");
+    }
+}
+
 #[test]
 fn the_wheel_over_the_pill_or_its_menu_leaves_the_canvas() {
     for menu in [false, true] {
@@ -294,7 +332,7 @@ fn the_wheel_over_the_pill_or_its_menu_leaves_the_canvas() {
                 let point = Point2D::new(x as f32, y as f32);
                 // An open menu answers presses all over the window, to
                 // close; only what is painted keeps the wheel.
-                if !host.chat_keeps_wheel(point, WINDOW.0, WINDOW.1) {
+                if !painted_at(&host, point) {
                     continue;
                 }
                 over += 1;

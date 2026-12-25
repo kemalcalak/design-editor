@@ -112,6 +112,7 @@ impl DesktopApp {
             &mut self.design_loop_indicator,
             &self.current_chat,
             self.host.editor_state_mut(),
+            self.chat_running_tab,
         );
         // Sub-agent design loops (Task 3.1): launch any specs the
         // parent loop just stashed via `spawn_agents`, then pump the
@@ -138,6 +139,7 @@ impl DesktopApp {
                     &mut self.host,
                     specs,
                     run_baseline,
+                    self.chat_running_tab,
                 );
                 self.active_sub_agent = 0;
                 if !self.sub_agents.is_empty() {

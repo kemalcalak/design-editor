@@ -27,6 +27,21 @@ fn end(state: &mut EditorState, reply: &str) {
     state.sync_reply_notice();
 }
 
+/// The bubble of the turn, to write to after it ended.
+fn reply(state: &mut EditorState) -> &mut ChatMessage {
+    state.chat.messages.last_mut().expect("a reply bubble")
+}
+
+fn step(status: ChatActivityStatus, detail: Option<&str>, offset: Option<u32>) -> ChatActivity {
+    ChatActivity {
+        id: "hero".into(),
+        title: "Hero".into(),
+        detail: detail.map(Into::into),
+        status,
+        content_offset: offset,
+    }
+}
+
 fn shown(state: &EditorState) -> Option<(ReplyNoticeKind, &str)> {
     state
         .reply_notice()
@@ -117,14 +132,9 @@ fn a_silent_turn_has_nothing_to_show_but_a_failed_step_does() {
     let mut state = over_canvas();
     answer(&mut state, "");
     assert_eq!(shown(&state), None);
-    let last = state.chat.messages.last_mut().expect("a reply");
-    last.activities.push(ChatActivity {
-        id: "hero".into(),
-        title: "Hero".into(),
-        detail: Some("Connection closed".into()),
-        status: ChatActivityStatus::Error,
-        content_offset: None,
-    });
+    let failed = step(ChatActivityStatus::Error, Some("Connection closed"), None);
+    reply(&mut state).activities.push(failed);
+    state.sync_reply_notice();
     assert_eq!(
         shown(&state),
         Some((ReplyNoticeKind::Error, "Connection closed"))
@@ -142,6 +152,7 @@ fn a_design_turn_is_summed_up_by_its_last_words() {
         args: String::new(),
         content_offset: Some(narration.len() as u32),
     });
+    state.sync_reply_notice();
     assert_eq!(
         shown(&state),
         Some((ReplyNoticeKind::Answer, "The hero is bolder now."))
@@ -203,4 +214,148 @@ fn a_turn_in_another_chat_tab_is_noticed_too() {
     assert_eq!(state.reply_notice().map(|notice| notice.tab), Some(0));
     assert!(state.dismiss_reply_notice());
     assert_eq!(state.reply_notice(), None);
+}
+
+#[test]
+fn a_turn_that_only_worked_says_that_it_is_done() {
+    let mut state = over_canvas();
+    answer(&mut state, "```json\n{}\n```");
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Answer, "")));
+    let mut state = over_canvas();
+    answer(&mut state, "");
+    let done = step(ChatActivityStatus::Done, None, None);
+    reply(&mut state).activities.push(done);
+    state.sync_reply_notice();
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Answer, "")));
+}
+
+#[test]
+fn a_step_the_turn_got_past_is_no_failure() {
+    let narration = "Looking at the page first.\n";
+    let text = format!("{narration}The hero is bolder now.");
+    let at = Some(narration.len() as u32);
+    let failed = || step(ChatActivityStatus::Error, Some("No such node"), at);
+    for steps in [
+        vec![failed(), step(ChatActivityStatus::Done, None, at)],
+        vec![failed()],
+    ] {
+        let mut state = over_canvas();
+        answer(&mut state, &text);
+        reply(&mut state).activities = steps;
+        state.sync_reply_notice();
+        assert_eq!(
+            shown(&state),
+            Some((ReplyNoticeKind::Answer, "The hero is bolder now."))
+        );
+    }
+    // Nothing worked and nothing was said after it.
+    let mut state = over_canvas();
+    answer(&mut state, narration);
+    reply(&mut state).activities = vec![failed()];
+    state.sync_reply_notice();
+    assert_eq!(
+        shown(&state),
+        Some((ReplyNoticeKind::Error, "No such node"))
+    );
+}
+
+#[test]
+fn a_design_with_failed_sections_is_a_failure_whatever_it_says() {
+    let mut state = over_canvas();
+    answer(&mut state, "1 section designed, 1 failed.");
+    let last = reply(&mut state);
+    last.activities = vec![
+        step(ChatActivityStatus::Error, Some("Timed out"), Some(0)),
+        step(ChatActivityStatus::Done, None, Some(0)),
+    ];
+    last.completion = Some(crate::ChatCompletion {
+        succeeded: 1,
+        failed: 1,
+        nodes: 4,
+    });
+    state.sync_reply_notice();
+    let line = "1 section designed, 1 failed.";
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Error, line)));
+}
+
+#[test]
+fn a_replaced_reply_is_read_from_its_start() {
+    let mut state = over_canvas();
+    answer(&mut state, "Looking at the page first.");
+    let last = reply(&mut state);
+    last.activities = vec![step(ChatActivityStatus::Error, None, Some(9))];
+    last.answer_from = 12;
+    last.failed = true;
+    last.replace_content("The usage limit is reached. Try again later.".into());
+    state.sync_reply_notice();
+    let line = "The usage limit is reached. Try again later.";
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Error, line)));
+}
+
+#[test]
+fn a_plain_turn_is_summed_up_by_what_follows_its_last_tool_call() {
+    let mut state = over_canvas();
+    let narration = "Reading the page. ";
+    answer(&mut state, &format!("{narration}\nIt has three cards."));
+    reply(&mut state).answer_from = narration.len() as u32;
+    state.sync_reply_notice();
+    let line = "It has three cards.";
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Answer, line)));
+}
+
+#[test]
+fn the_turns_own_words_come_before_its_helpers() {
+    let mut state = over_canvas();
+    answer(&mut state, "Three agents share the screens.");
+    let helper = ChatMessage::assistant("Kiki's part is done.");
+    state.chat.messages.push(helper);
+    state.sync_reply_notice();
+    let line = "Three agents share the screens.";
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Answer, line)));
+    let own = state.chat.messages.len() - 2;
+    state.chat.messages[own].content.clear();
+    state.sync_reply_notice();
+    let line = "Kiki's part is done.";
+    assert_eq!(shown(&state), Some((ReplyNoticeKind::Answer, line)));
+}
+
+#[test]
+fn nothing_shows_between_two_helpers() {
+    let mut state = over_canvas();
+    answer(&mut state, "Three agents share the screens.");
+    state.chat.agents_running = (1, 2);
+    state.sync_reply_notice();
+    assert_eq!(shown(&state), None);
+    state.chat.agents_running = (0, 0);
+    state.sync_reply_notice();
+    assert!(shown(&state).is_some());
+}
+
+#[test]
+fn the_turn_that_ended_last_is_shown_and_a_send_clears_them_all() {
+    let mut state = over_canvas();
+    for name in ["first", "second", "third"] {
+        if name != "first" {
+            state.chat.new_tab();
+        }
+        state.chat.messages.push(ChatMessage::user(name));
+        state.chat.messages.push(ChatMessage::assistant_streaming());
+    }
+    state.sync_reply_notice();
+    for index in [2, 0, 1] {
+        let tab = state.chat.tab_mut(index).expect("a tab");
+        let last = tab.messages.last_mut().expect("a reply bubble");
+        last.content = format!("Tab {index}.");
+        last.streaming = false;
+        state.sync_reply_notice();
+        let line = format!("Tab {index}.");
+        assert_eq!(shown(&state).map(|(_, line)| line), Some(line.as_str()));
+    }
+    state.chat.new_tab();
+    state.chat.set_input_text("Next");
+    assert!(state.send_chat_draft(0));
+    end(&mut state, "Done.");
+    assert!(state.dismiss_reply_notice());
+    state.sync_reply_notice();
+    assert_eq!(shown(&state), None, "no old notice comes back");
 }

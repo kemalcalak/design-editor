@@ -134,6 +134,12 @@ impl ChatState {
         self.pending_send.is_some() || self.messages.iter().any(|msg| msg.streaming)
     }
 
+    /// Whether a turn is still at work here. Between two sub-agents no
+    /// bubble streams, yet the turn goes on.
+    pub fn is_working(&self) -> bool {
+        self.has_streaming_turn() || self.agents_running.0 > 0
+    }
+
     /// Whether the panel is showing its compact input bar. Reads the
     /// legacy [`collapsed`] flag too so pre-split state resolves to the
     /// bar instead of a panel form that no longer exists.

@@ -75,6 +75,7 @@ fn answered(state: &mut EditorState, reply: &str) {
     state.chat.messages.push(ChatMessage::user("Bolder"));
     state.chat.messages.push(ChatMessage::assistant(reply));
     state.chat.reply_unseen = true;
+    state.sync_reply_notice();
 }
 
 /// Every state the composer has, as `(name, set up)`.
@@ -416,10 +417,11 @@ fn a_running_turn_shows_its_step_and_stops() {
         assert_eq!(panel.hit_test(rect, centre(stop)), Some(AIChatHit::Stop));
         let title = Point2D::new(bar.origin.x + 30.0, centre(bar).y);
         assert_eq!(panel.hit_test(rect, title), Some(AIChatHit::ToggleMaximize));
-        // As in the open chat, the pointer cannot send into a running turn.
+        // As in the open chat, the pointer cannot send into a running turn;
+        // the draft being written keeps the keyboard through the press.
         assert_eq!(
             panel.hit_test(rect, centre(layout.send)),
-            Some(AIChatHit::Inside)
+            Some(AIChatHit::FocusInput)
         );
         // The text does take a press: the send gave up focus, and the next
         // request can be written while this one runs.
