@@ -36,7 +36,7 @@ where
 
 /// [`process_message_with_write_applier`] for a host whose document lives
 /// elsewhere (the live editor's UI thread): `apply` sends the write there and
-/// answers whether it landed. `state` catches up only if the message holds
+/// answers what became of it. `state` catches up only if the message holds
 /// another write to place against it; every tool's answer is made before its
 /// write applies, so nothing else reads it, and copying the document for
 /// that cost as much as the write.
@@ -46,7 +46,7 @@ pub(crate) fn process_message_with_remote_applier<F>(
     mut apply: F,
 ) -> Result<Option<String>, McpServeError>
 where
-    F: FnMut(&str, &McpWrite) -> bool,
+    F: FnMut(&str, &McpWrite) -> WriteAnswer,
 {
     let mut landed: Option<EditorCommand> = None;
     dispatch_with(state, line, false, |tool_name, call, state, cmd| {
@@ -60,11 +60,11 @@ where
             unplaced: placed.is_some().then_some(cmd),
             revision,
         };
-        let applied = apply(tool_name, &write);
-        if applied {
+        let answer = apply(tool_name, &write);
+        if answer.applied {
             landed = Some(write.command.clone());
         }
-        applied
+        answer
     })
 }
 
@@ -101,7 +101,7 @@ where
             unplaced: placed.is_some().then_some(cmd),
             revision,
         };
-        apply(tool_name, state, &write)
+        WriteAnswer::of(state, |state| apply(tool_name, state, &write))
     })
 }
 
@@ -127,7 +127,7 @@ fn dispatch_with<W>(
     mut write: W,
 ) -> Result<Option<String>, McpServeError>
 where
-    W: FnMut(&str, Option<&de_mcp::ToolCall>, &mut SharedState, &EditorCommand) -> bool,
+    W: FnMut(&str, Option<&de_mcp::ToolCall>, &mut SharedState, &EditorCommand) -> WriteAnswer,
 {
     let trimmed = line.trim();
     if trimmed.is_empty() {
@@ -176,12 +176,11 @@ where
     let mut too_deep = None;
     let response = timed(Phase::Dispatch, || {
         process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
-            let applied = write(tool_name, call.as_ref(), shared, cmd);
-            // A narrowed read is refused every write and runs again.
-            if !applied && !narrowed_read {
-                too_deep = shared.nesting_refusal(cmd);
+            let answer = write(tool_name, call.as_ref(), shared, cmd);
+            if !answer.applied {
+                too_deep = answer.too_deep;
             }
-            applied
+            answer.applied
         })
     });
     // The registry's handles go first, so the state moves back uncopied.

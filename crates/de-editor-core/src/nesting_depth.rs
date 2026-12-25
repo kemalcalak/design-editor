@@ -19,15 +19,14 @@
 //! as the content they show ([`shown`]). The first decides whether a file
 //! opens again, the second whether the canvas draws it whole.
 //!
-//! A mutator that refuses records why ([`EditorState::refuse_nesting`]), so
-//! the canvas and MCP can say it.
+//! Whatever refuses a write records why ([`EditorState::refuse_nesting`]),
+//! at the place that knows, so the canvas and MCP can say it without
+//! running the write again.
 
 pub use de_util::nesting_depth::{
     check_node_depth, json_depth, NestingDepthError, DOCUMENT_STACK_BYTES, MAX_NODE_DEPTH,
 };
 
-use crate::command::EditorCommand;
-use crate::command_apply::command_page_index;
 use crate::document_copy::PARALLEL_ROOTS;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
@@ -41,9 +40,12 @@ use serde_json::{Map, Value};
 mod refusal;
 #[path = "nesting_depth/shown.rs"]
 mod shown;
+#[path = "nesting_depth/uses.rs"]
+mod uses;
 pub use refusal::{NestingRefusal, CUT_INSTANCES_TOAST_KEY};
 pub(crate) use shown::component_fits;
 pub use shown::cut_instances;
+pub(crate) use uses::KeptUses;
 
 /// Levels of nodes in the forest `nodes` (0 when empty). The nodes an
 /// instance owns in its `descendants` count below the instance.
@@ -155,26 +157,18 @@ pub(crate) fn locate<'a>(nodes: &'a [PenNode], id: &NodeId) -> Option<(&'a PenNo
     None
 }
 
-/// Whether nodes `height` levels high may become children of `parent` in
-/// the forest `roots`. A parent that is not there passes: the write that
-/// named it refuses itself, or falls back to the page root.
-fn check_under(roots: &[PenNode], parent: &NodeId, height: usize) -> Result<(), NestingDepthError> {
-    check_node_depth(height)?;
-    if !parent.is_real() {
-        return Ok(());
-    }
-    let level = locate(roots, parent).map_or(0, |(_, level)| level);
-    check_node_depth(level + height)
-}
-
-/// [`check_under`] for the nodes themselves.
+/// Whether `nodes` as authored may become children of `parent` in the
+/// forest `roots`. A parent that is not there passes: the write that named
+/// it refuses itself, or falls back to the page root.
 pub(crate) fn fits_in(roots: &[PenNode], parent: &NodeId, nodes: &[PenNode]) -> bool {
-    check_under(roots, parent, forest_depth(nodes)).is_ok()
+    let around = parent.is_real().then(|| locate(roots, parent)).flatten();
+    let level = around.map_or(0, |(_, level)| level);
+    check_node_depth(level + forest_depth(nodes)).is_ok()
 }
 
 /// Whether `node` may stand at `level` in place of the node that is there.
-pub(crate) fn fits_at(level: usize, node: &PenNode) -> bool {
-    check_node_depth(level - 1 + forest_depth(std::slice::from_ref(node))).is_ok()
+pub(crate) fn fits_at(level: usize, node: &PenNode) -> Result<(), NestingDepthError> {
+    check_node_depth(level - 1 + forest_depth(std::slice::from_ref(node)))
 }
 
 impl EditorState {
@@ -192,7 +186,13 @@ impl EditorState {
         around: &[&PenNode],
         nodes: &[PenNode],
     ) -> Result<(), NestingRefusal> {
-        if shown::fits_expanded(&self.doc, &self.components, around, nodes) {
+        if shown::fits_expanded(
+            &self.doc,
+            &self.components,
+            self.instance_uses.as_ref(),
+            around,
+            nodes,
+        ) {
             Ok(())
         } else {
             Err(NestingRefusal::Instances)
@@ -230,10 +230,7 @@ impl EditorState {
     /// recorded for the canvas message.
     pub fn admits_pasted(&mut self, nodes: &[PenNode]) -> bool {
         let checked = self.fits_under(None, nodes);
-        if let Err(refusal) = checked {
-            self.refuse_nesting(refusal);
-        }
-        checked.is_ok()
+        self.admits(checked)
     }
 
     /// Whether the node `source` of the active page may move below `parent`
@@ -253,7 +250,7 @@ impl EditorState {
     }
 
     /// [`Self::fits_moved`] in the forest `roots`.
-    fn check_moved(
+    pub(crate) fn check_moved(
         &self,
         roots: &[PenNode],
         source: &NodeId,
@@ -291,25 +288,36 @@ impl EditorState {
 
     /// Whether `parent` on the active page is a container that nodes
     /// `height` levels high may go into; the page root (`NONE`) is one.
-    pub(crate) fn accepts_children(&self, parent: &NodeId, height: usize) -> bool {
-        if !parent.is_real() {
-            return check_node_depth(height).is_ok();
-        }
-        locate(self.active_children(), parent).is_some_and(|(node, level)| {
-            node.is_container() && check_node_depth(level + height).is_ok()
-        })
+    /// `Err(None)` when it is no container.
+    pub(crate) fn accepts_children(
+        &self,
+        parent: &NodeId,
+        height: usize,
+    ) -> Result<(), Option<NestingRefusal>> {
+        let level = match parent.is_real() {
+            false => 0,
+            true => locate(self.active_children(), parent)
+                .filter(|(node, _)| node.is_container())
+                .map(|(_, level)| level)
+                .ok_or(None)?,
+        };
+        check_node_depth(level + height).map_err(|refusal| Some(refusal.into()))
     }
 
     /// Whether `nodes` may go into `parent` on the active page, a container
-    /// or the page root (`NONE`).
-    pub(crate) fn accepts_nodes(&self, parent: &NodeId, nodes: &[PenNode]) -> bool {
-        if !parent.is_real() {
-            return self.check_placed(&[], nodes).is_ok();
-        }
-        path_to(self.active_children(), parent).is_some_and(|around| {
-            around.last().is_some_and(|node| node.is_container())
-                && self.check_placed(&around, nodes).is_ok()
-        })
+    /// or the page root (`NONE`). `Err(None)` when it is no container.
+    pub(crate) fn accepts_nodes(
+        &self,
+        parent: &NodeId,
+        nodes: &[PenNode],
+    ) -> Result<(), Option<NestingRefusal>> {
+        let around = match parent.is_real() {
+            false => Vec::new(),
+            true => path_to(self.active_children(), parent)
+                .filter(|path| path.last().is_some_and(|node| node.is_container()))
+                .ok_or(None)?,
+        };
+        self.check_placed(&around, nodes).map_err(Some)
     }
 
     /// Whether `node` may take the place of the node `id`, on any page.
@@ -362,255 +370,6 @@ impl EditorState {
             Ok(()) => Err(refusal),
         })
     }
-
-    /// The nodes of the page a command names (`None` = the active page).
-    fn command_roots(&self, page_id: Option<&str>) -> &[PenNode] {
-        let page = command_page_index(self, page_id);
-        match (self.doc.pages.as_deref(), page) {
-            (Some(pages), Some(page)) if !pages.is_empty() => {
-                pages.get(page).map_or(&[], |page| &page.children)
-            }
-            (_, Some(_)) => &self.doc.children,
-            (_, None) => &[],
-        }
-    }
-
-    /// Whether `cmd` would nest too deep, as far as the command itself
-    /// tells: what it brings and where it puts it. Names the reason of a
-    /// refusal; the write itself checks where it places its nodes.
-    ///
-    /// Exhaustive on purpose (like `command_batch::batchable`): a new
-    /// `EditorCommand` variant fails to compile here until someone says
-    /// whether it nests nodes.
-    fn check_nesting(&self, cmd: &EditorCommand) -> Result<(), NestingRefusal> {
-        use EditorCommand as C;
-        match cmd {
-            C::InsertNode {
-                target_parent,
-                page_id,
-                ..
-            } => Ok(check_under(
-                self.command_roots(page_id.as_deref()),
-                target_parent,
-                1,
-            )?),
-            C::InsertSubtree {
-                nodes,
-                parent_id,
-                page_id,
-            }
-            | C::InsertAuthoredSubtree {
-                nodes,
-                parent_id,
-                page_id,
-            }
-            | C::InsertAuthoredSubtreePreservingRoots {
-                nodes,
-                parent_id,
-                page_id,
-            } => self.check_nodes_under(self.command_roots(page_id.as_deref()), parent_id, nodes),
-            C::PatchNodeData {
-                node_id,
-                patch_json,
-                page_id,
-            } => self.check_patch(node_id, patch_json, page_id.as_deref()),
-            C::ReplaceSubtree {
-                node_id,
-                node,
-                page_id,
-                ..
-            } => {
-                let path = path_to(self.command_roots(page_id.as_deref()), node_id);
-                self.check_replacing(path.as_deref().unwrap_or_default(), node)
-            }
-            C::MoveNode {
-                node_id,
-                target_parent,
-                page_id,
-                ..
-            } => self.check_moved(
-                self.command_roots(page_id.as_deref()),
-                node_id,
-                target_parent,
-            ),
-            C::CopyNode {
-                node_id,
-                target_parent,
-                overrides_json,
-                page_id,
-            } => self.check_copy(
-                node_id,
-                target_parent,
-                overrides_json.as_deref(),
-                page_id.as_deref(),
-            ),
-            C::AddPage { children, .. } => {
-                self.check_placed(&[], children.as_deref().unwrap_or_default())
-            }
-            // Only running them tells what they build
-            // ([`finds_depth_running`]).
-            C::EditInstanceDescendant { .. }
-            | C::Instance(_)
-            | C::InstantiateKitComponent { .. }
-            | C::ComponentSet(_)
-            | C::ConvertToInstances(_)
-            | C::UpsertComponent { .. }
-            | C::UpsertScreen { .. }
-            | C::ImportSvg { .. }
-            | C::PasteClipboard { .. }
-            | C::GroupSelected
-            | C::Path(_) => Ok(()),
-            // [`Self::nesting_refusal`] asks for each command of a batch.
-            C::Batch { .. } => Ok(()),
-            // Nodes of a loaded document (a template, a library master) at
-            // a page root, where they fit as they are.
-            C::AdoptSceneTemplate { .. } | C::Library(_) => Ok(()),
-            // These write fields, remove nodes, or add beside a node what
-            // it already holds.
-            C::BatchInsert { .. }
-            | C::RefineDesign { .. }
-            | C::CreateComponent { .. }
-            | C::ComponentProperty(_)
-            | C::SetVariableColor { .. }
-            | C::Interaction(_)
-            | C::SetActiveAxisValue { .. }
-            | C::CycleActiveAxisValue { .. }
-            | C::UpdateNode { .. }
-            | C::DeleteNode { .. }
-            | C::ReplaceNode { .. }
-            | C::SetVariableScalar { .. }
-            | C::CreateVariable { .. }
-            | C::DeleteVariable { .. }
-            | C::RenameVariable { .. }
-            | C::SetVariables { .. }
-            | C::UpsertVariables { .. }
-            | C::SetThemes { .. }
-            | C::MergeThemePreset { .. }
-            | C::MergeAppState { .. }
-            | C::SetDesignMd { .. }
-            | C::DeleteComponent { .. }
-            | C::RenameComponent { .. }
-            | C::SetActivePage { .. }
-            | C::RenamePage { .. }
-            | C::DeletePage { .. }
-            | C::DuplicatePage { .. }
-            | C::ReorderPage { .. }
-            | C::ClearSelection
-            | C::SetSelection { .. }
-            | C::SetSelectionSet { .. }
-            | C::ToggleNodeSelection { .. }
-            | C::SetViewport { .. }
-            | C::SetNodeFlag { .. }
-            | C::SetNodeFlip { .. }
-            | C::SetEllipseArc { .. }
-            | C::AddNodeEffect { .. }
-            | C::RemoveNodeEffect { .. }
-            | C::SetEffectParam { .. }
-            | C::SetEffectColor { .. }
-            | C::SetShaderUniform { .. }
-            | C::SetShaderSource { .. }
-            | C::SetActiveTool { .. }
-            | C::DuplicateSelected { .. }
-            | C::DeleteSelected
-            | C::NudgeSelected { .. }
-            | C::UngroupSelected
-            | C::ReorderSelected { .. }
-            | C::SetNodeRotation { .. }
-            | C::SetNodeText { .. }
-            | C::SetNodeCornerRadius { .. }
-            | C::SetNodeCorners { .. }
-            | C::SetNodeFontSize { .. }
-            | C::SetNodeFontWeight { .. }
-            | C::SetNodeStrokeHex { .. }
-            | C::SetNodeStrokeWidth { .. }
-            | C::SetNodeStrokeSideWidth { .. }
-            | C::SetNodeStrokeStyle { .. }
-            | C::AlignSelected { .. }
-            | C::Scale(_)
-            | C::SetNodeFillHex { .. }
-            | C::SetNodeName { .. }
-            | C::SetImageVideoSrc { .. }
-            | C::SetImageVideoPlayback { .. }
-            | C::AddImageVideo { .. }
-            | C::RemoveImageVideo { .. }
-            | C::SetNodeLayoutProp { .. }
-            | C::ReplaceFontFamily { .. }
-            | C::ReplaceAllMatchingProperties { .. }
-            | C::PromoteLegacyWidgets
-            | C::RepairDuplicateIds
-            | C::CopySelected
-            | C::CutSelected
-            | C::Undo
-            | C::Redo => Ok(()),
-        }
-    }
-
-    /// [`Self::check_nesting`] of a patch, which may bring `children`.
-    fn check_patch(
-        &self,
-        node_id: &NodeId,
-        patch_json: &str,
-        page_id: Option<&str>,
-    ) -> Result<(), NestingRefusal> {
-        let Some(path) = path_to(self.command_roots(page_id), node_id) else {
-            return Ok(());
-        };
-        // One that makes no node is refused for that.
-        let current = path.last().expect("ends at the node");
-        let Some(patched) = crate::command_node::patched_node(current, patch_json) else {
-            return Ok(());
-        };
-        if serde_json::from_str(patch_json).is_ok_and(|patch| patch_brings_nodes(&patch)) {
-            return self.check_replacing(&path, &patched);
-        }
-        let height = forest_depth(std::slice::from_ref(&patched));
-        Ok(check_node_depth(path.len() - 1 + height)?)
-    }
-
-    /// [`Self::check_nesting`] of a copy of `node_id` below `parent`.
-    fn check_copy(
-        &self,
-        node_id: &NodeId,
-        parent: &NodeId,
-        overrides: Option<&str>,
-        page_id: Option<&str>,
-    ) -> Result<(), NestingRefusal> {
-        let roots = self.command_roots(page_id);
-        let Some((node, _)) = locate(roots, node_id) else {
-            return Ok(());
-        };
-        if overrides.is_none() {
-            return self.check_nodes_under(roots, parent, std::slice::from_ref(node));
-        }
-        match crate::command_node::overridden_copy(node, overrides) {
-            Some(copy) => self.check_nodes_under(roots, parent, &[copy]),
-            None => Ok(()),
-        }
-    }
-
-    /// Why `cmd`, which a document like this one refused, did not apply:
-    /// the reason when it would have nested nodes too deep, `None` for any
-    /// other. Costs a lookup of the nodes the command names; one that only
-    /// finds out while it runs ([`finds_depth_running`]) is run again
-    /// on a copy of the document, so ask only about a refused command.
-    pub fn nesting_refusal(&self, cmd: &EditorCommand) -> Option<NestingRefusal> {
-        let commands = match cmd {
-            EditorCommand::Batch { commands } => commands.as_slice(),
-            other => std::slice::from_ref(other),
-        };
-        let told = commands
-            .iter()
-            .find_map(|cmd| self.check_nesting(cmd).err());
-        if told.is_some() || !commands.iter().any(finds_depth_running) {
-            return told;
-        }
-        let mut trial = self.clone();
-        trial.nesting_refused = None;
-        if trial.apply(cmd.clone()) {
-            return None;
-        }
-        trial.nesting_refused
-    }
 }
 
 /// Whether a node patch may change which nodes the node shows. Most patches
@@ -620,26 +379,6 @@ pub(crate) fn patch_brings_nodes(patch: &Map<String, Value>) -> bool {
     ["children", "descendants", "ref", "type", "variant"]
         .into_iter()
         .any(|key| patch.contains_key(key))
-}
-
-/// Whether only running `cmd` tells what nodes it builds. These record the
-/// refusal themselves ([`EditorState::refuse_nesting`]).
-fn finds_depth_running(cmd: &EditorCommand) -> bool {
-    use EditorCommand as C;
-    matches!(
-        cmd,
-        C::EditInstanceDescendant { .. }
-            | C::Instance(_)
-            | C::InstantiateKitComponent { .. }
-            | C::ComponentSet(_)
-            | C::ConvertToInstances(_)
-            | C::UpsertComponent { .. }
-            | C::UpsertScreen { .. }
-            | C::ImportSvg { .. }
-            | C::PasteClipboard { .. }
-            | C::GroupSelected
-            | C::Path(_)
-    )
 }
 
 #[cfg(test)]

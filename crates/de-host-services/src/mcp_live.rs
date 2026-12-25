@@ -14,6 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::call_phases::{timed, Phase};
+use crate::mcp_serve::WriteAnswer;
 use de_editor_core::request_snapshot::SharedRequestSnapshot;
 use de_editor_core::{EditorCommand, EditorState};
 
@@ -151,10 +152,6 @@ pub struct McpFollowTarget {
     pub node_id: String,
 }
 
-struct ApplyAck {
-    applied: bool,
-}
-
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct McpPumpOutcome {
     pub repaint: bool,
@@ -211,7 +208,7 @@ enum UiRequest {
         /// Taken by the pump before it applies the write, or by the
         /// connection to withdraw it (#503).
         claim: WriteClaim,
-        ack: SyncSender<ApplyAck>,
+        ack: SyncSender<WriteAnswer>,
     },
     /// Whole-document sync (TS REST `/api/mcp/document` parity). The document
     /// is parsed/loaded OFF the UI thread (so a large document never pins the

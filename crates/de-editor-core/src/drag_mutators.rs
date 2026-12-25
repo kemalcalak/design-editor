@@ -396,36 +396,38 @@ impl EditorState {
             }
         };
 
-        let Some(mut node) = walkers::extract_node(self.active_children_mut(), id) else {
-            return false;
-        };
-        if source_parent != target_parent {
-            if abs_w.is_finite() && abs_w > 0.0 {
-                node.set_width_px(abs_w);
+        self.moving_uses(id, |state| {
+            let Some(mut node) = walkers::extract_node(state.active_children_mut(), id) else {
+                return false;
+            };
+            if source_parent != target_parent {
+                if abs_w.is_finite() && abs_w > 0.0 {
+                    node.set_width_px(abs_w);
+                }
+                if abs_h.is_finite() && abs_h > 0.0 {
+                    node.set_height_px(abs_h);
+                }
             }
-            if abs_h.is_finite() && abs_h > 0.0 {
-                node.set_height_px(abs_h);
+            {
+                let base = node.base_mut();
+                if target_flex {
+                    base.x = None;
+                    base.y = None;
+                } else if target_parent.is_some() {
+                    base.x = Some(abs_x - target_abs.0);
+                    base.y = Some(abs_y - target_abs.1);
+                } else {
+                    base.x = Some(abs_x);
+                    base.y = Some(abs_y);
+                }
             }
-        }
-        {
-            let base = node.base_mut();
-            if target_flex {
-                base.x = None;
-                base.y = None;
-            } else if target_parent.is_some() {
-                base.x = Some(abs_x - target_abs.0);
-                base.y = Some(abs_y - target_abs.1);
-            } else {
-                base.x = Some(abs_x);
-                base.y = Some(abs_y);
-            }
-        }
 
-        walkers::insert_into_parent(
-            self.active_children_mut(),
-            target_parent.as_ref(),
-            Some(target_index),
-            node,
-        )
+            walkers::insert_into_parent(
+                state.active_children_mut(),
+                target_parent.as_ref(),
+                Some(target_index),
+                node,
+            )
+        })
     }
 }

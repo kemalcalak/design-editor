@@ -4,6 +4,7 @@ use super::*;
 use crate::components::ComponentLibrary;
 use crate::instance_command::InstanceCommand;
 use crate::ref_resolve::resolve_refs_for_canvas_roots;
+use crate::EditorCommand;
 
 fn node(json: serde_json::Value) -> PenNode {
     serde_json::from_value(json).expect("test node")
@@ -70,12 +71,13 @@ fn on_document_stack(test: impl FnOnce() + Send + 'static) {
 
 fn assert_refused(state: &mut EditorState, cmd: EditorCommand) {
     let (before, revision, undo) = (state.doc.clone(), state.revision, state.history.past.len());
+    let what = format!("{cmd:?}");
+    assert!(!state.apply(cmd), "{what}");
     assert_eq!(
-        state.nesting_refusal(&cmd),
+        state.nesting_refusal(),
         Some(NestingRefusal::Instances),
-        "{cmd:?}"
+        "{what}"
     );
-    assert!(!state.apply(cmd));
     assert_eq!(state.doc, before, "a refused write changes nothing");
     assert_eq!((state.revision, state.history.past.len()), (revision, undo));
 }
@@ -231,6 +233,74 @@ fn an_instance_that_is_already_cut_can_be_moved() {
     });
 }
 
+/// What a run keeps about the instances is what a fresh look finds, whatever
+/// was inserted, moved, patched or refused on the way.
+#[test]
+fn a_run_of_writes_judges_every_one_as_a_single_write_would() {
+    on_document_stack(|| {
+        let roots = || {
+            vec![
+                master("m", 30, vec![]),
+                master("n", 30, vec![]),
+                master("tall", 40, vec![]),
+                master("small", 2, vec![]),
+                master("board", 60, vec![]),
+                instance("im", "m"),
+            ]
+        };
+        let patch = |id: &str, json: &str| EditorCommand::PatchNodeData {
+            node_id: NodeId::new(id),
+            patch_json: json.into(),
+            page_id: None,
+        };
+        let to = |id: &str, parent: &str| EditorCommand::MoveNode {
+            node_id: NodeId::new(id),
+            target_parent: NodeId::new(parent),
+            page_id: None,
+            index: None,
+        };
+        let commands = [
+            insert_nodes(vec![instance("a1", "small")], "m-30"),
+            insert_nodes(vec![instance("a2", "tall")], "m-30"),
+            // Deep below the board, `tall` fits in `m` no longer.
+            to("im", "board-60"),
+            insert_nodes(vec![instance("a3", "tall")], "m-30"),
+            insert_nodes(vec![instance("a4", "small")], "m-30"),
+            // Up again it does.
+            to("im", "board"),
+            insert_nodes(vec![instance("a5", "tall")], "m-30"),
+            // A component that arrives with an instance around it.
+            insert_nodes(
+                vec![master("new", 20, vec![instance("in", "n")])],
+                "board-60",
+            ),
+            insert_nodes(vec![instance("a6", "tall")], "n-30"),
+            patch("in", r#"{"opacity":0.5}"#),
+            patch("in", r#"{"ref":"small"}"#),
+            insert_nodes(vec![instance("a7", "tall")], "n-30"),
+            insert_instance("n", "m-30"),
+            insert_nodes(vec![instance("a8", "tall")], "n-30"),
+            EditorCommand::DeleteNode {
+                node_id: NodeId::new("a8"),
+                page_id: None,
+            },
+        ];
+        let mut run = state(roots());
+        run.begin_write_run();
+        let mut single = state(roots());
+        let mut refused = 0;
+        for cmd in commands {
+            let what = format!("{cmd:?}");
+            let applied = run.apply(cmd.clone());
+            assert_eq!(applied, single.apply(cmd), "{what}");
+            assert_eq!(run.nesting_refusal().is_some(), !applied, "{what}");
+            assert_eq!(run.doc, single.doc, "{what}");
+            refused += usize::from(!applied);
+        }
+        assert!(refused >= 2, "{refused}");
+    });
+}
+
 /// The measure and the expansion agree wherever nothing is cut: variants,
 /// replaced descendants, slot content and cycles included.
 #[test]
@@ -263,7 +333,7 @@ fn the_measured_height_is_the_drawn_one() {
         let drawn = forest_depth(&resolve_refs_for_canvas_roots(root, &doc));
         let fits = |levels: usize| {
             let around = vec![&plain; MAX_NODE_DEPTH - levels];
-            shown::fits_expanded(&doc, &components, &around, root)
+            shown::fits_expanded(&doc, &components, None, &around, root)
         };
         match root[0].id_str() {
             // An instance that is dropped still takes its authored level.
@@ -297,7 +367,7 @@ fn a_chain_of_thousands_is_measured_without_a_stack() {
     assert_eq!(cut_instances(&state.doc), [format!("r{}", first_whole - 1)]);
     let around = |id: usize| [state.doc.children.get(id).expect("master")];
     let nodes = [instance("n", &format!("c{}", masters - 1))];
-    let fits = |id| shown::fits_expanded(&state.doc, &state.components, &around(id), &nodes);
+    let fits = |id| shown::fits_expanded(&state.doc, &state.components, None, &around(id), &nodes);
     assert!(fits(0));
     // Level 127 of the chain has room for one more, level 128 has not.
     assert!(fits(MAX_NODE_DEPTH - 2));

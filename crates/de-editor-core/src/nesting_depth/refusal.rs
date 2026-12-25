@@ -56,6 +56,34 @@ impl EditorState {
         self.nesting_refused = Some(refusal.into());
     }
 
+    /// True when `checked` allows the write under way; else record why not,
+    /// if it is about depth.
+    pub(crate) fn admits<E: Into<Option<NestingRefusal>>>(
+        &mut self,
+        checked: Result<(), E>,
+    ) -> bool {
+        let Err(refusal) = checked else {
+            return true;
+        };
+        if let Some(refusal) = refusal.into() {
+            self.refuse_nesting(refusal);
+        }
+        false
+    }
+
+    /// Why the command [`Self::apply`] just refused did not apply: the
+    /// reason when it would have nested nodes too deep, `None` for any
+    /// other.
+    pub fn nesting_refusal(&self) -> Option<NestingRefusal> {
+        self.nesting_refused
+    }
+
+    /// Drop the reason an earlier edit left. A host that hands the state to
+    /// somebody else's write does this first; every command does it itself.
+    pub fn forget_nesting_refusal(&mut self) {
+        self.nesting_refused = None;
+    }
+
     /// Run an edit the user made and say in a toast when it was refused
     /// because it would nest too deep. Every canvas edit that places nodes
     /// goes through here: a refused one changes nothing on screen, so

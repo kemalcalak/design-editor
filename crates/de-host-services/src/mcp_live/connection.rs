@@ -546,7 +546,7 @@ pub(super) fn process_lightweight_live_tool(
     let mut writes = RemoteWrites::new(req_tx, wake_ui, shared);
     let response =
         crate::mcp_serve::process_tool_message_with_registry(&registry, line, |tool_name, cmd| {
-            is_write && writes.apply(tool_name, cmd, None)
+            is_write && writes.apply(tool_name, cmd, None).applied
         })?;
     writes.finish()?;
     Ok(response)

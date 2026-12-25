@@ -195,7 +195,7 @@ pub(super) fn request_apply(
     tool_name: String,
     cmd: EditorCommand,
     unplaced: Option<Box<UnplacedWrite>>,
-) -> Result<ApplyAck, McpLiveError> {
+) -> Result<WriteAnswer, McpLiveError> {
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
     let claim = WriteClaim::default();
     req_tx

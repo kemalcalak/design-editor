@@ -86,6 +86,9 @@ pub struct EditorState {
     pub(crate) history_push_count: u64,
     /// Open while many commands are applied as one (`write_run`). Runtime only.
     pub(crate) write_run: Option<crate::write_run::WriteRun>,
+    /// Where instances stand, kept while many nodes are placed in a row
+    /// (`nesting_depth::uses`). Runtime only.
+    pub(crate) instance_uses: Option<crate::nesting_depth::KeptUses>,
     /// Why the last edit that would have nested too deep was refused (#511).
     /// Runtime only; see `nesting_depth::refusal`.
     pub(crate) nesting_refused: Option<crate::nesting_depth::NestingRefusal>,
@@ -172,6 +175,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            instance_uses: None,
             nesting_refused: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,
@@ -207,6 +211,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            instance_uses: None,
             nesting_refused: None,
             clipboard: Vec::new(),
             clipboard_generation: 0,

@@ -355,7 +355,7 @@ fn extension_snapshot_ingress_inserts_without_a_token() {
                 }
                 UiRequest::Apply { ack, .. } => {
                     applied += 1;
-                    let _ = ack.send(ApplyAck { applied: true });
+                    let _ = ack.send(WriteAnswer::from(true));
                     break;
                 }
                 _ => break,

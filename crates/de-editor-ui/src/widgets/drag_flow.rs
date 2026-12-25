@@ -152,15 +152,17 @@ pub fn commit_node_drag(
     excluded_ids: &[NodeId],
 ) -> bool {
     let ids = state.selection.set.clone();
-    let mut mutated = false;
-    for id in &ids {
-        let Some(plan) = plan_drag_commit(state, scene, id, total_dx, total_dy, excluded_ids)
-        else {
-            continue;
-        };
-        mutated |= apply_drag_commit(state, id, plan);
-    }
-    mutated
+    state.keep_instance_uses(|state| {
+        let mut mutated = false;
+        for id in &ids {
+            let Some(plan) = plan_drag_commit(state, scene, id, total_dx, total_dy, excluded_ids)
+            else {
+                continue;
+            };
+            mutated |= apply_drag_commit(state, id, plan);
+        }
+        mutated
+    })
 }
 
 /// Recompute the drop indicator for the anchor node without mutating

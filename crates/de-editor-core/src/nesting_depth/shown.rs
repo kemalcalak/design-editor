@@ -12,7 +12,8 @@
 //!
 //! Cost: nothing is measured for an edit that brings no instance. One that
 //! does looks up the components it names by their registered place, and
-//! walks the document once more only when it lands inside a component.
+//! walks the document once more only when it lands inside a component
+//! ([`super::uses`]; many edits in a row share that walk).
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,6 +21,7 @@ use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::Value;
 
+use super::uses::{each_instance, fits_where_shown, KeptUses};
 use super::{for_each_owned, MAX_NODE_DEPTH};
 use crate::components::ComponentLibrary;
 use crate::node_id::NodeId;
@@ -28,20 +30,24 @@ use crate::ref_resolve::first_nodes;
 
 /// A node of the graph: its own depth, and what following each edge adds.
 #[derive(Default)]
-struct Step<'a> {
-    own: usize,
-    next: Vec<(&'a str, usize)>,
+pub(super) struct Step<'a> {
+    pub(super) own: usize,
+    pub(super) next: Vec<(&'a str, usize)>,
 }
 
 /// Longest paths through a graph, each found once. A node on a cycle counts
 /// the path up to where it closes, as the expansion drops it there.
 #[derive(Default)]
-struct LongestPaths<'a> {
+pub(super) struct LongestPaths<'a> {
     known: HashMap<&'a str, usize>,
 }
 
 impl<'a> LongestPaths<'a> {
-    fn from(&mut self, start: &'a str, mut step: impl FnMut(&'a str) -> Step<'a>) -> usize {
+    pub(super) fn from(
+        &mut self,
+        start: &'a str,
+        mut step: impl FnMut(&'a str) -> Step<'a>,
+    ) -> usize {
         let mut open: Vec<(&'a str, Step<'a>, usize)> = Vec::new();
         let mut on_path = HashSet::new();
         let mut enter = Some(start);
@@ -164,16 +170,12 @@ impl<'a> Shown<'a> {
 }
 
 /// An authored instance: what it names, its level, and the components
-/// around it with how far below each it is.
+/// around it.
 struct Placed<'a> {
     node: &'a PenNode,
     target: &'a str,
     level: usize,
-    inside: Vec<(&'a str, usize)>,
-}
-
-fn is_master(node: &PenNode) -> bool {
-    matches!(node, PenNode::Frame(frame) if frame.reusable == Some(true))
+    inside: Vec<&'a str>,
 }
 
 /// Every instance in the page trees of `doc`.
@@ -181,75 +183,16 @@ fn placed_instances(doc: &PenDocument) -> Vec<Placed<'_>> {
     let mut out = Vec::new();
     let pages = doc.pages.iter().flatten().map(|page| &page.children);
     for roots in pages.chain([&doc.children]) {
-        let mut open = vec![roots.iter()];
-        // The masters on the way down to the open list, with their levels.
-        let mut masters: Vec<(&str, usize)> = Vec::new();
-        while let Some(siblings) = open.last_mut() {
-            let Some(node) = siblings.next() else {
-                open.pop();
-                let level = open.len();
-                if masters.last().is_some_and(|(_, at)| *at == level) {
-                    masters.pop();
-                }
-                continue;
-            };
-            let level = open.len();
-            if let PenNode::Ref(reference) = node {
-                out.push(Placed {
-                    node,
-                    target: &reference.target,
-                    level,
-                    inside: masters.iter().map(|(id, at)| (*id, level - at)).collect(),
-                });
-            }
-            if let Some(children) = node.children() {
-                if is_master(node) {
-                    masters.push((node.id_str(), level));
-                }
-                open.push(children.iter());
-            }
-        }
+        each_instance(&[], roots, |node, target, level, masters| {
+            out.push(Placed {
+                node,
+                target,
+                level,
+                inside: masters.iter().map(|(id, _)| *id).collect(),
+            });
+        });
     }
     out
-}
-
-/// Whether `height` levels placed below the nodes `around` (page root
-/// first) stay inside the limit wherever those are shown: a component is
-/// drawn once per instance of it, however deep that one stands. A place
-/// that is itself already below the limit is not counted; nothing in it is
-/// drawn anyway.
-fn fits_where_shown(doc: &PenDocument, around: &[&PenNode], height: usize) -> bool {
-    if around.len() + height > MAX_NODE_DEPTH {
-        return false;
-    }
-    if !around.iter().any(|node| is_master(node)) {
-        return true;
-    }
-    let placed = placed_instances(doc);
-    let mut uses: HashMap<&str, Vec<&Placed>> = HashMap::new();
-    for instance in &placed {
-        uses.entry(instance.target).or_default().push(instance);
-    }
-    let mut depths = LongestPaths::default();
-    around.iter().enumerate().all(|(index, node)| {
-        let Some((id, _)) = uses
-            .get_key_value(node.id_str())
-            .filter(|_| is_master(node))
-        else {
-            return true;
-        };
-        let deepest = depths.from(id, |id| {
-            let uses = uses.get(id).into_iter().flatten();
-            let mut step = Step::default();
-            for instance in uses {
-                step.own = step.own.max(instance.level);
-                step.next.extend(instance.inside.iter().copied());
-            }
-            step
-        });
-        let parent = deepest + around.len() - (index + 1);
-        parent > MAX_NODE_DEPTH || parent + height <= MAX_NODE_DEPTH
-    })
 }
 
 /// Whether `nodes`, placed below `around`, are drawn whole. Nodes without an
@@ -257,6 +200,7 @@ fn fits_where_shown(doc: &PenDocument, around: &[&PenNode], height: usize) -> bo
 pub(super) fn fits_expanded(
     doc: &PenDocument,
     components: &ComponentLibrary,
+    kept: Option<&KeptUses>,
     around: &[&PenNode],
     nodes: &[PenNode],
 ) -> bool {
@@ -269,6 +213,7 @@ pub(super) fn fits_expanded(
     !holds_instance
         || fits_where_shown(
             doc,
+            kept,
             around,
             Shown::new(doc, Some(components)).forest_height(nodes),
         )
@@ -286,7 +231,24 @@ pub(crate) fn component_fits(
         Some(id) => shown.height(id),
         None => 1,
     };
-    fits_where_shown(doc, around, height)
+    fits_where_shown(doc, None, around, height)
+}
+
+/// The instances among `placed`, all of `doc`, that are not drawn whole.
+fn cut_among<'p, 'a>(doc: &'a PenDocument, placed: &'p [Placed<'a>]) -> Vec<&'p Placed<'a>> {
+    let mut shown = Shown::new(doc, None);
+    // Every target at once: looking each up alone walks the document.
+    let targets: HashSet<&str> = placed.iter().map(|instance| instance.target).collect();
+    let found = first_nodes(doc, &targets);
+    let named = targets.iter().map(|id| (*id, found.get(id).copied()));
+    shown.targets.extend(named);
+    placed
+        .iter()
+        .filter(|instance| {
+            let height = shown.forest_height(std::slice::from_ref(instance.node));
+            instance.level - 1 + height > MAX_NODE_DEPTH
+        })
+        .collect()
 }
 
 /// The instances of `doc` that are not drawn whole because their content
@@ -295,25 +257,10 @@ pub(crate) fn component_fits(
 /// for opening and linting it.
 pub fn cut_instances(doc: &PenDocument) -> Vec<String> {
     let placed = placed_instances(doc);
-    if placed.is_empty() {
-        return Vec::new();
-    }
-    let mut shown = Shown::new(doc, None);
-    // Every target at once: looking each up alone walks the document.
-    let targets: HashSet<&str> = placed.iter().map(|instance| instance.target).collect();
-    let found = first_nodes(doc, &targets);
-    let named = targets.iter().map(|id| (*id, found.get(id).copied()));
-    shown.targets.extend(named);
-    let cut: Vec<&Placed> = placed
-        .iter()
-        .filter(|instance| {
-            let height = shown.forest_height(std::slice::from_ref(instance.node));
-            instance.level - 1 + height > MAX_NODE_DEPTH
-        })
-        .collect();
+    let cut = cut_among(doc, &placed);
     let outer: HashSet<&str> = cut
         .iter()
-        .flat_map(|instance| instance.inside.iter().map(|(id, _)| *id))
+        .flat_map(|instance| instance.inside.iter().copied())
         .collect();
     cut.iter()
         .filter(|instance| !outer.contains(instance.target))

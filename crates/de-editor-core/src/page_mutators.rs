@@ -180,7 +180,9 @@ impl EditorState {
             Some(name) => Some(name),
             None => None,
         };
-        if !self.accepts_nodes(&NodeId::NONE, children.as_deref().unwrap_or_default()) {
+        let nodes = children.as_deref().unwrap_or_default();
+        let fits = self.accepts_nodes(&NodeId::NONE, nodes);
+        if !self.admits(fits) {
             return Ok(None);
         }
         let before_doc = self.doc.clone();

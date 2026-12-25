@@ -15,7 +15,9 @@
 //!   and the next one that needs it searches again. Ids above it are free
 //!   without looking, and a program's own nodes carry nothing else. Any other
 //!   id is searched in the document, and from the second search on the ids in
-//!   use are collected and kept the same way.
+//!   use are collected and kept the same way;
+//! - where instances stand is found once for the nesting checks and kept by
+//!   the commands listed in [`keeps_instance_uses`].
 
 use std::collections::HashSet;
 
@@ -58,6 +60,13 @@ impl EditorState {
     /// For a simulation, whose undo history nobody reads.
     pub fn begin_write_run(&mut self) {
         self.write_run.get_or_insert_with(WriteRun::default);
+        self.instance_uses.get_or_insert_with(Default::default);
+    }
+
+    /// Close the run.
+    pub(crate) fn end_write_run(&mut self) {
+        self.write_run = None;
+        self.instance_uses = None;
     }
 
     /// Whether a run is open.
@@ -113,6 +122,24 @@ impl EditorState {
         }
     }
 
+    /// [`Self::apply_measured`], keeping what the nesting checks know about
+    /// the document through the commands that count their changes.
+    fn apply_counted(
+        &mut self,
+        cmd: EditorCommand,
+        allocator: &mut dyn IdAllocator,
+    ) -> Result<bool, IdAllocError> {
+        let counted = keeps_instance_uses(&cmd);
+        if !counted {
+            self.forget_instance_uses();
+        }
+        let outcome = self.apply_measured(cmd, allocator);
+        if !counted || !matches!(outcome, Ok(true)) {
+            self.forget_instance_uses();
+        }
+        outcome
+    }
+
     /// The path of the first node named `id` on the active page, remembered
     /// while the run only appends new nodes: those carry fresh ids, so none
     /// can become an earlier match.
@@ -155,26 +182,30 @@ impl EditorState {
     /// Validation failures remain `Ok(false)`; allocator exhaustion is typed
     /// so the host can report it instead of minting a fallback id. A command
     /// that would nest nodes past the loader's limit is refused the same way
-    /// ([`Self::nesting_refusal`] tells it apart, #464).
+    /// ([`Self::nesting_refusal`] then tells why, #464).
     pub fn apply_with_allocator(
         &mut self,
         cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,
     ) -> Result<bool, IdAllocError> {
+        if !self.in_write_run() {
+            // Inside a batch the first reason is kept for the whole of it.
+            self.forget_nesting_refusal();
+        }
         if !only_appends(&cmd) {
             if let Some(run) = self.write_run.as_mut() {
                 run.parent = None;
             }
         }
         if !self.in_write_run() || keeps_known_ids(&cmd) {
-            let outcome = self.apply_measured(cmd, allocator);
+            let outcome = self.apply_counted(cmd, allocator);
             if !matches!(outcome, Ok(true)) {
                 self.forget_known_ids();
             }
             return outcome;
         }
         self.forget_known_ids();
-        let outcome = self.apply_measured(cmd, allocator);
+        let outcome = self.apply_counted(cmd, allocator);
         self.forget_known_ids();
         outcome
     }
@@ -258,6 +289,22 @@ pub(crate) fn keeps_known_ids(cmd: &EditorCommand) -> bool {
             ..
         } => plain(node_id) && !patch_may_change_ids(patch_json),
         _ => false,
+    }
+}
+
+/// Whether applying `cmd` leaves right where instances are known to stand:
+/// it changes no instance and no component, or counts what it adds and moves
+/// (`nesting_depth::uses`). A short list, as in [`keeps_known_ids`].
+fn keeps_instance_uses(cmd: &EditorCommand) -> bool {
+    use crate::instance_command::InstanceCommand;
+    use EditorCommand as C;
+    match cmd {
+        C::Instance(command) => matches!(**command, InstanceCommand::Insert { .. }),
+        C::PatchNodeData { patch_json, .. } => {
+            let names = |key: &str| patch_json.contains(key);
+            keeps_known_ids(cmd) && !names("\"ref\"") && !names("\"reusable\"")
+        }
+        _ => keeps_known_ids(cmd),
     }
 }
 

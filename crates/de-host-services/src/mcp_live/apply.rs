@@ -17,7 +17,7 @@ impl McpLiveServer {
         tool_name: &str,
         cmd: EditorCommand,
         unplaced: Option<Box<UnplacedWrite>>,
-        ack: &SyncSender<ApplyAck>,
+        ack: &SyncSender<WriteAnswer>,
         outcome: &mut McpPumpOutcome,
     ) {
         let cmd = match unplaced {
@@ -46,9 +46,12 @@ impl McpLiveServer {
         // The undo step shares with the snapshot this call was computed on,
         // so a first edit does not copy the document for its history.
         let shared = self.snapshot_anchor.doc().cloned();
-        let applied = timed(Phase::UiApply, || {
-            state.with_history_sharing(shared, |state| state.apply(cmd))
+        let answer = timed(Phase::UiApply, || {
+            WriteAnswer::of(state, |state| {
+                state.with_history_sharing(shared, |state| state.apply(cmd))
+            })
         });
+        let applied = answer.applied;
         if applied {
             timed(Phase::UiRepairs, || {
                 let write_repairs = baseline.is_some_and(|baseline| {
@@ -61,7 +64,7 @@ impl McpLiveServer {
                 outcome.layout_dirty |= write_repairs;
             });
         }
-        let _ = ack.send(ApplyAck { applied });
+        let _ = ack.send(answer);
         if applied {
             if let Some(target) = roots_before
                 .as_deref()

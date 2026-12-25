@@ -91,6 +91,7 @@ impl EditorState {
         if !self.place_instance(parent, node) {
             return Ok(None);
         }
+        self.note_new_uses(&id);
         self.set_single_selection(id.clone());
         self.history_push_past(snap);
         Ok(Some(id))

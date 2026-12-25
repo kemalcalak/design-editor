@@ -59,7 +59,7 @@ fn serve_with(
                             let ack = ack.clone();
                             thread::spawn(move || {
                                 thread::sleep(SHORT * 30);
-                                let _ = ack.send(ApplyAck { applied });
+                                let _ = ack.send(WriteAnswer::from(applied));
                             });
                         }
                     }
