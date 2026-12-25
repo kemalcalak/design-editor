@@ -96,6 +96,7 @@ fn layer_context_menu_hover_owns_cursor_over_left_rail() {
     use de_editor_ui::Point2D;
 
     let mut app = DesktopApp::new(None);
+    app.host.editor_state_mut().editor_ui.sidebar_open = true;
     let rail = de_editor_ui::widgets::host_canvas_geometry::layer_panel_rect(
         app.host.editor_state(),
         app.viewport_height,
@@ -295,8 +296,9 @@ fn import_menu_hover_clears_when_cursor_leaves_into_the_layer_panel() {
 fn panel_resize_drag_continues_inside_left_layer_panel() {
     let mut app = DesktopApp::new(None);
     // Start wide of the rail's 240 px floor: the drag must be observable
-    // as a narrowing, and a 72 px pull from the 240 px default would
-    // just sit on the clamp.
+    // as a narrowing, and a 72 px pull from the default width would sit
+    // on the clamp.
+    app.host.editor_state_mut().editor_ui.sidebar_open = true;
     app.host.editor_state_mut().editor_ui.layer_panel_width = 360.0;
     let start_width = app.host.editor_state().editor_ui.layer_panel_width;
     // The gutter sits on the floating left card's right edge (#86).

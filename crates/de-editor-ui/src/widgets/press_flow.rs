@@ -531,6 +531,8 @@ pub enum LayerPanelClick {
     /// The row selection changed. Native repaints off the consumed
     /// press; the web host additionally marks dirty (see its wrapper).
     SelectionChanged,
+    /// Host opens the Find layers palette.
+    FindLayers,
 }
 
 /// LayerPanel click dispatch — double-click rename detection, page
@@ -616,6 +618,7 @@ pub fn apply_layer_panel_click(
                 LayerPanelClick::Consumed
             }
         }
+        LayerPanelHit::Search => LayerPanelClick::FindLayers,
         LayerPanelHit::DeletePage(idx) => {
             // TS removePage pushes history after its last-page guard
             // (document-store-pages.ts:51-63) — `with_doc_history` skips

@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "फ़ेड",
         "fill.presetGlow" => "चमक",
         "settings.system.density" => "घनत्व",
-        "settings.system.densityDesc" => "कैनवास पर इनपुट बार और गुण पैनल का आकार।",
+        "settings.system.densityDesc" => "कैनवास पर इनपुट बार, बाएँ पैनल और गुण पैनल का आकार।",
         "settings.system.densityCompact" => "सघन",
         "settings.system.densityComfortable" => "आरामदायक",
         "settings.system.pencilSmoothing" => "पेंसिल स्मूदिंग",

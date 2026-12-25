@@ -503,7 +503,7 @@ pub fn toolbar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32, toolb
     if !workspace_docked(state) {
         return Rect::xywh(
             floating_panels::tool_column_x(state),
-            canvas_top + floating_panels::tool_rail_top(),
+            canvas_top + floating_panels::tool_rail_top(state),
             TOOLBAR_WIDTH,
             toolbar_h,
         );

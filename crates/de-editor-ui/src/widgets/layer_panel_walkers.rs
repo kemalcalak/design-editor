@@ -13,7 +13,7 @@ use crate::widgets::icons::Icon;
 use crate::widgets::layer_panel_metrics::{
     layer_indent, layer_label_offset, LayerPanelMetrics, ROW_INSET_X,
 };
-use crate::widgets::layer_panel_paint::{approx_text_width, ROW_FONT};
+use crate::widgets::layer_panel_paint::approx_text_width;
 use crate::Rect;
 use de_editor_core::NodeId;
 use jian_core::scroll::{self, ScrollState};
@@ -63,7 +63,7 @@ pub(super) fn pages_from_state(state: &EditorState, rename: &RenameView<'_>) -> 
     let active = state.ui.active_page_index;
     // Page hover is a styling-only overlay applied live by the panel, so
     // it is not baked here (see `layer_panel_cache`).
-    let build = |i: usize, name: &str| -> PageItem {
+    let build = |i: usize, name: &str, layers: usize| -> PageItem {
         let renaming = rename.page.map(|(p, _)| p == i).unwrap_or(false);
         PageItem {
             page_index: i,
@@ -73,15 +73,16 @@ pub(super) fn pages_from_state(state: &EditorState, rename: &RenameView<'_>) -> 
             },
             active: i == active,
             renaming,
+            count: layers.to_string(),
         }
     };
     match state.doc.pages.as_ref() {
         Some(pages) if !pages.is_empty() => pages
             .iter()
             .enumerate()
-            .map(|(i, p)| build(i, &p.name))
+            .map(|(i, p)| build(i, &p.name, p.children.len()))
             .collect(),
-        _ => vec![build(0, "Page 1")],
+        _ => vec![build(0, "Page 1", state.doc.children.len())],
     }
 }
 
@@ -237,10 +238,14 @@ pub(super) fn layers_content_width(
         .fold(viewport_w, f32::max)
 }
 
-pub(super) fn pages_content_width(pages: &[PageItem], viewport_w: f32) -> f32 {
+pub(super) fn pages_content_width(
+    pages: &[PageItem],
+    viewport_w: f32,
+    metrics: LayerPanelMetrics,
+) -> f32 {
     pages
         .iter()
-        .map(|page| super::layer_panel::ROW_PAD_X + approx_text_width(&page.label, ROW_FONT) + 48.0)
+        .map(|page| metrics.row_pad_x + approx_text_width(&page.label, metrics.row_font) + 48.0)
         .fold(viewport_w, f32::max)
 }
 
@@ -277,14 +282,14 @@ pub(super) fn kind_label(node: &PenNode) -> &'static str {
     }
 }
 
-/// Map a `PenNode` variant onto a LayerPanel row icon. Reusable
-/// component definitions + Ref instances paint the TS Diamond glyph.
+/// Map a `PenNode` variant onto a LayerPanel row icon. A component is the
+/// Component glyph, an instance of it the Diamond.
 pub(crate) fn icon_for_node(node: &PenNode) -> Icon {
     match node {
         PenNode::Frame(f) | PenNode::Script(ScriptNode { frame: f, .. })
             if f.reusable == Some(true) =>
         {
-            Icon::Diamond
+            Icon::Component
         }
         PenNode::Ref(_) => Icon::Diamond,
         PenNode::Frame(_) => Icon::Hash,
@@ -395,16 +400,16 @@ pub fn layer_regions(input: LayerRegionInput) -> LayerRegions {
         metrics,
     } = input;
 
-    let pages_header_y = rect.origin.y + 8.0;
-    let pages_rows_top = pages_header_y + metrics.section_header_height;
+    let pages_header_y = rect.origin.y + metrics.edge_pad;
+    let pages_rows_top = pages_header_y + metrics.section_header_height + metrics.header_gap;
     let pages_content = pages_len as f32 * metrics.page_row_height;
     let pages_view_max = metrics.page_row_height * metrics.pages_max_rows as f32;
     let pages_view_h = pages_content.min(pages_view_max);
     let pages = resolve_layer_scroll(pages, pages_content, pages_view_h, rect.size.x);
 
     let layers_header_y = pages_rows_top + pages_view_h + metrics.section_gap;
-    let layers_rows_top = layers_header_y + metrics.section_header_height;
-    let layers_view_h = (rect.origin.y + rect.size.y - 8.0 - layers_rows_top).max(0.0);
+    let layers_rows_top = layers_header_y + metrics.section_header_height + metrics.header_gap;
+    let layers_view_h = (rect.origin.y + rect.size.y - metrics.edge_pad - layers_rows_top).max(0.0);
     let layers_content = items_len.max(1) as f32 * metrics.layer_row_height;
     let layers = resolve_layer_scroll(layers, layers_content, layers_view_h, rect.size.x);
 

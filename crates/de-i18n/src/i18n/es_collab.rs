@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fundido",
         "fill.presetGlow" => "Resplandor",
         "settings.system.density" => "Densidad",
-        "settings.system.densityDesc" => "Tamaño de la barra de texto sobre el lienzo y del panel de propiedades.",
+        "settings.system.densityDesc" => "Tamaño de la barra de texto sobre el lienzo, del panel izquierdo y del panel de propiedades.",
         "settings.system.densityCompact" => "Compacta",
         "settings.system.densityComfortable" => "Amplia",
         "settings.system.pencilSmoothing" => "Suavizado del lápiz",

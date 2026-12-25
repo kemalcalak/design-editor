@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Verblassen",
         "fill.presetGlow" => "Leuchten",
         "settings.system.density" => "Dichte",
-        "settings.system.densityDesc" => "Größe der Eingabeleiste auf der Leinwand und des Eigenschaften-Panels.",
+        "settings.system.densityDesc" => "Größe der Eingabeleiste auf der Leinwand, des linken Panels und des Eigenschaften-Panels.",
         "settings.system.densityCompact" => "Kompakt",
         "settings.system.densityComfortable" => "Komfortabel",
         "settings.system.pencilSmoothing" => "Bleistift-Glättung",

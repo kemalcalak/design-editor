@@ -78,8 +78,10 @@ pub enum Icon {
     Minimize,
     /// Hash — Frame node-kind tag in the LayerPanel.
     Hash,
-    /// PanelLeft — sidebar collapse button.
+    /// PanelLeft — opens the left panel.
     PanelLeft,
+    /// PanelLeftClose — shuts it, from its own tab row.
+    PanelLeftClose,
     /// FolderOpen — folder glyph.
     FolderOpen,
     /// GitBranch — the File menu footer's Git-panel toggle.
@@ -325,6 +327,7 @@ impl Icon {
             Icon::Minimize => MINIMIZE_2,
             Icon::Hash => HASH,
             Icon::PanelLeft => PANEL_LEFT,
+            Icon::PanelLeftClose => PANEL_LEFT_CLOSE,
             Icon::FolderOpen => FOLDER_OPEN,
             Icon::GitBranch => GIT_BRANCH,
             Icon::History => HISTORY,
@@ -532,6 +535,7 @@ impl Icon {
             "sun" => Icon::Sun,
             "moon" => Icon::Moon,
             "panel-left" => Icon::PanelLeft,
+            "panel-left-close" => Icon::PanelLeftClose,
             "layers" | "layers-2" => Icon::Layers,
             "braces" | "code" => Icon::Braces,
             "book-open" => Icon::BookOpen,

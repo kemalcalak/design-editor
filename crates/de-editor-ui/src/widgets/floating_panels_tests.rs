@@ -54,7 +54,7 @@ fn the_left_card_floats_inset_and_slides_fully_out_when_shut() {
 }
 
 #[test]
-fn the_toggle_and_rail_sit_beside_the_open_card_and_at_the_edge_when_shut() {
+fn the_rail_stands_beside_the_open_card_and_at_the_edge_when_shut() {
     let shut = state(false);
     let toggle = panel_toggle_rect(&shut);
     assert_eq!(toggle.origin.x, CARD_INSET);
@@ -62,11 +62,21 @@ fn the_toggle_and_rail_sit_beside_the_open_card_and_at_the_edge_when_shut() {
     assert_eq!(rail.origin.x, toggle.origin.x);
     assert!(rail.origin.y >= toggle.origin.y + toggle.size.y);
 
-    let open = state(true);
-    let card = layer_panel_rect(&open, H);
-    let toggle = panel_toggle_rect(&open);
-    assert_eq!(toggle.origin.x, card.origin.x + card.size.x + CARD_GAP);
-    assert_eq!(toolbar_rect(&open, W, H, 200.0).origin.x, toggle.origin.x);
+    // Open, the toggle is the close button that ends the card's tab row, and
+    // the rail stands beside the card, level with it.
+    for density in de_editor_core::chrome_metrics::ChromeDensity::ALL {
+        let mut open = state(true);
+        open.editor_ui.chrome_density = density;
+        let card = layer_panel_rect(&open, H);
+        let toggle = panel_toggle_rect(&open);
+        let row_h = density.metrics().panel_tab_row_height;
+        assert!(toggle.origin.x + toggle.size.x < card.origin.x + card.size.x);
+        assert!(toggle.origin.y > card.origin.y);
+        assert!(toggle.origin.y + toggle.size.y < card.origin.y + row_h);
+        let rail = toolbar_rect(&open, W, H, 200.0);
+        assert_eq!(rail.origin.x, card.origin.x + card.size.x + CARD_GAP);
+        assert_eq!(rail.origin.y, card.origin.y);
+    }
 }
 
 #[test]

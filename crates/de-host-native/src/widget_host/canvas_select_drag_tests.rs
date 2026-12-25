@@ -291,6 +291,7 @@ fn drop_preview_reuses_container_index_across_pointer_frames() {
 fn canvas_selection_scrolls_layer_panel_to_hidden_selected_row() {
     let mut host = WidgetHostNative::new();
     seed(&mut host, &overlapping_rect_stack(40));
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().editor_ui.layer_layers_scroll.offset = 0.0;
     host.mark_paint_dirty_for_test();
 

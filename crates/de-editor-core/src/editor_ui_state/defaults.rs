@@ -15,11 +15,10 @@ use std::collections::HashSet;
 impl Default for EditorUiState {
     fn default() -> Self {
         Self {
-            sidebar_open: true,
+            sidebar_open: false,
             panel_motion: None,
-            layer_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.left_panel_width,
+            layer_panel_width: crate::chrome_metrics::LEFT_PANEL_WIDTH,
             property_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width,
-            chat_tab_width_bumped: false,
             host_owns_chat: false,
             theme_mode: ThemeMode::Dark,
             host_theme_override: None,

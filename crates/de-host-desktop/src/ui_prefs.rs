@@ -25,6 +25,11 @@ struct UiPrefs {
     /// Chrome density id (#402).
     #[serde(default)]
     chrome_density: Option<String>,
+    /// The left panel as the user left it (#402).
+    #[serde(default)]
+    left_panel_open: Option<bool>,
+    #[serde(default)]
+    left_panel_width: Option<u32>,
 }
 
 /// The preferences this file carries, as the editor holds them.
@@ -37,6 +42,9 @@ pub(crate) struct UiPrefValues {
     pub(crate) pixel_grid: bool,
     pub(crate) snap_pixel_grid: bool,
     pub(crate) chrome_density: ChromeDensity,
+    pub(crate) left_panel_open: bool,
+    /// Whole points, so the preferences stay comparable.
+    pub(crate) left_panel_width: u32,
 }
 
 impl UiPrefValues {
@@ -49,6 +57,8 @@ impl UiPrefValues {
             pixel_grid: !ui.canvas_view.pixel_grid_hidden,
             snap_pixel_grid: !state.ui.pixel_grid_snap_off,
             chrome_density: ui.chrome_density,
+            left_panel_open: ui.sidebar_open,
+            left_panel_width: ui.layer_panel_width.round() as u32,
         }
     }
 }
@@ -63,6 +73,8 @@ pub(crate) struct LoadedUiPrefs {
     pub(crate) pixel_grid: Option<bool>,
     pub(crate) snap_pixel_grid: Option<bool>,
     pub(crate) chrome_density: Option<ChromeDensity>,
+    pub(crate) left_panel_open: Option<bool>,
+    pub(crate) left_panel_width: Option<u32>,
 }
 
 impl LoadedUiPrefs {
@@ -84,6 +96,13 @@ impl LoadedUiPrefs {
         if let Some(density) = self.chrome_density {
             ui.chrome_density = density;
         }
+        if let Some(open) = self.left_panel_open {
+            ui.sidebar_open = open;
+        }
+        if let Some(width) = self.left_panel_width {
+            // Clamped like a drag: a hand-edited file cannot lose the panel.
+            ui.set_layer_panel_width(width as f32);
+        }
         if let Some(on) = self.snap_pixel_grid {
             state.ui.pixel_grid_snap_off = !on;
         }
@@ -99,6 +118,8 @@ impl From<UiPrefValues> for UiPrefs {
             pixel_grid: Some(values.pixel_grid),
             snap_pixel_grid: Some(values.snap_pixel_grid),
             chrome_density: Some(values.chrome_density.id().to_string()),
+            left_panel_open: Some(values.left_panel_open),
+            left_panel_width: Some(values.left_panel_width),
         }
     }
 }
@@ -138,6 +159,8 @@ impl From<UiPrefs> for LoadedUiPrefs {
                 .chrome_density
                 .as_deref()
                 .and_then(ChromeDensity::from_id),
+            left_panel_open: value.left_panel_open,
+            left_panel_width: value.left_panel_width,
         }
     }
 }
@@ -167,11 +190,24 @@ mod tests {
             "the pixel grid keeps its default (on)"
         );
         assert_eq!(old.snap_pixel_grid, None);
-        assert_eq!(
-            LoadedUiPrefs::from(old).chrome_density,
-            None,
-            "stays Comfortable"
-        );
+        let old = LoadedUiPrefs::from(old);
+        assert_eq!(old.chrome_density, None, "stays Comfortable");
+        let mut state = EditorState::default();
+        old.apply(&mut state);
+        assert!(!state.editor_ui.sidebar_open, "no saved choice: shut");
+        assert_eq!(state.editor_ui.layer_panel_width, 288.0);
+    }
+
+    #[test]
+    fn a_saved_left_panel_wins_and_its_width_stays_usable() {
+        for (saved, width) in [(360, 360.0), (3, 240.0), (9_000, 440.0)] {
+            let file = format!(r#"{{"left_panel_open":true,"left_panel_width":{saved}}}"#);
+            let read: UiPrefs = serde_json::from_str(&file).unwrap();
+            let mut state = EditorState::default();
+            LoadedUiPrefs::from(read).apply(&mut state);
+            assert!(state.editor_ui.sidebar_open);
+            assert_eq!(state.editor_ui.layer_panel_width, width);
+        }
     }
 
     #[test]
@@ -184,6 +220,8 @@ mod tests {
                 pixel_grid: false,
                 snap_pixel_grid: true,
                 chrome_density: density,
+                left_panel_open: true,
+                left_panel_width: 344,
             };
             let file = serde_json::to_string(&UiPrefs::from(values)).unwrap();
             let read: UiPrefs = serde_json::from_str(&file).unwrap();
@@ -196,6 +234,8 @@ mod tests {
                     pixel_grid: Some(false),
                     snap_pixel_grid: Some(true),
                     chrome_density: Some(density),
+                    left_panel_open: Some(true),
+                    left_panel_width: Some(344),
                 }
             );
         }
@@ -221,6 +261,8 @@ mod tests {
             pixel_grid: Some(!defaults.pixel_grid),
             snap_pixel_grid: Some(!defaults.snap_pixel_grid),
             chrome_density: Some(density),
+            left_panel_open: Some(!defaults.left_panel_open),
+            left_panel_width: Some(defaults.left_panel_width + 40),
         };
         let mut previous = EditorState::default();
         chosen.apply(&mut previous);
@@ -234,6 +276,8 @@ mod tests {
             pixel_grid,
             snap_pixel_grid,
             chrome_density,
+            left_panel_open,
+            left_panel_width,
         } = saved;
         assert_ne!(pencil_cursor, defaults.pencil_cursor);
         assert_ne!(pencil_smoothing, defaults.pencil_smoothing);
@@ -241,6 +285,8 @@ mod tests {
         assert_ne!(pixel_grid, defaults.pixel_grid);
         assert_ne!(snap_pixel_grid, defaults.snap_pixel_grid);
         assert_ne!(chrome_density, defaults.chrome_density);
+        assert_ne!(left_panel_open, defaults.left_panel_open);
+        assert_ne!(left_panel_width, defaults.left_panel_width);
 
         let mut next = EditorState::default();
         de_host_services::doc_io::preserve_app_preferences(&previous, &mut next);

@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Затухание",
         "fill.presetGlow" => "Свечение",
         "settings.system.density" => "Плотность",
-        "settings.system.densityDesc" => "Размер строки запроса на холсте и панели свойств.",
+        "settings.system.densityDesc" => "Размер строки запроса на холсте, левой панели и панели свойств.",
         "settings.system.densityCompact" => "Компактная",
         "settings.system.densityComfortable" => "Просторная",
         "settings.system.pencilSmoothing" => "Сглаживание карандаша",

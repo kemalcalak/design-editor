@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "漸隱",
         "fill.presetGlow" => "光暈",
         "settings.system.density" => "介面密度",
-        "settings.system.densityDesc" => "畫布上的輸入列與屬性面板的大小。",
+        "settings.system.densityDesc" => "畫布上的輸入列、左側面板與屬性面板的大小。",
         "settings.system.densityCompact" => "緊湊",
         "settings.system.densityComfortable" => "寬鬆",
         "settings.system.pencilSmoothing" => "鉛筆平滑",

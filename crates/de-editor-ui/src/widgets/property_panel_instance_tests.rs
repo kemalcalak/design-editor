@@ -390,7 +390,7 @@ fn layer_panel_rows_flag_components_and_instances() {
         .find(|i| i.node_id.as_str() == "card")
         .expect("card row");
     assert!(card.is_reusable && !card.is_instance);
-    assert!(matches!(card.icon, crate::widgets::icons::Icon::Diamond));
+    assert!(matches!(card.icon, crate::widgets::icons::Icon::Component));
     let inst = panel
         .items
         .iter()

@@ -151,7 +151,10 @@ mod tests {
 
     #[test]
     fn a_direct_open_mid_close_reverses_without_a_jump() {
-        let mut ui = EditorUiState::default();
+        let mut ui = EditorUiState {
+            sidebar_open: true,
+            ..Default::default()
+        };
         ui.toggle_panel_animated(0);
         ui.tick_panel_motion(100);
         let mid = ui.panel_reveal();

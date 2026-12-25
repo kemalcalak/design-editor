@@ -118,6 +118,8 @@ struct LayerRowKey {
     active_page_index: usize,
     collapsed_fp: u64,
     rename_fp: u64,
+    /// The content widths are measured at the density's text size.
+    density: de_editor_core::chrome_metrics::ChromeDensity,
 }
 
 impl LayerRowKey {
@@ -127,6 +129,7 @@ impl LayerRowKey {
             active_page_index: state.ui.active_page_index,
             collapsed_fp: collapsed_fingerprint(state),
             rename_fp: rename_fingerprint(state),
+            density: state.editor_ui.chrome_density,
         }
     }
 }

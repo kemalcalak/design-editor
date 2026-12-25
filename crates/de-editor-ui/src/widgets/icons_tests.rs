@@ -86,6 +86,7 @@ fn every_variant_paints_at_least_one_primitive() {
         Icon::Maximize,
         Icon::Hash,
         Icon::PanelLeft,
+        Icon::PanelLeftClose,
         Icon::FolderOpen,
         Icon::GitBranch,
         Icon::History,

@@ -3,8 +3,13 @@
 //!
 //! [`ChromeDensity`] is the user's choice (Settings > System); each surface
 //! moves onto [`ChromeMetrics`] in its own phase of the redesign: so far the
-//! property panel's rows and the composer. A size only one density will ever
-//! have (a 16 px glyph, a popover's own width) stays with its widget.
+//! property panel's rows, the left panel and the composer. A size only one
+//! density will ever have (a 16 px glyph, a popover's own width) stays with
+//! its widget.
+
+/// The left panel's default width. One value for both densities: the tabs,
+/// the page list and the conversation are laid out for it (#402).
+pub const LEFT_PANEL_WIDTH: f32 = 288.0;
 
 /// How tightly the editor chrome is packed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -48,8 +53,6 @@ pub struct ChromeMetrics {
     /// at the Comfortable width in both densities: 232 needs the inspector
     /// rows of the redesign.
     pub inspector_width: f32,
-    /// The left panel's default width; same reservation.
-    pub left_panel_width: f32,
     /// The pinned header band of a panel.
     pub panel_header_height: f32,
     pub panel_title_size: f32,
@@ -86,14 +89,35 @@ pub struct ChromeMetrics {
     pub composer_run_width: f32,
     pub composer_run_height: f32,
 
-    // The surfaces below still read the Comfortable value as a constant in
-    // both densities; each starts following the density when it is redesigned.
-
-    // Left panel (Layers).
+    // The left panel (#402).
+    pub panel_tab_row_height: f32,
+    /// Icon tabs and the close button; the tab on show is as tall.
+    pub panel_tab_size: f32,
+    pub panel_tab_radius: f32,
+    pub panel_tab_gap: f32,
+    /// From the panel's edge to the first tab and to the close button.
+    pub panel_tab_inset: f32,
+    pub panel_tab_text_size: f32,
+    pub panel_tab_icon_size: f32,
     /// Pages / Layers title rows.
     pub layer_section_header_height: f32,
+    pub layer_section_title_size: f32,
     pub page_row_height: f32,
     pub layer_row_height: f32,
+    /// Empty space between two rows' fills.
+    pub layer_row_gap: f32,
+    pub layer_row_radius: f32,
+    pub layer_text_size: f32,
+    /// A page's layer count.
+    pub layer_count_size: f32,
+    pub layer_icon_size: f32,
+    pub layer_chevron_size: f32,
+    pub layer_indent: f32,
+    /// From a row's edge to a top-level row's chevron.
+    pub layer_row_pad: f32,
+
+    // The surfaces below still read the Comfortable value as a constant in
+    // both densities; each starts following the density when it is redesigned.
 
     // Floating canvas chrome.
     pub file_pill_height: f32,
@@ -124,7 +148,6 @@ impl ChromeMetrics {
     /// The approved #402 design.
     pub const COMPACT: Self = Self {
         inspector_width: 232.0,
-        left_panel_width: 288.0,
         panel_header_height: 38.0,
         panel_title_size: 12.5,
         panel_caption_size: 11.0,
@@ -135,9 +158,25 @@ impl ChromeMetrics {
         input_radius: 7.0,
         input_prefix_size: 11.0,
         button_row_height: 26.0,
+        panel_tab_row_height: 38.0,
+        panel_tab_size: 28.0,
+        panel_tab_radius: 7.0,
+        panel_tab_gap: 2.0,
+        panel_tab_inset: 5.0,
+        panel_tab_text_size: 12.0,
+        panel_tab_icon_size: 14.0,
         layer_section_header_height: 20.0,
-        page_row_height: 26.0,
-        layer_row_height: 26.0,
+        layer_section_title_size: 11.5,
+        page_row_height: 27.0,
+        layer_row_height: 27.0,
+        layer_row_gap: 1.0,
+        layer_row_radius: 6.0,
+        layer_text_size: 12.0,
+        layer_count_size: 11.0,
+        layer_icon_size: 13.0,
+        layer_chevron_size: 11.0,
+        layer_indent: 14.0,
+        layer_row_pad: 8.0,
         file_pill_height: 36.0,
         action_pill_height: 36.0,
         tool_rail_width: 36.0,
@@ -167,7 +206,6 @@ impl ChromeMetrics {
     /// The sizes before the redesign; changing one changes the default UI.
     pub const COMFORTABLE: Self = Self {
         inspector_width: 272.0,
-        left_panel_width: 240.0,
         panel_header_height: 46.0,
         panel_title_size: 14.0,
         panel_caption_size: 12.0,
@@ -178,9 +216,25 @@ impl ChromeMetrics {
         input_radius: 8.0,
         input_prefix_size: 12.0,
         button_row_height: 30.0,
+        panel_tab_row_height: 44.0,
+        panel_tab_size: 30.0,
+        panel_tab_radius: 8.0,
+        panel_tab_gap: 2.0,
+        panel_tab_inset: 8.0,
+        panel_tab_text_size: 14.0,
+        panel_tab_icon_size: 16.0,
         layer_section_header_height: 28.0,
+        layer_section_title_size: 12.0,
         page_row_height: 32.0,
         layer_row_height: 28.0,
+        layer_row_gap: 4.0,
+        layer_row_radius: 8.0,
+        layer_text_size: 13.0,
+        layer_count_size: 12.0,
+        layer_icon_size: 14.0,
+        layer_chevron_size: 14.0,
+        layer_indent: 12.0,
+        layer_row_pad: 12.0,
         file_pill_height: 34.0,
         action_pill_height: 38.0,
         tool_rail_width: 42.0,
@@ -224,10 +278,7 @@ mod tests {
     fn the_default_keeps_the_sizes_from_before_the_redesign() {
         assert_eq!(ChromeDensity::default(), ChromeDensity::Comfortable);
         let m = ChromeDensity::default().metrics();
-        assert_eq!(
-            (m.inspector_width, m.left_panel_width, m.panel_pad_x),
-            (272.0, 240.0, 16.0)
-        );
+        assert_eq!((m.inspector_width, m.panel_pad_x), (272.0, 16.0));
         assert_eq!(
             (
                 m.panel_header_height,

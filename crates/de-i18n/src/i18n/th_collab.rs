@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "จางหาย",
         "fill.presetGlow" => "เรืองแสง",
         "settings.system.density" => "ความหนาแน่น",
-        "settings.system.densityDesc" => "ขนาดของแถบพิมพ์บนแคนวาสและแผงคุณสมบัติ",
+        "settings.system.densityDesc" => "ขนาดของแถบพิมพ์บนแคนวาส แผงด้านซ้าย และแผงคุณสมบัติ",
         "settings.system.densityCompact" => "กระชับ",
         "settings.system.densityComfortable" => "โปร่งสบาย",
         "settings.system.pencilSmoothing" => "ความเรียบของดินสอ",

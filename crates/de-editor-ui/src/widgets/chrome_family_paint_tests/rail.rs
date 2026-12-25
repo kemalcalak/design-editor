@@ -65,7 +65,7 @@ fn edges(rect: Rect) -> [Point2D; 2] {
 fn the_active_tab_is_hit_where_it_is_painted_from_the_first_frame() {
     for locale in Locale::ALL {
         for active in TABS {
-            for width in [240.0, 440.0] {
+            for width in [260.0, 440.0] {
                 let mut state = five_tab_state(locale);
                 state.editor_ui.slides_panel.tab = active;
                 let rail = Rect::xywh(0.0, 48.0, width, 600.0);
@@ -88,19 +88,12 @@ fn the_active_tab_is_hit_where_it_is_painted_from_the_first_frame() {
                 }
                 let label = &backend.runs[0];
                 assert_inside(label, pill, 0.0, &what);
-                // Each tab takes what its predecessors left, so behind a
-                // long active label at 240 px the last tabs can shrink to
-                // nothing. That is older than #476 and kept: such a tab is
-                // neither painted nor hit, and none passes the rail's edge.
+                // The label is what gives way, so no tab is ever pushed out.
                 for tab in TABS {
                     let rect = tabs.rect_of(tab);
+                    assert!(rect.size.x > 0.0, "{what} {tab:?}");
                     assert!(rect.origin.x + rect.size.x <= width, "{what} {tab:?}");
-                    if rect.size.x > 0.0 {
-                        assert_eq!(tabs.hit(edges(rect)[0]), Some(tab.target()), "{what}");
-                    } else {
-                        assert_eq!(width, 240.0, "{what}: {tab:?} has no room");
-                        assert_ne!(tabs.hit(rect.origin), Some(tab.target()), "{what}");
-                    }
+                    assert_eq!(tabs.hit(edges(rect)[0]), Some(tab.target()), "{what}");
                 }
                 if width == 440.0 {
                     assert_eq!(label.text, desc.label(tabs.active), "{what}");

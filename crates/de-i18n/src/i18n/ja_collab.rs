@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "フェード",
         "fill.presetGlow" => "グロー",
         "settings.system.density" => "表示密度",
-        "settings.system.densityDesc" => "キャンバス上の入力バーとプロパティパネルの大きさ。",
+        "settings.system.densityDesc" => "キャンバス上の入力バー、左パネル、プロパティパネルの大きさ。",
         "settings.system.densityCompact" => "コンパクト",
         "settings.system.densityComfortable" => "ゆったり",
         "settings.system.pencilSmoothing" => "鉛筆のスムージング",

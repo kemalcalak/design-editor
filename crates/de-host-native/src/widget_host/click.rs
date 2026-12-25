@@ -199,6 +199,10 @@ impl WidgetHostNative {
                 // Native repaints off the consumed press alone (the web
                 // host additionally marks dirty here — see its wrapper).
                 LayerPanelClick::SelectionChanged => true,
+                LayerPanelClick::FindLayers => {
+                    use de_editor_core::command_palette::PaletteMode;
+                    self.apply_toggle_command_palette(PaletteMode::FindLayers)
+                }
             };
         }
         // Click hit no chrome — repaint if focus changed.
@@ -265,3 +269,7 @@ impl WidgetHostNative {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "left_panel_tests.rs"]
+mod left_panel_tests;

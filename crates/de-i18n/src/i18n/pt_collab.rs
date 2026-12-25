@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Esmaecer",
         "fill.presetGlow" => "Brilho",
         "settings.system.density" => "Densidade",
-        "settings.system.densityDesc" => "Tamanho da barra de texto sobre a tela e do painel de propriedades.",
+        "settings.system.densityDesc" => "Tamanho da barra de texto sobre a tela, do painel esquerdo e do painel de propriedades.",
         "settings.system.densityCompact" => "Compacta",
         "settings.system.densityComfortable" => "Confortável",
         "settings.system.pencilSmoothing" => "Suavização do lápis",

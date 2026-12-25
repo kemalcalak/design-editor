@@ -509,8 +509,8 @@ mod tests {
     #[test]
     fn new_state_carries_editor_ui_chat_and_components() {
         let s = EditorState::new();
-        // Editor-UI defaults: sidebar open, dark theme, no menus open.
-        assert!(s.editor_ui.sidebar_open);
+        // Editor-UI defaults: left panel shut, dark theme, no menus open.
+        assert!(!s.editor_ui.sidebar_open);
         assert!(!s.editor_ui.file_menu_open);
         assert!(!s.editor_ui.agent_settings_open);
         // Chat starts empty + idle.

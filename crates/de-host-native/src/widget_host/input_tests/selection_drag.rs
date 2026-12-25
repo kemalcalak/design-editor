@@ -153,6 +153,7 @@ fn layer_drag_to_reorder_commits_on_release_with_threshold_move() {
             ["n70", "n71", "n72"],
         ),
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().clear_selection();
     let row_h = 28.0; // LAYER_ROW_HEIGHT
     let page_row_h = 32.0; // PAGE_ROW_HEIGHT
@@ -200,6 +201,7 @@ fn layer_drag_below_activation_threshold_is_a_click_not_a_reorder() {
             ["n80", "n81", "n82"],
         ),
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().clear_selection();
     let row_x = host.editor_state().editor_ui.layer_panel_width / 2.0;
     let viewport_w = 1440.0;
@@ -300,6 +302,7 @@ fn layer_context_group_preserves_multi_selection_and_groups() {
             ["n30", "n31", "n32"],
         ),
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().selection.set = vec![NodeId::new("n30"), NodeId::new("n31")];
     host.editor_state_mut().selection.anchor = NodeId::new("n30");
 

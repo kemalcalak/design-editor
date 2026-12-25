@@ -225,6 +225,8 @@ pub fn preserve_app_preferences(previous: &EditorState, next: &mut EditorState) 
     // The rest of the desktop's `ui.json`. The desktop saves what it sees
     // each frame, so a value lost here also overwrites the saved one.
     next.editor_ui.chrome_density = previous.editor_ui.chrome_density;
+    next.editor_ui.sidebar_open = previous.editor_ui.sidebar_open;
+    next.editor_ui.layer_panel_width = previous.editor_ui.layer_panel_width;
     next.editor_ui.pencil_cursor_style = previous.editor_ui.pencil_cursor_style;
     next.editor_ui.pencil_smoothing = previous.editor_ui.pencil_smoothing;
     next.editor_ui

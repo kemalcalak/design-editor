@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Solma",
         "fill.presetGlow" => "Parıltı",
         "settings.system.density" => "Yoğunluk",
-        "settings.system.densityDesc" => "Tuval üstündeki yazma çubuğunun ve özellikler panelinin boyutu.",
+        "settings.system.densityDesc" => "Tuval üstündeki yazma çubuğunun, sol panelin ve özellikler panelinin boyutu.",
         "settings.system.densityCompact" => "Sıkışık",
         "settings.system.densityComfortable" => "Rahat",
         "settings.system.pencilSmoothing" => "Kurşun kalem yumuşatma",

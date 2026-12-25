@@ -130,6 +130,7 @@ fn selection_changing_right_press_closes_image_search() {
     // else the chat is composer-only, so put the rail on its home.
     host.editor_state_mut().editor_ui.enter_chat_tab();
     *host.editor_state_mut() = EditorState::from_document(doc);
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut()
         .set_single_selection(NodeId::new("n2"));
     host.editor_state_mut().editor_ui.image_panel.search_open = true;

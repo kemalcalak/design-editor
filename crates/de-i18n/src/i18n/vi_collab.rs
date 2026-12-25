@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Mờ dần",
         "fill.presetGlow" => "Phát sáng",
         "settings.system.density" => "Mật độ",
-        "settings.system.densityDesc" => "Kích thước thanh nhập trên canvas và bảng thuộc tính.",
+        "settings.system.densityDesc" => "Kích thước thanh nhập trên canvas, bảng bên trái và bảng thuộc tính.",
         "settings.system.densityCompact" => "Gọn",
         "settings.system.densityComfortable" => "Thoáng",
         "settings.system.pencilSmoothing" => "Làm mượt bút chì",

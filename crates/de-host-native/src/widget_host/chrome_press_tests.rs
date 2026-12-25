@@ -107,7 +107,7 @@ fn the_menu_footer_flips_the_theme_and_closes() {
 #[test]
 fn the_menu_footer_hides_the_left_panel() {
     let mut host = hosted();
-    assert!(host.editor_state.editor_ui.sidebar_open);
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     press_menu_choice(&mut host, FileMenuChoice::Tool(FileMenuTool::ToggleSidebar));
     assert!(!host.editor_state.editor_ui.sidebar_open);
 }

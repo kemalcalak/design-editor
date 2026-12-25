@@ -296,7 +296,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "페이드",
         "fill.presetGlow" => "글로우",
         "settings.system.density" => "밀도",
-        "settings.system.densityDesc" => "캔버스 위 입력 막대와 속성 패널의 크기입니다.",
+        "settings.system.densityDesc" => "캔버스 위 입력 막대, 왼쪽 패널, 속성 패널의 크기입니다.",
         "settings.system.densityCompact" => "좁게",
         "settings.system.densityComfortable" => "넓게",
         "settings.system.pencilSmoothing" => "연필 스무딩",

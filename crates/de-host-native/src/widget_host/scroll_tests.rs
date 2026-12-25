@@ -38,6 +38,7 @@ fn layer_panel_trackpad_pan_scrolls_horizontally() {
     run_deep_layer_fixture(|| {
         let mut host = WidgetHostNative::new();
         seed(&mut host, &nested_frame_doc(50));
+        host.editor_state_mut().editor_ui.sidebar_open = true;
         let viewport_w = 1200.0;
         let viewport_h = 800.0;
         let panel = de_editor_ui::widgets::LayerPanel::from_editor(host.editor_state());

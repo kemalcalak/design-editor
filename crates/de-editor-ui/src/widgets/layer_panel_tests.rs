@@ -6,9 +6,14 @@
 //! shell-core `Document`.
 
 use super::layer_panel::*;
+use super::layer_panel_metrics::{
+    delete_page_target, glyph_rect_in, header_button_target, layer_action_targets,
+    LayerPanelMetrics,
+};
 use super::layer_panel_walkers::{row_index_at, visible_row_range};
 use super::Widget;
 use crate::{Point2D, Rect};
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::EditorState;
 use de_editor_core::NodeId;
 
@@ -261,105 +266,139 @@ fn hit_test_resolves_first_layer_row() {
     }
 }
 
-fn first_layer_trailing_points(panel: &LayerPanel, rect: Rect) -> (Point2D, Point2D) {
-    let y = 8.0
-        + SECTION_HEADER_HEIGHT
-        + panel.pages.len() as f32 * PAGE_ROW_HEIGHT
-        + SECTION_GAP
-        + SECTION_HEADER_HEIGHT;
-    let row = Rect {
-        origin: Point2D::new(rect.origin.x + 6.0, y + 2.0),
-        size: Point2D::new(rect.size.x - 12.0, LAYER_ROW_HEIGHT - 4.0),
-    };
-    let trailing_right = row.origin.x + row.size.x - 8.0;
-    let lock_x = trailing_right - 14.0;
-    let eye_x = lock_x - 22.0;
-    let icon_y = row.origin.y + 6.0;
+/// The eye and the lock slot of the first layer row.
+fn first_layer_actions(panel: &LayerPanel, rect: Rect) -> (Rect, Rect) {
+    let row = panel.layer_row_rect(rect, &panel.regions(rect), 0);
+    layer_action_targets(row, panel.metrics)
+}
+
+fn centre(rect: Rect) -> Point2D {
+    rect.origin + rect.size * 0.5
+}
+
+fn whole(panel: &LayerPanel) -> Rect {
+    Rect::xywh(0.0, 0.0, LAYER_PANEL_WIDTH, panel.intrinsic_height())
+}
+
+/// The first layer row's action hits: `(eye, lock)`.
+fn action_hits(state: &EditorState) -> (Option<LayerPanelHit>, Option<LayerPanelHit>) {
+    let panel = LayerPanel::from_editor(state);
+    let rect = whole(&panel);
+    let (eye, lock) = first_layer_actions(&panel, rect);
     (
-        Point2D::new(eye_x + 6.0, icon_y + 6.0),
-        Point2D::new(lock_x + 6.0, icon_y + 6.0),
+        panel.hit_test(rect, centre(eye)),
+        panel.hit_test(rect, centre(lock)),
     )
 }
 
-fn first_layer_eye_top_left(panel: &LayerPanel, rect: Rect) -> Point2D {
-    let (eye_center, _) = first_layer_trailing_points(panel, rect);
-    Point2D::new(eye_center.x - 6.0, eye_center.y - 5.0)
-}
-
-fn first_layer_lock_top_left(panel: &LayerPanel, rect: Rect) -> Point2D {
-    let (_, lock_center) = first_layer_trailing_points(panel, rect);
-    Point2D::new(lock_center.x - 6.0, lock_center.y - 5.0)
-}
-
 #[test]
-fn selected_visible_unlocked_layer_does_not_expose_trailing_actions_without_hover() {
-    let mut state = EditorState::starter();
-    state.set_single_selection(NodeId::new("n10"));
-    let panel = LayerPanel::from_editor(&state);
-    assert!(panel.is_row_selected(&panel.items[0].node_id));
-    assert!(!panel.is_row_hovered(&panel.items[0].node_id));
-    assert!(!panel.items[0].hidden);
-    assert!(!panel.items[0].locked);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
-    };
-    let (eye, lock) = first_layer_trailing_points(&panel, rect);
-
-    assert!(matches!(
-        panel.hit_test(rect, eye),
-        Some(LayerPanelHit::Layer(_))
-    ));
-    assert!(matches!(
-        panel.hit_test(rect, lock),
-        Some(LayerPanelHit::Layer(_))
-    ));
+fn hovered_and_selected_rows_offer_the_eye_and_the_lock_in_both_densities() {
+    let id = NodeId::new("n10");
+    let row = Some(LayerPanelHit::Layer(id.clone()));
+    let eye = Some(LayerPanelHit::ToggleHidden(id.clone()));
+    let lock = Some(LayerPanelHit::ToggleLocked(id.clone()));
+    for density in ChromeDensity::ALL {
+        let mut state = EditorState::starter();
+        state.editor_ui.chrome_density = density;
+        state.clear_selection();
+        assert_eq!(action_hits(&state), (row.clone(), row.clone()));
+        state.editor_ui.hovered_layer_id = Some(id.clone());
+        assert_eq!(action_hits(&state), (eye.clone(), lock.clone()));
+        state.editor_ui.hovered_layer_id = None;
+        state.set_single_selection(id.clone());
+        assert_eq!(action_hits(&state), (eye.clone(), lock.clone()));
+    }
 }
 
+/// A hidden or a locked layer says so at rest; the other action joins it in
+/// its own slot on hover.
 #[test]
-fn hovered_layer_exposes_trailing_actions() {
-    let mut state = EditorState::starter();
-    state.editor_ui.hovered_layer_id = Some(NodeId::new("n10"));
-    let panel = LayerPanel::from_editor(&state);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
-    };
-    let (eye, lock) = first_layer_trailing_points(&panel, rect);
-
+fn a_hidden_or_locked_layer_keeps_its_icon_at_rest() {
+    let id = NodeId::new("n10");
+    let row = Some(LayerPanelHit::Layer(id.clone()));
+    let mut hidden = EditorState::starter();
+    hidden.clear_selection();
+    hidden.toggle_node_hidden(&id);
     assert_eq!(
-        panel.hit_test(rect, eye),
-        Some(LayerPanelHit::ToggleHidden(NodeId::new("n10")))
+        action_hits(&hidden),
+        (Some(LayerPanelHit::ToggleHidden(id.clone())), row.clone())
     );
+    let mut locked = EditorState::starter();
+    locked.clear_selection();
+    locked.toggle_node_locked(&id);
     assert_eq!(
-        panel.hit_test(rect, lock),
-        Some(LayerPanelHit::ToggleLocked(NodeId::new("n10")))
+        action_hits(&locked),
+        (row, Some(LayerPanelHit::ToggleLocked(id)))
     );
 }
 
+/// Same boxes from the same numbers: every page row, layer row and header
+/// button answers where the row model puts it, in both densities.
 #[test]
-fn hidden_locked_layer_does_not_expose_trailing_actions_without_hover() {
-    let mut state = EditorState::starter();
-    state.toggle_node_hidden(&NodeId::new("n10"));
-    state.toggle_node_locked(&NodeId::new("n10"));
-    let panel = LayerPanel::from_editor(&state);
-    assert!(!panel.is_row_hovered(&panel.items[0].node_id));
-    assert!(panel.items[0].hidden);
-    assert!(panel.items[0].locked);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
-    };
-    let (eye, lock) = first_layer_trailing_points(&panel, rect);
+fn rows_and_header_buttons_hit_where_they_are_laid_out() {
+    for density in ChromeDensity::ALL {
+        let mut state = four_rects();
+        state.editor_ui.chrome_density = density;
+        let panel = LayerPanel::from_editor(&state);
+        let m = panel.metrics;
+        let rect = whole(&panel);
+        let r = panel.regions(rect);
+        let hit = |p| panel.hit_test(rect, p);
+        assert_eq!(
+            hit(centre(header_button_target(rect, r.pages_header_y, m))),
+            Some(LayerPanelHit::AddPage)
+        );
+        assert_eq!(
+            hit(centre(header_button_target(rect, r.layers_header_y, m))),
+            Some(LayerPanelHit::Search)
+        );
+        let page = m.row_rect(rect, r.pages_rows_top, m.page_row_height);
+        assert_eq!(hit(centre(page)), Some(LayerPanelHit::Page(0)));
+        for (index, item) in panel.items.iter().enumerate() {
+            let row = panel.layer_row_rect(rect, &r, index);
+            assert_eq!(
+                hit(centre(row)),
+                Some(LayerPanelHit::Layer(item.node_id.clone()))
+            );
+            assert_eq!(row.size.y, m.layer_row_height - m.row_gap);
+        }
+    }
+}
 
-    assert!(matches!(
-        panel.hit_test(rect, eye),
-        Some(LayerPanelHit::Layer(_))
-    ));
-    assert!(matches!(
-        panel.hit_test(rect, lock),
-        Some(LayerPanelHit::Layer(_))
-    ));
+#[test]
+fn compact_rows_follow_the_approved_sizes() {
+    let m = LayerPanelMetrics::of(ChromeDensity::Compact);
+    // A 26 px fill on a 27 px pitch, an indent of 14 per level.
+    assert_eq!((m.layer_row_height, m.row_gap), (27.0, 1.0));
+    assert_eq!((m.page_row_height, m.indent_step), (27.0, 14.0));
+    let c = LayerPanelMetrics::of(ChromeDensity::Comfortable);
+    assert_eq!((c.layer_row_height, c.page_row_height), (28.0, 32.0));
+    assert_eq!((c.row_font, c.indent_step), (13.0, 12.0));
+}
+
+#[test]
+fn a_page_shows_how_many_layers_it_holds_and_the_only_page_cannot_go() {
+    let mut state = four_rects();
+    state.editor_ui.hovered_page_index = Some(0);
+    let panel = LayerPanel::from_editor(&state);
+    assert_eq!(panel.pages[0].count, "4");
+    let rect = whole(&panel);
+    let m = panel.metrics;
+    let first_row = |panel: &LayerPanel| {
+        let top = panel.regions(rect).pages_rows_top;
+        delete_page_target(m.row_rect(rect, top, m.page_row_height), m)
+    };
+    assert_eq!(
+        panel.hit_test(rect, centre(first_row(&panel))),
+        Some(LayerPanelHit::Page(0))
+    );
+    assert!(state.add_page().is_some());
+    state.editor_ui.hovered_page_index = Some(0);
+    let panel = LayerPanel::from_editor(&state);
+    assert_eq!(
+        panel.hit_test(rect, centre(first_row(&panel))),
+        Some(LayerPanelHit::DeletePage(0))
+    );
 }
 
 #[derive(Default)]
@@ -396,29 +435,14 @@ impl crate::RenderBackend for LayerPaintBackend {
     }
 }
 
-fn approx_point(a: Point2D, b: Point2D) -> bool {
-    (a.x - b.x).abs() < 1e-4 && (a.y - b.y).abs() < 1e-4
-}
-
-fn is_yellow_400(color: crate::Color) -> bool {
-    (color.r - 250.0 / 255.0).abs() < 1e-4
-        && (color.g - 204.0 / 255.0).abs() < 1e-4
-        && (color.b - 21.0 / 255.0).abs() < 1e-4
-        && (color.a - 1.0).abs() < 1e-4
-}
-
 #[test]
-fn hidden_locked_layer_does_not_paint_trailing_actions_without_hover() {
+fn a_hidden_layer_paints_its_closed_eye_in_its_slot() {
     let mut state = EditorState::starter();
+    state.clear_selection();
     state.toggle_node_hidden(&NodeId::new("n10"));
-    state.toggle_node_locked(&NodeId::new("n10"));
     let panel = LayerPanel::from_editor(&state);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
-    };
-    let eye_top_left = first_layer_eye_top_left(&panel, rect);
-    let lock_top_left = first_layer_lock_top_left(&panel, rect);
+    let rect = whole(&panel);
+    let (eye, lock) = first_layer_actions(&panel, rect);
     let mut backend = LayerPaintBackend::default();
     let mut cx = super::PaintCx {
         backend: &mut backend,
@@ -426,61 +450,15 @@ fn hidden_locked_layer_does_not_paint_trailing_actions_without_hover() {
 
     panel.paint(&mut cx, rect);
 
-    assert!(!backend
-        .strokes
-        .iter()
-        .any(|(top_left, size, _)| approx_point(*top_left, eye_top_left)
-            && (*size - 12.0).abs() < 1e-4));
-    assert!(!backend
-        .strokes
-        .iter()
-        .any(|(top_left, size, _)| approx_point(*top_left, lock_top_left)
-            && (*size - 12.0).abs() < 1e-4));
-}
-
-#[test]
-fn hovered_hidden_layer_eye_icon_uses_ts_yellow_state_color() {
-    let mut state = EditorState::starter();
-    state.toggle_node_hidden(&NodeId::new("n10"));
-    state.editor_ui.hovered_layer_id = Some(NodeId::new("n10"));
-    let panel = LayerPanel::from_editor(&state);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
+    let painted = |slot: Rect, size: f32| {
+        let at = glyph_rect_in(slot, size).origin;
+        backend
+            .strokes
+            .iter()
+            .any(|(top_left, s, _)| *top_left == at && *s == size)
     };
-    let eye_top_left = first_layer_eye_top_left(&panel, rect);
-    let mut backend = LayerPaintBackend::default();
-    let mut cx = super::PaintCx {
-        backend: &mut backend,
-    };
-
-    panel.paint(&mut cx, rect);
-
-    assert!(backend.strokes.iter().any(|(top_left, size, color)| {
-        approx_point(*top_left, eye_top_left)
-            && (*size - 12.0).abs() < 1e-4
-            && is_yellow_400(*color)
-    }));
-}
-
-#[test]
-fn hit_test_resolves_add_page_plus_icon() {
-    let state = EditorState::sample();
-    let panel = LayerPanel::from_editor(&state);
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(LAYER_PANEL_WIDTH, panel.intrinsic_height()),
-    };
-    let plus_x = rect.size.x - ROW_PAD_X - 12.0;
-    let plus_y = 8.0 + (SECTION_HEADER_HEIGHT - 14.0) / 2.0;
-    assert_eq!(
-        panel.hit_test(rect, Point2D::new(plus_x + 7.0, plus_y + 7.0)),
-        Some(LayerPanelHit::AddPage)
-    );
-    assert_eq!(
-        panel.hit_test(rect, Point2D::new(plus_x - 3.0, plus_y + 7.0)),
-        Some(LayerPanelHit::AddPage)
-    );
+    assert!(painted(eye, panel.metrics.eye_size));
+    assert!(!painted(lock, panel.metrics.lock_size));
 }
 
 #[test]

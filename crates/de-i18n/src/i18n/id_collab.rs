@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Pudar",
         "fill.presetGlow" => "Pendar",
         "settings.system.density" => "Kepadatan",
-        "settings.system.densityDesc" => "Ukuran bilah prompt di atas kanvas dan panel properti.",
+        "settings.system.densityDesc" => "Ukuran bilah prompt di atas kanvas, panel kiri, dan panel properti.",
         "settings.system.densityCompact" => "Ringkas",
         "settings.system.densityComfortable" => "Lapang",
         "settings.system.pencilSmoothing" => "Penghalusan pensil",

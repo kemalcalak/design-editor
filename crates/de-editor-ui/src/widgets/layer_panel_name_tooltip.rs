@@ -11,7 +11,7 @@ use crate::widgets::host_canvas_geometry::{rail_body_rect, rail_tab_on_show};
 use crate::widgets::layer_panel::LayerPanel;
 use crate::widgets::layer_panel_metrics::{layer_indent, layer_label_x};
 use crate::widgets::layer_panel_paint::{
-    layer_label_available_width_with_metrics, truncate_to_fit_measured,
+    layer_label_room, truncate_to_fit_measured, ROW_WEIGHT, ROW_WEIGHT_SELECTED,
 };
 use crate::widgets::layer_panel_walkers::visible_row_range;
 use crate::widgets::tooltip::{self, TooltipPlacement};
@@ -50,12 +50,17 @@ impl LayerPanel {
         let indent = layer_indent(item.depth, row.size.x, self.metrics);
         let label_x = layer_label_x(row, indent, self.metrics);
         let horizontal_offset = r.layers.horizontal_offset;
-        let available_w =
-            layer_label_available_width_with_metrics(row, label_x, horizontal_offset, true, false);
+        let actions = self.row_actions(item);
+        let available_w = layer_label_room(row, label_x, horizontal_offset, actions, self.metrics);
+        let weight = if self.is_row_selected(&item.node_id) {
+            ROW_WEIGHT_SELECTED
+        } else {
+            ROW_WEIGHT
+        };
         // The same memoized fit the row paints with, so the tooltip shows
         // exactly when the hovered row's name ends in an ellipsis.
-        let display =
-            truncate_to_fit_measured(backend, &item.label, self.metrics.row_font, available_w);
+        let font = self.metrics.row_font;
+        let display = truncate_to_fit_measured(backend, &item.label, font, weight, available_w);
         if display == item.label {
             return None;
         }

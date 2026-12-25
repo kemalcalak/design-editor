@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fondu",
         "fill.presetGlow" => "Lueur",
         "settings.system.density" => "Densité",
-        "settings.system.densityDesc" => "Taille de la barre de saisie sur le canevas et du panneau des propriétés.",
+        "settings.system.densityDesc" => "Taille de la barre de saisie sur le canevas, du panneau de gauche et du panneau des propriétés.",
         "settings.system.densityCompact" => "Compacte",
         "settings.system.densityComfortable" => "Confortable",
         "settings.system.pencilSmoothing" => "Lissage du crayon",

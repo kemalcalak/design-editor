@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fade",
         "fill.presetGlow" => "Glow",
         "settings.system.density" => "Density",
-        "settings.system.densityDesc" => "Size of the prompt bar over the canvas and of the properties panel.",
+        "settings.system.densityDesc" => "Size of the prompt bar over the canvas, the left panel and the properties panel.",
         "settings.system.densityCompact" => "Compact",
         "settings.system.densityComfortable" => "Comfortable",
         "settings.system.pencilSmoothing" => "Pencil smoothing",

@@ -5,22 +5,33 @@
 
 use super::layer_panel::*;
 use super::layer_panel_metrics::{
-    add_page_target, collapse_target, delete_page_target, layer_action_targets, layer_indent,
-    ROW_INSET_X,
+    collapse_target, delete_page_target, header_button_target, layer_action_targets, layer_indent,
 };
 use super::layer_panel_walkers::{row_index_at, LayerRegions};
 use crate::{Point2D, Rect};
 
 impl LayerPanel {
-    /// Screen rect of layer row `index` as paint fills it: inset 6 px either
-    /// side of the panel and 2 px top and bottom inside its row slot.
+    /// Screen rect of layer row `index` as paint fills it.
     pub(super) fn layer_row_rect(&self, rect: Rect, r: &LayerRegions, index: usize) -> Rect {
         let h = self.metrics.layer_row_height;
         let y = r.layers_rows_top - r.layers.offset + index as f32 * h;
-        Rect {
-            origin: Point2D::new(rect.origin.x + ROW_INSET_X, y + 2.0),
-            size: Point2D::new(rect.size.x - 2.0 * ROW_INSET_X, h - 4.0),
+        self.metrics.row_rect(rect, y, h)
+    }
+
+    /// The hovered page offers its delete button in place of its count,
+    /// unless it is the only page: that one cannot be deleted.
+    pub(super) fn page_delete_shown(&self, page: &PageItem) -> bool {
+        self.is_page_hovered(page.page_index) && self.pages.len() > 1 && !page.renaming
+    }
+
+    /// `(eye, lock)` of a row: shown while it is hovered or selected, and
+    /// at rest where the layer is hidden or locked, so the tree says so.
+    pub(super) fn row_actions(&self, item: &LayerItem) -> (bool, bool) {
+        if item.renaming {
+            return (false, false);
         }
+        let active = self.is_row_hovered(&item.node_id) || self.is_row_selected(&item.node_id);
+        (active || item.hidden, active || item.locked)
     }
 
     /// Drop target for a drag-in-progress. Over a row: top-25 %
@@ -103,10 +114,12 @@ impl LayerPanel {
         if !(rect).contains(point) {
             return None;
         }
-        // Pages section header — `+` add-page affordance at top-right.
         let r = self.regions(rect);
-        if add_page_target(rect, r.pages_header_y, self.metrics).contains(point) {
+        if header_button_target(rect, r.pages_header_y, self.metrics).contains(point) {
             return Some(LayerPanelHit::AddPage);
+        }
+        if header_button_target(rect, r.layers_header_y, self.metrics).contains(point) {
+            return Some(LayerPanelHit::Search);
         }
         // Bounded Pages / Layers viewports — a row only counts as a
         // hit when the cursor is inside its (clipped) viewport, so a
@@ -124,10 +137,9 @@ impl LayerPanel {
                 origin: Point2D::new(rect.origin.x, y),
                 size: Point2D::new(rect.size.x, self.metrics.page_row_height),
             };
-            let actions_visible = self.is_page_hovered(page.page_index);
-            if row.contains(point)
-                && actions_visible
-                && delete_page_target(rect, y, self.metrics).contains(point)
+            let fill = self.metrics.row_rect(rect, y, self.metrics.page_row_height);
+            if self.page_delete_shown(page)
+                && delete_page_target(fill, self.metrics).contains(point)
             {
                 return Some(LayerPanelHit::DeletePage(page.page_index));
             }
@@ -151,15 +163,13 @@ impl LayerPanel {
             if !(row).contains(point) {
                 return None;
             }
-            // The painted row rect: the same 14 px icon boxes with 4 px slop
-            // so small mouse offsets still register.
             let inner = self.layer_row_rect(rect, &r, index);
             let (eye_target, lock_target) = layer_action_targets(inner, self.metrics);
-            let actions_visible = self.is_row_hovered(&item.node_id) && !item.renaming;
-            if actions_visible && lock_target.contains(point) {
+            let (eye_shown, lock_shown) = self.row_actions(item);
+            if lock_shown && lock_target.contains(point) {
                 return Some(LayerPanelHit::ToggleLocked(item.node_id.clone()));
             }
-            if actions_visible && eye_target.contains(point) {
+            if eye_shown && eye_target.contains(point) {
                 return Some(LayerPanelHit::ToggleHidden(item.node_id.clone()));
             }
             if item.has_children {

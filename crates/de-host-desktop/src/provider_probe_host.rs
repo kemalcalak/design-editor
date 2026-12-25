@@ -200,6 +200,11 @@ impl DesktopApp {
     /// as the connection store — the picker mutates state in the widget
     /// layer, which cannot reach the store).
     pub(crate) fn persist_ui_pref_changes(&mut self) {
+        // The left panel's width changes on every move of its drag; the
+        // release writes it once.
+        if self.host.is_resizing_panel() {
+            return;
+        }
         let values = crate::ui_prefs::UiPrefValues::of(self.host.editor_state());
         if self.last_saved_ui_prefs == Some(values) {
             return;

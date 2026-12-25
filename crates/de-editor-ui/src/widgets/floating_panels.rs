@@ -3,10 +3,10 @@
 //! The canvas fills the window and never resizes when a panel opens, so
 //! artboards stay where they are. The left panel (Agent / Layers /
 //! Components / Images) is a card inset from the window's left edge, the
-//! properties panel a card on the right that shows only with a selection,
-//! and the panel toggle sits above the tool rail. Opening the left card
-//! slides it in from the left while the toggle and the rail slide right by
-//! the card's width — every rect here reads the one [`panel_reveal`]
+//! properties panel a card on the right that shows only with a selection.
+//! The panel toggle sits above the tool rail and moves into the left card's
+//! tab row when that opens. Opening the card slides it in from the left
+//! while the rail slides right by the card's width — every rect here reads the one [`panel_reveal`]
 //! progress, so paint and hit-test can never disagree mid-motion.
 
 use de_editor_core::EditorState;
@@ -15,7 +15,7 @@ use crate::theme::Theme;
 use crate::widgets::canvas_actions::CANVAS_ACTIONS_HEIGHT;
 use crate::widgets::file_pill::FILE_PILL_HEIGHT;
 use crate::widgets::host_canvas_geometry::{workspace_docked, CHROME_INSET_TOP, STATUS_INSET};
-use crate::widgets::{STATUS_BAR_HEIGHT, TOOLBAR_WIDTH};
+use crate::widgets::{SlidesPanelTabs, STATUS_BAR_HEIGHT, TOOLBAR_WIDTH};
 use crate::{Point2D, Rect, RenderBackend};
 
 /// Gap between a floating card and the window edge it sits against.
@@ -94,8 +94,17 @@ pub fn tool_column_x(state: &EditorState) -> f32 {
     CARD_INSET + open * panel_reveal(state)
 }
 
-/// The panel toggle above the tool rail.
+/// The one control that opens and shuts the left panel: a square above the
+/// tool rail while the panel is shut, and once it shows, the close button
+/// that ends its tab row. It rides the card, so it is never in two places.
 pub fn panel_toggle_rect(state: &EditorState) -> Rect {
+    if panel_reveal(state) > 0.0 {
+        // The height plays no part in the row's place.
+        return SlidesPanelTabs::close_button(
+            left_card_rect(state, 0.0),
+            state.editor_ui.chrome_density,
+        );
+    }
     Rect::xywh(
         tool_column_x(state),
         LEFT_CARD_TOP,
@@ -104,9 +113,11 @@ pub fn panel_toggle_rect(state: &EditorState) -> Rect {
     )
 }
 
-/// Top of the tool rail: under the toggle.
-pub fn tool_rail_top() -> f32 {
-    LEFT_CARD_TOP + PANEL_TOGGLE_SIZE + TOGGLE_RAIL_GAP
+/// Top of the tool rail: under the toggle while the panel is shut, level
+/// with the card once it is open and the toggle sits in its tab row.
+pub fn tool_rail_top(state: &EditorState) -> f32 {
+    let under_toggle = PANEL_TOGGLE_SIZE + TOGGLE_RAIL_GAP;
+    LEFT_CARD_TOP + under_toggle * (1.0 - panel_reveal(state))
 }
 
 /// The properties card. It runs from under the action group down to just

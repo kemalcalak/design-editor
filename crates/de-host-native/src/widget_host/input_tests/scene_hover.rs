@@ -13,6 +13,7 @@ fn layer_hover_does_not_refresh_stale_canvas_layout_scene() {
         &mut host,
         r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"n1","x":0,"y":0,"width":100,"height":50}]}"#,
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().editor_ui.hovered_layer_id = Some(NodeId::new("n1"));
     host.mark_paint_dirty_for_test();
 
@@ -141,6 +142,7 @@ fn layer_row_selection_does_not_dirty_canvas_layout_scene() {
         &mut host,
         r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"n1","x":0,"y":0,"width":100,"height":50},{"type":"rectangle","id":"n2","name":"n2","x":120,"y":0,"width":100,"height":50}]}"#,
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     let _ = host.layout_scene();
     assert!(!host.editor_state_dirty);
 
@@ -165,6 +167,7 @@ fn layer_right_press_does_not_dirty_canvas_layout_scene() {
         &mut host,
         r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"n1","x":0,"y":0,"width":100,"height":50},{"type":"rectangle","id":"n2","name":"n2","x":120,"y":0,"width":100,"height":50}]}"#,
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     let _ = host.layout_scene();
     assert!(!host.editor_state_dirty);
 
@@ -190,6 +193,7 @@ fn layer_right_press_does_not_refresh_stale_canvas_layout_scene() {
         &mut host,
         r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"n1","x":0,"y":0,"width":100,"height":50}]}"#,
     );
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.mark_paint_dirty_for_test();
 
     let panel = de_editor_ui::widgets::LayerPanel::from_editor(host.editor_state());

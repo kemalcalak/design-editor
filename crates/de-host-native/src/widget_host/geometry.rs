@@ -66,11 +66,12 @@ impl WidgetHostNative {
         None
     }
 
-    /// Whether a panel resize is in progress. Runner uses this to
+    /// Whether a panel resize is in progress, the workspace dock's (the
+    /// same left panel) included. Runner uses this to
     /// keep the resize cursor active even when the cursor briefly
     /// leaves the gutter mid-drag.
     pub fn is_resizing_panel(&self) -> bool {
-        self.panel_resize.is_some()
+        self.panel_resize.is_some() || self.workspace_dock_drag.is_some()
     }
 
     pub fn chat_resize_hover(

@@ -4,23 +4,28 @@
 use super::layer_panel::{LayerPanel, LayerPanelHit, LAYER_PANEL_WIDTH};
 use super::layer_panel_metrics::{
     collapse_target, glyph_rect_in, layer_indent, layer_label_x, LayerPanelMetrics,
-    DEEP_INDENT_STEP, FULL_INDENT_LEVELS, INDENT_STEP, MIN_LABEL_CHARS, ROW_INSET_X,
-    ROW_TRAILING_PAD, TEXT_WIDTH_FACTOR,
+    DEEP_INDENT_STEP, FULL_INDENT_LEVELS, MIN_LABEL_CHARS, ROW_INSET_X, ROW_TRAILING_PAD,
+    TEXT_WIDTH_FACTOR,
 };
 use super::layer_panel_name_tooltip::paint_layer_name_tooltip;
-use super::layer_panel_paint::{layer_action_gutter_left, ROW_FONT};
+use super::layer_panel_paint::layer_action_gutter_left;
 use super::tooltip::TOOLTIP_ANCHOR_GAP;
 use super::{PaintCx, Widget};
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
+use de_editor_core::chrome_metrics::{ChromeDensity, ChromeMetrics};
 use de_editor_core::{EditorState, NodeId};
 
-const M: LayerPanelMetrics = LayerPanelMetrics::DESKTOP;
 /// The paint heuristic's average character, so "12 characters" means the
 /// same width here as in the indent cap.
-const CHAR_W: f32 = ROW_FONT * TEXT_WIDTH_FACTOR;
+const CHAR_W: f32 = ChromeMetrics::COMFORTABLE.layer_text_size * TEXT_WIDTH_FACTOR;
 const DEPTH: usize = 15;
-/// Row width inside the default 240 px left card.
+/// Row width inside the default left card.
 const ROW_W: f32 = LAYER_PANEL_WIDTH - 2.0 * ROW_INSET_X;
+
+/// The sizes the panels below are built with.
+fn m() -> LayerPanelMetrics {
+    LayerPanelMetrics::of(ChromeDensity::default())
+}
 
 #[derive(Default)]
 struct Recorder {
@@ -126,17 +131,17 @@ fn visible_chars(label: &str) -> usize {
 fn indent_is_full_then_compressed_and_never_decreases() {
     for depth in 0..=FULL_INDENT_LEVELS {
         assert_eq!(
-            layer_indent(depth, ROW_W, M),
-            M.row_pad_x + depth as f32 * INDENT_STEP
+            layer_indent(depth, ROW_W, m()),
+            m().row_pad_x + depth as f32 * m().indent_step
         );
     }
     assert_eq!(
-        layer_indent(FULL_INDENT_LEVELS + 2, ROW_W, M),
-        M.row_pad_x + FULL_INDENT_LEVELS as f32 * INDENT_STEP + 2.0 * DEEP_INDENT_STEP
+        layer_indent(FULL_INDENT_LEVELS + 2, ROW_W, m()),
+        m().row_pad_x + FULL_INDENT_LEVELS as f32 * m().indent_step + 2.0 * DEEP_INDENT_STEP
     );
     let mut last = 0.0;
     for depth in 0..60 {
-        let indent = layer_indent(depth, ROW_W, M);
+        let indent = layer_indent(depth, ROW_W, m());
         assert!(indent >= last, "indent shrank at depth {depth}");
         last = indent;
     }
@@ -146,7 +151,7 @@ fn indent_is_full_then_compressed_and_never_decreases() {
 fn indent_cap_keeps_the_label_budget_at_any_depth() {
     for depth in [DEPTH, 30, 200] {
         let row = Rect::xywh(6.0, 0.0, ROW_W, 24.0);
-        let label_x = layer_label_x(row, layer_indent(depth, ROW_W, M), M);
+        let label_x = layer_label_x(row, layer_indent(depth, ROW_W, m()), m());
         let budget = row.origin.x + row.size.x - ROW_TRAILING_PAD - label_x;
         assert!(
             budget + 0.01 >= MIN_LABEL_CHARS * CHAR_W,
@@ -154,7 +159,7 @@ fn indent_cap_keeps_the_label_budget_at_any_depth() {
         );
     }
     // A card too narrow for the cap still indents the first level.
-    assert_eq!(layer_indent(1, 60.0, M), M.row_pad_x + INDENT_STEP);
+    assert_eq!(layer_indent(1, 60.0, m()), m().row_pad_x + m().indent_step);
 }
 
 #[test]
@@ -195,7 +200,7 @@ fn hovered_deep_row_keeps_part_of_its_name_and_its_origin() {
     );
     let label_right = hover_origin.x + hover_label.chars().count() as f32 * CHAR_W;
     assert!(
-        label_right <= layer_action_gutter_left(row) + 0.01,
+        label_right <= layer_action_gutter_left(row, (true, true), m()) + 0.01,
         "hovered label runs under the eye/lock gutter"
     );
 }
@@ -207,14 +212,14 @@ fn deep_chevron_paints_where_it_hits() {
     let id = format!("d{}", DEPTH - 2);
     let (index, row) = row_of(&panel, &id);
     let item = &panel.items[index];
-    let indent = layer_indent(item.depth, row.size.x, M);
-    let chevron = glyph_rect_in(collapse_target(row, indent, 0.0, M), M.glyph_size);
+    let indent = layer_indent(item.depth, row.size.x, m());
+    let chevron = glyph_rect_in(collapse_target(row, indent, 0.0, m()), m().chevron_size);
     assert!(
         backend.strokes.contains(&chevron.origin),
         "chevron paints at {:?}",
         chevron.origin
     );
-    let centre = chevron.origin + Point2D::new(M.glyph_size / 2.0, M.glyph_size / 2.0);
+    let centre = chevron.origin + Point2D::new(m().chevron_size / 2.0, m().chevron_size / 2.0);
     assert_eq!(
         panel.hit_test(rect(), centre),
         Some(LayerPanelHit::ToggleCollapsed(NodeId::new(&id)))

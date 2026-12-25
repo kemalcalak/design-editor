@@ -22,6 +22,7 @@ fn page_switch_host() -> WidgetHostNative {
     .expect("page fixture parses")
     .value;
     *host.editor_state_mut() = de_editor_core::EditorState::from_document(doc);
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().editor_ui.preserve_authored_geometry = true;
     host.mark_paint_dirty_for_test();
     host

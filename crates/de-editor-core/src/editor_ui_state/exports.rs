@@ -28,8 +28,8 @@ pub use super::pickers::{
     PageRenameState, PreviewDeviceKind, VariableRowFocus,
 };
 pub use super::slides_panel_state::{
-    LeftPanelTab, SlidesDrag, SlidesPanelState, SlidesPanelTarget, CHAT_TAB_MIN_WIDTH,
-    LAYER_PANEL_MAX_WIDTH, LAYER_PANEL_MIN_WIDTH,
+    LeftPanelTab, SlidesDrag, SlidesPanelState, SlidesPanelTarget, LAYER_PANEL_MAX_WIDTH,
+    LAYER_PANEL_MIN_WIDTH,
 };
 pub use super::update_state::{
     UpdateAction, UpdateFailure, UpdateModalButton, UpdateModalState, UpdatePhase,

@@ -1,0 +1,218 @@
+//! The left panel (#402) as a user drives it: its tabs, the close button,
+//! where the tool rail stands, and the page list and layer tree through the
+//! host's real press, drag and hover paths, in both densities.
+
+use super::super::WidgetHostNative;
+use de_editor_core::chrome_metrics::{ChromeDensity, LEFT_PANEL_WIDTH};
+use de_editor_core::command_palette::PaletteMode;
+use de_editor_core::{EditorState, LeftPanelTab, NodeId, PenNodeExt};
+use de_editor_ui::widgets::floating_panels::panel_toggle_rect;
+use de_editor_ui::widgets::host_canvas_geometry::{layer_panel_rect, toolbar_rect};
+use de_editor_ui::widgets::slides_panel_flow::tab_row;
+use de_editor_ui::widgets::LayerPanelHit;
+use de_editor_ui::{Point2D, Rect};
+
+const VW: f32 = 1440.0;
+const VH: f32 = 900.0;
+const DOC: &str = r#"{"version":"1.0.0","children":[],"pages":[
+    {"id":"p1","name":"Home","children":[
+        {"type":"frame","id":"a","name":"Header","x":600,"y":100,"width":200,"height":80},
+        {"type":"frame","id":"b","name":"Hero","x":600,"y":200,"width":200,"height":80},
+        {"type":"frame","id":"c","name":"Footer","x":600,"y":300,"width":200,"height":80}]},
+    {"id":"p2","name":"Pricing","children":[
+        {"type":"frame","id":"d","name":"Plans","x":0,"y":0,"width":200,"height":80}]}
+]}"#;
+
+fn host(density: ChromeDensity, open: bool) -> WidgetHostNative {
+    let mut host = WidgetHostNative::new();
+    let document = jian_ops_schema::load_str(DOC).expect("fixture").value;
+    *host.editor_state_mut() = EditorState::from_document(document);
+    let ui = &mut host.editor_state_mut().editor_ui;
+    ui.chrome_density = density;
+    ui.sidebar_open = open;
+    host.last_viewport_w = VW;
+    host.last_viewport_h = VH;
+    host.mark_paint_dirty_for_test();
+    host
+}
+
+fn centre(rect: Rect) -> Point2D {
+    rect.origin + rect.size * 0.5
+}
+
+fn click(host: &mut WidgetHostNative, p: Point2D) {
+    host.apply_cursor_move(p.x, p.y);
+    assert!(host.apply_press(p.x, p.y, VW, VH), "{p:?} takes the press");
+    host.apply_release_with_viewport(VW, VH);
+}
+
+/// Let a running open / close slide finish.
+fn settle(host: &mut WidgetHostNative) {
+    host.editor_state_mut().editor_ui.tick_panel_motion(10_000);
+}
+
+/// Where the tree answers `want`, scanned over the rect it is painted in.
+fn find(host: &WidgetHostNative, want: LayerPanelHit) -> Point2D {
+    let panel = host.layer_panel();
+    let rect = host.layers_content_rect(VH);
+    let steps = |len: f32| (0..(len / 3.0) as usize).map(|i| i as f32 * 3.0 + 1.0);
+    let mut hits = Vec::new();
+    for y in steps(rect.size.y.min(400.0)) {
+        for x in steps(rect.size.x) {
+            let p = rect.origin + Point2D::new(x, y);
+            if panel.hit_test(rect, p).as_ref() == Some(&want) {
+                hits.push(p);
+            }
+        }
+    }
+    assert!(!hits.is_empty(), "{want:?} is on show");
+    hits[hits.len() / 2]
+}
+
+fn row(id: &str) -> LayerPanelHit {
+    LayerPanelHit::Layer(NodeId::new(id))
+}
+
+#[test]
+fn a_fresh_editor_opens_with_the_panel_shut_at_the_new_width() {
+    let ui = &WidgetHostNative::new().editor_state.editor_ui;
+    assert!(!ui.sidebar_open);
+    assert_eq!(ui.layer_panel_width, LEFT_PANEL_WIDTH);
+}
+
+#[test]
+fn one_button_opens_and_closes_the_panel_and_the_rail_follows() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, false);
+        let rail = |host: &WidgetHostNative| toolbar_rect(host.editor_state(), VW, VH, 200.0);
+        let at_edge = rail(&host);
+        let canvas = host.canvas_region(VW, VH);
+
+        let toggle = centre(panel_toggle_rect(host.editor_state()));
+        click(&mut host, toggle);
+        settle(&mut host);
+        assert!(host.editor_state().editor_ui.sidebar_open);
+        let card = layer_panel_rect(host.editor_state(), VH);
+        let beside = rail(&host);
+        assert!(beside.origin.x > card.origin.x + card.size.x);
+        assert_eq!(beside.origin.y, card.origin.y);
+        assert_eq!(host.canvas_region(VW, VH), canvas, "the canvas stays put");
+
+        let close = panel_toggle_rect(host.editor_state());
+        assert!(close.origin.x + close.size.x < card.origin.x + card.size.x);
+        click(&mut host, centre(close));
+        settle(&mut host);
+        assert!(!host.editor_state().editor_ui.sidebar_open);
+        assert_eq!(rail(&host), at_edge);
+    }
+}
+
+#[test]
+fn every_tab_answers_its_press() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, true);
+        for tab in [
+            LeftPanelTab::Chat,
+            LeftPanelTab::Components,
+            LeftPanelTab::Images,
+            LeftPanelTab::Slides,
+            LeftPanelTab::Layers,
+        ] {
+            let card = layer_panel_rect(host.editor_state(), VH);
+            let row = tab_row(host.editor_state(), card).expect("tab row");
+            click(&mut host, centre(row.rect_of(tab)));
+            assert_eq!(host.editor_state().editor_ui.slides_panel.tab, tab);
+            assert!(host.editor_state().editor_ui.sidebar_open);
+        }
+    }
+}
+
+#[test]
+fn page_and_layer_rows_select_rename_and_toggle() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, true);
+        let hero = find(&host, row("b"));
+        click(&mut host, hero);
+        assert_eq!(host.editor_state().selection.anchor, NodeId::new("b"));
+
+        // Selected, the row offers its eye without a hover.
+        let eye = find(&host, LayerPanelHit::ToggleHidden(NodeId::new("b")));
+        click(&mut host, eye);
+        let hidden = |host: &WidgetHostNative| {
+            let state = host.editor_state();
+            let node =
+                de_editor_core::walkers::find_node(state.active_children(), &NodeId::new("b"));
+            node.expect("node").base().visible == Some(false)
+        };
+        assert!(hidden(&host));
+
+        // Off the row, the closed eye stays and shows the layer again.
+        host.editor_state_mut().clear_selection();
+        host.apply_cursor_move(900.0, 700.0);
+        let eye = find(&host, LayerPanelHit::ToggleHidden(NodeId::new("b")));
+        click(&mut host, eye);
+        assert!(!hidden(&host));
+
+        host.set_now_ms(10_000);
+        let page = find(&host, LayerPanelHit::Page(1));
+        click(&mut host, page);
+        assert_eq!(host.editor_state().ui.active_page_index, 1);
+        let page = find(&host, LayerPanelHit::Page(1));
+        host.set_now_ms(10_100);
+        click(&mut host, page);
+        assert!(
+            host.editor_state().ui.layer_rename.is_some(),
+            "renames in place"
+        );
+    }
+}
+
+#[test]
+fn a_row_drags_to_a_new_place() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, true);
+        let from = find(&host, row("a"));
+        let to = find(&host, row("c"));
+        assert!(host.apply_press(from.x, from.y, VW, VH));
+        host.apply_cursor_move(from.x, from.y + 8.0);
+        host.apply_cursor_move(to.x, to.y + 10.0);
+        host.apply_release_with_viewport(VW, VH);
+        let order: Vec<_> = host
+            .editor_state()
+            .active_children()
+            .iter()
+            .map(|node| node.base().id.clone())
+            .collect();
+        assert_eq!(order, ["b", "c", "a"], "{density:?}");
+    }
+}
+
+#[test]
+fn the_layers_search_opens_find_layers() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, true);
+        let search = find(&host, LayerPanelHit::Search);
+        click(&mut host, search);
+        let palette = host.editor_state().editor_ui.command_palette.as_ref();
+        assert_eq!(
+            palette.map(|palette| palette.mode),
+            Some(PaletteMode::FindLayers)
+        );
+    }
+}
+
+/// 640 px is the desktop's smallest window: the panel, the rail beside it
+/// and the canvas between stay apart, and the way back is in reach.
+#[test]
+fn the_smallest_window_keeps_the_rail_and_the_close_button() {
+    for density in ChromeDensity::ALL {
+        let host = host(density, true);
+        let state = host.editor_state();
+        let card = layer_panel_rect(state, 400.0);
+        let rail = toolbar_rect(state, 640.0, 400.0, 200.0);
+        assert!(rail.origin.x >= card.origin.x + card.size.x);
+        assert!(rail.origin.x + rail.size.x <= 640.0);
+        let close = panel_toggle_rect(state);
+        assert!(close.origin.x + close.size.x <= card.origin.x + card.size.x);
+    }
+}

@@ -52,6 +52,7 @@ mod layer_panel_paint;
 #[cfg(test)]
 mod layer_panel_tests;
 mod layer_panel_walkers;
+mod layer_panel_widget;
 pub mod path_anchor_context_menu;
 pub mod prompt_center_panel;
 pub use home_surface::{HomeLayout, HomeSurface, HOME_TOPBAR_H};
