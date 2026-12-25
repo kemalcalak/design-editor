@@ -6,10 +6,11 @@
 //! restores the prior clipboard so a no-op cut looks like a no-op.
 
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
+use crate::nesting_depth::path_to;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers::{self, find_node};
+use crate::walkers;
 use jian_ops_schema::node::PenNode;
 
 impl EditorState {
@@ -20,16 +21,25 @@ impl EditorState {
             return false;
         }
         let mut buf: Vec<PenNode> = Vec::with_capacity(self.selection.set.len());
-        for id in &self.selection.set {
-            if let Some(node) = find_node(self.active_children(), id) {
-                buf.push(node.clone());
+        let mut cut = Vec::new();
+        self.keep_instance_uses(|state| {
+            for id in &state.selection.set {
+                let path = path_to(state.active_children(), id);
+                if let Some((node, around)) = path.as_deref().and_then(<[_]>::split_last) {
+                    let node = std::slice::from_ref(*node);
+                    if state.check_expanded(around, node).is_err() {
+                        cut.push(id.clone());
+                    }
+                    buf.extend_from_slice(node);
+                }
             }
-        }
+        });
         if buf.is_empty() {
             return false;
         }
         self.clipboard = buf;
         self.clipboard_generation = crate::node_clipboard_payload::next_clipboard_generation();
+        self.clipboard_cut = (self.clipboard_generation, cut);
         true
     }
 
@@ -102,8 +112,8 @@ impl EditorState {
             // Nothing selected (or stale id): top-level append.
             None => (None, None),
         };
-        if let Err(refusal) = self.fits_under(parent.as_ref(), &originals) {
-            self.refuse_nesting(refusal);
+        let fits = self.fits_pasted(parent.as_ref(), &originals);
+        if !self.admits(fits) {
             return Ok(Vec::new());
         }
         let mut new_ids: Vec<NodeId> = Vec::with_capacity(originals.len());

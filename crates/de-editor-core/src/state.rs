@@ -95,6 +95,9 @@ pub struct EditorState {
     /// Cross-action clipboard: copy / cut fill it, paste clones from it (so
     /// repeated paste works). Transient, not part of the `.de` file.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
+    /// The nodes of `clipboard` the canvas did not draw whole where they
+    /// were copied (#511): pasting one back hides nothing more.
+    pub(crate) clipboard_cut: (u64, Vec<crate::NodeId>),
     /// Process-wide number of the copy that filled `clipboard` (0 = none; #445).
     pub(crate) clipboard_generation: u64,
     /// Transient UI state — draft buffers, focus, active page index,
@@ -178,6 +181,7 @@ impl EditorState {
             instance_uses: None,
             nesting_refused: None,
             clipboard: Vec::new(),
+            clipboard_cut: (0, Vec::new()),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
@@ -214,6 +218,7 @@ impl EditorState {
             instance_uses: None,
             nesting_refused: None,
             clipboard: Vec::new(),
+            clipboard_cut: (0, Vec::new()),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),

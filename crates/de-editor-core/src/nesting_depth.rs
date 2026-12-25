@@ -43,8 +43,8 @@ mod shown;
 #[path = "nesting_depth/uses.rs"]
 mod uses;
 pub use refusal::{NestingRefusal, CUT_INSTANCES_TOAST_KEY};
-pub(crate) use shown::component_fits;
 pub use shown::cut_instances;
+pub(crate) use shown::{component_fits, cuts_more};
 pub(crate) use uses::KeptUses;
 
 /// Levels of nodes in the forest `nodes` (0 when empty). The nodes an
@@ -231,6 +231,34 @@ impl EditorState {
     pub fn admits_pasted(&mut self, nodes: &[PenNode]) -> bool {
         let checked = self.fits_under(None, nodes);
         self.admits(checked)
+    }
+
+    /// Whether copies of `nodes` may be pasted below `parent` (`None` = the
+    /// page root). As with a move, one the canvas did not draw whole where
+    /// it was copied, or cannot anywhere, may go wherever the file allows.
+    pub(crate) fn fits_pasted(
+        &self,
+        parent: Option<&NodeId>,
+        nodes: &[PenNode],
+    ) -> Result<(), NestingRefusal> {
+        let around = parent.and_then(|id| path_to(self.active_children(), id));
+        let around = around.unwrap_or_default();
+        let checked = self.check_placed(&around, nodes);
+        if checked != Err(NestingRefusal::Instances) {
+            return checked;
+        }
+        let (copy, cut) = &self.clipboard_cut;
+        let was_cut = |node: &PenNode| {
+            (*copy == self.clipboard_generation
+                && cut.iter().any(|id| id.as_str() == node.id_str()))
+                || self
+                    .check_expanded(&[], std::slice::from_ref(node))
+                    .is_err()
+        };
+        nodes
+            .iter()
+            .filter(|node| !was_cut(node))
+            .try_for_each(|node| self.check_placed(&around, std::slice::from_ref(node)))
     }
 
     /// Whether the node `source` of the active page may move below `parent`

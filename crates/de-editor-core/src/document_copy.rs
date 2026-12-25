@@ -72,6 +72,7 @@ impl EditorState {
             instance_uses: self.instance_uses.clone(),
             nesting_refused: self.nesting_refused,
             clipboard: self.clipboard.clone(),
+            clipboard_cut: self.clipboard_cut.clone(),
             clipboard_generation: self.clipboard_generation,
             ui: self.ui.clone(),
             editor_ui: self.editor_ui.clone(),

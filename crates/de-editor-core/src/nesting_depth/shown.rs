@@ -267,3 +267,20 @@ pub fn cut_instances(doc: &PenDocument) -> Vec<String> {
         .map(|instance| instance.node.id_str().to_owned())
         .collect()
 }
+
+/// Whether `after` cuts an instance that `before` showed whole (or did not
+/// have). For a write that changes what instances anywhere show, like one to
+/// a component set: a walk of the document, and of the old one only when
+/// there is something to compare.
+pub(crate) fn cuts_more(after: &PenDocument, before: impl FnOnce() -> PenDocument) -> bool {
+    let placed = placed_instances(after);
+    let cut = cut_among(after, &placed);
+    if cut.is_empty() {
+        return false;
+    }
+    let before = before();
+    let placed_before = placed_instances(&before);
+    let cut_before = cut_among(&before, &placed_before);
+    let known: HashSet<&str> = cut_before.iter().map(|cut| cut.node.id_str()).collect();
+    cut.iter().any(|cut| !known.contains(cut.node.id_str()))
+}

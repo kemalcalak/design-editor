@@ -233,6 +233,90 @@ fn an_instance_that_is_already_cut_can_be_moved() {
     });
 }
 
+/// Cut and paste is a move as well.
+#[test]
+fn an_instance_that_is_already_cut_can_be_cut_and_pasted() {
+    on_document_stack(|| {
+        let mut state = state(vec![
+            master("a", 50, vec![instance("ib", "b")]),
+            master("b", 50, vec![instance("ic", "c")]),
+            master("c", 50, vec![]),
+            master("board", 90, vec![instance("ideep", "c")]),
+            instance("ia", "a"),
+            instance("whole", "c"),
+        ]);
+        let before = state.doc.clone();
+        let mut cut_and_paste = |id: &str, into: &str| {
+            state.doc = before.clone();
+            state.set_single_selection(NodeId::new(id));
+            assert!(state.apply(EditorCommand::CutSelected));
+            state.set_single_selection(NodeId::new(into));
+            state.apply(EditorCommand::PasteClipboard { offset_px: 10 })
+        };
+        // Too deep on its own, and too deep only where it stood.
+        assert!(cut_and_paste("ia", "nowhere"));
+        assert!(cut_and_paste("ideep", "board-90"));
+        // One that was drawn whole is still kept from being cut.
+        assert!(!cut_and_paste("whole", "board-90"));
+        assert_eq!(state.nesting_refusal(), Some(NestingRefusal::Instances));
+    });
+}
+
+/// The instances a component set write leaves too deep count wherever they
+/// are: the switched one, or one that shows another variant from then on.
+#[test]
+fn a_variant_that_does_not_fit_is_refused() {
+    use crate::component_set::{ComponentSetCommand, VariantError};
+    on_document_stack(|| {
+        let mut set = node(serde_json::json!({
+            "type": "frame", "id": "set", "componentSet": {"axes": {"size": ["sm", "lg"]}}
+        }));
+        let variant = |id: &str, height, size: &str| {
+            let mut master = master(id, height, vec![]);
+            if let PenNode::Frame(frame) = &mut master {
+                frame.variant_values = Some([("size".to_string(), size.to_string())].into());
+            }
+            master
+        };
+        *set.children_mut_or_insert().expect("frame") =
+            vec![variant("sm", 2, "sm"), variant("lg", 60, "lg")];
+        let small = node(serde_json::json!({
+            "type": "ref", "id": "i", "ref": "sm", "variant": {"size": "sm"}
+        }));
+        let mut state = state(vec![set, master("board", 100, vec![small])]);
+        let before = state.doc.clone();
+        let (revision, undo) = (state.revision, state.history.past.len());
+        let switch = |id: &str| ComponentSetCommand::SetInstanceVariant {
+            node_id: id.into(),
+            variant: [("size".to_string(), "lg".to_string())].into(),
+        };
+        assert_eq!(
+            state.apply_component_set(&switch("i")),
+            Err(VariantError::TooDeep(NestingRefusal::Instances))
+        );
+        assert_eq!(state.doc, before);
+        assert_eq!((state.revision, state.history.past.len()), (revision, undo));
+
+        // Where there is room it switches.
+        let loose = node(serde_json::json!({
+            "type": "ref", "id": "loose", "ref": "sm", "variant": {"size": "sm"}
+        }));
+        state.doc.children.push(loose);
+        assert!(state.apply_component_set(&switch("loose")).is_ok());
+
+        // Dropping the small variant would leave `i` with the tall one.
+        let removed = state.apply_component_set(&ComponentSetCommand::RemoveValue {
+            set_id: "set".into(),
+            axis: "size".into(),
+            value: "sm".into(),
+        });
+        assert_eq!(
+            removed,
+            Err(VariantError::TooDeep(NestingRefusal::Instances))
+        );
+    });
+}
+
 /// What a run keeps about the instances is what a fresh look finds, whatever
 /// was inserted, moved, patched or refused on the way.
 #[test]
