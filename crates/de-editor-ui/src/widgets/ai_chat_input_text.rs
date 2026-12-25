@@ -331,6 +331,7 @@ pub(crate) fn paint_input_text_area(
         inner: cx.backend,
         baseline_delta_y: input_font(),
         font_family: None,
+        font_weight: None,
     };
     let view = input_text_view(&mut backend, state, input_rect, input_area_h);
     let area = TextArea {

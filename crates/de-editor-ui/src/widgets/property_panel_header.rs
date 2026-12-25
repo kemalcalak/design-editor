@@ -15,13 +15,13 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_inputs::{
     pad_x, panel_header_height, COMPONENT_ACCENT, INSTANCE_ACCENT,
 };
+use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::property_panel_snapshot::NodeSnapshot;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 
-const ICON: f32 = 16.0;
-const ICON_GAP: f32 = 8.0;
+const ICON_GAP: f32 = 7.0;
 const CLOSE: f32 = 24.0;
 
 /// What the header shows.
@@ -40,19 +40,22 @@ pub enum PanelHeader<'a> {
 }
 
 /// The header for a selection: the layer rail's glyph, tinted purple /
-/// violet for components and instances (their diamond) and accent
+/// violet for components and instances (their diamond) and quiet
 /// otherwise.
 pub fn node_header<'a>(
     theme: &Theme,
     snapshot: &'a NodeSnapshot,
+    labels: &PropertyLabels,
     create_component: bool,
 ) -> PanelHeader<'a> {
-    let accent = if snapshot.is_reusable {
-        COMPONENT_ACCENT
+    // An instance's own type is its component's, which says less than what
+    // it is.
+    let (accent, kind) = if snapshot.is_reusable {
+        (COMPONENT_ACCENT, labels.component)
     } else if snapshot.is_instance {
-        INSTANCE_ACCENT
+        (INSTANCE_ACCENT, labels.instance)
     } else {
-        theme.primary
+        (theme.muted_foreground, snapshot.kind.as_str())
     };
     let title = if snapshot.name.is_empty() {
         snapshot.kind.as_str()
@@ -60,10 +63,14 @@ pub fn node_header<'a>(
         snapshot.name.as_str()
     };
     PanelHeader::Node {
-        icon: snapshot.kind_icon,
+        icon: if snapshot.is_instance {
+            Icon::Component
+        } else {
+            snapshot.kind_icon
+        },
         accent,
         title,
-        kind: snapshot.kind.as_str(),
+        kind,
         create_component,
     }
 }
@@ -110,6 +117,7 @@ pub fn paint_panel_header(
     let band = header_rect(panel_rect);
     let title_font = metrics().panel_title_size;
     let kind_font = metrics().panel_caption_size;
+    let icon_size = metrics().panel_icon_size;
     let x = band.origin.x + pad_x();
     let right = band.origin.x + band.size.x - pad_x();
     match header {
@@ -123,8 +131,8 @@ pub fn paint_panel_header(
             draw_icon(
                 cx.backend,
                 *icon,
-                Point2D::new(x, band.origin.y + (band.size.y - ICON) / 2.0),
-                ICON,
+                Point2D::new(x, band.origin.y + (band.size.y - icon_size) / 2.0),
+                icon_size,
                 *accent,
                 1.6,
             );
@@ -152,14 +160,15 @@ pub fn paint_panel_header(
                 400,
                 theme.muted_subtle,
             );
-            let title_x = x + ICON + ICON_GAP;
-            let title = text_metrics::fit_chrome(
+            let title_x = x + icon_size + ICON_GAP;
+            let title = text_metrics::fit_chrome_weighted(
                 cx.backend,
                 title,
-                (right - kind_w - 12.0 - title_x).max(0.0),
+                (right - kind_w - ICON_GAP - title_x).max(0.0),
                 title_font,
+                700,
             );
-            text(cx, &title, title_x, band, title_font, 600, theme.foreground);
+            text(cx, &title, title_x, band, title_font, 700, theme.foreground);
         }
         PanelHeader::Code { title } => {
             text(cx, title, x, band, title_font, 600, theme.foreground);

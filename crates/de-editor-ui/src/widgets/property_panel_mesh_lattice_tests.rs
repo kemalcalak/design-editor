@@ -122,9 +122,9 @@ fn steppers_resize_the_lattice_and_reflow_the_vertex_grid() {
     );
     let stroke_top = rects
         .iter()
-        .find(|(a, _)| matches!(a, PropertyPanelAction::ToggleStrokeModePopover))
+        .find(|(a, _)| matches!(a, PropertyPanelAction::AddStroke))
         .map(|(_, r)| r.origin.y)
-        .expect("stroke gear");
+        .expect("add stroke");
     assert!(last.origin.y + last.size.y < stroke_top);
 
     press(&mut state, MeshLatticeEdit::Remove(MeshAxis::Rows));

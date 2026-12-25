@@ -14,7 +14,7 @@ use crate::util::format_panel_number;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
     input_height, input_text_baseline, pad_x, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
+    paint_section_divider, paint_section_label, section_bottom, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -29,7 +29,6 @@ fn row_advance() -> f32 {
     input_height() + 6.0
 }
 /// Space under the last row, above the divider.
-const BOTTOM_PAD: f32 = 12.0;
 const LABEL_FONT_SIZE: f32 = 11.0;
 const EDIT_BUTTON_W: f32 = 120.0;
 /// Rows past this many are not shown: one bit each in `ScriptRows`' masks.
@@ -188,10 +187,10 @@ pub fn script_summary(node: &PenNode, state: &EditorState) -> Option<ScriptSumma
     })
 }
 
-/// Section height without the trailing gap (callers add `SECTION_GAP`).
+/// Section height without the trailing gap (callers add `section_gap()`).
 pub fn script_section_height(rows: ScriptRows) -> f32 {
     let lines = rows.count + 1 + usize::from(rows.has_status) + usize::from(rows.has_hug_hint);
-    section_header_height() + row_advance() * lines as f32 + BOTTOM_PAD
+    section_header_height() + row_advance() * lines as f32 + section_bottom()
 }
 
 fn row_rect(x0: f32, top: f32, usable_w: f32, i: usize) -> Rect {
@@ -327,7 +326,7 @@ pub fn paint_script_section(
     // The walkers' height, so paint and hit-testing cannot disagree.
     let y = top + script_section_height(ScriptRows::of(summary));
     paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    y + section_gap()
 }
 
 /// One line of small text fitted to `rect`.

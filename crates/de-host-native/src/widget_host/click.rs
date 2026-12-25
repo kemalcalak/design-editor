@@ -273,3 +273,7 @@ impl WidgetHostNative {
 #[cfg(test)]
 #[path = "left_panel_tests.rs"]
 mod left_panel_tests;
+
+#[cfg(test)]
+#[path = "inspector_tests.rs"]
+mod inspector_tests;

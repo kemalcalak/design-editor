@@ -117,6 +117,9 @@ impl PropertyPanel {
                     page,
                 );
             }
+            T::Sizing { width } => {
+                return crate::widgets::property_panel_flex::sizing_menu_rows(&self.labels, width);
+            }
             T::StrokeProfile => {
                 return crate::widgets::property_panel_stroke_ends::profile_menu_rows(&self.labels);
             }

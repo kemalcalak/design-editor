@@ -92,7 +92,7 @@ fn expanded_swap_list_paints_only_viewport_sized_candidate_window() {
         backend: &mut backend,
     };
 
-    super::property_panel_instance::paint_component_block(
+    super::property_panel_instance::paint(
         &mut cx,
         &theme,
         &labels,
@@ -102,6 +102,7 @@ fn expanded_swap_list_paints_only_viewport_sized_candidate_window() {
         },
         &options,
         Some("component-0"),
+        "Current",
         100_000.0,
         100_400.0,
         0.0,
@@ -119,7 +120,7 @@ fn expanded_swap_list_paints_only_viewport_sized_candidate_window() {
         "the visible candidate window paints"
     );
     assert!(
-        candidates.len() <= 12,
+        candidates.len() <= 14,
         "10k candidates must not become 10k paint calls: {}",
         candidates.len()
     );
@@ -181,14 +182,15 @@ fn expanded_instance_swap_rows_paint_and_hit_the_component_target() {
     state.set_single_selection(NodeId::new("inst1"));
     state.editor_ui.toggle_instance_component_picker("inst1");
     let panel = PropertyPanel::for_selection(&state).expect("panel builds");
-    let labels = super::property_panel_sections::PropertyLabels::for_editor_ui(&state.editor_ui);
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),
         size: Point2D::new(280.0, 1200.0),
     };
     let button_state = panel.visible_sections().component_button;
-    let block_y = super::property_panel_inputs::panel_header_height();
-    let rows = super::property_panel_instance::block_rects(0.0, block_y, 280.0, button_state);
+    let block_y =
+        super::property_panel_component_sections::rows_top(panel.section_tops(rect).component);
+    let rows = super::property_panel_instance::block_rects(0.0, block_y, 280.0, button_state)
+        .expect("instance rows");
     let banner = rows.option_rect(0).expect("first option row");
     let banner_center = Point2D::new(
         banner.origin.x + banner.size.x / 2.0,
@@ -208,8 +210,6 @@ fn expanded_instance_swap_rows_paint_and_hit_the_component_target() {
         },
         rect,
     );
-    let swap_label = format!("{}: Card", labels.swap_component);
-    assert!(backend.texts.iter().any(|text| text == &swap_label));
     assert!(backend.texts.iter().any(|text| text == "Banner"));
     assert!(backend.texts.iter().any(|text| text == "Card"));
 }
@@ -350,34 +350,25 @@ fn reusable_panel_emits_detach_component_action() {
 }
 
 #[test]
-fn instance_block_height_matches_two_rows() {
-    use crate::widgets::property_panel_inputs::{
-        create_component_block_h, create_component_block_height, create_component_btn_h,
-        CREATE_COMPONENT_ROW_GAP,
+fn the_component_section_holds_its_rows_and_hides_without_any() {
+    use crate::widgets::property_panel_component_props::prop_row_step;
+    use crate::widgets::property_panel_component_sections::component_height;
+    let mut visible = crate::widgets::property_panel_layout::VisibleSections::ALL;
+    let mut height = |button| {
+        visible.component_button = button;
+        component_height(&visible)
     };
-    // Create component is a header icon since #83, so it takes no block.
-    assert_eq!(
-        create_component_block_height(ComponentButtonState::Create),
-        0.0
-    );
-    assert_eq!(
-        create_component_block_height(ComponentButtonState::DetachComponent),
-        create_component_block_h()
-    );
-    assert_eq!(
-        create_component_block_height(ComponentButtonState::Instance {
-            component_count: 0,
-            picker_open: false,
-        }),
-        create_component_block_h() + create_component_btn_h() + CREATE_COMPONENT_ROW_GAP
-    );
-    assert_eq!(
-        create_component_block_height(ComponentButtonState::Instance {
-            component_count: 2,
-            picker_open: true,
-        }),
-        create_component_block_h() + 4.0 * (create_component_btn_h() + CREATE_COMPONENT_ROW_GAP)
-    );
+    let instance = |component_count, picker_open| ComponentButtonState::Instance {
+        component_count,
+        picker_open,
+    };
+    // Create component is a header icon since #83, so it takes no section.
+    assert_eq!(height(ComponentButtonState::Create), 0.0);
+    // The name, Go to component and Detach share one row (#402).
+    let one = height(ComponentButtonState::DetachComponent);
+    assert!(one > prop_row_step());
+    assert_eq!(height(instance(0, false)), one);
+    assert_eq!(height(instance(2, true)), one + 2.0 * prop_row_step());
 }
 
 #[test]

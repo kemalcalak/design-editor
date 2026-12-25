@@ -186,6 +186,7 @@ pub fn interaction_menu_rows(
         InteractionMenuTarget::VariantAxis(_)
         | InteractionMenuTarget::SlotContent { .. }
         | InteractionMenuTarget::StrokeEnd { .. }
+        | InteractionMenuTarget::Sizing { .. }
         | InteractionMenuTarget::StrokeProfile => Vec::new(),
         InteractionMenuTarget::OverlayTarget { trigger, swap } => {
             crate::widgets::property_panel_interactions_overlay::overlay_target_menu_rows(
@@ -226,7 +227,10 @@ pub fn interaction_menu_rect(anchor: Rect, row_count: usize, viewport: Rect) -> 
     let x = if anchor.size.x <= NARROW_ANCHOR_W {
         anchor.origin.x + anchor.size.x - INTERACTION_MENU_W
     } else {
-        anchor.origin.x
+        // The panel can be dragged narrower than the list needs beside a
+        // field in its right half.
+        let right = viewport.origin.x + viewport.size.x - INTERACTION_MENU_W;
+        anchor.origin.x.min(right).max(viewport.origin.x)
     };
     let top = viewport.origin.y;
     let bottom = viewport.origin.y + viewport.size.y;

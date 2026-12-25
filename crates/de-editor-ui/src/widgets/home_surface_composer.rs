@@ -111,6 +111,7 @@ pub(super) fn paint_composer(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, la
         inner: cx.backend,
         baseline_delta_y: INPUT_FONT,
         font_family: None,
+        font_weight: None,
     };
     backend.save();
     backend.clip_rect(layout.input_box);

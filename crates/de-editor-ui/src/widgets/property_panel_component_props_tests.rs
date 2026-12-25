@@ -52,10 +52,8 @@ fn center(rect: Rect) -> Point2D {
 }
 
 fn rows_top(panel: &PropertyPanel) -> f32 {
-    props::rows_top(
-        panel.visible_sections().component_button,
-        super::property_panel_inputs::panel_header_height(),
-    )
+    let _density = panel.density_scope();
+    super::property_panel_component_sections::rows_top(panel.section_tops(PANEL).properties)
 }
 
 fn row_center(panel: &PropertyPanel, index: usize, right: bool) -> Point2D {
@@ -80,7 +78,7 @@ fn paint_texts(panel: &PropertyPanel) -> Vec<String> {
 }
 
 #[test]
-fn an_instance_shows_its_properties_above_its_buttons() {
+fn an_instance_shows_its_properties_under_its_component() {
     let mut state = state_from(DOC);
     let panel = select(&mut state, "i1");
     let visible = panel.visible_sections();
@@ -105,19 +103,17 @@ fn an_instance_shows_its_properties_above_its_buttons() {
         panel.hit_test_action(PANEL, row_center(&panel, 0, true)),
         Some(PropertyPanelAction::CycleInstanceProp(0))
     );
-    // The instance buttons moved down by the rows.
+    let tops = panel.section_tops(PANEL);
+    assert!(tops.component < tops.properties && tops.properties < tops.position);
     let buttons = super::property_panel_instance::block_rects(
         0.0,
-        props::buttons_y(
-            visible.component_button,
-            visible.component_props,
-            super::property_panel_inputs::panel_header_height(),
-        ),
+        super::property_panel_component_sections::rows_top(tops.component),
         PANEL.size.x,
         visible.component_button,
-    );
+    )
+    .unwrap();
     assert_eq!(
-        panel.hit_test_action(PANEL, center(buttons.go_to_component.unwrap())),
+        panel.hit_test_action(PANEL, center(buttons.go_to_component)),
         Some(PropertyPanelAction::GoToComponent)
     );
     let texts = paint_texts(&panel);

@@ -1,4 +1,4 @@
-//! #389: the Position section's corner smoothing row — which nodes show
+//! #389: the Appearance section's corner smoothing row — which nodes show
 //! it, that the slider and field are reachable, that a drag is one undo
 //! step, that the typed percentage commits, and that every translation of
 //! its label fits.
@@ -28,7 +28,10 @@ fn rect_node() -> EditorState {
 }
 
 fn panel(state: &EditorState) -> PropertyPanel {
-    PropertyPanel::for_selection(state).expect("panel")
+    let mut panel = PropertyPanel::for_selection(state).expect("panel");
+    // The row is one of Appearance's "more" rows (#402).
+    panel.sections_open.appearance_more = true;
+    panel
 }
 
 fn smoothing(state: &EditorState) -> f32 {
@@ -137,15 +140,15 @@ fn the_row_sits_under_the_radius_and_grows_the_section() {
     assert!(slider.origin.x + slider.size.x <= value.origin.x);
     assert_eq!(
         value.origin.x + value.size.x,
-        radius.origin.x + radius.size.x + 28.0,
+        radius.origin.x + radius.size.x,
         "the field lines up with the radius column's right edge"
     );
     let mut without = visible;
     without.corner_smoothing = false;
-    assert_eq!(
-        visible.position_section_h() - without.position_section_h(),
-        smoothing_row_height()
-    );
+    let row = crate::widgets::property_panel_inputs::input_height()
+        + crate::widgets::property_panel_inputs::ROW_GAP;
+    let height = crate::widgets::property_panel_appearance::section_height;
+    assert_eq!(height(&visible) - height(&without), row);
     // Opening the per-corner grid pushes the row down.
     let mut grid = visible;
     grid.corner_expand = true;
@@ -155,10 +158,7 @@ fn the_row_sits_under_the_radius_and_grows_the_section() {
             .find(|(focus, _)| *focus == PropertyFocus::CornerSmoothing)
             .map(|(_, rect)| rect)
             .unwrap();
-    assert_eq!(
-        shifted.origin.y - value.origin.y,
-        crate::widgets::property_panel_corner::corner_grid_extra_height()
-    );
+    assert_eq!(shifted.origin.y - value.origin.y, 2.0 * row);
 }
 
 #[test]

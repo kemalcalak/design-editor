@@ -221,9 +221,7 @@ pub enum FontPickerAction {
 /// (mirrors the trigger rect in `text_action_rects`).
 fn family_trigger_rect(panel_rect: Rect, visible: VisibleSections) -> Option<Rect> {
     let text_y = crate::widgets::property_panel_text::text_section_top(panel_rect, visible)?;
-    let y = text_y
-        + crate::widgets::property_panel_text::text_layout_block_height()
-        + crate::widgets::property_panel_inputs::section_header_height();
+    let y = text_y + crate::widgets::property_panel_inputs::section_header_height();
     Some(Rect {
         origin: Point2D::new(panel_rect.origin.x + pad_x(), y),
         size: Point2D::new(panel_rect.size.x - pad_x() * 2.0, input_height()),

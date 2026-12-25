@@ -8,8 +8,10 @@
 
 use crate::widgets::property_panel::{EffectSummary, FillSummary, PropertyPanelAction};
 use crate::widgets::property_panel_fill::fill_row_height;
+use crate::widgets::property_panel_flex::LayoutShape;
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, section_header_height, COLOR_VARIABLE_BUTTON_W, COLOR_VARIABLE_GAP,
+    input_height, pad_x, section_bottom, section_header_height, section_height,
+    section_title_target, ROW_GAP,
 };
 use crate::widgets::property_panel_interactions::{
     push_interaction_action_rects, InteractionSummary,
@@ -28,44 +30,29 @@ pub const COLOR_VARIABLE_MENU_W: f32 = 210.0;
 pub const COLOR_VARIABLE_MENU_ROW_H: f32 = 32.0;
 pub const COLOR_VARIABLE_MENU_PAD_Y: f32 = 6.0;
 
-/// Total vertical space the Effects section consumes: the section
-/// header plus one block per effect (or an 8 px filler when the node
-/// has none). Paint (`paint_effects_section`) and the action-rect
-/// walker both consult this so their y-math can never drift.
+/// Height of the Effects section: its title, then one block per effect.
+/// Paint (`paint_effects_section`) and the action-rect walker both consult
+/// this so their y-math can never drift.
 pub fn effects_section_height(effects: &[EffectSummary]) -> f32 {
-    section_header_height()
-        + if effects.is_empty() {
-            8.0
-        } else {
-            effects
-                .iter()
-                .map(crate::widgets::property_panel_effects::effect_block_height)
-                .sum::<f32>()
-        }
+    let rows: f32 = effects
+        .iter()
+        .map(crate::widgets::property_panel_effects::effect_block_height)
+        .sum();
+    // The last block's own gap is not part of the section's end.
+    section_height(rows - EFFECT_ROW_GAP)
 }
 
-/// Total vertical space the Fill section consumes: the section header
-/// plus one row per fill (the row + any body), plus the 12 px trailing
-/// gap painted before the divider. `primary_stop_count` sizes the
-/// primary fill's gradient body (the gradient-stop editor keys off the
-/// primary fill). Mirrors the y-walk in `paint_fill_section`.
+/// Height of the Fill section: its title, then one row per fill (the row +
+/// any body). `primary_stop_count` sizes the primary fill's gradient body
+/// (the gradient-stop editor keys off the primary fill). Mirrors the y-walk
+/// in `paint_fill_section`.
 pub fn fills_section_height(fills: &[FillSummary], primary_stop_count: usize) -> f32 {
     let rows: f32 = fills
         .iter()
         .enumerate()
         .map(|(i, f)| fill_row_height(f.fill_type, i == 0, primary_stop_count))
         .sum();
-    section_header_height() + rows + 12.0
-}
-
-/// State for the 5 Size checkboxes (fill / hug / clip).
-#[derive(Debug, Clone, Copy)]
-pub struct SizeFlags {
-    pub fill_width: bool,
-    pub fill_height: bool,
-    pub hug_width: bool,
-    pub hug_height: bool,
-    pub clip_content: bool,
+    section_height(rows - ROW_GAP)
 }
 
 /// Height of the body that follows a fill's row in the Fill
@@ -109,33 +96,6 @@ pub fn fill_body_height_with_stops(fill_type: FillType, stop_count: usize) -> f3
         }
         FillType::Image => input_height() + 6.0,
     }
-}
-
-/// The Layer section's optional second row: the ellipse arc controls or
-/// the star inner radius (the two kinds never coincide).
-fn layer_second_row_height(visible: VisibleSections) -> f32 {
-    debug_assert!(!(visible.ellipse_arc && visible.star_inner));
-    if visible.ellipse_arc || visible.star_inner {
-        input_height() + 6.0
-    } else {
-        0.0
-    }
-}
-
-/// Height consumed by the Layer section. Polygon adds a same-row
-/// side-count field; ellipse adds a second row for arc controls and a
-/// star one for its inner radius.
-pub fn layer_section_height(visible: VisibleSections) -> f32 {
-    if !visible.opacity {
-        return 0.0;
-    }
-    let extra_second_row = layer_second_row_height(visible);
-    let extra_compositing_row = if visible.compositing {
-        crate::widgets::property_panel_compositing::compositing_row_height()
-    } else {
-        0.0
-    };
-    section_header_height() + input_height() + extra_second_row + extra_compositing_row + 12.0
 }
 
 /// Rects of every clickable button / checkbox in the panel —
@@ -232,7 +192,7 @@ pub fn property_panel_content_height(
         .map(|(_, r)| r.origin.y + r.size.y)
         .chain(inputs.iter().map(|(_, r)| r.origin.y + r.size.y))
         .fold(panel_rect.origin.y, f32::max);
-    (bottom - panel_rect.origin.y) + 16.0
+    (bottom - panel_rect.origin.y) + section_bottom()
 }
 
 /// Same as `action_button_rects` but the picker-open flags add
@@ -260,7 +220,6 @@ pub fn action_button_rects_with_fill_picker(
     let x0 = panel_rect.origin.x;
     let w = panel_rect.size.x;
     let usable_w = w - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
     let mut out: Vec<(PropertyPanelAction, Rect)> = Vec::new();
 
     // Every section starts at its shared top (#83), so this walker, the
@@ -275,119 +234,45 @@ pub fn action_button_rects_with_fill_picker(
     if visible.scale {
         crate::widgets::property_panel_scale::push_scale_action_rects(&mut out, x0, tops.scale, w);
     }
+    use crate::widgets::property_panel_component_sections as component;
     if visible.create_component {
-        use crate::widgets::property_panel_component_props as props;
-        use crate::widgets::property_panel_variants as variants;
         out.extend(crate::widgets::property_panel_instance::action_rects(
             x0,
-            variants::buttons_y(&visible, tops.component),
+            component::rows_top(tops.component),
             w,
             visible.component_button,
         ));
-        out.extend(variants::action_rects(
+        out.extend(crate::widgets::property_panel_variants::action_rects(
             visible.variant_rows,
             x0,
-            variants::rows_top(&visible, tops.component),
+            component::variants_top(&visible, tops.component),
             w,
         ));
-        out.extend(props::action_rects(
-            visible.component_props,
-            x0,
-            variants::props_top(&visible, tops.component),
-            w,
-        ));
-        use crate::widgets::property_panel_slots as slots;
-        out.extend(slots::action_rects(
+        out.extend(
+            crate::widgets::property_panel_component_props::action_rects(
+                visible.component_props,
+                x0,
+                component::rows_top(tops.properties),
+                w,
+            ),
+        );
+        out.extend(crate::widgets::property_panel_slots::action_rects(
             visible.slot_rows,
             x0,
-            slots::rows_top(&visible, tops.component),
+            component::rows_top(tops.slots),
             w,
         ));
     }
-    // Position section: the header's flip buttons, X Y, then W H (#30),
-    // then rotation / radius.
-    crate::widgets::property_panel_flip::push_flip_action_rects(&mut out, x0, tops.position, w);
-    let radius_row_y = tops.position
-        + section_header_height()
-        + input_height()
-        + 6.0
-        + visible.position_size_row_h();
-    if visible.corner_per_corner {
-        out.push((
-            PropertyPanelAction::ToggleCornerExpand,
-            crate::widgets::property_panel_corner::uniform_and_toggle_rects(x0, radius_row_y, w).1,
-        ));
-    }
-    if visible.corner_smoothing_row_h() > 0.0 {
-        let grid = if visible.corner_grid_expanded() {
-            crate::widgets::property_panel_corner::corner_grid_extra_height()
-        } else {
-            0.0
-        };
-        let row = crate::widgets::property_panel_corner_smoothing::row_rects(
-            x0,
-            radius_row_y + input_height() + grid,
-            w,
-        );
-        // The press value comes from the pointer (`hit.rs`).
-        out.push((PropertyPanelAction::SetCornerSmoothing(0.0), row.slider));
-    }
-
-    if visible.flex_layout {
-        crate::widgets::property_panel_flex::push_flex_action_rects(
-            &mut out,
-            x0,
-            tops.flex + section_header_height(),
-            w,
-            visible.flex_layout_mode,
-            visible.layout_justify,
-            layout_align_popover_open,
-        );
-    }
-
-    if visible.size_options {
-        let mut y = tops.size + visible.size_section_lead_h();
-        let row_h = crate::widgets::property_panel_inputs::size_check_row_height();
-        out.push((
-            PropertyPanelAction::ToggleSizeFillWidth,
-            Rect {
-                origin: Point2D::new(x0 + pad_x(), y),
-                size: Point2D::new(half_w, row_h),
-            },
-        ));
-        out.push((
-            PropertyPanelAction::ToggleSizeFillHeight,
-            Rect {
-                origin: Point2D::new(x0 + pad_x() + half_w + 8.0, y),
-                size: Point2D::new(half_w, row_h),
-            },
-        ));
-        y += row_h;
-        out.push((
-            PropertyPanelAction::ToggleSizeHugWidth,
-            Rect {
-                origin: Point2D::new(x0 + pad_x(), y),
-                size: Point2D::new(half_w, row_h),
-            },
-        ));
-        out.push((
-            PropertyPanelAction::ToggleSizeHugHeight,
-            Rect {
-                origin: Point2D::new(x0 + pad_x() + half_w + 8.0, y),
-                size: Point2D::new(half_w, row_h),
-            },
-        ));
-        y += row_h;
-        if visible.clip_content {
-            out.push((
-                PropertyPanelAction::ToggleSizeClipContent,
-                Rect {
-                    origin: Point2D::new(x0 + pad_x(), y),
-                    size: Point2D::new(usable_w, row_h),
-                },
-            ));
-        }
-    }
+    crate::widgets::property_panel_position::push_action_rects(&mut out, x0, tops.position, w);
+    let layout_shape = LayoutShape::of(&visible);
+    crate::widgets::property_panel_flex::push_action_rects(
+        &mut out,
+        layout_shape,
+        visible.size_modes,
+        x0,
+        tops.layout,
+        w,
+    );
 
     if visible.icon {
         crate::widgets::property_panel_icon::push_icon_action_rects(&mut out, x0, tops.icon, w);
@@ -465,71 +350,20 @@ pub fn action_button_rects_with_fill_picker(
         crate::widgets::property_panel_video::push_video_action_rects(&mut out, x0, tops.video, w);
     }
 
-    if visible.opacity && visible.compositing {
-        let mut compositing_y = tops.layer + section_header_height() + input_height();
-        compositing_y += layer_second_row_height(visible);
-        compositing_y += crate::widgets::property_panel_compositing::COMPOSITING_ROW_GAP;
-        for (target, rect) in
-            crate::widgets::property_panel_compositing::node_trigger_rects(x0, compositing_y, w)
-        {
-            out.push((PropertyPanelAction::ToggleCompositingPicker(target), rect));
-        }
-    }
+    crate::widgets::property_panel_appearance::push_action_rects(
+        &mut out,
+        &visible,
+        x0,
+        tops.appearance,
+        w,
+    );
     if visible.fill {
         crate::widgets::property_panel_input_layout::push_fill_action_rects(
             &mut out, panel_rect, visible, fills, tops.fill,
         );
     }
     if visible.stroke {
-        // Mirrors paint_stroke_section: header + hex/width row + side grid.
-        let section_y = tops.stroke;
-        let mut y = section_y;
-        push_stroke_action_rects(
-            &mut out,
-            x0,
-            section_y,
-            w,
-            visible.stroke_edit_mode,
-            visible.stroke_mode_popover_open,
-            visible.stroke_style_rows,
-        );
-        y += section_header_height();
-        // The stroke hex row's leading colour swatch opens the picker.
-        let show_var = visible.color_variable_count > 0 || visible.stroke_variable_bound;
-        let variable_w = if show_var {
-            COLOR_VARIABLE_BUTTON_W + COLOR_VARIABLE_GAP
-        } else {
-            0.0
-        };
-        // Inline width only in Single mode (matches paint_stroke_main_row);
-        // in per-side mode the hex fills the row so the variable button +
-        // colour-picker anchor stay aligned.
-        let inline = visible.stroke_edit_mode == de_editor_core::PaddingEditMode::Single;
-        let width_w = if inline { 60.0 } else { 0.0 };
-        let width_gap = if inline { 8.0 } else { 0.0 };
-        let hex_w = usable_w - width_w - width_gap - variable_w;
-        if !visible.stroke_variable_bound {
-            out.push((
-                PropertyPanelAction::OpenColorPicker(de_editor_core::ColorTarget::Stroke),
-                Rect {
-                    origin: Point2D::new(x0 + pad_x(), y),
-                    size: Point2D::new(
-                        crate::widgets::property_panel_inputs::color_swatch_action_width(),
-                        input_height(),
-                    ),
-                },
-            ));
-        }
-        if show_var {
-            let var_rect = Rect {
-                origin: Point2D::new(x0 + pad_x() + hex_w + COLOR_VARIABLE_GAP, y),
-                size: Point2D::new(COLOR_VARIABLE_BUTTON_W, input_height()),
-            };
-            out.push((
-                PropertyPanelAction::ToggleColorVariablePicker(de_editor_core::ColorTarget::Stroke),
-                var_rect,
-            ));
-        }
+        push_stroke_action_rects(&mut out, &visible, x0, tops.stroke, w);
     }
     if visible.effects {
         let mut y = tops.effects;
@@ -583,10 +417,10 @@ pub fn action_button_rects_with_fill_picker(
         push_interaction_action_rects(&mut out, interactions, x0, tops.interactions, w);
     }
     if visible.export {
-        // The header's "+" / "−" expands or collapses the section (#83).
+        // The whole title opens or closes the section (#402).
         out.push((
             PropertyPanelAction::ToggleExportSection,
-            crate::widgets::property_panel_inputs::section_add_target(x0, tops.export, w),
+            section_title_target(x0, tops.export, w),
         ));
     }
     if visible.export && visible.export_open {
@@ -609,14 +443,10 @@ pub fn action_button_rects_with_fill_picker(
             out.push((PropertyPanelAction::ToggleExportScalePicker, scale_rect));
         }
         out.push((PropertyPanelAction::ToggleExportFormatPicker, format_rect));
-        y += input_height() + 12.0;
         // Full-width Export action button below the dropdown row.
         out.push((
             PropertyPanelAction::ExportImageNow,
-            Rect {
-                origin: Point2D::new(x0 + pad_x(), y),
-                size: Point2D::new(usable_w, input_height()),
-            },
+            crate::widgets::property_panel_export::export_button_rect(x0, y, w),
         ));
         // The Export section is the last section, pinned to the
         // bottom of the panel — so its select popups open UPWARD,
@@ -663,14 +493,29 @@ pub fn action_button_rects_with_fill_picker(
         }
     }
     // The closing Code section (#30). Export's popups open upward, so
-    // they never cover these chips.
-    for (fw, rect) in crate::widgets::property_panel_code_chips::chip_rects(x0, tops.code, w) {
-        out.push((
-            PropertyPanelAction::Codegen(
-                crate::widgets::property_panel_action::CodegenAction::OpenInCodeView(fw),
-            ),
-            rect,
-        ));
+    // they never cover it.
+    out.push((
+        PropertyPanelAction::ToggleCodeSection,
+        section_title_target(x0, tops.code, w),
+    ));
+    if visible.code_open {
+        for (fw, rect) in crate::widgets::property_panel_code_chips::chip_rects(x0, tops.code, w) {
+            out.push((
+                PropertyPanelAction::Codegen(
+                    crate::widgets::property_panel_action::CodegenAction::OpenInCodeView(fw),
+                ),
+                rect,
+            ));
+        }
+    }
+    if layout_align_popover_open {
+        crate::widgets::property_panel_flex::push_menu_rects(
+            &mut out,
+            layout_shape,
+            x0,
+            tops.layout,
+            w,
+        );
     }
 
     out

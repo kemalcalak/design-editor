@@ -59,6 +59,13 @@ fn paint_texts(panel: &PropertyPanel) -> Vec<String> {
     backend.texts
 }
 
+fn variants_top(panel: &PropertyPanel) -> f32 {
+    super::property_panel_component_sections::variants_top(
+        &panel.visible_sections(),
+        panel.section_tops(PANEL).component,
+    )
+}
+
 /// Combine both masters through the panel and select the instance.
 fn combined() -> EditorState {
     let mut state = state_from(DOC);
@@ -72,10 +79,7 @@ fn combined() -> EditorState {
     let rects = variants::action_rects(
         panel.visible_sections().variant_rows,
         0.0,
-        variants::rows_top(
-            &panel.visible_sections(),
-            super::property_panel_inputs::panel_header_height(),
-        ),
+        variants_top(&panel),
         PANEL.size.x,
     );
     let (action, rect) = rects[0].clone();
@@ -106,10 +110,7 @@ fn an_instance_shows_one_dropdown_per_axis_above_its_properties() {
             fallback: false
         }
     );
-    let top = variants::rows_top(
-        &visible,
-        super::property_panel_inputs::panel_header_height(),
-    );
+    let top = variants_top(&panel);
     let rects = variants::action_rects(visible.variant_rows, 0.0, top, PANEL.size.x);
     assert_eq!(
         rects[0].0,
@@ -119,14 +120,8 @@ fn an_instance_shows_one_dropdown_per_axis_above_its_properties() {
         panel.hit_test_action(PANEL, center(rects[1].1)),
         Some(rects[1].0.clone())
     );
-    // The property rows start below the variant rows.
-    assert_eq!(
-        variants::props_top(
-            &visible,
-            super::property_panel_inputs::panel_header_height()
-        ),
-        top + visible.variant_rows.height()
-    );
+    // Properties is the next section.
+    assert!(panel.section_tops(PANEL).properties > rects[1].1.origin.y);
     let texts = paint_texts(&panel);
     for expected in ["variant", "primary", "size", "md", "Save"] {
         assert!(
@@ -209,10 +204,7 @@ fn a_set_renames_its_axes_and_adds_variants_and_axes() {
     let panel = panel_for(&state);
     let visible = panel.visible_sections();
     assert_eq!(visible.variant_rows, VariantRowsLayout::Set { axes: 2 });
-    let top = variants::rows_top(
-        &visible,
-        super::property_panel_inputs::panel_header_height(),
-    );
+    let top = variants_top(&panel);
     let fields = variants::input_rects(visible.variant_rows, 0.0, top, PANEL.size.x);
     assert_eq!(
         panel.hit_test(PANEL, center(fields[1].1)),

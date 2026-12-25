@@ -437,6 +437,7 @@ impl GitPanel<'_> {
                     inner: cx.backend,
                     baseline_delta_y: 12.0,
                     font_family: None,
+                    font_weight: None,
                 };
                 TextArea {
                     state: &self.state.commit_input,

@@ -103,7 +103,7 @@ impl LoadedUiPrefs {
             ui.canvas_view.pixel_grid_hidden = !on;
         }
         if let Some(density) = self.chrome_density {
-            ui.chrome_density = density;
+            ui.set_chrome_density(density);
         }
         if let Some(open) = self.left_panel_open {
             ui.sidebar_open = open;

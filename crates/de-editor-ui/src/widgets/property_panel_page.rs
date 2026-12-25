@@ -3,8 +3,8 @@
 use crate::theme::Theme;
 use crate::widgets::property_panel::{PropertyPanel, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    input_height, input_radius, pad_x, paint_section_divider, paint_section_label,
-    panel_header_height, SECTION_GAP,
+    content_top, input_height, input_radius, pad_x, paint_section_divider, paint_section_label,
+    section_bottom, section_gap,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -17,7 +17,7 @@ const CLEAR_W: f32 = 58.0;
 
 pub fn background_input_rect(panel_rect: Rect, has_background: bool) -> Rect {
     let y = panel_rect.origin.y
-        + panel_header_height()
+        + content_top()
         + crate::widgets::property_panel_inputs::section_header_height();
     let clear_space = if has_background {
         CLEAR_W + CLEAR_GAP
@@ -45,11 +45,11 @@ pub fn clear_rect(panel_rect: Rect, has_background: bool) -> Option<Rect> {
 }
 
 pub fn content_height() -> f32 {
-    panel_header_height()
+    content_top()
         + crate::widgets::property_panel_inputs::section_header_height()
         + input_height()
-        + 12.0
-        + SECTION_GAP
+        + section_bottom()
+        + section_gap()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -63,7 +63,7 @@ pub fn paint_page_inspector(
 ) {
     let x = panel_rect.origin.x;
     let width = panel_rect.size.x;
-    let mut y = panel_rect.origin.y + panel_header_height();
+    let mut y = panel_rect.origin.y + content_top();
     y = paint_section_label(
         cx,
         theme,
@@ -95,7 +95,7 @@ pub fn paint_page_inspector(
             &crate::widgets::button::tokens_from_theme(theme),
         );
     }
-    y += input_height() + 12.0;
+    y += input_height() + section_bottom();
     paint_section_divider(cx, theme, x, y, width);
 }
 

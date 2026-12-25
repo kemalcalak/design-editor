@@ -220,6 +220,7 @@ pub(crate) fn paint_segmented(
             inner: &mut *cx.backend,
             baseline_delta_y: 0.0,
             font_family: Some(SEGMENT_FAMILY),
+            font_weight: None,
         },
         rect,
         &segment_tokens(theme),

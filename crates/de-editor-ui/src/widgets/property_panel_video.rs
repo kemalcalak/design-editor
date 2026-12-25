@@ -7,8 +7,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
+    column_gap, input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::{text_metrics, PaintCx};
@@ -31,7 +31,7 @@ pub fn video_section_height() -> f32 {
         + TOGGLE_ROW_GAP * 2.0
         + 12.0
         + 1.0
-        + SECTION_GAP
+        + section_gap()
 }
 
 /// Push the URL input and five playback-toggle hit rectangles.
@@ -53,7 +53,7 @@ pub fn push_video_action_rects(
     width: f32,
 ) {
     let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
     let mut y = y + section_header_height() + input_height() + 6.0 + NOTE_HEIGHT + 6.0;
     push_toggle(
         actions,
@@ -65,7 +65,7 @@ pub fn push_video_action_rects(
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoLoop,
-        x + pad_x() + half_w + 8.0,
+        x + pad_x() + half_w + column_gap(),
         y,
         half_w,
     );
@@ -80,7 +80,7 @@ pub fn push_video_action_rects(
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoHoldLastFrame,
-        x + pad_x() + half_w + 8.0,
+        x + pad_x() + half_w + column_gap(),
         y,
         half_w,
     );
@@ -179,7 +179,7 @@ pub fn paint_video_section(
     y += NOTE_HEIGHT + 6.0;
 
     let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
     paint_toggle(
         cx,
         theme,
@@ -194,7 +194,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+            origin: Point2D::new(x + pad_x() + half_w + column_gap(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.loop"),
@@ -215,7 +215,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
+            origin: Point2D::new(x + pad_x() + half_w + column_gap(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.holdLastFrame"),
@@ -234,7 +234,7 @@ pub fn paint_video_section(
     );
     y += TOGGLE_ROW_HEIGHT + 12.0;
     paint_section_divider(cx, theme, x, y, width);
-    y + 1.0 + SECTION_GAP
+    y + 1.0 + section_gap()
 }
 
 fn paint_toggle(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, label: &str, checked: bool) {

@@ -1,75 +1,19 @@
-//! Shared geometry + paint for the Position section's per-corner editor.
+//! Per-corner radii of the Appearance section: which field is which corner,
+//! and the toggle's tooltip.
 
 use crate::theme::Theme;
-use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::property_panel_inputs::{input_height, pad_x};
-use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
 use crate::widgets::{tooltip, PaintCx};
-use crate::{Point2D, Rect};
+use crate::Rect;
 use de_editor_core::PropertyFocus;
 
-pub fn corner_grid_extra_height() -> f32 {
-    // Two input rows, each under a 6 px gap.
-    2.0 * (input_height() + 6.0)
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct CornerGridRects {
-    pub tl: Rect,
-    pub tr: Rect,
-    pub bl: Rect,
-    pub br: Rect,
-    pub glyph: Rect,
-}
-
-pub fn uniform_and_toggle_rects(x: f32, y: f32, width: f32) -> (Rect, Rect) {
-    let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
-    let right_x = x + pad_x() + half_w + 8.0;
-    let toggle_w = 24.0;
-    (
-        Rect {
-            origin: Point2D::new(right_x, y),
-            size: Point2D::new(half_w - toggle_w - 4.0, input_height()),
-        },
-        Rect {
-            origin: Point2D::new(right_x + half_w - toggle_w, y + input_height() / 2.0 - 11.0),
-            size: Point2D::new(toggle_w, 24.0),
-        },
-    )
-}
-
-pub fn grid_rects(x: f32, y: f32, width: f32) -> CornerGridRects {
-    let left = x + pad_x();
-    let usable_w = width - pad_x() * 2.0;
-    let input_w = (usable_w - 38.0) / 2.0;
-    let right = left + usable_w - input_w;
-    let top = y + 6.0;
-    let bottom = top + input_height() + 6.0;
-    CornerGridRects {
-        tl: Rect::xywh(left, top, input_w, input_height()),
-        tr: Rect::xywh(right, top, input_w, input_height()),
-        bl: Rect::xywh(left, bottom, input_w, input_height()),
-        br: Rect::xywh(right, bottom, input_w, input_height()),
-        glyph: Rect::xywh(
-            left + input_w + 7.0,
-            top + input_height() - 10.0,
-            24.0,
-            24.0,
-        ),
-    }
-}
-
-pub fn input_rects(x: f32, y: f32, width: f32) -> [(PropertyFocus, Rect); 4] {
-    let grid = grid_rects(x, y, width);
-    [
-        (PropertyFocus::CornerTL, grid.tl),
-        (PropertyFocus::CornerTR, grid.tr),
-        (PropertyFocus::CornerBL, grid.bl),
-        (PropertyFocus::CornerBR, grid.br),
-    ]
-}
+/// The corner fields in reading order, two to a row.
+pub const CORNERS: [(PropertyFocus, &str); 4] = [
+    (PropertyFocus::CornerTL, "TL"),
+    (PropertyFocus::CornerTR, "TR"),
+    (PropertyFocus::CornerBL, "BL"),
+    (PropertyFocus::CornerBR, "BR"),
+];
 
 pub fn radii_are_uniform(radii: [f32; 4]) -> bool {
     radii
@@ -87,24 +31,6 @@ pub fn value_for_focus(radii: [f32; 4], focus: PropertyFocus) -> Option<f32> {
     }
 }
 
-pub fn paint_toggle(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, expanded: bool) {
-    if expanded {
-        cx.backend.fill_round_rect(rect, 6.0, theme.accent);
-    }
-    draw_icon(
-        cx.backend,
-        Icon::SquareRoundCorner,
-        Point2D::new(rect.origin.x + 4.0, rect.origin.y + 4.0),
-        16.0,
-        if expanded {
-            theme.primary
-        } else {
-            theme.muted_foreground
-        },
-        1.4,
-    );
-}
-
 /// Corner-editor tooltip: right-aligned on the anchor and sitting above
 /// it, which is this widget's own placement rule (the shared
 /// [`tooltip`] module's `Above` centres instead). Only the surface
@@ -120,49 +46,4 @@ pub fn paint_tooltip(cx: &mut PaintCx<'_>, theme: &Theme, anchor: Rect, label: &
         tooltip::TOOLTIP_HEIGHT,
     );
     tooltip::paint_tooltip_frame(cx, theme, rect, label, None, rect.origin.y + 15.0);
-}
-
-pub fn paint_grid(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    edit: &EditContext<'_>,
-    radii: [f32; 4],
-    x: f32,
-    y: f32,
-    width: f32,
-) {
-    let grid = grid_rects(x, y, width);
-    for (focus, rect) in input_rects(x, y, width) {
-        let value = format!(
-            "{}",
-            value_for_focus(radii, focus).unwrap_or(0.0).round() as i32
-        );
-        let prefix = match focus {
-            PropertyFocus::CornerTL => "TL",
-            PropertyFocus::CornerTR => "TR",
-            PropertyFocus::CornerBL => "BL",
-            PropertyFocus::CornerBR => "BR",
-            _ => unreachable!(),
-        };
-        crate::widgets::property_panel_inputs::paint_input_with_prefix_focused_state(
-            cx,
-            theme,
-            rect,
-            prefix,
-            edit.value_for(focus, &value),
-            edit.focus == Some(focus),
-            edit.caret_at(focus),
-            edit.select_all_at(focus),
-            edit.input_at(focus),
-            edit.now_ms,
-        );
-    }
-    draw_icon(
-        cx.backend,
-        Icon::SquareRoundCorner,
-        grid.glyph.origin,
-        grid.glyph.size.x,
-        theme.muted_foreground,
-        1.2,
-    );
 }

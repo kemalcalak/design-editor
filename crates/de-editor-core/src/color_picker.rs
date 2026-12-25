@@ -81,6 +81,22 @@ impl EditorState {
         wrote
     }
 
+    /// Take the stroke off the anchor node. Editable-gated; `false` when it
+    /// has none.
+    pub fn clear_selected_stroke(&mut self) -> bool {
+        let instance_scope = self.begin_instance_write_for_anchor();
+        let sel = self.selection.anchor.clone();
+        let editable = sel.is_real() && self.is_editable(&sel);
+        let cleared = editable
+            && find_node_mut(self.active_children_mut(), &sel)
+                .and_then(crate::fills::access::node_stroke_mut)
+                .is_some_and(|stroke| stroke.take().is_some());
+        if let Some(scope) = instance_scope {
+            self.finish_instance_write(scope);
+        }
+        cleared
+    }
+
     /// Write the anchor node's primary-fill opacity, in `[0.0, 1.0]`.
     /// Editable-gated. Drives the Fill section's `100 %` input.
     pub fn set_selected_fill_opacity(&mut self, opacity: f32) -> bool {

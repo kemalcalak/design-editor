@@ -129,6 +129,7 @@ impl Default for EditorUiState {
             instance_component_picker_open: false,
             instance_component_picker_anchor: String::new(),
             corner_expand_open: false,
+            inspector_sections: Default::default(),
             effect_add_picker_open: false,
             effect_add_menu_hover: None,
             interaction_menu_open: false,

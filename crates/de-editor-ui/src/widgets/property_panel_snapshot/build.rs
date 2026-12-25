@@ -10,7 +10,7 @@ use super::widget_props::{text_summary_of, widget_summary_of};
 use super::{color_from_hex, EffectSummary, LayoutPaddingSummary, NodeSnapshot};
 use super::{fill_props, node_kind_of, stroke_align_for_scene, stroke_sides_for_scene};
 use crate::layout_scene::{NodeKind, SceneStroke};
-use crate::widgets::property_panel_action::{LayoutAlignValue, LayoutJustifyValue};
+use crate::widgets::property_panel_action::{LayoutAlignValue, LayoutJustifyValue, SizingMode};
 use crate::Color;
 use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::EditorState;
@@ -38,6 +38,32 @@ impl NodeSnapshot {
         self.stroke
             .map(|s| s.color)
             .unwrap_or(Self::DEFAULT_STROKE_SWATCH)
+    }
+
+    /// How one side takes its size.
+    pub fn sizing_mode(&self, width: bool) -> SizingMode {
+        let (fill, hug) = if width {
+            (self.size_fill_width, self.size_hug_width)
+        } else {
+            (self.size_fill_height, self.size_hug_height)
+        };
+        match (fill, hug) {
+            (true, _) => SizingMode::Fill,
+            (_, true) => SizingMode::Hug,
+            _ => SizingMode::Fixed,
+        }
+    }
+
+    /// Blend, mask or corner smoothing is set, so Appearance shows its
+    /// extra rows by itself.
+    pub fn uses_more_appearance(&self) -> bool {
+        use jian_ops_schema::style::BlendMode;
+        let blends = self
+            .blend_mode
+            .as_ref()
+            .is_some_and(|mode| *mode != BlendMode::Normal);
+        let smooths = self.has_corner_radius && self.corner_smoothing.is_some_and(|s| s > 0.0);
+        blends || smooths || self.mask_type.is_some()
     }
 
     /// Stroke widths in `[top, right, bottom, left]` order for the
@@ -135,6 +161,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: false,
+            locked: false,
             flip_x: false,
             flip_y: false,
             vector_points: None,
@@ -232,6 +259,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: false,
+            locked: false,
             flip_x: false,
             flip_y: false,
             vector_points: None,
@@ -366,6 +394,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: matches!(node, PenNode::Frame(f) if f.reusable == Some(true)),
+            locked: base.locked == Some(true),
             flip_x: base.flip_x == Some(true),
             flip_y: base.flip_y == Some(true),
             vector_points: None,

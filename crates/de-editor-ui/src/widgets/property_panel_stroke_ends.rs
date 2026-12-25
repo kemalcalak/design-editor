@@ -151,7 +151,7 @@ fn control(row: Rect) -> Rect {
 }
 
 /// The dropdown / input part of a row: the control minus the swap
-/// button's column, so the Start, End and Miter fields line up.
+/// button's column, so the Start and End fields line up.
 pub(crate) fn field_rect(row: Rect) -> Rect {
     let control = control(row);
     Rect::xywh(
@@ -301,9 +301,10 @@ pub fn cut_end_labels(
     cut
 }
 
-/// The Miter field's rect in its row.
+/// The Miter field's rect in its row. Nothing sits to its right, so it runs
+/// to the row's end like the Cap, Join and Dash segments.
 pub(crate) fn miter_input_rect(row: Rect) -> Rect {
-    field_rect(row)
+    control(row)
 }
 
 /// Paint the Miter row: label + the numeric field.

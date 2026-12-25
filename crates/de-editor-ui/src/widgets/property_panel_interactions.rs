@@ -23,8 +23,8 @@
 use crate::theme::Theme;
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, paint_dropdown, paint_section_divider, paint_section_label_with_add,
-    section_add_target, section_header_height, SECTION_GAP,
+    input_height, pad_x, paint_dropdown, paint_section_end, paint_section_label_with_add,
+    section_add_target, section_header_height, section_height, stacked_rows, ROW_GAP,
 };
 use crate::widgets::property_panel_motion::MotionSummary;
 use crate::widgets::PaintCx;
@@ -361,7 +361,7 @@ enum Row<'a> {
 }
 
 fn row_step() -> f32 {
-    input_height() + 6.0
+    input_height() + ROW_GAP
 }
 
 fn rows(summary: &InteractionSummary) -> Vec<Row<'_>> {
@@ -405,7 +405,7 @@ fn rows(summary: &InteractionSummary) -> Vec<Row<'_>> {
 /// Total vertical space the Interactions section consumes (the Motion
 /// section below it adds its own height).
 pub fn interactions_section_height(interactions: &InteractionSummary) -> f32 {
-    section_header_height() + rows(interactions).len() as f32 * row_step() + 6.0 + SECTION_GAP
+    section_height(stacked_rows(rows(interactions).len()))
 }
 
 fn row_rect(x: f32, y: f32, width: f32) -> Rect {
@@ -552,6 +552,7 @@ pub fn paint_interactions_section(
     width: f32,
 ) -> f32 {
     let title = translate(locale, "interactions.title", "Interactions");
+    let top = y;
     let mut y = paint_section_label_with_add(cx, theme, title, x, y, width);
     for row in rows(interactions) {
         let rect = row_rect(x, y, width);
@@ -621,8 +622,8 @@ pub fn paint_interactions_section(
         }
         y += row_step();
     }
-    y += 6.0;
-    paint_section_divider(cx, theme, x, y, width);
+    let height = interactions_section_height(interactions);
+    let motion_top = paint_section_end(cx, theme, x, top, width, height);
     crate::widgets::property_panel_motion::paint_motion_section(
         cx,
         theme,
@@ -630,7 +631,7 @@ pub fn paint_interactions_section(
         edit,
         locale,
         x,
-        y + SECTION_GAP,
+        motion_top,
         width,
     )
 }

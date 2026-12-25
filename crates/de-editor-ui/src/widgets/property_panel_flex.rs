@@ -1,552 +1,544 @@
-//! Auto layout section paint and geometry helpers (#83): the direction
-//! segments, then one `Gap | Pad` row, then the wrap / grid rows of
-//! `property_panel_flex_grid` (#379). Alignment and the space modes
-//! live in a popover behind the header's sliders button.
+//! The Layout section (#402): how the node takes its size and lays out its
+//! children, in one place.
 //!
-//! Every helper takes `y` = the section body top (just below the
-//! header), the same origin the action and input walkers pass, so the
-//! header button sits at `y - section_header_height()`.
+//! - W | H, each with its sizing mode (Fixed / Fill / Hug) inside the field;
+//! - a text node's growth;
+//! - the direction: none, row, column, grid;
+//! - with a direction, the 3x3 alignment beside Gap and Pad;
+//! - the row gap of a wrapping row, the tracks of a grid (#379).
+//!
+//! Distribution (Packed / Space between / Space around), Wrap and Clip
+//! content sit behind the title's sliders button. [`LayoutRects`] is the one
+//! layout paint and both walkers read; every helper takes the section's top.
 
 use crate::theme::Theme;
 use crate::util::format_panel_number;
-use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::icons::Icon;
 use crate::widgets::property_panel::{
-    LayoutAlignValue, LayoutJustifyValue, NodeSnapshot, PropertyPanelAction,
+    LayoutAlignValue, LayoutJustifyValue, NodeSnapshot, PropertyPanelAction, TextGrowthValue,
 };
+use crate::widgets::property_panel_action::SizingMode;
+use crate::widgets::property_panel_field::{self as field, Field, Lead};
 use crate::widgets::property_panel_inputs::{
-    input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
+    input_height, pad_x, paint_section_divider, paint_section_label, row_columns, row_full,
+    section_bottom, section_button_rect, section_gap, section_header_height, ROW_GAP,
 };
-use crate::widgets::property_panel_mode_popover as mode_popover;
+use crate::widgets::property_panel_layout_menu as menu;
+use crate::widgets::property_panel_position::paint_toggle;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
+use crate::widgets::property_panel_segments::{
+    paint_icon_segments, paint_segment_row, segment_rects,
+};
+use crate::widgets::property_panel_visibility::VisibleSections;
+use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect, TextLayout};
-use de_editor_core::{FlexLayout, PropertyFocus};
+use crate::{Point2D, Rect};
+use de_editor_core::interaction_edit::InteractionMenuTarget;
+use de_editor_core::{FlexLayout, Locale, PropertyFocus};
 
-/// Gap between the direction segments and the `Gap | Pad` row.
-pub(crate) const ROW_GAP: f32 = 8.0;
-/// Space below the last row before the divider.
-const TRAILING_GAP: f32 = 12.0;
-pub(crate) const COLUMN_GAP: f32 = 8.0;
-
-const BUTTON_SIZE: f32 = 22.0;
-const POPOVER_W: f32 = 232.0;
-const POPOVER_PAD: f32 = 8.0;
-const GRID_CELL_W: f32 = 24.0;
-const GRID_CELL_H: f32 = 20.0;
-const GRID_GAP: f32 = 2.0;
-const GRID_PAD: f32 = 6.0;
-const GRID_BOX_W: f32 = GRID_CELL_W * 3.0 + GRID_GAP * 2.0 + GRID_PAD * 2.0;
-const GRID_BOX_H: f32 = GRID_CELL_H * 3.0 + GRID_GAP * 2.0 + GRID_PAD * 2.0;
-const JUSTIFY_ROW_H: f32 = GRID_BOX_H / 3.0;
-const RADIO_SIZE: f32 = 13.0;
-const RADIO_GUTTER: f32 = 6.0 + RADIO_SIZE;
-
-/// The direction control's segments (#30): full width, in the design's
-/// order — vertical, horizontal, grid (#379), then free. Paint and the
-/// action walker both read this, so a click lands on the segment drawn.
+/// The direction segments, in the design's order.
 const DIRECTIONS: [(FlexLayout, Icon); 4] = [
-    (FlexLayout::Vertical, Icon::ArrowDown),
+    (FlexLayout::Free, Icon::Square),
     (FlexLayout::Horizontal, Icon::ArrowRight),
-    (FlexLayout::Grid, Icon::Hash),
-    (FlexLayout::Free, Icon::LayoutGrid),
+    (FlexLayout::Vertical, Icon::ArrowDown),
+    (FlexLayout::Grid, Icon::LayoutGrid),
 ];
 
-/// Top of the wrap / grid rows: just under the `Gap | Pad` row.
-fn extra_rows_y(y: f32) -> f32 {
-    y + input_height() + ROW_GAP + input_height()
-}
-
-/// Popover rows for the main-axis distribution, in paint order. The
-/// host hover tier indexes `layout_align_popover_hover` into this.
-pub const JUSTIFY_ROWS: [(LayoutJustifyValue, &str); 3] = [
-    (LayoutJustifyValue::Start, "layout.packed"),
-    (LayoutJustifyValue::SpaceBetween, "layout.spaceBetween"),
-    (LayoutJustifyValue::SpaceAround, "layout.spaceAround"),
+/// How a text node grows, in the segments' order.
+const GROWTHS: [(TextGrowthValue, &str); 3] = [
+    (TextGrowthValue::Auto, "textLayout.autoWidth"),
+    (TextGrowthValue::FixedWidth, "textLayout.autoHeight"),
+    (TextGrowthValue::FixedWidthHeight, "textLayout.fixed"),
 ];
+const GROWTH_FONT: f32 = 11.0;
 
-/// True for every action the open alignment popover owns (its toggle,
-/// grid cells and distribution rows). Hosts apply these instead of
-/// treating the press as an outside click that closes the popover.
-pub fn is_layout_align_popover_action(action: &PropertyPanelAction) -> bool {
-    matches!(
-        action,
-        PropertyPanelAction::ToggleLayoutAlignPopover
-            | PropertyPanelAction::SetLayoutAlignment { .. }
-            | PropertyPanelAction::SetLayoutAlign(_)
-            | PropertyPanelAction::SetLayoutJustify(_)
-    )
+/// The right end of a size field that opens the sizing menu.
+const MODE_W: f32 = 46.0;
+const MODE_FONT: f32 = 11.0;
+
+/// Inside the alignment grid's box.
+const ALIGN_PAD: f32 = 6.0;
+const DOT: f32 = 3.0;
+const DOT_ACTIVE_W: f32 = 10.0;
+
+/// Which controls the section shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LayoutShape {
+    pub size: bool,
+    pub growth: bool,
+    pub flex: bool,
+    pub mode: FlexLayout,
+    pub justify: LayoutJustifyValue,
+    pub wrap: bool,
+    pub clip: bool,
 }
 
-/// True for the open popover's own targets (grid cells and
-/// distribution rows), excluding the header toggle that opens it.
-pub fn is_layout_align_popover_row(action: &PropertyPanelAction) -> bool {
-    is_layout_align_popover_action(action)
-        && !matches!(action, PropertyPanelAction::ToggleLayoutAlignPopover)
-}
-
-/// The [`JUSTIFY_ROWS`] index an action hovers, for the popover's
-/// hover wash. `None` for anything that is not a distribution row.
-pub fn layout_align_popover_hover_row(action: &PropertyPanelAction) -> Option<usize> {
-    match action {
-        PropertyPanelAction::SetLayoutJustify(value) => {
-            JUSTIFY_ROWS.iter().position(|(row, _)| row == value)
+impl LayoutShape {
+    pub(crate) fn of(visible: &VisibleSections) -> Self {
+        Self {
+            size: visible.size_options,
+            growth: visible.text,
+            flex: visible.flex_layout,
+            mode: visible.flex_layout_mode,
+            justify: visible.layout_justify,
+            wrap: visible.layout_wrap,
+            clip: visible.clip_content,
         }
-        _ => None,
+    }
+
+    fn is_empty(&self) -> bool {
+        !(self.size || self.growth || self.flex)
+    }
+
+    /// The node lays out its children.
+    pub(crate) fn arranges(&self) -> bool {
+        self.flex && self.mode != FlexLayout::Free
+    }
+
+    /// The sliders button has something behind it.
+    fn has_menu(&self) -> bool {
+        self.arranges() || self.clip
     }
 }
 
-fn direction_control_rect(x0: f32, y: f32, width: f32) -> Rect {
+/// The section's controls.
+struct LayoutRects {
+    size: Option<[Rect; 2]>,
+    growth: Option<Rect>,
+    direction: Option<Rect>,
+    /// The alignment grid, Gap and Pad.
+    arrange: Option<[Rect; 3]>,
+    /// The row gap and the grid's tracks.
+    extra: [Option<(PropertyFocus, Rect)>; 3],
+    /// Under the last row.
+    bottom: f32,
+}
+
+fn rects(shape: LayoutShape, x: f32, top: f32, width: f32) -> LayoutRects {
+    let mut y = top + section_header_height();
+    let mut row = |height: f32| {
+        let at = y;
+        y += height + ROW_GAP;
+        at
+    };
+    let one = input_height();
+    let size = shape.size.then(|| row_columns(x, row(one), width));
+    let growth = shape.growth.then(|| row_full(x, row(one), width));
+    let direction = shape.flex.then(|| row_full(x, row(one), width));
+    let arrange = shape.arranges().then(|| {
+        // The grid is a square as tall as the two fields beside it.
+        let side = one * 2.0 + ROW_GAP;
+        let y = row(side);
+        let grid = Rect::xywh(x + pad_x(), y, side, side);
+        let left = x + pad_x() + side + ROW_GAP;
+        let field_w = (x + width - pad_x() - left).max(0.0);
+        [
+            grid,
+            Rect::xywh(left, y, field_w, one),
+            Rect::xywh(left, y + one + ROW_GAP, field_w, one),
+        ]
+    });
+    let extra = match shape.mode {
+        FlexLayout::Horizontal if shape.arranges() && shape.wrap => {
+            let gap = row_full(x, row(one), width);
+            [Some((PropertyFocus::LayoutRowGap, gap)), None, None]
+        }
+        FlexLayout::Grid if shape.arranges() => {
+            let columns = row_full(x, row(one), width);
+            let [rows, gap] = row_columns(x, row(one), width);
+            [
+                Some((PropertyFocus::GridColumns, columns)),
+                Some((PropertyFocus::GridRows, rows)),
+                Some((PropertyFocus::LayoutRowGap, gap)),
+            ]
+        }
+        _ => [None; 3],
+    };
+    LayoutRects {
+        size,
+        growth,
+        direction,
+        arrange,
+        extra,
+        bottom: y - ROW_GAP,
+    }
+}
+
+/// Full height, up to the next section's top; 0 when there is nothing to
+/// show.
+pub(crate) fn section_height(shape: LayoutShape) -> f32 {
+    if shape.is_empty() {
+        return 0.0;
+    }
+    rects(shape, 0.0, 0.0, 0.0).bottom + section_bottom() + section_gap()
+}
+
+/// The part of a size field that opens the sizing menu.
+fn mode_rect(size_field: Rect) -> Rect {
+    let w = MODE_W.min(size_field.size.x);
     Rect::xywh(
-        x0 + pad_x(),
-        y,
-        (width - pad_x() * 2.0).max(0.0),
-        input_height(),
+        size_field.origin.x + size_field.size.x - w,
+        size_field.origin.y,
+        w,
+        size_field.size.y,
     )
 }
 
-/// `[gap, pad]` input rects of the row under the direction control.
-fn gap_pad_rects(x0: f32, y: f32, width: f32) -> [Rect; 2] {
-    let half_w = ((width - pad_x() * 2.0 - COLUMN_GAP) / 2.0).max(0.0);
-    let row_y = y + input_height() + ROW_GAP;
-    [
-        Rect::xywh(x0 + pad_x(), row_y, half_w, input_height()),
-        Rect::xywh(
-            x0 + pad_x() + half_w + COLUMN_GAP,
-            row_y,
-            half_w,
-            input_height(),
-        ),
-    ]
+fn menu_button_rect(x: f32, top: f32, width: f32) -> Rect {
+    section_button_rect(x, top, width, 0)
 }
 
-/// The header's alignment button, right-aligned on the header row.
-pub(crate) fn align_button_rect(x0: f32, y: f32, width: f32) -> Rect {
-    let header_y = y - section_header_height();
-    Rect::xywh(
-        x0 + width - pad_x() - BUTTON_SIZE + 4.0,
-        header_y + (section_header_height() - BUTTON_SIZE) / 2.0,
-        BUTTON_SIZE,
-        BUTTON_SIZE,
-    )
+/// The open menu's box for the section at `top`.
+pub(crate) fn menu_rect(shape: LayoutShape, x: f32, top: f32, width: f32) -> Option<Rect> {
+    shape
+        .has_menu()
+        .then(|| menu::menu_rect(shape, menu_button_rect(x, top, width), width))
 }
 
-/// Popover box anchored under the alignment button. Paint, the action
-/// walker and the host containment test all derive from this.
-pub(crate) fn align_popover_rect_from_button(button: Rect, width: f32) -> Rect {
-    let pop_w = POPOVER_W.min(width - pad_x() * 2.0);
-    Rect::xywh(
-        button.origin.x + button.size.x - pop_w,
-        button.origin.y + button.size.y + 4.0,
-        pop_w,
-        GRID_BOX_H + POPOVER_PAD * 2.0,
-    )
-}
-
-fn grid_box_rect(pop_box: Rect) -> Rect {
-    Rect::xywh(
-        pop_box.origin.x + POPOVER_PAD,
-        pop_box.origin.y + POPOVER_PAD,
-        GRID_BOX_W,
-        GRID_BOX_H,
-    )
-}
-
-fn grid_cell_rect(grid_box: Rect, row: usize, col: usize) -> Rect {
-    Rect::xywh(
-        grid_box.origin.x + GRID_PAD + col as f32 * (GRID_CELL_W + GRID_GAP),
-        grid_box.origin.y + GRID_PAD + row as f32 * (GRID_CELL_H + GRID_GAP),
-        GRID_CELL_W,
-        GRID_CELL_H,
-    )
-}
-
-fn justify_row_rect(pop_box: Rect, i: usize) -> Rect {
-    let x = pop_box.origin.x + POPOVER_PAD + GRID_BOX_W + COLUMN_GAP;
-    Rect::xywh(
-        x,
-        pop_box.origin.y + POPOVER_PAD + i as f32 * JUSTIFY_ROW_H,
-        (pop_box.origin.x + pop_box.size.x - POPOVER_PAD - x).max(0.0),
-        JUSTIFY_ROW_H,
-    )
-}
-
-fn is_space(justify: LayoutJustifyValue) -> bool {
+pub(crate) fn is_space(justify: LayoutJustifyValue) -> bool {
     matches!(
         justify,
         LayoutJustifyValue::SpaceBetween | LayoutJustifyValue::SpaceAround
     )
 }
 
-/// Total height of the section, header and trailing gap included.
-pub fn flex_section_height(active: FlexLayout) -> f32 {
-    let body = if active == FlexLayout::Free {
-        input_height() + TRAILING_GAP
-    } else {
-        input_height()
-            + ROW_GAP
-            + input_height()
-            + crate::widgets::property_panel_flex_grid::extra_height(active)
-            + TRAILING_GAP
-    };
-    section_header_height() + body + SECTION_GAP
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn paint_flex_section(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    snapshot: &NodeSnapshot,
-    edit: &EditContext<'_>,
-    labels: &PropertyLabels,
-    locale: de_editor_core::Locale,
-    divider: bool,
+pub(crate) fn push_input_rects(
+    out: &mut Vec<(PropertyFocus, Rect)>,
+    shape: LayoutShape,
     x: f32,
-    y: f32,
-    width: f32,
-) -> f32 {
-    let section_y = y;
-    let body_y = paint_section_label(cx, theme, labels.auto_layout, x, y, width);
-    paint_direction_buttons(cx, theme, snapshot.flex_layout, x, body_y, width);
-    if snapshot.flex_layout != FlexLayout::Free {
-        let button = align_button_rect(x, body_y, width);
-        draw_icon(
-            cx.backend,
-            Icon::SlidersHorizontal,
-            Point2D::new(button.origin.x + 4.0, button.origin.y + 4.0),
-            14.0,
-            theme.muted_foreground,
-            1.4,
-        );
-        paint_gap_pad_row(cx, theme, snapshot, edit, locale, x, body_y, width);
-        crate::widgets::property_panel_flex_grid::paint_extra_rows(
-            cx,
-            theme,
-            snapshot,
-            edit,
-            locale,
-            x,
-            extra_rows_y(body_y),
-            width,
-        );
-    }
-    let bottom = section_y + flex_section_height(snapshot.flex_layout) - SECTION_GAP;
-    if divider {
-        paint_section_divider(cx, theme, x, bottom, width);
-    }
-    bottom + SECTION_GAP
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_gap_pad_row(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    snapshot: &NodeSnapshot,
-    edit: &EditContext<'_>,
-    locale: de_editor_core::Locale,
-    x: f32,
-    y: f32,
+    top: f32,
     width: f32,
 ) {
-    let [gap_rect, pad_rect] = gap_pad_rects(x, y, width);
-    let gap_prefix = de_i18n::translate(locale, "layout.gap");
-    if is_space(snapshot.layout_justify) {
-        // Space between / around distribute the gap themselves, so the
-        // explicit value is ignored: paint "Auto" and emit no focus rect
-        // (see `push_flex_input_rects`).
-        paint_input_with_prefix_focused_state(
-            cx,
-            theme,
-            gap_rect,
-            gap_prefix,
-            de_i18n::translate(locale, "layout.auto"),
-            false,
-            None,
-            false,
-            None,
-            edit.now_ms,
-        );
-    } else {
-        paint_focusable_input(
-            cx,
-            theme,
-            edit,
-            PropertyFocus::LayoutGap,
-            gap_prefix,
-            &format_panel_number(snapshot.layout_gap),
-            gap_rect,
-        );
-    }
-    paint_focusable_input(
-        cx,
-        theme,
-        edit,
-        PropertyFocus::Padding,
-        de_i18n::translate(locale, "padding.short"),
-        &snapshot.layout_padding.shorthand(),
-        pad_rect,
-    );
-}
-
-fn paint_focusable_input(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    edit: &EditContext<'_>,
-    focus: PropertyFocus,
-    prefix: &str,
-    value: &str,
-    rect: Rect,
-) {
-    paint_input_with_prefix_focused_state(
-        cx,
-        theme,
-        rect,
-        prefix,
-        edit.value_for(focus, value),
-        edit.focus == Some(focus),
-        edit.caret_at(focus),
-        edit.select_all_at(focus),
-        edit.input_at(focus),
-        edit.now_ms,
-    );
-}
-
-pub fn push_flex_input_rects(
-    rects: &mut Vec<(PropertyFocus, Rect)>,
-    x0: f32,
-    y: f32,
-    width: f32,
-    active: FlexLayout,
-    justify: LayoutJustifyValue,
-) {
-    if active == FlexLayout::Free {
+    if shape.is_empty() {
         return;
     }
-    let [gap_rect, pad_rect] = gap_pad_rects(x0, y, width);
-    if !is_space(justify) {
-        rects.push((PropertyFocus::LayoutGap, gap_rect));
+    let r = rects(shape, x, top, width);
+    if let Some([w, h]) = r.size {
+        out.push((PropertyFocus::SizeW, w));
+        out.push((PropertyFocus::SizeH, h));
     }
-    rects.push((PropertyFocus::Padding, pad_rect));
-    crate::widgets::property_panel_flex_grid::push_input_rects(
-        rects,
-        x0,
-        extra_rows_y(y),
-        width,
-        active,
-    );
+    if let Some([_, gap, pad]) = r.arrange {
+        // Space between / around set the gap themselves, so it takes no
+        // number (it reads "Auto").
+        if !is_space(shape.justify) {
+            out.push((PropertyFocus::LayoutGap, gap));
+        }
+        out.push((PropertyFocus::Padding, pad));
+    }
+    out.extend(r.extra.into_iter().flatten());
 }
 
-pub fn push_flex_action_rects(
+/// The section's buttons; `modes` is off for a multi-selection, whose sizes
+/// have no single mode.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn push_action_rects(
     out: &mut Vec<(PropertyPanelAction, Rect)>,
-    x0: f32,
-    y: f32,
+    shape: LayoutShape,
+    modes: bool,
+    x: f32,
+    top: f32,
     width: f32,
-    active: FlexLayout,
-    justify: LayoutJustifyValue,
-    align_popover_open: bool,
 ) {
-    // Continuous even cells over the same footprint the ToggleGroup paints.
-    let control = direction_control_rect(x0, y, width);
-    let cell_w = control.size.x / DIRECTIONS.len() as f32;
-    for (i, (mode, _)) in DIRECTIONS.iter().enumerate() {
-        out.push((
-            PropertyPanelAction::SetFlexLayout(*mode),
-            Rect::xywh(
-                control.origin.x + i as f32 * cell_w,
-                y,
-                cell_w,
-                input_height(),
-            ),
-        ));
-    }
-    if active == FlexLayout::Free {
+    if shape.is_empty() {
         return;
     }
-    let button = align_button_rect(x0, y, width);
-    out.push((PropertyPanelAction::ToggleLayoutAlignPopover, button));
-    crate::widgets::property_panel_flex_grid::push_action_rects(
-        out,
-        x0,
-        extra_rows_y(y),
-        width,
-        active,
-    );
-    if !align_popover_open {
-        return;
-    }
-    // Popover targets go LAST so the open popover wins the hit-test
-    // over the sections it overlaps.
-    let pop_box = align_popover_rect_from_button(button, width);
-    let grid_box = grid_box_rect(pop_box);
-    for row in 0..3 {
-        for col in 0..3 {
-            let (justify_value, align_value) = cell_alignment(active, row, col);
-            let action = if is_space(justify) {
-                PropertyPanelAction::SetLayoutAlign(align_value)
-            } else {
-                PropertyPanelAction::SetLayoutAlignment {
-                    justify: justify_value,
-                    align: align_value,
-                }
-            };
-            out.push((action, grid_cell_rect(grid_box, row, col)));
+    let r = rects(shape, x, top, width);
+    if let Some([w, h]) = r.size.filter(|_| modes) {
+        for (width, rect) in [(true, w), (false, h)] {
+            let target = InteractionMenuTarget::Sizing { width };
+            let open = PropertyPanelAction::ToggleInteractionMenu(target);
+            out.push((open, mode_rect(rect)));
         }
     }
-    for (i, (justify_value, _)) in JUSTIFY_ROWS.iter().enumerate() {
-        out.push((
-            PropertyPanelAction::SetLayoutJustify(*justify_value),
-            justify_row_rect(pop_box, i),
-        ));
+    if let Some(growth) = r.growth {
+        let cells = segment_rects(growth, GROWTHS.len());
+        out.extend(
+            GROWTHS
+                .iter()
+                .zip(cells)
+                .map(|((value, _), rect)| (PropertyPanelAction::SetTextGrowth(*value), rect)),
+        );
+    }
+    if let Some(direction) = r.direction {
+        let cells = segment_rects(direction, DIRECTIONS.len());
+        out.extend(
+            DIRECTIONS
+                .iter()
+                .zip(cells)
+                .map(|((mode, _), rect)| (PropertyPanelAction::SetFlexLayout(*mode), rect)),
+        );
+    }
+    if let Some([grid, ..]) = r.arrange {
+        for row in 0..3 {
+            for col in 0..3 {
+                let (justify, align) = cell_alignment(shape.mode, row, col);
+                let action = if is_space(shape.justify) {
+                    PropertyPanelAction::SetLayoutAlign(align)
+                } else {
+                    PropertyPanelAction::SetLayoutAlignment { justify, align }
+                };
+                out.push((action, cell_rect(grid, row, col)));
+            }
+        }
+    }
+    if shape.has_menu() {
+        let button = menu_button_rect(x, top, width);
+        out.push((PropertyPanelAction::ToggleLayoutAlignPopover, button));
     }
 }
 
-/// The (justify, align) pair a grid cell stands for: rows follow the
-/// main axis in a vertical layout, columns in a horizontal one.
+/// The open menu's rows; pushed after every section, so they win over the
+/// ones the menu covers.
+pub(crate) fn push_menu_rects(
+    out: &mut Vec<(PropertyPanelAction, Rect)>,
+    shape: LayoutShape,
+    x: f32,
+    top: f32,
+    width: f32,
+) {
+    if let Some(menu) = menu_rect(shape, x, top, width) {
+        menu::push_action_rects(out, shape, menu);
+    }
+}
+
+/// Cell of the alignment grid, a third of its box: the box's own padding
+/// belongs to the outer cells, so no press inside it is lost.
+fn cell_rect(grid: Rect, row: usize, col: usize) -> Rect {
+    let w = grid.size.x / 3.0;
+    let h = grid.size.y / 3.0;
+    Rect::xywh(
+        grid.origin.x + col as f32 * w,
+        grid.origin.y + row as f32 * h,
+        w,
+        h,
+    )
+}
+
+/// The (justify, align) pair a cell stands for: rows follow the main axis
+/// in a vertical layout, columns in a horizontal one.
 fn cell_alignment(
     active: FlexLayout,
     row: usize,
     col: usize,
 ) -> (LayoutJustifyValue, LayoutAlignValue) {
-    if active == FlexLayout::Vertical {
-        (position_to_justify(row), position_to_align(col))
-    } else {
-        (position_to_justify(col), position_to_align(row))
-    }
-}
-
-fn paint_direction_buttons(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    active: FlexLayout,
-    x: f32,
-    y: f32,
-    width: f32,
-) {
-    // Icon segmented control via jian ToggleGroup; font_size 14 yields an
-    // 18px icon (font + 4).
-    let labels: Vec<&str> = DIRECTIONS.iter().map(|_| "").collect();
-    let icon_paths: Vec<&[&str]> = DIRECTIONS.iter().map(|(_, icon)| icon.paths()).collect();
-    let active_idx = DIRECTIONS
-        .iter()
-        .position(|(m, _)| *m == active)
-        .unwrap_or(0);
-    // The design's active segment is a subtle raised fill, not the
-    // solid primary ToggleGroup paints by default.
-    let mut tokens = crate::widgets::button::tokens_from_theme(theme);
-    tokens.primary = theme.muted;
-    tokens.primary_foreground = theme.foreground;
-    jian_widgets::components::toggle_group::ToggleGroup {
-        options: &labels,
-        icons: Some(&icon_paths),
-        active: active_idx,
-        hover: None,
-        font_size: 14.0,
-    }
-    .paint(cx.backend, direction_control_rect(x, y, width), &tokens);
-}
-
-/// Paint the alignment popover (3×3 grid + Packed / Space between /
-/// Space around). Painted as a top overlay so it sits above the
-/// sections below the header. `hover` indexes [`JUSTIFY_ROWS`].
-#[allow(clippy::too_many_arguments)]
-pub fn paint_layout_align_popover(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    locale: de_editor_core::Locale,
-    snapshot: &NodeSnapshot,
-    hover: Option<usize>,
-    x0: f32,
-    y: f32,
-    width: f32,
-) {
-    if snapshot.flex_layout == FlexLayout::Free {
-        return;
-    }
-    let pop_box = align_popover_rect_from_button(align_button_rect(x0, y, width), width);
-    cx.backend.fill_round_rect(pop_box, 8.0, theme.popover);
-    cx.backend
-        .stroke_round_rect(pop_box, 8.0, theme.border, 1.0);
-    paint_alignment_grid(cx, theme, snapshot, grid_box_rect(pop_box));
-    for (i, (justify_value, label_key)) in JUSTIFY_ROWS.iter().enumerate() {
-        let rect = justify_row_rect(pop_box, i);
-        if hover == Some(i) {
-            cx.backend.fill_round_rect(rect, 6.0, theme.button_hover);
-        }
-        mode_popover::paint_radio_circle(
-            cx,
-            theme,
-            rect.origin.x + 4.0,
-            rect.origin.y + (rect.size.y - RADIO_SIZE) / 2.0,
-            RADIO_SIZE,
-            // Packed covers start / center / end; the grid shows which.
-            if is_space(*justify_value) {
-                snapshot.layout_justify == *justify_value
-            } else {
-                !is_space(snapshot.layout_justify)
-            },
-        );
-        let label = TextLayout::single_run(
-            de_i18n::translate(locale, label_key),
-            crate::widgets::text_metrics::CHROME_FONT_FAMILY,
-            11.0,
-            (theme.foreground).to_jian(),
-            Point2D::new(0.0, 0.0),
-        );
-        cx.backend.draw_text(
-            &label,
-            Point2D::new(
-                rect.origin.x + 4.0 + RADIO_GUTTER,
-                rect.origin.y + rect.size.y / 2.0 + 4.0,
-            ),
-        );
-    }
-}
-
-fn paint_alignment_grid(cx: &mut PaintCx<'_>, theme: &Theme, snapshot: &NodeSnapshot, bg: Rect) {
-    let space = is_space(snapshot.layout_justify);
-    cx.backend
-        .fill_round_rect(bg, input_radius() - 2.0, theme.muted);
-    for row in 0..3 {
-        for col in 0..3 {
-            let (justify, align) = cell_alignment(snapshot.flex_layout, row, col);
-            let active = if space {
-                snapshot.layout_align == align
-            } else {
-                snapshot.layout_justify == justify && snapshot.layout_align == align
-            };
-            let cell = grid_cell_rect(bg, row, col);
-            let dot_size = if active { 10.0 } else { 4.0 };
-            let dot = Rect::xywh(
-                cell.origin.x + (cell.size.x - dot_size) / 2.0,
-                cell.origin.y + (cell.size.y - dot_size) / 2.0,
-                dot_size,
-                dot_size,
-            );
-            cx.backend.fill_round_rect(
-                dot,
-                if active { 2.0 } else { 4.0 },
-                if active {
-                    theme.primary
-                } else {
-                    theme.muted_foreground
-                },
-            );
-        }
-    }
-}
-
-fn position_to_justify(index: usize) -> LayoutJustifyValue {
-    match index {
+    let justify = |i: usize| match i {
         0 => LayoutJustifyValue::Start,
         1 => LayoutJustifyValue::Center,
         _ => LayoutJustifyValue::End,
-    }
-}
-
-fn position_to_align(index: usize) -> LayoutAlignValue {
-    match index {
+    };
+    let align = |i: usize| match i {
         0 => LayoutAlignValue::Start,
         1 => LayoutAlignValue::Center,
         _ => LayoutAlignValue::End,
+    };
+    if active == FlexLayout::Vertical {
+        (justify(row), align(col))
+    } else {
+        (justify(col), align(row))
     }
+}
+
+/// Paint the section; `modes` as in [`push_action_rects`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    snapshot: &NodeSnapshot,
+    edit: &EditContext<'_>,
+    labels: &PropertyLabels,
+    locale: Locale,
+    shape: LayoutShape,
+    modes: bool,
+    x: f32,
+    top: f32,
+    width: f32,
+) -> f32 {
+    if shape.is_empty() {
+        return top;
+    }
+    paint_section_label(cx, theme, labels.layout, x, top, width);
+    let r = rects(shape, x, top, width);
+    if shape.has_menu() {
+        // Lit while something behind it is not at its default.
+        let used = snapshot.size_clip_content
+            || (shape.arranges() && (is_space(shape.justify) || shape.wrap));
+        let button = menu_button_rect(x, top, width);
+        paint_toggle(cx, theme, button, Icon::SlidersHorizontal, 13.0, used);
+    }
+    if let Some([w, h]) = r.size {
+        let (w_mode, h_mode) = (snapshot.sizing_mode(true), snapshot.sizing_mode(false));
+        for (focus, rect, label, value, mode) in [
+            (PropertyFocus::SizeW, w, "W", snapshot.width, w_mode),
+            (PropertyFocus::SizeH, h, "H", snapshot.height, h_mode),
+        ] {
+            let mode = modes.then(|| labels.sizing_mode(mode));
+            paint_size_field(cx, theme, edit, focus, rect, label, value, mode);
+        }
+    }
+    if let (Some(rect), Some(text)) = (r.growth, snapshot.text.as_ref()) {
+        let names = GROWTHS.map(|(_, key)| de_i18n::translate(locale, key));
+        let active = GROWTHS.iter().position(|(value, _)| *value == text.growth);
+        paint_segment_row(cx, theme, rect, &names, active, GROWTH_FONT);
+    }
+    if let Some(rect) = r.direction {
+        let icons = DIRECTIONS.iter().map(|(_, icon)| *icon);
+        let active = DIRECTIONS.iter().position(|(mode, _)| *mode == shape.mode);
+        paint_icon_segments(cx, theme, rect, icons, active);
+    }
+    if let Some([grid, gap, pad]) = r.arrange {
+        paint_alignment_grid(cx, theme, snapshot, grid);
+        let gap_label = de_i18n::translate(locale, "layout.gap");
+        if is_space(shape.justify) {
+            let auto = Field {
+                rect: gap,
+                lead: Lead::Label(gap_label),
+                value: de_i18n::translate(locale, "layout.auto"),
+                unit: None,
+                tail: 0.0,
+            };
+            field::paint_field(cx, theme, auto, Default::default());
+        } else {
+            let value = format_panel_number(snapshot.layout_gap);
+            let focus = PropertyFocus::LayoutGap;
+            edit.paint_labeled(cx, theme, focus, gap, gap_label, &value, None);
+        }
+        let pad_label = de_i18n::translate(locale, "padding.short");
+        let value = snapshot.layout_padding.shorthand();
+        let focus = PropertyFocus::Padding;
+        edit.paint_labeled(cx, theme, focus, pad, pad_label, &value, None);
+    }
+    for (focus, rect) in r.extra.into_iter().flatten() {
+        let (key, value) = extra_field(focus, snapshot, locale);
+        let label = de_i18n::translate(locale, key);
+        edit.paint_labeled(cx, theme, focus, rect, label, &value, None);
+    }
+    let bottom = r.bottom + section_bottom();
+    paint_section_divider(cx, theme, x, bottom, width);
+    bottom + section_gap()
+}
+
+/// Label key and value of a wrap / grid field. The track fields take the
+/// CSS-like list the schema stores (`1fr 1fr 120`, `repeat(2, 1fr) auto`);
+/// an empty Rows field means automatic rows.
+fn extra_field(
+    focus: PropertyFocus,
+    snapshot: &NodeSnapshot,
+    locale: Locale,
+) -> (&'static str, String) {
+    let grid = &snapshot.layout_grid;
+    match focus {
+        PropertyFocus::GridColumns => ("layout.columns", grid.columns.clone()),
+        PropertyFocus::GridRows if grid.rows.is_empty() => {
+            let auto = de_i18n::translate(locale, "layout.auto");
+            ("layout.rows", auto.to_string())
+        }
+        PropertyFocus::GridRows => ("layout.rows", grid.rows.clone()),
+        _ => ("layout.rowGap", format_panel_number(grid.row_gap)),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_size_field(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    edit: &EditContext<'_>,
+    focus: PropertyFocus,
+    rect: Rect,
+    label: &str,
+    value: i32,
+    mode: Option<&str>,
+) {
+    let m = crate::widgets::chrome_density::metrics();
+    let value = value.to_string();
+    let mut tail = 0.0;
+    if let Some(mode) = mode {
+        // The number comes first: a long mode name is cut to what is left.
+        let taken: f32 = [
+            (label, m.input_prefix_size, 500),
+            (value.as_str(), 12.0, 600),
+        ]
+        .into_iter()
+        .map(|(text, size, weight)| {
+            text_metrics::measure_chrome_weighted(cx.backend, text, size, weight)
+        })
+        .sum();
+        let room = rect.size.x - m.input_pad * 2.0 - m.input_label_gap - taken - 4.0;
+        let room = room.clamp(0.0, MODE_W + 4.0);
+        let mode = field::fit(cx, mode, room, MODE_FONT, 600);
+        tail = text_metrics::measure_chrome_weighted(cx.backend, &mode, MODE_FONT, 600);
+        let field = Field {
+            rect,
+            lead: Lead::Label(label),
+            value: &value,
+            unit: None,
+            tail: tail + 4.0,
+        };
+        edit.paint(cx, theme, focus, field);
+        let at = Point2D::new(
+            rect.origin.x + rect.size.x - m.input_pad - tail,
+            jian_widgets::centered_text_baseline_y(rect, MODE_FONT),
+        );
+        field::paint_run(cx, &mode, at, MODE_FONT, 600, theme.muted_subtle);
+    }
+    if tail == 0.0 {
+        edit.paint_labeled(cx, theme, focus, rect, label, &value, None);
+    }
+}
+
+fn paint_alignment_grid(cx: &mut PaintCx<'_>, theme: &Theme, snapshot: &NodeSnapshot, grid: Rect) {
+    field::paint_frame(cx, theme, grid, false);
+    let space = is_space(snapshot.layout_justify);
+    let inner = Rect::xywh(
+        grid.origin.x + ALIGN_PAD,
+        grid.origin.y + ALIGN_PAD,
+        grid.size.x - ALIGN_PAD * 2.0,
+        grid.size.y - ALIGN_PAD * 2.0,
+    );
+    for row in 0..3 {
+        for col in 0..3 {
+            let (justify, align) = cell_alignment(snapshot.flex_layout, row, col);
+            // Spread children have no place along the main axis, so the
+            // whole line of their cross alignment is on.
+            let active =
+                snapshot.layout_align == align && (space || snapshot.layout_justify == justify);
+            let (w, color) = if active {
+                (DOT_ACTIVE_W, theme.primary)
+            } else {
+                (DOT, theme.muted_subtle)
+            };
+            let cell = cell_rect(inner, row, col);
+            let dot = Rect::xywh(
+                cell.origin.x + (cell.size.x - w) / 2.0,
+                cell.origin.y + (cell.size.y - DOT) / 2.0,
+                w,
+                DOT,
+            );
+            cx.backend.fill_round_rect(dot, DOT / 2.0, color);
+        }
+    }
+}
+
+/// The sizing menu's rows for one side.
+pub(crate) fn sizing_menu_rows(
+    labels: &PropertyLabels,
+    width: bool,
+) -> Vec<(PropertyPanelAction, String)> {
+    let [fill, hug] = if width {
+        [labels.fill_width, labels.hug_width]
+    } else {
+        [labels.fill_height, labels.hug_height]
+    };
+    [
+        (SizingMode::Fixed, labels.sizing_fixed),
+        (SizingMode::Fill, fill),
+        (SizingMode::Hug, hug),
+    ]
+    .into_iter()
+    .map(|(mode, label)| {
+        (
+            PropertyPanelAction::SetSizing { width, mode },
+            label.to_string(),
+        )
+    })
+    .collect()
 }

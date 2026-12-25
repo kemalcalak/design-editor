@@ -4,13 +4,8 @@
 //! below itself so the parent can chain them.
 
 use crate::theme::Theme;
-use crate::widgets::icons::Icon;
-use crate::widgets::property_panel::NodeSnapshot;
-use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, paint_input_with_icon_focused_state,
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    paint_text_input_view_value, SECTION_GAP,
-};
+use crate::widgets::property_panel_action::SizingMode;
+use crate::widgets::property_panel_inputs::paint_text_input_view_value;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 use de_editor_core::PropertyFocus;
@@ -26,7 +21,6 @@ pub use crate::widgets::property_panel_image_fill::{
 };
 pub use crate::widgets::property_panel_inputs::format_color_hex as _format_color_hex_compat;
 pub use crate::widgets::property_panel_interactions::paint_interactions_section;
-pub use crate::widgets::property_panel_layer::paint_layer_section;
 
 /// Hit-result for a click on the property panel — payload is the
 /// input the click landed on (host stores in
@@ -86,10 +80,21 @@ pub struct PropertyLabels {
     /// The corner smoothing row (#389).
     pub corner_smoothing: &'static str,
     pub mixed: &'static str,
-    pub flex_layout: &'static str,
-    pub auto_layout: &'static str,
-    pub size: &'static str,
-    pub layer: &'static str,
+    /// Section titles of the regrouped panel (#402).
+    pub layout: &'static str,
+    pub appearance: &'static str,
+    pub component: &'static str,
+    pub properties: &'static str,
+    pub slots: &'static str,
+    /// What an instance calls itself in the header.
+    pub instance: &'static str,
+    /// The sizing mode inside W and H, one short word each.
+    pub sizing_fixed: &'static str,
+    pub sizing_fill: &'static str,
+    pub sizing_hug: &'static str,
+    pub lock: &'static str,
+    pub more: &'static str,
+    pub radius: &'static str,
     pub opacity: &'static str,
     pub polygon_sides: &'static str,
     /// A star's point-count label (in place of Sides).
@@ -140,7 +145,6 @@ pub struct PropertyLabels {
     pub fill_height: &'static str,
     pub hug_width: &'static str,
     pub hug_height: &'static str,
-    pub clip_content: &'static str,
 }
 
 impl PropertyLabels {
@@ -186,10 +190,18 @@ impl PropertyLabels {
             corner_per_corner: pick("property.cornerPerCorner", "Edit corners independently"),
             corner_smoothing: pick("property.cornerSmoothing", "Smoothing"),
             mixed: pick("property.mixed", "Mixed"),
-            flex_layout: pick("layout.flexLayout", "Flex Layout"),
-            auto_layout: pick("property.autoLayout", "Auto layout"),
-            size: pick("layout.dimensions", "Size"),
-            layer: pick("appearance.layer", "Layer"),
+            layout: pick("textLayout.title", "Layout"),
+            appearance: pick("settings.system.appearance", "Appearance"),
+            component: pick("palette.kind.component", "Component"),
+            properties: pick("inspector.properties", "Properties"),
+            slots: pick("inspector.slots", "Slots"),
+            instance: pick("inspector.instance", "Instance"),
+            sizing_fixed: pick("textLayout.fixed", "Fixed"),
+            sizing_fill: pick("inspector.fill", "Fill"),
+            sizing_hug: pick("inspector.hug", "Hug"),
+            lock: pick("layerMenu.toggleLock", "Lock/Unlock"),
+            more: pick("inspector.more", "More"),
+            radius: pick("inspector.radius", "Radius"),
             opacity: pick("appearance.opacity", "Opacity"),
             polygon_sides: pick("polygon.sides", "Sides"),
             star_points: pick("star.points", "Points"),
@@ -235,7 +247,17 @@ impl PropertyLabels {
             fill_height: pick("layout.fillHeight", "Fill Height"),
             hug_width: pick("layout.hugWidth", "Hug Width"),
             hug_height: pick("layout.hugHeight", "Hug Height"),
-            clip_content: pick("layout.clipContent", "Clip Content"),
+        }
+    }
+}
+
+impl PropertyLabels {
+    /// The word a size field ends with.
+    pub fn sizing_mode(&self, mode: SizingMode) -> &'static str {
+        match mode {
+            SizingMode::Fixed => self.sizing_fixed,
+            SizingMode::Fill => self.sizing_fill,
+            SizingMode::Hug => self.sizing_hug,
         }
     }
 }
@@ -362,303 +384,12 @@ impl<'a> EditContext<'a> {
 // block above.
 
 /// Re-exports for back-compat — the layout walkers + the
-/// `VisibleSections` / `SizeFlags` state live in
+/// `VisibleSections` state live in
 /// `property_panel_layout.rs` now.
 pub use crate::widgets::property_panel_layout::{
     action_button_rects, action_button_rects_with_fill_picker, editable_input_rects,
-    fill_body_height, fill_type_toggle_action_rect, property_panel_content_height, SizeFlags,
-    VisibleSections,
+    fill_body_height, fill_type_toggle_action_rect, property_panel_content_height, VisibleSections,
 };
-
-// ── Create-component button ───────────────────────────────────────
-// ── Position section ──────────────────────────────────────────────
-
-// Paint-context + geometry args threaded through; a struct adds no gain.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_position_section(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    snapshot: &NodeSnapshot,
-    edit: &EditContext<'_>,
-    labels: &PropertyLabels,
-    show_radius: bool,
-    corner_expanded: bool,
-    smoothing: Option<f32>,
-    show_size: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-) -> f32 {
-    let per_corner_expanded = corner_expanded && snapshot.supports_per_corner;
-    let mut y = paint_section_label(cx, theme, labels.position, x, y, width);
-    let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
-    let x_rect = Rect {
-        origin: Point2D::new(x + pad_x(), y),
-        size: Point2D::new(half_w, input_height()),
-    };
-    let y_rect = Rect {
-        origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
-        size: Point2D::new(half_w, input_height()),
-    };
-    let x_value = snapshot.x.to_string();
-    paint_input_with_prefix_focused_state(
-        cx,
-        theme,
-        x_rect,
-        "X",
-        edit.value_for(PropertyFocus::PositionX, &x_value),
-        edit.focus == Some(PropertyFocus::PositionX),
-        edit.caret_at(PropertyFocus::PositionX),
-        edit.select_all_at(PropertyFocus::PositionX),
-        edit.input_at(PropertyFocus::PositionX),
-        edit.now_ms,
-    );
-    let y_value = snapshot.y.to_string();
-    paint_input_with_prefix_focused_state(
-        cx,
-        theme,
-        y_rect,
-        "Y",
-        edit.value_for(PropertyFocus::PositionY, &y_value),
-        edit.focus == Some(PropertyFocus::PositionY),
-        edit.caret_at(PropertyFocus::PositionY),
-        edit.select_all_at(PropertyFocus::PositionY),
-        edit.input_at(PropertyFocus::PositionY),
-        edit.now_ms,
-    );
-    y += input_height() + 6.0;
-    if show_size {
-        paint_size_inputs(cx, theme, snapshot, edit, x, y, half_w);
-        y += input_height() + 6.0;
-    }
-    // Rotation input — TS uses RotateCw glyph; we render with an
-    // icon-prefixed pill that accepts editable degree values.
-    let rotation_rect = Rect {
-        origin: Point2D::new(x + pad_x(), y),
-        size: Point2D::new(half_w, input_height()),
-    };
-    let rotation_value = format!("{}", snapshot.rotation_deg.round() as i32);
-    paint_input_with_icon_focused_state(
-        cx,
-        theme,
-        rotation_rect,
-        Icon::RotateCw,
-        edit.value_for(PropertyFocus::Rotation, &rotation_value),
-        Some("°"),
-        edit.focus == Some(PropertyFocus::Rotation),
-        edit.caret_at(PropertyFocus::Rotation),
-        edit.select_all_at(PropertyFocus::Rotation),
-        edit.input_at(PropertyFocus::Rotation),
-        edit.now_ms,
-    );
-    if show_radius {
-        // Corner radius (R) — editable input bound to Node::corner_radius
-        // via PropertyFocus::PositionR.
-        let (r_rect, toggle_rect) = if snapshot.supports_per_corner {
-            crate::widgets::property_panel_corner::uniform_and_toggle_rects(x, y, width)
-        } else {
-            (
-                Rect {
-                    origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
-                    size: Point2D::new(half_w, input_height()),
-                },
-                Rect::xywh(0.0, 0.0, 0.0, 0.0),
-            )
-        };
-        if !per_corner_expanded {
-            let mixed =
-                !crate::widgets::property_panel_corner::radii_are_uniform(snapshot.corner_radii);
-            let r_value = if mixed {
-                labels.mixed.to_string()
-            } else {
-                format!("{}", snapshot.corner_radius.round() as i32)
-            };
-            paint_input_with_prefix_focused_state(
-                cx,
-                theme,
-                r_rect,
-                "R",
-                edit.value_for(PropertyFocus::PositionR, &r_value),
-                edit.focus == Some(PropertyFocus::PositionR),
-                edit.caret_at(PropertyFocus::PositionR),
-                edit.select_all_at(PropertyFocus::PositionR),
-                edit.input_at(PropertyFocus::PositionR),
-                edit.now_ms,
-            );
-        }
-        if snapshot.supports_per_corner {
-            crate::widgets::property_panel_corner::paint_toggle(
-                cx,
-                theme,
-                toggle_rect,
-                corner_expanded,
-            );
-        }
-    }
-    y += input_height();
-    if show_radius && per_corner_expanded {
-        crate::widgets::property_panel_corner::paint_grid(
-            cx,
-            theme,
-            edit,
-            snapshot.corner_radii,
-            x,
-            y,
-            width,
-        );
-        y += crate::widgets::property_panel_corner::corner_grid_extra_height();
-    }
-    if let Some(smoothing) = smoothing.filter(|_| show_radius) {
-        use crate::widgets::property_panel_corner_smoothing as row;
-        row::paint(
-            cx,
-            theme,
-            labels.corner_smoothing,
-            smoothing,
-            edit,
-            row::row_rects(x, y, width),
-        );
-        y += row::smoothing_row_height();
-    }
-    y += 12.0;
-    paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
-}
-
-/// The W / H pair, painted on Position's second row (#30).
-fn paint_size_inputs(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    snapshot: &NodeSnapshot,
-    edit: &EditContext<'_>,
-    x: f32,
-    y: f32,
-    half_w: f32,
-) {
-    let w_rect = Rect {
-        origin: Point2D::new(x + pad_x(), y),
-        size: Point2D::new(half_w, input_height()),
-    };
-    let h_rect = Rect {
-        origin: Point2D::new(x + pad_x() + half_w + 8.0, y),
-        size: Point2D::new(half_w, input_height()),
-    };
-    // Sizing mode and the numeric editor are complementary. Fill / Hug
-    // stays selected below while this row exposes the resolved snapshot
-    // size; committing a number replaces that axis with fixed sizing.
-    let w_value = snapshot.width.to_string();
-    paint_input_with_prefix_focused_state(
-        cx,
-        theme,
-        w_rect,
-        "W",
-        edit.value_for(PropertyFocus::SizeW, &w_value),
-        edit.focus == Some(PropertyFocus::SizeW),
-        edit.caret_at(PropertyFocus::SizeW),
-        edit.select_all_at(PropertyFocus::SizeW),
-        edit.input_at(PropertyFocus::SizeW),
-        edit.now_ms,
-    );
-    let h_value = snapshot.height.to_string();
-    paint_input_with_prefix_focused_state(
-        cx,
-        theme,
-        h_rect,
-        "H",
-        edit.value_for(PropertyFocus::SizeH, &h_value),
-        edit.focus == Some(PropertyFocus::SizeH),
-        edit.caret_at(PropertyFocus::SizeH),
-        edit.select_all_at(PropertyFocus::SizeH),
-        edit.input_at(PropertyFocus::SizeH),
-        edit.now_ms,
-    );
-}
-
-// ── Size section ──────────────────────────────────────────────────
-
-// Paint-context + geometry args threaded through; a struct adds no gain.
-#[allow(clippy::too_many_arguments)]
-pub fn paint_size_section(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    labels: &PropertyLabels,
-    flags: SizeFlags,
-    show_clip_content: bool,
-    titled: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-) -> f32 {
-    // Under Auto layout the boxes are its closing rows (#30); alone they
-    // keep a title.
-    let mut y = if titled {
-        paint_section_label(cx, theme, labels.size, x, y, width)
-    } else {
-        y
-    };
-    let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
-    let row_h = crate::widgets::property_panel_inputs::size_check_row_height();
-    paint_check_row(
-        cx,
-        theme,
-        x + pad_x(),
-        y,
-        half_w,
-        labels.fill_width,
-        flags.fill_width,
-        row_h,
-    );
-    paint_check_row(
-        cx,
-        theme,
-        x + pad_x() + half_w + 8.0,
-        y,
-        half_w,
-        labels.fill_height,
-        flags.fill_height,
-        row_h,
-    );
-    y += row_h;
-    paint_check_row(
-        cx,
-        theme,
-        x + pad_x(),
-        y,
-        half_w,
-        labels.hug_width,
-        flags.hug_width,
-        row_h,
-    );
-    paint_check_row(
-        cx,
-        theme,
-        x + pad_x() + half_w + 8.0,
-        y,
-        half_w,
-        labels.hug_height,
-        flags.hug_height,
-        row_h,
-    );
-    y += row_h;
-    if show_clip_content {
-        paint_check_row(
-            cx,
-            theme,
-            x + pad_x(),
-            y,
-            usable_w,
-            labels.clip_content,
-            flags.clip_content,
-            row_h,
-        );
-        y += row_h;
-    }
-    y += 12.0;
-    paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
-}
 
 /// Checkbox + label. `w` is the half-column the pair occupies; the label is
 /// fitted to what is left of it after the 16px box and its gutter, because a

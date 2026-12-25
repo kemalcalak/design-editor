@@ -196,6 +196,13 @@ impl EditorUiState {
         self.fill_menu_open.take().is_some()
     }
 
+    /// Close the Layout section's menu, which stays open while its
+    /// checkboxes are switched.
+    pub fn escape_layout_menu(&mut self) -> bool {
+        self.layout_align_popover_hover = None;
+        std::mem::take(&mut self.layout_align_popover_open)
+    }
+
     /// Close the property-panel image-fill popover.
     pub fn escape_image_fill_popover(&mut self) -> bool {
         if !self.image_fill_popover_open {

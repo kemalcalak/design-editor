@@ -14,7 +14,8 @@ use crate::widgets::property_panel_image_assets::{
 use crate::widgets::property_panel_image_popovers::warning_colors;
 use crate::widgets::property_panel_image_preview::paint_image_preview;
 use crate::widgets::property_panel_inputs::{
-    input_height, input_radius, pad_x, paint_section_divider, paint_section_label, SECTION_GAP,
+    input_height, input_radius, pad_x, paint_section_divider, paint_section_label, section_bottom,
+    section_gap,
 };
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
@@ -28,8 +29,8 @@ use crate::{Point2D, Rect, TextLayout};
 pub(super) const IMAGE_REMOTE_ACTIONS_AVAILABLE: bool = !cfg!(target_arch = "wasm32");
 
 /// Total height the image section consumes BEFORE the trailing
-/// `SECTION_GAP` the walkers add — header + thumb row + optional
-/// warning + buttons row + the legacy 34 px divider tail.
+/// `section_gap()` the walkers add — header + thumb row + optional
+/// warning + buttons row + the space above the divider.
 pub fn image_section_height(has_warning: bool) -> f32 {
     image_section_height_with_video(has_warning, false)
 }
@@ -52,7 +53,7 @@ pub fn image_section_height_with_video(has_warning: bool, _has_video: bool) -> f
         + warning
         + buttons
         + video_action
-        + 34.0
+        + section_bottom()
 }
 
 /// Push the section's clickable rects onto the walker output. `y` is
@@ -254,9 +255,9 @@ pub fn paint_image_node_section(
         },
     );
     y += image_button_h();
-    y += 34.0;
+    y += section_bottom();
     paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    y + section_gap()
 }
 
 fn paint_warning_row(

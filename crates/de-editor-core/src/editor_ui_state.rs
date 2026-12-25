@@ -15,6 +15,7 @@ pub mod git_panel;
 pub mod groups;
 pub mod home;
 pub mod host_capabilities;
+pub mod inspector;
 mod methods;
 mod modal_pointer;
 pub mod panel_motion;
@@ -399,8 +400,9 @@ pub struct EditorUiState {
     /// Selection anchor that owns the open component-target list.
     /// Scoping prevents a picker opened on one Ref from leaking to the next.
     pub instance_component_picker_anchor: String,
-    /// Whether the Position section shows the per-corner 2×2 radius grid.
+    /// Whether Appearance shows the per-corner 2×2 radius grid.
     pub corner_expand_open: bool,
+    pub inspector_sections: inspector::InspectorSections,
     /// Whether the Effects section's "+" add-menu (one row per effect kind) is open.
     pub effect_add_picker_open: bool,
     /// Row index hovered in the Effects add-menu (`None` = none), so the

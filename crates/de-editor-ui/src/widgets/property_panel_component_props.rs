@@ -1,7 +1,7 @@
-//! Component-property rows in the property panel's component block (#367).
+//! The rows of the property panel's Properties section (#367).
 //!
-//! - An instance shows one input per property of its master at the top of
-//!   the inspector: a text field (text, colour), a checkbox (boolean) or a
+//! - An instance shows one input per property of its master: a text field
+//!   (text, colour), a switch (boolean) or a
 //!   button that steps through the preferred components (instance).
 //! - A master lists its properties: the name field renames one, `×`
 //!   removes it.
@@ -16,21 +16,26 @@ use de_editor_core::PropertyFocus;
 use jian_ops_schema::component_props::{BindingField, ComponentPropertyType};
 
 use crate::theme::Theme;
-use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::chrome_density::metrics;
+use crate::widgets::icons::Icon;
 use crate::widgets::property_panel_action::PropertyPanelAction;
+use crate::widgets::property_panel_field as field;
 use crate::widgets::property_panel_inputs::{
-    create_component_btn_h, input_radius, pad_x, paint_input_with_prefix_focused_state,
-    CREATE_COMPONENT_ICON, CREATE_COMPONENT_PAD_TOP, CREATE_COMPONENT_ROW_GAP, INSTANCE_ACCENT,
+    create_component_btn_h, pad_x, paint_icon_button, paint_select, ROW_GAP,
 };
+use crate::widgets::property_panel_instance::{accent_text, paint_row};
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
-use crate::widgets::property_panel_visibility::ComponentButtonState;
-use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::{Point2D, Rect};
 
-/// One row's vertical advance, the same as the block's buttons.
+/// Between a row's name and its control.
+const NAME_GAP: f32 = 8.0;
+const SWITCH_W: f32 = 30.0;
+const SWITCH_H: f32 = 18.0;
+
+/// One row's vertical advance, the same as the Component section's buttons.
 pub fn prop_row_step() -> f32 {
-    create_component_btn_h() + CREATE_COMPONENT_ROW_GAP
+    create_component_btn_h() + ROW_GAP
 }
 /// Width of a master row's remove button.
 fn remove_w() -> f32 {
@@ -89,7 +94,7 @@ pub enum PropRowsLayout {
     #[default]
     None,
     /// Instance inputs; bit `i` of `text` = row `i` is a text field, of
-    /// `toggle` = a checkbox; any other row steps through components.
+    /// `toggle` = a switch; any other row steps through components.
     Instance { count: u8, text: u32, toggle: u32 },
     /// Master rows: a name field and a remove button each.
     Master { count: u8 },
@@ -143,29 +148,6 @@ impl PropRowsLayout {
             Self::Bind { offers } => offers.iter().flatten().count(),
         }
     }
-
-    /// Height the rows add to the component block.
-    pub fn height(&self) -> f32 {
-        self.rows() as f32 * prop_row_step()
-    }
-}
-
-/// Where the rows start in the component block whose top is `y`: above
-/// an instance's buttons, below a master's Detach button.
-pub fn rows_top(button: ComponentButtonState, y: f32) -> f32 {
-    match button {
-        ComponentButtonState::DetachComponent => y + CREATE_COMPONENT_PAD_TOP + prop_row_step(),
-        _ => y + CREATE_COMPONENT_PAD_TOP,
-    }
-}
-
-/// Where the block's own buttons are laid out from: an instance's move
-/// below its property rows.
-pub fn buttons_y(button: ComponentButtonState, layout: PropRowsLayout, y: f32) -> f32 {
-    match button {
-        ComponentButtonState::Instance { .. } => y + layout.height(),
-        _ => y,
-    }
 }
 
 /// Whether `action` is one of the component-property actions, or a
@@ -214,23 +196,22 @@ pub fn row_rect(x: f32, top: f32, width: f32, index: usize) -> Rect {
     }
 }
 
-/// An instance row's control: the right part of the row, after the name.
-fn control_rect(row: Rect) -> Rect {
-    let name_w = (row.size.x * 0.4).floor();
-    Rect {
-        origin: Point2D::new(row.origin.x + name_w, row.origin.y),
-        size: Point2D::new(row.size.x - name_w, row.size.y),
-    }
+/// A row's name and the control beside it.
+pub(crate) fn name_and_control(row: Rect) -> (Rect, Rect) {
+    // Never more than half the row, for a panel dragged narrow.
+    let column = metrics().label_column.min(row.size.x / 2.0);
+    let name = Rect::xywh(row.origin.x, row.origin.y, column - NAME_GAP, row.size.y);
+    let control = Rect::xywh(
+        row.origin.x + column,
+        row.origin.y,
+        row.size.x - column,
+        row.size.y,
+    );
+    (name, control)
 }
 
-/// A row's name part and the value beside it.
-pub(crate) fn name_and_control(row: Rect) -> (Rect, Rect) {
-    let control = control_rect(row);
-    let name = Rect {
-        origin: row.origin,
-        size: Point2D::new(row.size.x - control.size.x - 6.0, row.size.y),
-    };
-    (name, control)
+fn control_rect(row: Rect) -> Rect {
+    name_and_control(row).1
 }
 
 /// A master row's name field and remove button.
@@ -337,7 +318,12 @@ pub fn paint(
         PanelProperties::Instance(rows) => {
             for (index, row) in rows.iter().take(MAX_PROP_ROWS).enumerate() {
                 let rect = row_rect(x, top, width, index);
-                paint_name(cx, theme, labels, row, rect);
+                if row.unbound {
+                    let name = format!("{} ({})", row.name, labels.unbound_property);
+                    paint_name(cx, theme, &name, rect);
+                } else {
+                    paint_name(cx, theme, &row.name, rect);
+                }
                 paint_instance_control(cx, theme, row, edit, index, control_rect(rect));
             }
         }
@@ -350,75 +336,26 @@ pub fn paint(
                 } else {
                     row.kind.as_str()
                 };
-                paint_input_with_prefix_focused_state(
-                    cx,
-                    theme,
-                    field,
-                    prefix,
-                    edit.value_for(focus, &row.name),
-                    edit.focus == Some(focus),
-                    edit.caret_at(focus),
-                    edit.select_all_at(focus),
-                    edit.input_at(focus),
-                    edit.now_ms,
-                );
-                cx.backend.fill_round_rect(remove, 8.0, theme.muted);
-                let icon = Point2D::new(
-                    remove.origin.x + (remove.size.x - CREATE_COMPONENT_ICON) / 2.0,
-                    remove.origin.y + (remove.size.y - CREATE_COMPONENT_ICON) / 2.0,
-                );
-                draw_icon(
-                    cx.backend,
-                    Icon::Close,
-                    icon,
-                    CREATE_COMPONENT_ICON,
-                    theme.muted_foreground,
-                    1.3,
-                );
+                edit.paint_labeled(cx, theme, focus, field, prefix, &row.name, None);
+                let color = theme.muted_foreground;
+                paint_icon_button(cx, remove, Icon::Minus, 13.0, color);
             }
         }
         PanelProperties::Bindable(fields) => {
             let offers = fields.iter().filter_map(BindOffer::from_field);
             for (index, offer) in offers.enumerate() {
                 let rect = row_rect(x, top, width, index);
-                cx.backend
-                    .fill_round_rect(rect, input_radius(), theme.muted);
-                cx.backend
-                    .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
-                let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
-                draw_icon(
-                    cx.backend,
-                    Icon::Plus,
-                    Point2D::new(rect.origin.x + 12.0, icon_y),
-                    CREATE_COMPONENT_ICON,
-                    INSTANCE_ACCENT,
-                    1.3,
-                );
-                paint_label(cx, offer.label(labels), INSTANCE_ACCENT, rect, 36.0);
+                let label = offer.label(labels);
+                paint_row(cx, theme, rect, label, Icon::Plus, false, None);
             }
         }
     }
 }
 
-fn paint_name(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    labels: &PropertyLabels,
-    row: &PanelPropRow,
-    rect: Rect,
-) {
-    let (name_rect, _) = name_and_control(rect);
-    let color = if row.unbound {
-        theme.muted_foreground
-    } else {
-        theme.foreground
-    };
-    let name = if row.unbound {
-        format!("{} ({})", row.name, labels.unbound_property)
-    } else {
-        row.name.clone()
-    };
-    paint_label(cx, &name, color, name_rect, 0.0);
+/// The name of a row, left of its control.
+pub(crate) fn paint_name(cx: &mut PaintCx<'_>, theme: &Theme, name: &str, row: Rect) {
+    let (rect, _) = name_and_control(row);
+    field::paint_in(cx, name, rect, 12.0, 500, theme.muted_foreground);
 }
 
 fn paint_instance_control(
@@ -432,67 +369,32 @@ fn paint_instance_control(
     match row.kind {
         ComponentPropertyType::Text | ComponentPropertyType::Color => {
             let focus = PropertyFocus::ComponentProp(index);
-            let shown = row.display();
-            paint_input_with_prefix_focused_state(
-                cx,
-                theme,
-                rect,
-                "",
-                edit.value_for(focus, &shown),
-                edit.focus == Some(focus),
-                edit.caret_at(focus),
-                edit.select_all_at(focus),
-                edit.input_at(focus),
-                edit.now_ms,
-            );
+            edit.paint_labeled(cx, theme, focus, rect, "", &row.display(), None);
         }
         ComponentPropertyType::Boolean => {
-            crate::widgets::property_panel_sections::paint_check_row(
-                cx,
-                theme,
-                rect.origin.x,
-                rect.origin.y,
-                rect.size.x,
-                "",
-                row.value.as_bool().unwrap_or(true),
-                rect.size.y,
+            let track = Rect::xywh(
+                rect.origin.x + rect.size.x - SWITCH_W,
+                rect.origin.y + (rect.size.y - SWITCH_H) / 2.0,
+                SWITCH_W,
+                SWITCH_H,
+            );
+            jian_widgets::components::switch::Switch {
+                on: row.value.as_bool().unwrap_or(true),
+                enabled: true,
+                hovered: false,
+                pressed: false,
+            }
+            .paint(
+                cx.backend,
+                track,
+                &crate::widgets::button::tokens_from_theme(theme),
             );
         }
         _ => {
-            cx.backend
-                .fill_round_rect(rect, input_radius(), theme.muted);
-            cx.backend
-                .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
-            let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
-            draw_icon(
-                cx.backend,
-                Icon::Component,
-                Point2D::new(rect.origin.x + 8.0, icon_y),
-                CREATE_COMPONENT_ICON,
-                INSTANCE_ACCENT,
-                1.3,
-            );
-            paint_label(cx, &row.display(), theme.foreground, rect, 28.0);
+            let lead = Some((Icon::Component, accent_text(theme)));
+            // A press shows the next component, so not a list's chevron.
+            let mark = Icon::ChevronsUpDown;
+            paint_select(cx, theme, rect, lead, &row.display(), mark);
         }
     }
-}
-
-/// One line of 12px chrome text, fitted inside `rect` after `inset`.
-pub(crate) fn paint_label(cx: &mut PaintCx<'_>, text: &str, color: Color, rect: Rect, inset: f32) {
-    let budget = (rect.size.x - inset - 8.0).max(0.0);
-    let fitted = text_metrics::fit_chrome(cx.backend, text, budget, 12.0);
-    let layout = TextLayout::single_run(
-        &fitted,
-        text_metrics::CHROME_FONT_FAMILY,
-        12.0,
-        color.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
-        Point2D::new(
-            rect.origin.x + inset,
-            rect.origin.y + rect.size.y / 2.0 + 4.0,
-        ),
-    );
 }

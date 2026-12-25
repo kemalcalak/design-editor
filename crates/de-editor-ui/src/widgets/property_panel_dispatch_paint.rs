@@ -33,6 +33,14 @@ pub(crate) fn apply_paint_option_action(state: &mut EditorState, action: &Proper
         A::SetStrokeAlign(align) => {
             let _ = state.set_selected_stroke_align(align.clone());
         }
+        A::AddStroke => {
+            // Slate, the colour an unset stroke's swatch always showed.
+            let _ = state.set_selected_color(false, "#374151");
+        }
+        A::RemoveStroke => {
+            state.editor_ui.stroke_mode_popover_open = false;
+            let _ = state.clear_selected_stroke();
+        }
         A::SetStrokeStyle(edit) => {
             use de_editor_core::fills::StrokeStyleEdit as E;
             // A Start / End pick comes from the shared popover (#389).

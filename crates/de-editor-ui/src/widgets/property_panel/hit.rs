@@ -77,9 +77,9 @@ impl PropertyPanel {
             // variants (#368) is the one action on several masters.
             let visible = self.visible_sections();
             let scrolled = self.scrolled_rect(panel_rect);
-            let top = crate::widgets::property_panel_variants::rows_top(
+            let top = crate::widgets::property_panel_component_sections::variants_top(
                 &visible,
-                scrolled.origin.y + crate::widgets::property_panel_inputs::panel_header_height(),
+                self.section_tops(scrolled).component,
             );
             return crate::widgets::property_panel_variants::action_rects(
                 visible.variant_rows,
@@ -185,7 +185,7 @@ impl PropertyPanel {
                 InteractionMenuHit::Outside => {}
             }
         }
-        // The open fill `⋯` menu and Auto layout alignment popover
+        // The open fill `⋯` menu and Layout menu
         // overlay the sections below them: their rows win and their
         // chrome swallows the press. One walk serves both checks and the
         // section hit-test below.
@@ -196,6 +196,8 @@ impl PropertyPanel {
             let row_at = |is_row: fn(&PropertyPanelAction) -> bool| {
                 rects
                     .iter()
+                    // An open menu's rows come after the ones it covers.
+                    .rev()
                     .find(|(action, rect)| is_row(action) && rect.contains(point))
                     .map(|(action, _)| action.clone())
             };
@@ -203,11 +205,11 @@ impl PropertyPanel {
                 return row_at(crate::widgets::property_panel_fill_menu::is_fill_menu_row);
             }
             if let Some(action) =
-                row_at(crate::widgets::property_panel_flex::is_layout_align_popover_row)
+                row_at(crate::widgets::property_panel_layout_menu::is_layout_align_popover_row)
             {
                 return Some(action);
             }
-            if self.layout_align_popover_contains_in(rects, panel_rect, point) {
+            if self.layout_align_popover_contains(panel_rect, point) {
                 return None;
             }
         }
@@ -215,12 +217,10 @@ impl PropertyPanel {
             return None;
         }
         let scrolled = self.scrolled_rect(panel_rect);
-        let component_block_y =
-            scrolled.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
-        let visible = self.visible_sections();
+        let component_top = self.section_tops(scrolled).component;
         if let Some(index) = crate::widgets::property_panel_instance::option_index_at(
             scrolled.origin.x,
-            crate::widgets::property_panel_variants::buttons_y(&visible, component_block_y),
+            crate::widgets::property_panel_component_sections::rows_top(component_top),
             scrolled.size.x,
             self.visible_sections().component_button,
             point,

@@ -11,6 +11,21 @@ use crate::{Point2D, Rect};
 use jian_widgets::components::select::SelectHit;
 
 impl PropertyPanel {
+    /// Where each section starts in the scrolled panel rect.
+    pub(crate) fn section_tops(
+        &self,
+        scrolled: Rect,
+    ) -> crate::widgets::property_panel_section_tops::SectionTops {
+        let _density = self.density_scope();
+        crate::widgets::property_panel_section_tops::section_tops(
+            scrolled.origin.y,
+            self.visible_sections(),
+            &self.snapshot.effects,
+            &self.snapshot.fills,
+            &self.snapshot.interactions,
+        )
+    }
+
     pub(crate) fn point_in_design_popup_clip(&self, panel_rect: Rect, point: Point2D) -> bool {
         let _density = self.density_scope();
         !self.is_multi
@@ -43,13 +58,7 @@ impl PropertyPanel {
         );
         // The Position header's path operation buttons (#388) depend on
         // the node, which the shared walker does not see.
-        let tops = crate::widgets::property_panel_section_tops::section_tops(
-            rect.origin.y,
-            self.visible_sections(),
-            &self.snapshot.effects,
-            &self.snapshot.fills,
-            &self.snapshot.interactions,
-        );
+        let tops = self.section_tops(rect);
         crate::widgets::property_panel_path_ops::push_action_rects(
             &mut out,
             &self.snapshot.path_ops,
@@ -112,44 +121,25 @@ impl PropertyPanel {
             .is_some_and(|popup| popup.contains(point))
     }
 
-    /// Whether `point` falls inside the open Auto layout alignment
-    /// popover, padding included.
+    /// Whether `point` falls inside the open Layout menu, padding included.
     pub fn layout_align_popover_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
         let _density = self.density_scope();
         self.layout_align_popover_open
             && self.point_in_design_popup_clip(panel_rect, point)
-            && self.layout_align_popover_contains_in(
-                &self.popup_action_rects(panel_rect),
-                panel_rect,
-                point,
-            )
+            && self
+                .layout_menu_rect(self.scrolled_rect(panel_rect))
+                .is_some_and(|menu| menu.contains(point))
     }
 
-    /// [`Self::layout_align_popover_contains`] against action rects the
-    /// caller already walked (`popup_action_rects`), so one hit-test
-    /// walks the panel once.
-    pub(crate) fn layout_align_popover_contains_in(
-        &self,
-        rects: &[(crate::widgets::property_panel::PropertyPanelAction, Rect)],
-        panel_rect: Rect,
-        point: Point2D,
-    ) -> bool {
+    /// The Layout menu's box (#402), for the scrolled panel rect.
+    pub(crate) fn layout_menu_rect(&self, scrolled: Rect) -> Option<Rect> {
         let _density = self.density_scope();
-        use crate::widgets::property_panel::PropertyPanelAction as A;
-
-        self.layout_align_popover_open
-            && rects
-                .iter()
-                .find_map(|(action, button)| {
-                    matches!(action, A::ToggleLayoutAlignPopover).then_some(*button)
-                })
-                .map(|button| {
-                    crate::widgets::property_panel_flex::align_popover_rect_from_button(
-                        button,
-                        panel_rect.size.x,
-                    )
-                })
-                .is_some_and(|popup| popup.contains(point))
+        crate::widgets::property_panel_flex::menu_rect(
+            crate::widgets::property_panel_flex::LayoutShape::of(&self.visible_sections()),
+            scrolled.origin.x,
+            self.section_tops(scrolled).layout,
+            scrolled.size.x,
+        )
     }
 
     /// Whether `point` falls inside an open fill row's `⋯` menu.

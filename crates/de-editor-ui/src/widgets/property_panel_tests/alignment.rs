@@ -29,7 +29,8 @@ fn select(json: &str, id: &str) -> EditorState {
 /// painted "React" label sitting inside the walker's React chip proves
 /// paint and the action walker agree on every section above it.
 fn assert_code_chips_aligned(state: &EditorState, case: &str) {
-    let panel = PropertyPanel::for_selection(state).expect(case);
+    let mut panel = PropertyPanel::for_selection(state).expect(case);
+    panel.sections_open.code = true;
     let rect = tall_rect();
     let chip = sections::action_button_rects(
         rect,

@@ -1,9 +1,8 @@
 //! Shared PropertyPanel action dispatch.
 //!
-//! Every arm that only writes `EditorState` lives here (it was once two
-//! near-verbatim host copies); the hosts keep the platform glue (layout-scene size
-//! resolution, file dialogs, clipboard, font enumeration, crop-edit
-//! entry) and drive it through the returned outcome / follow-up.
+//! Every arm that only writes `EditorState` lives here; the hosts keep the
+//! platform glue (layout-scene size resolution, file dialogs, clipboard,
+//! font enumeration, crop-edit entry) and drive it through the outcome.
 //!
 //! Ordering contract the hosts must preserve, in this order:
 //!   1. commit the image-fill tile-scale draft,
@@ -98,10 +97,19 @@ pub fn updates_document(action: &PropertyPanelAction) -> bool {
             | PropertyPanelAction::SetStrokeAlign(_)
             | PropertyPanelAction::SetStrokeStyle(_)
             | PropertyPanelAction::FlipSelection(_)
+            | PropertyPanelAction::ToggleNodeLock
+            | PropertyPanelAction::AddStroke
+            | PropertyPanelAction::RemoveStroke
             | PropertyPanelAction::SetShaderPreset(_)
             | PropertyPanelAction::RestoreCustomShader
             | PropertyPanelAction::EditMeshLattice(_)
     ) || crate::widgets::property_panel_dispatch_interactions::interaction_updates_document(action)
+}
+
+/// Smoothing, blend and mask show by themselves while one is set; setting it
+/// back must not make the row the user is on vanish.
+fn keep_more_rows(state: &mut EditorState) {
+    state.editor_ui.inspector_sections.appearance_more = true;
 }
 
 /// Instance / component lifecycle actions. They act on the REAL Ref
@@ -143,6 +151,15 @@ pub fn apply_instance_lifecycle_action(
             if id.is_real() {
                 let _ = state.detach_component(&id);
             }
+            InstanceLifecycleOutcome::Handled {
+                page_switched: false,
+                select: None,
+            }
+        }
+        // The lock is the picked node's own, not the display node's.
+        A::ToggleNodeLock => {
+            let id = state.selection.anchor.clone();
+            let _ = state.toggle_node_locked(&id);
             InstanceLifecycleOutcome::Handled {
                 page_switched: false,
                 select: None,
@@ -202,6 +219,7 @@ pub fn apply_property_action(
         | A::DetachInstance
         | A::DetachComponent
         | A::ResetInstanceOverride
+        | A::ToggleNodeLock
         | A::ToggleInstanceComponentPicker
         | A::SetInstanceComponent(_)
         | A::ToggleInstanceProp(_)
@@ -221,11 +239,13 @@ pub fn apply_property_action(
             Handled
         }
         A::SetNodeBlendMode(mode) => {
+            keep_more_rows(state);
             let _ = state.set_selected_node_blend_mode(mode.clone());
             state.editor_ui.close_compositing_picker();
             Handled
         }
         A::SetNodeMaskType(mask_type) => {
+            keep_more_rows(state);
             let _ = state.set_selected_node_mask_type(*mask_type);
             state.editor_ui.close_compositing_picker();
             Handled
@@ -245,6 +265,7 @@ pub fn apply_property_action(
             Handled
         }
         A::SetCornerSmoothing(percent) => {
+            keep_more_rows(state);
             let drag = &mut *ctx.corner_smoothing_drag;
             crate::widgets::property_panel_corner_smoothing::apply_slider_step(
                 state, drag, *percent,
@@ -259,40 +280,10 @@ pub fn apply_property_action(
             layout_ops::apply_auto_layout_action(state, action);
             Handled
         }
-        A::ToggleSizeFillWidth => {
-            layout_ops::toggle_selected_sizing(
-                state,
-                true,
-                jian_ops_schema::sizing::SizingKeyword::FillContainer,
-                ctx.resolved_sizing_fallback,
-            );
-            Handled
-        }
-        A::ToggleSizeFillHeight => {
-            layout_ops::toggle_selected_sizing(
-                state,
-                false,
-                jian_ops_schema::sizing::SizingKeyword::FillContainer,
-                ctx.resolved_sizing_fallback,
-            );
-            Handled
-        }
-        A::ToggleSizeHugWidth => {
-            layout_ops::toggle_selected_sizing(
-                state,
-                true,
-                jian_ops_schema::sizing::SizingKeyword::FitContent,
-                ctx.resolved_sizing_fallback,
-            );
-            Handled
-        }
-        A::ToggleSizeHugHeight => {
-            layout_ops::toggle_selected_sizing(
-                state,
-                false,
-                jian_ops_schema::sizing::SizingKeyword::FitContent,
-                ctx.resolved_sizing_fallback,
-            );
+        A::SetSizing { width, mode } => {
+            let fallback = ctx.resolved_sizing_fallback;
+            layout_ops::set_selected_sizing(state, *width, *mode, fallback);
+            state.editor_ui.close_interaction_menu();
             Handled
         }
         A::ToggleSizeClipContent => {
@@ -607,6 +598,16 @@ pub fn apply_property_action(
             state.editor_ui.close_color_variable_picker();
             Handled
         }
+        A::ToggleCodeSection => {
+            let sections = &mut state.editor_ui.inspector_sections;
+            sections.code = !sections.code;
+            Handled
+        }
+        A::ToggleAppearanceMore => {
+            let sections = &mut state.editor_ui.inspector_sections;
+            sections.appearance_more = !sections.appearance_more;
+            Handled
+        }
         A::ToggleExportSection => {
             let ui = &mut state.editor_ui;
             ui.export_section_open = !ui.export_section_open;
@@ -662,6 +663,8 @@ pub fn apply_property_action(
         A::AddEffect(_)
         | A::SetStrokeAlign(_)
         | A::SetStrokeStyle(_)
+        | A::AddStroke
+        | A::RemoveStroke
         | A::FlipSelection(_)
         | A::SetScaleAnchor(_)
         | A::SetShaderPreset(_)

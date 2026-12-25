@@ -81,6 +81,7 @@ mod prompt_center_shared_flow_tests;
 pub mod property_panel;
 pub mod property_panel_action;
 pub mod property_panel_annotation;
+mod property_panel_appearance;
 pub mod property_panel_browser;
 pub mod property_panel_code;
 pub mod property_panel_code_chips;
@@ -88,6 +89,7 @@ pub mod property_panel_commit;
 pub mod property_panel_component_props;
 #[cfg(test)]
 mod property_panel_component_props_tests;
+mod property_panel_component_sections;
 pub mod property_panel_compositing;
 pub mod property_panel_corner;
 pub mod property_panel_corner_smoothing;
@@ -101,6 +103,7 @@ pub mod property_panel_effects;
 pub mod property_panel_export;
 #[cfg(test)]
 mod property_panel_export_tests;
+pub(crate) mod property_panel_field;
 pub mod property_panel_fill;
 mod property_panel_fill_body;
 mod property_panel_fill_image_body;
@@ -110,10 +113,8 @@ mod property_panel_fill_picker;
 #[cfg(test)]
 mod property_panel_fill_tests;
 pub mod property_panel_flex;
-pub mod property_panel_flex_grid;
 #[cfg(test)]
 mod property_panel_flex_grid_tests;
-mod property_panel_flip;
 pub mod property_panel_header;
 pub mod property_panel_icon;
 #[cfg(test)]
@@ -138,8 +139,8 @@ mod property_panel_instance_tests;
 pub mod property_panel_interactions;
 pub mod property_panel_interactions_menu;
 pub(crate) mod property_panel_interactions_overlay;
-pub mod property_panel_layer;
 pub mod property_panel_layout;
+pub mod property_panel_layout_menu;
 pub mod property_panel_layout_ops;
 #[cfg(test)]
 mod property_panel_mesh_lattice_tests;
@@ -152,6 +153,7 @@ mod property_panel_page;
 #[cfg(test)]
 mod property_panel_paint_options_tests;
 mod property_panel_path_ops;
+mod property_panel_position;
 #[cfg(test)]
 mod property_panel_press_tests;
 pub mod property_panel_scale;

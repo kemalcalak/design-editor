@@ -161,6 +161,7 @@ pub(super) fn paint_settings_input_view_masked(
         inner: cx.backend,
         baseline_delta_y: text_baseline_y - text_top_y,
         font_family: None,
+        font_weight: None,
     };
     view.paint(&mut backend, rect, &tokens_from_theme(theme));
 }
@@ -193,6 +194,7 @@ pub(super) fn paint_settings_text_area(
         inner: cx.backend,
         baseline_delta_y: font_size,
         font_family: None,
+        font_weight: None,
     };
     area.paint(&mut backend, rect, &tokens_from_theme(theme));
 }

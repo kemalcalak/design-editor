@@ -366,7 +366,9 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
-        if self.editor_state.editor_ui.escape_fill_menu() {
+        if self.editor_state.editor_ui.escape_fill_menu()
+            || self.editor_state.editor_ui.escape_layout_menu()
+        {
             self.mark_dirty();
             return true;
         }

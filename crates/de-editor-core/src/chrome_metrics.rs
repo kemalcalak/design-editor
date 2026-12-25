@@ -49,23 +49,41 @@ impl ChromeDensity {
 /// Every density-dependent chrome size, in points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChromeMetrics {
-    /// The property panel's default width. The hosts still open the panel
-    /// at the Comfortable width in both densities: 232 needs the inspector
-    /// rows of the redesign.
+    /// The property panel's default width: the panel moves between the two
+    /// with the density unless the user dragged it to a width of their own.
     pub inspector_width: f32,
     /// The pinned header band of a panel.
     pub panel_header_height: f32,
     pub panel_title_size: f32,
+    /// The glyph before a panel title.
+    pub panel_icon_size: f32,
     /// The quiet label beside a panel title (the selected node's kind).
     pub panel_caption_size: f32,
     /// Left and right inset of a panel's rows.
     pub panel_pad_x: f32,
-    /// A section's title row; the first control starts right below it.
+    /// A section's title row, which its title and header buttons centre in.
+    pub section_title_height: f32,
+    /// From the top of a section to its first control.
     pub section_header_height: f32,
+    /// From the pinned header to the first section.
+    pub section_first_lead: f32,
+    /// From a section's last row to the hairline under it.
+    pub section_bottom: f32,
+    /// The same under a section that shows its title only.
+    pub section_collapsed_bottom: f32,
+    /// From that hairline, which it includes, to the next section's title.
+    pub section_lead: f32,
+    /// Between two fields side by side.
+    pub column_gap: f32,
+    /// The name column of a row that names its control ("Title", "Size").
+    pub label_column: f32,
     pub section_title_size: f32,
     /// Input fields, dropdowns, segmented rows.
     pub input_height: f32,
     pub input_radius: f32,
+    /// From an input's edge to its label, and from the label to the value.
+    pub input_pad: f32,
+    pub input_label_gap: f32,
     /// The inline label inside an input ("X", "W").
     pub input_prefix_size: f32,
     /// Full-width button rows (Go to component, property and slot rows).
@@ -176,12 +194,22 @@ impl ChromeMetrics {
         inspector_width: 232.0,
         panel_header_height: 38.0,
         panel_title_size: 12.5,
+        panel_icon_size: 14.0,
         panel_caption_size: 11.0,
         panel_pad_x: 12.0,
-        section_header_height: 20.0,
+        section_title_height: 20.0,
+        section_header_height: 26.0,
+        section_first_lead: 9.0,
+        section_bottom: 11.0,
+        section_collapsed_bottom: 9.0,
+        section_lead: 10.0,
+        column_gap: 6.0,
+        label_column: 76.0,
         section_title_size: 11.5,
         input_height: 26.0,
         input_radius: 7.0,
+        input_pad: 8.0,
+        input_label_gap: 6.0,
         input_prefix_size: 11.0,
         button_row_height: 26.0,
         panel_tab_row_height: 38.0,
@@ -249,12 +277,22 @@ impl ChromeMetrics {
         inspector_width: 272.0,
         panel_header_height: 46.0,
         panel_title_size: 14.0,
+        panel_icon_size: 16.0,
         panel_caption_size: 12.0,
         panel_pad_x: 16.0,
+        section_title_height: 24.0,
         section_header_height: 24.0,
+        section_first_lead: 8.0,
+        section_bottom: 12.0,
+        section_collapsed_bottom: 8.0,
+        section_lead: 8.0,
+        column_gap: 8.0,
+        label_column: 96.0,
         section_title_size: 13.0,
         input_height: 28.0,
         input_radius: 8.0,
+        input_pad: 10.0,
+        input_label_gap: 8.0,
         input_prefix_size: 12.0,
         button_row_height: 30.0,
         panel_tab_row_height: 44.0,
@@ -363,7 +401,7 @@ mod tests {
             ("title", c.panel_title_size, l.panel_title_size),
             ("caption", c.panel_caption_size, l.panel_caption_size),
             ("pad", c.panel_pad_x, l.panel_pad_x),
-            ("section", c.section_header_height, l.section_header_height),
+            ("section", c.section_title_height, l.section_title_height),
             ("section title", c.section_title_size, l.section_title_size),
             ("input", c.input_height, l.input_height),
             ("radius", c.input_radius, l.input_radius),

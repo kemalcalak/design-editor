@@ -112,13 +112,16 @@ fn a_wrapping_tag_list_from_the_panel() {
     let mut state = state_from(DOC);
     state.set_single_selection(NodeId::new("f"));
     layout_ops::set_selected_layout_mode(&mut state, FlexLayout::Horizontal);
+    // Wrap is in the Layout menu, and only wrapped lines have a gap (#402).
+    state.editor_ui.layout_align_popover_open = true;
     let p = panel(&mut state);
-    assert!(has_focus(&p, PropertyFocus::LayoutRowGap));
+    assert!(!has_focus(&p, PropertyFocus::LayoutRowGap));
     assert!(action_point(&p, &PropertyPanelAction::ToggleLayoutWrap).is_some());
     layout_ops::toggle_selected_wrap(&mut state);
     assert_eq!(container(&state).wrap, Some(true));
     let p = panel(&mut state);
     assert!(p.snapshot.layout_grid.wrap);
+    assert!(has_focus(&p, PropertyFocus::LayoutRowGap));
     assert!(paint(&p).iter().any(|t| t == "Wrap"));
     layout_ops::toggle_selected_wrap(&mut state);
     assert_eq!(container(&state).wrap, None);

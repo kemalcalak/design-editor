@@ -2,25 +2,28 @@
 
 use crate::theme::Theme;
 use crate::util::format_panel_number;
-use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::icons::Icon;
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_color_variables::paint_color_variable_button;
+use crate::widgets::property_panel_color_variables::{
+    paint_color_variable_button, paint_token_name,
+};
+use crate::widgets::property_panel_field as field;
 use crate::widgets::property_panel_inputs::{
-    format_color_hex, input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, section_header_height, COLOR_VARIABLE_BUTTON_W,
-    COLOR_VARIABLE_GAP, SECTION_GAP,
+    column_gap, format_color_hex, input_height, input_text_baseline, pad_x, paint_icon_button,
+    paint_section_end, paint_section_label, paint_section_label_with_add, section_add_target,
+    section_button_rect, section_header_height, section_height, ROW_GAP,
 };
 use crate::widgets::property_panel_mode_popover as mode_popover;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
+use crate::widgets::property_panel_visibility::VisibleSections;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect, TextLayout};
-use de_editor_core::{PaddingEditMode, PropertyFocus};
+use crate::{Point2D, Rect};
+use de_editor_core::{ColorTarget, PaddingEditMode, PropertyFocus};
 
-const SIDE_GRID_TOP_GAP: f32 = 8.0;
-const SIDE_GRID_GAP: f32 = 6.0;
-const SECTION_TRAILING_GAP: f32 = 12.0;
+/// The inline width field beside the colour.
+const WIDTH_FIELD: f32 = 56.0;
 const RADIO_SIZE: f32 = 14.0;
 const RADIO_GUTTER: f32 = 26.0;
 
@@ -74,7 +77,7 @@ fn side_grid_height(mode: PaddingEditMode) -> f32 {
         PaddingEditMode::Axis => 1.0,
         PaddingEditMode::Individual => 2.0,
     };
-    SIDE_GRID_TOP_GAP + input_height() * rows + SIDE_GRID_GAP * (rows - 1.0)
+    (ROW_GAP + input_height()) * rows
 }
 
 /// Where the style rows (alignment, …) start: under the main row and
@@ -83,22 +86,91 @@ pub(crate) fn stroke_style_top(row_y: f32, mode: PaddingEditMode) -> f32 {
     row_y + input_height() + side_grid_height(mode)
 }
 
-pub(crate) fn stroke_section_body_height(mode: PaddingEditMode, rows: StrokeStyleRows) -> f32 {
-    input_height()
-        + side_grid_height(mode)
-        + crate::widgets::property_panel_stroke_style::stroke_style_rows_height(rows)
-        + SECTION_TRAILING_GAP
+/// The whole Stroke section; its title alone until the node has a stroke.
+pub(crate) fn stroke_section_height(mode: PaddingEditMode, rows: StrokeStyleRows) -> f32 {
+    if !rows.styled {
+        return section_height(0.0);
+    }
+    let style = crate::widgets::property_panel_stroke_style::stroke_style_rows_height(rows);
+    section_height(input_height() + side_grid_height(mode) + style)
 }
 
-/// The whole Stroke section — header, row(s) and trailing gap.
-pub(crate) fn stroke_section_height(mode: PaddingEditMode, rows: StrokeStyleRows) -> f32 {
-    crate::widgets::property_panel_inputs::section_header_height()
-        + stroke_section_body_height(mode, rows)
-        + SECTION_GAP
+/// The main row: the colour field, the variable button while no variable
+/// is bound, and the width in Single mode (the per-side grid holds the
+/// widths otherwise, so the colour takes the room).
+pub(crate) struct StrokeRowRects {
+    pub field: Rect,
+    pub swatch: Rect,
+    pub swatch_hit: Rect,
+    pub value: Rect,
+    pub variable: Option<Rect>,
+    pub width: Option<Rect>,
+}
+
+pub(crate) fn stroke_row_rects(
+    x: f32,
+    y: f32,
+    width: f32,
+    mode: PaddingEditMode,
+    show_variable: bool,
+) -> StrokeRowRects {
+    let mut right = x + width - pad_x();
+    let width_field = (mode == PaddingEditMode::Single).then(|| {
+        right -= WIDTH_FIELD;
+        let rect = Rect::xywh(right, y, WIDTH_FIELD, input_height());
+        right -= ROW_GAP;
+        rect
+    });
+    let variable = show_variable.then(|| {
+        right -= input_height();
+        let rect = Rect::xywh(right, y, input_height(), input_height());
+        right -= 2.0;
+        rect
+    });
+    let left = x + pad_x();
+    let field = Rect::xywh(left, y, (right - left).max(0.0), input_height());
+    let (swatch, swatch_hit, value) = crate::widgets::property_panel_fill::color_field_rects(field);
+    StrokeRowRects {
+        field,
+        swatch,
+        swatch_hit,
+        value,
+        variable,
+        width: width_field,
+    }
+}
+
+/// The inputs of the section starting at `top`.
+pub(crate) fn push_stroke_input_rects(
+    out: &mut Vec<(PropertyFocus, Rect)>,
+    visible: &VisibleSections,
+    x: f32,
+    top: f32,
+    width: f32,
+) {
+    if !visible.stroke_style_rows.styled {
+        return;
+    }
+    let mode = visible.stroke_edit_mode;
+    let y = top + section_header_height();
+    let row = stroke_row_rects(x, y, width, mode, visible.stroke_shows_variable());
+    if !visible.stroke_variable_bound {
+        out.push((PropertyFocus::StrokeHex, row.field));
+    }
+    out.extend(row.width.map(|rect| (PropertyFocus::StrokeWidth, rect)));
+    out.extend(stroke_side_input_rects(x, y, width, mode));
+    out.extend(
+        crate::widgets::property_panel_stroke_style::stroke_style_input_rects(
+            x,
+            stroke_style_top(y, mode),
+            width,
+            visible.stroke_style_rows,
+        ),
+    );
 }
 
 fn side_grid_y(row_y: f32) -> f32 {
-    row_y + input_height() + SIDE_GRID_TOP_GAP
+    row_y + input_height() + ROW_GAP
 }
 
 pub(crate) fn stroke_side_input_rects(
@@ -108,12 +180,12 @@ pub(crate) fn stroke_side_input_rects(
     mode: PaddingEditMode,
 ) -> Vec<(PropertyFocus, Rect)> {
     let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
     let grid_y = side_grid_y(row_y);
     let cell = |col: f32, row: f32| Rect {
         origin: Point2D::new(
-            x + pad_x() + col * (half_w + 8.0),
-            grid_y + row * (input_height() + SIDE_GRID_GAP),
+            x + pad_x() + col * (half_w + column_gap()),
+            grid_y + row * (input_height() + ROW_GAP),
         ),
         size: Point2D::new(half_w, input_height()),
     };
@@ -133,15 +205,9 @@ pub(crate) fn stroke_side_input_rects(
     }
 }
 
+/// The gear that picks which sides take a width, and its popover.
 fn stroke_mode_popover_layout(x0: f32, y: f32, width: f32) -> (Rect, Rect, [Rect; 3]) {
-    let gear_size = 18.0;
-    let gear = Rect {
-        origin: Point2D::new(
-            x0 + width - pad_x() - gear_size,
-            y + section_header_height() / 2.0 - 1.0 - gear_size / 2.0,
-        ),
-        size: Point2D::new(gear_size, gear_size),
-    };
+    let gear = section_button_rect(x0, y, width, 1);
     let pop_box = mode_popover::mode_popover_rect_from_gear(gear, width);
     (gear, pop_box, mode_popover::mode_popover_rows(pop_box))
 }
@@ -157,25 +223,46 @@ pub fn stroke_mode_popover_hover_row(action: &PropertyPanelAction) -> Option<usi
     }
 }
 
+/// The buttons of the section starting at `y`: "+" while there is no
+/// stroke, else the gear, remove, the colour and the style rows.
 pub(crate) fn push_stroke_action_rects(
     out: &mut Vec<(PropertyPanelAction, Rect)>,
+    visible: &VisibleSections,
     x0: f32,
     y: f32,
     width: f32,
-    mode: PaddingEditMode,
-    popover_open: bool,
-    style_rows: StrokeStyleRows,
 ) {
+    let end_button = section_add_target(x0, y, width);
+    let style_rows = visible.stroke_style_rows;
+    if !style_rows.styled {
+        out.push((PropertyPanelAction::AddStroke, end_button));
+        return;
+    }
+    let mode = visible.stroke_edit_mode;
     let (gear, _box, rows) = stroke_mode_popover_layout(x0, y, width);
     out.push((PropertyPanelAction::ToggleStrokeModePopover, gear));
+    out.push((PropertyPanelAction::RemoveStroke, end_button));
+    let row_y = y + section_header_height();
+    let row = stroke_row_rects(x0, row_y, width, mode, visible.stroke_shows_variable());
+    let variables = PropertyPanelAction::ToggleColorVariablePicker(ColorTarget::Stroke);
+    if visible.stroke_variable_bound {
+        // The bound variable's name opens the list it came from.
+        out.push((variables, row.field));
+    } else {
+        out.push((
+            PropertyPanelAction::OpenColorPicker(ColorTarget::Stroke),
+            row.swatch_hit,
+        ));
+        out.extend(row.variable.map(|rect| (variables, rect)));
+    }
     crate::widgets::property_panel_stroke_style::push_stroke_style_action_rects(
         out,
         x0,
-        stroke_style_top(y + section_header_height(), mode),
+        stroke_style_top(row_y, mode),
         width,
         style_rows,
     );
-    if popover_open {
+    if visible.stroke_mode_popover_open {
         for (i, rect) in rows.into_iter().enumerate() {
             out.push((
                 PropertyPanelAction::SetStrokeMode(PaddingEditMode::ALL[i]),
@@ -221,37 +308,32 @@ pub fn paint_stroke_section(
     stroke_variable_ref: Option<&str>,
     show_variable_button: bool,
     x: f32,
-    y: f32,
+    top: f32,
     width: f32,
     mode: PaddingEditMode,
 ) -> f32 {
-    let section_y = y;
-    let mut y = paint_section_label(cx, theme, labels.stroke, x, y, width);
-    draw_icon(
-        cx.backend,
-        Icon::Settings,
-        // Centre the 14px glyph in its 18×18 gear action rect
-        // (x+width-pad_x()-18, section_y+2 — see stroke_mode_popover_layout).
-        Point2D::new(
-            x + width - pad_x() - 16.0,
-            section_y + section_header_height() / 2.0 - 8.0,
-        ),
-        14.0,
-        theme.muted_foreground,
-        1.5,
-    );
-    paint_stroke_main_row(
-        cx,
-        theme,
-        snapshot,
-        edit,
-        stroke_variable_ref,
-        show_variable_button,
-        x,
-        y,
-        width,
-        mode,
-    );
+    let style_rows = StrokeStyleRows::of(snapshot);
+    let height = stroke_section_height(mode, style_rows);
+    if !style_rows.styled {
+        paint_section_label_with_add(cx, theme, labels.stroke, x, top, width);
+        return paint_section_end(cx, theme, x, top, width, height);
+    }
+    let y = paint_section_label(cx, theme, labels.stroke, x, top, width);
+    let color = theme.muted_foreground;
+    for (slot, icon) in [(1, Icon::Settings), (0, Icon::Minus)] {
+        let button = section_button_rect(x, top, width, slot);
+        paint_icon_button(cx, button, icon, 13.0, color);
+    }
+    let row = stroke_row_rects(x, y, width, mode, show_variable_button);
+    paint_stroke_color(cx, theme, snapshot, edit, stroke_variable_ref, &row);
+    if let Some(rect) = row.variable {
+        paint_color_variable_button(cx, theme, rect);
+    }
+    if let Some(rect) = row.width {
+        let value = format_panel_number(snapshot.stroke.map_or(0.0, |s| s.width));
+        let focus = PropertyFocus::StrokeWidth;
+        edit.paint_labeled(cx, theme, focus, rect, "", &value, None);
+    }
     // Per-side grid only in Axis / Individual mode; Single keeps the width
     // inline on the main row above (no duplicate input).
     if mode != PaddingEditMode::Single {
@@ -280,178 +362,43 @@ pub fn paint_stroke_section(
             width,
         },
     );
-    y += stroke_section_body_height(mode, StrokeStyleRows::of(snapshot));
-    paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    paint_section_end(cx, theme, x, top, width, height)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn paint_stroke_main_row(
+/// The colour field: a bound variable's name, or the hex.
+fn paint_stroke_color(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     snapshot: &NodeSnapshot,
     edit: &EditContext<'_>,
-    stroke_variable_ref: Option<&str>,
-    show_variable_button: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-    mode: PaddingEditMode,
+    variable: Option<&str>,
+    row: &StrokeRowRects,
 ) {
-    let usable_w = width - pad_x() * 2.0;
-    let stroke_color = snapshot.stroke_swatch_color();
-    let stroke_width = snapshot.stroke.map(|s| s.width).unwrap_or(0.0);
-    // Inline width only in Single mode; Axis / Individual put the widths in
-    // the per-side grid below, so the main row is colour-only there and the
-    // hex fills the freed space.
-    let inline_width = mode == PaddingEditMode::Single;
-    let width_w = if inline_width { 60.0 } else { 0.0 };
-    let width_gap = if inline_width { 8.0 } else { 0.0 };
-    let variable_w = if show_variable_button {
-        COLOR_VARIABLE_BUTTON_W + COLOR_VARIABLE_GAP
-    } else {
-        0.0
-    };
-    let hex_rect = Rect {
-        origin: Point2D::new(x + pad_x(), y),
-        size: Point2D::new(usable_w - width_w - width_gap - variable_w, input_height()),
-    };
-    let hex_focused = edit.focus == Some(PropertyFocus::StrokeHex);
+    let focus = PropertyFocus::StrokeHex;
+    let color = snapshot.stroke_swatch_color();
+    let focused = variable.is_none() && edit.focus == Some(focus);
+    field::paint_frame(cx, theme, row.field, focused);
+    let radius = crate::widgets::property_panel_fill::SWATCH_RADIUS;
+    cx.backend.fill_round_rect(row.swatch, radius, color);
     cx.backend
-        .fill_round_rect(hex_rect, input_radius(), theme.muted);
-    if hex_focused && stroke_variable_ref.is_none() {
-        cx.backend
-            .stroke_round_rect(hex_rect, input_radius(), theme.primary, 1.5);
-    }
-    cx.backend.fill_round_rect(
-        Rect {
-            origin: Point2D::new(
-                hex_rect.origin.x + 6.0,
-                hex_rect.origin.y + crate::widgets::property_panel_inputs::input_inset(16.0),
-            ),
-            size: Point2D::new(16.0, 16.0),
-        },
-        3.0,
-        stroke_color,
-    );
-    paint_stroke_hex_text(cx, theme, edit, stroke_variable_ref, stroke_color, hex_rect);
-    if show_variable_button {
-        paint_color_variable_button(
-            cx,
-            theme,
-            Rect {
-                origin: Point2D::new(hex_rect.origin.x + hex_rect.size.x + COLOR_VARIABLE_GAP, y),
-                size: Point2D::new(COLOR_VARIABLE_BUTTON_W, input_height()),
-            },
-            stroke_variable_ref.is_some(),
-        );
-    }
-    // Inline stroke-width input — Single mode only (Axis/Individual put the
-    // widths in the per-side grid). PropertyFocus::StrokeWidth edit path.
-    if inline_width {
-        let width_rect = Rect {
-            origin: Point2D::new(hex_rect.origin.x + hex_rect.size.x + variable_w + 8.0, y),
-            size: Point2D::new(width_w, input_height()),
-        };
-        let wval = format_panel_number(stroke_width);
-        paint_input_with_prefix_focused_state(
-            cx,
-            theme,
-            width_rect,
-            "",
-            edit.value_for(PropertyFocus::StrokeWidth, &wval),
-            edit.focus == Some(PropertyFocus::StrokeWidth),
-            edit.caret_at(PropertyFocus::StrokeWidth),
-            edit.select_all_at(PropertyFocus::StrokeWidth),
-            edit.input_at(PropertyFocus::StrokeWidth),
-            edit.now_ms,
-        );
-    }
-}
-
-fn paint_stroke_hex_text(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    edit: &EditContext<'_>,
-    stroke_variable_ref: Option<&str>,
-    stroke_color: crate::Color,
-    hex_rect: Rect,
-) {
-    let hex_owned = format_color_hex(stroke_color);
-    let variable_text = stroke_variable_ref.map(|name| format!("${name}"));
-    let hex_text = variable_text
-        .as_deref()
-        .unwrap_or_else(|| edit.value_for(PropertyFocus::StrokeHex, &hex_owned));
-    let hex_x = hex_rect.origin.x + 30.0;
-    // Hex values paint in the mono face (#83); a `$variable` chip stays
-    // in the chrome face.
-    let family = if stroke_variable_ref.is_some() {
-        text_metrics::CHROME_FONT_FAMILY
-    } else {
-        text_metrics::MONO_FONT_FAMILY
-    };
-    let painted_hex = stroke_variable_ref.is_none()
-        && edit.paint_mono_input_view_at(
-            cx,
-            theme,
-            PropertyFocus::StrokeHex,
-            Rect {
-                origin: Point2D::new(hex_x, hex_rect.origin.y),
-                size: Point2D::new(
-                    (hex_rect.origin.x + hex_rect.size.x - 8.0 - hex_x).max(0.0),
-                    hex_rect.size.y,
-                ),
-            },
-            12.0,
-            0.0,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
-        );
-    if painted_hex {
+        .stroke_round_rect(row.swatch, radius, theme.border, 1.0);
+    if let Some(name) = variable {
+        paint_token_name(cx, theme, row.value, name);
         return;
     }
-    let hex_layout = TextLayout::single_run(
-        hex_text,
-        family,
-        12.0,
-        (theme.foreground).to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    if stroke_variable_ref.is_none() {
-        edit.paint_selection_at(
-            cx,
-            theme,
-            PropertyFocus::StrokeHex,
-            hex_text,
-            hex_x,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
-            12.0,
-            hex_rect.origin.x + hex_rect.size.x - 8.0,
-        );
+    let baseline = row.field.origin.y + input_text_baseline();
+    if edit.paint_mono_input_view_at(cx, theme, focus, row.value, 12.0, 0.0, baseline) {
+        return;
     }
-    cx.backend.draw_text(
-        &hex_layout,
-        Point2D::new(
-            hex_x,
-            hex_rect.origin.y + crate::widgets::property_panel_inputs::input_text_baseline(),
-        ),
+    let hex = format_color_hex(color);
+    crate::widgets::property_panel_fill::paint_row_text(
+        cx,
+        theme,
+        edit.value_for(focus, &hex),
+        text_metrics::MONO_FONT_FAMILY,
+        row.value,
+        baseline,
     );
-    if stroke_variable_ref.is_none() {
-        if let Some(pos) = edit.caret_at(PropertyFocus::StrokeHex) {
-            let w = text_metrics::measure_in_family(
-                cx.backend,
-                &hex_text[..pos.min(hex_text.len())],
-                12.0,
-                family,
-            );
-            cx.backend.fill_rect(
-                Rect {
-                    origin: Point2D::new(hex_x + w, hex_rect.origin.y + 6.0),
-                    size: Point2D::new(1.5, hex_rect.size.y - 12.0),
-                },
-                theme.foreground,
-            );
-        }
-    }
 }
 
 fn paint_stroke_side_grid(
@@ -473,18 +420,8 @@ fn paint_stroke_side_grid(
             _ => 0.0,
         };
         let value = format_panel_number(value);
-        paint_input_with_prefix_focused_state(
-            cx,
-            refs.theme,
-            rect,
-            label,
-            refs.edit.value_for(focus, &value),
-            refs.edit.focus == Some(focus),
-            refs.edit.caret_at(focus),
-            refs.edit.select_all_at(focus),
-            refs.edit.input_at(focus),
-            refs.edit.now_ms,
-        );
+        refs.edit
+            .paint_labeled(cx, refs.theme, focus, rect, label, &value, None);
     }
 }
 

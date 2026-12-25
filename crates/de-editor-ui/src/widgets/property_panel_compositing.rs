@@ -9,36 +9,16 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{
     CompositingTarget, NodeSnapshot, PropertyPanel, PropertyPanelAction,
 };
-use crate::widgets::property_panel_inputs::{input_height, pad_x};
+use crate::widgets::property_panel_inputs::paint_named_select;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 use jian_ops_schema::node::base::MaskType;
 use jian_ops_schema::style::BlendMode;
 use jian_widgets::components::select::{SelectHit, SelectState};
 
-pub const COMPOSITING_ROW_GAP: f32 = 6.0;
-pub fn compositing_row_height() -> f32 {
-    input_height() + COMPOSITING_ROW_GAP
-}
 const POPUP_ROW_H: f32 = 30.0;
 const POPUP_PAD: f32 = 4.0;
 const BLEND_COLS: usize = 2;
-
-/// Layer-section trigger geometry. Both fields share one compact row.
-pub fn node_trigger_rects(x: f32, y: f32, width: f32) -> [(CompositingTarget, Rect); 2] {
-    let usable = width - pad_x() * 2.0;
-    let half = (usable - 8.0) / 2.0;
-    [
-        (
-            CompositingTarget::NodeBlend,
-            Rect::xywh(x + pad_x(), y, half, input_height()),
-        ),
-        (
-            CompositingTarget::NodeMask,
-            Rect::xywh(x + pad_x() + half + 8.0, y, half, input_height()),
-        ),
-    ]
-}
 
 fn blend_choices() -> [Option<BlendMode>; 18] {
     [
@@ -116,26 +96,22 @@ fn trigger_label(
     format!("{} · {}", translated(locale, title_key), value)
 }
 
-pub fn paint_node_triggers(
+/// The blend and mask rows of Appearance.
+pub(crate) fn paint_node_triggers(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     snapshot: &NodeSnapshot,
     locale: de_editor_core::Locale,
-    x: f32,
-    y: f32,
-    width: f32,
+    [blend_rect, mask_rect]: [Rect; 2],
 ) {
-    let blend = translated(locale, blend_key(snapshot.blend_mode.as_ref()));
-    let mask = translated(locale, mask_key(snapshot.mask_type));
-    let labels = [
-        trigger_label(locale, "layer.blendMode", blend),
-        trigger_label(locale, "layer.maskType", mask),
-    ];
-    for ((_, rect), label) in node_trigger_rects(x, y, width)
-        .into_iter()
-        .zip(labels.iter())
-    {
-        paint_trigger(cx, theme, rect, label);
+    let blend = blend_key(snapshot.blend_mode.as_ref());
+    let mask = mask_key(snapshot.mask_type);
+    for (rect, title, value) in [
+        (blend_rect, "layer.blendMode", blend),
+        (mask_rect, "layer.maskType", mask),
+    ] {
+        let (title, value) = (translated(locale, title), translated(locale, value));
+        paint_named_select(cx, theme, rect, title, value);
     }
 }
 

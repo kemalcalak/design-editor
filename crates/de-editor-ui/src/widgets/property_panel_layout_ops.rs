@@ -14,6 +14,7 @@ use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 use crate::widgets::property_panel::{
     LayoutAlignValue, LayoutJustifyValue, TextAlignValue, TextGrowthValue, TextVerticalAlignValue,
 };
+use crate::widgets::property_panel_action::SizingMode;
 
 /// Write the flex-layout mode onto the selected node.
 pub fn set_selected_layout_mode(state: &mut EditorState, mode: de_editor_core::FlexLayout) {
@@ -77,7 +78,7 @@ pub fn toggle_selected_wrap(state: &mut EditorState) {
 /// collapse to the much smaller descendant-content union. The caller
 /// passes `resolved_fallback` — the size read off the real layout scene
 /// BEFORE any instance-write redirect — and it wins over the aggregate.
-pub fn toggle_selected_sizing(
+fn toggle_selected_sizing(
     state: &mut EditorState,
     width: bool,
     keyword: SizingKeyword,
@@ -116,6 +117,31 @@ pub fn toggle_selected_sizing(
             property: prop.to_string(),
             value: de_editor_core::LayoutPropValue::Keyword(value.to_string()),
         });
+    }
+}
+
+/// Give one side of the selected node `mode`. Fixed freezes the size it has
+/// now (`resolved_fallback`, or its own bounds); the mode it already has
+/// changes nothing and leaves no undo step.
+pub fn set_selected_sizing(
+    state: &mut EditorState,
+    width: bool,
+    mode: SizingMode,
+    resolved_fallback: Option<f64>,
+) {
+    let current = match state
+        .selected_node()
+        .and_then(|node| selected_sizing(node, width))
+    {
+        Some(SizingBehavior::Keyword(keyword)) => Some(keyword.clone()),
+        _ => None,
+    };
+    if current == mode.keyword() {
+        return;
+    }
+    // Toggling the current keyword off writes the number.
+    if let Some(keyword) = mode.keyword().or(current) {
+        toggle_selected_sizing(state, width, keyword, resolved_fallback);
     }
 }
 

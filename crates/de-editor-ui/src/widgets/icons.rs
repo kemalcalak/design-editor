@@ -137,6 +137,8 @@ pub enum Icon {
     Component,
     /// Unlink — detach component instance.
     Unlink,
+    LocateFixed,
+    ChevronsUpDown,
     /// Link — reference-link affordance (Home composer tools).
     Link,
     /// Check — checkbox tick.
@@ -357,6 +359,8 @@ impl Icon {
             Icon::SelectionPointer => SELECTION_POINTER,
             Icon::Component => COMPONENT,
             Icon::Unlink => UNLINK,
+            Icon::LocateFixed => LOCATE_FIXED,
+            Icon::ChevronsUpDown => CHEVRONS_UP_DOWN,
             Icon::Link => LINK,
             Icon::Check => CHECK,
             Icon::ArrowUpRight => ARROW_UP_RIGHT,

@@ -18,7 +18,7 @@ use crate::theme::Theme;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction, WidgetKind};
 use crate::widgets::property_panel_inputs::{
     input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
-    paint_section_divider, paint_section_label, section_header_height, SECTION_GAP,
+    paint_section_divider, paint_section_label, section_bottom, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -82,7 +82,7 @@ pub fn widget_section_height(kind: WidgetKind) -> f32 {
     if list_row_label(kind).is_some() {
         h += row_advance();
     }
-    h += 12.0;
+    h += section_bottom();
     h
 }
 
@@ -267,12 +267,12 @@ pub fn paint_widget_section(
         paint_list_count_row(cx, theme, x + pad_x(), y, usable_w, label, count);
         y += row_advance();
     }
-    y += 12.0;
+    y += section_bottom();
     paint_section_divider(cx, theme, x, y, width);
     // Section gap is added by the caller (mirrors the text-section
     // convention: `widget_section_height` excludes the gap; callers
-    // `+= SECTION_GAP` after this section's height/return).
-    y + SECTION_GAP
+    // `+= section_gap()` after this section's height/return).
+    y + section_gap()
 }
 
 /// Paint a full-width checkbox row (box + label) for the `checked`

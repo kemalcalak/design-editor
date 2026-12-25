@@ -6,7 +6,7 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{EffectKind, EffectSummary, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    input_radius, pad_x, paint_section_divider, paint_section_label_with_add, SECTION_GAP,
+    input_radius, pad_x, paint_section_end, paint_section_label_with_add,
 };
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::text_metrics;
@@ -68,10 +68,13 @@ pub fn effect_row_rects(x: f32, y: f32, width: f32) -> EffectRowRects {
         effect_row_height() - 6.0,
     );
     let slider_h = 16.0;
+    // A narrow panel takes the room from the slider: its value is beside it
+    // to read and type, and the effect's name is nowhere else.
+    let slider_w = (row.size.x - 164.0).clamp(44.0, 54.0);
     let slider = Rect::xywh(
-        value.origin.x - 58.0,
+        value.origin.x - 4.0 - slider_w,
         y + (effect_row_height() - slider_h) / 2.0,
-        54.0,
+        slider_w,
         slider_h,
     );
     EffectRowRects {
@@ -100,9 +103,7 @@ pub fn paint_effects_section(
     width: f32,
 ) -> f32 {
     let mut row_y = paint_section_label_with_add(cx, theme, labels.effects, x, y, width);
-    if effects.is_empty() {
-        row_y += 8.0;
-    } else {
+    {
         for (index, effect) in effects.iter().enumerate() {
             paint_effect_row(cx, theme, labels, effect, index, edit, x, row_y, width);
             if let Some(body) = effect.shader.as_ref() {
@@ -121,8 +122,8 @@ pub fn paint_effects_section(
             row_y += effect_block_height(effect);
         }
     }
-    paint_section_divider(cx, theme, x, row_y, width);
-    row_y + SECTION_GAP
+    let height = crate::widgets::property_panel_layout::effects_section_height(effects);
+    paint_section_end(cx, theme, x, y, width, height)
 }
 
 pub(crate) const EFFECT_ADD_MENU_ROWS: [(PropertyPanelAction, EffectKind); 5] = [

@@ -9,7 +9,7 @@ use crate::theme::Theme;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
     input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
-    paint_section_label, section_header_height, SECTION_GAP,
+    paint_section_label, section_bottom, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_segments::{paint_segment_row, segment_rects};
@@ -22,7 +22,6 @@ fn row_advance() -> f32 {
     input_height() + 6.0
 }
 /// Space under the last row, above the divider.
-const BOTTOM_PAD: f32 = 12.0;
 const SEGMENT_FONT: f32 = 12.0;
 
 /// The selected annotation's editable fields.
@@ -54,9 +53,9 @@ fn text_rows(kind: AnnotationKind) -> &'static [PropertyFocus] {
     }
 }
 
-/// Section height without the trailing gap (callers add `SECTION_GAP`).
+/// Section height without the trailing gap (callers add `section_gap()`).
 pub fn annotation_section_height(kind: AnnotationKind) -> f32 {
-    section_header_height() + row_advance() * (1 + text_rows(kind).len()) as f32 + BOTTOM_PAD
+    section_header_height() + row_advance() * (1 + text_rows(kind).len()) as f32 + section_bottom()
 }
 
 fn segment_row_rect(x0: f32, top: f32, usable_w: f32) -> Rect {
@@ -172,9 +171,9 @@ pub fn paint_annotation_section(
         );
         y += row_advance();
     }
-    y += BOTTOM_PAD;
+    y += section_bottom();
     paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    y + section_gap()
 }
 
 fn kind_key(kind: AnnotationKind) -> &'static str {

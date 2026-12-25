@@ -12,7 +12,9 @@ use crate::widgets::property_panel::NodeSnapshot;
 // module (split off for the 800-line cap). `stop_hex_rgb_only` is
 // re-exported so existing `property_panel_fill::stop_hex_rgb_only`
 // paths keep resolving.
-use crate::widgets::property_panel_color_variables::paint_color_variable_button;
+use crate::widgets::property_panel_color_variables::{
+    paint_color_variable_button, paint_token_name,
+};
 use crate::widgets::property_panel_fill_body::paint_fill_gradient_body;
 pub use crate::widgets::property_panel_fill_body::stop_hex_rgb_only;
 use crate::widgets::property_panel_fill_image_body::paint_fill_image_body;
@@ -21,8 +23,9 @@ pub use crate::widgets::property_panel_fill_picker::{
 };
 use crate::widgets::property_panel_fill_picker::{popup_anchor, tokens_from_theme, FILL_TYPES};
 use crate::widgets::property_panel_inputs::{
-    input_height, input_radius, pad_x, paint_section_divider, paint_section_label_with_add,
-    section_header_height, COLOR_VARIABLE_BUTTON_W, SECTION_GAP,
+    input_height, input_radius, pad_x, paint_icon_button, paint_section_end,
+    paint_section_label_with_add, section_add_target, section_title_height, ROW_GAP,
+    SECTION_BUTTON,
 };
 use crate::widgets::property_panel_layout::fill_body_height_with_stops;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
@@ -34,18 +37,18 @@ use jian_ops_schema::node::path::PathFillRule;
 pub use jian_widgets::components::select::SelectHit;
 use jian_widgets::components::select::{Select, SelectItem, SelectState};
 
-const FILL_SWATCH_SIZE: f32 = 16.0;
-/// Width of the leading swatch's hit strip (opens the colour picker).
-const FILL_SWATCH_HIT_W: f32 = 28.0;
-const FILL_VALUE_X: f32 = 30.0;
-const FILL_OPACITY_WIDTH: f32 = 48.0;
-const FILL_MENU_WIDTH: f32 = 24.0;
-const FILL_ROW_GAP: f32 = 4.0;
+const FILL_SWATCH_SIZE: f32 = 14.0;
+/// Between the swatch and the value.
+const FILL_SWATCH_GAP: f32 = 7.0;
+pub(crate) const SWATCH_RADIUS: f32 = 4.0;
+const FILL_OPACITY_WIDTH: f32 = 44.0;
+/// Between the field and the buttons beside it.
+const FILL_BUTTON_GAP: f32 = 2.0;
 
 /// Shared single-row geometry (#83) used by paint and every input /
-/// action walker: one field holding swatch, value (mono hex or the
-/// fill type) and opacity, then the optional colour-variable button
-/// and the trailing `⋯` menu button.
+/// action walker: one field holding swatch, value (mono hex, a variable's
+/// name or the fill type) and opacity, then the optional colour-variable
+/// button, the `⋯` menu button and remove.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct FillRowRects {
     pub(crate) frame: Rect,
@@ -55,47 +58,67 @@ pub(crate) struct FillRowRects {
     pub(crate) opacity: Rect,
     pub(crate) variable: Option<Rect>,
     pub(crate) menu: Rect,
+    pub(crate) remove: Rect,
+}
+
+/// A colour field's swatch, the strip that opens the picker, and the rest
+/// of `field` for its value.
+pub(crate) fn color_field_rects(field: Rect) -> (Rect, Rect, Rect) {
+    let pad = crate::widgets::chrome_density::metrics().input_pad;
+    let swatch = Rect::xywh(
+        field.origin.x + pad,
+        field.origin.y + (field.size.y - FILL_SWATCH_SIZE) / 2.0,
+        FILL_SWATCH_SIZE,
+        FILL_SWATCH_SIZE,
+    );
+    let value_x = swatch.origin.x + FILL_SWATCH_SIZE + FILL_SWATCH_GAP;
+    let hit_w = (value_x - 2.0 - field.origin.x).min(field.size.x);
+    let hit = Rect::xywh(field.origin.x, field.origin.y, hit_w, field.size.y);
+    let value_w = (field.origin.x + field.size.x - value_x).max(0.0);
+    let value = Rect::xywh(value_x, field.origin.y, value_w, field.size.y);
+    (swatch, hit, value)
 }
 
 pub(crate) fn fill_row_rects(x: f32, y: f32, width: f32, show_variable: bool) -> FillRowRects {
-    let right = x + width - pad_x();
-    let menu = Rect::xywh(right - FILL_MENU_WIDTH, y, FILL_MENU_WIDTH, input_height());
-    let variable = show_variable.then(|| {
-        Rect::xywh(
-            menu.origin.x - FILL_ROW_GAP - COLOR_VARIABLE_BUTTON_W,
-            y,
-            COLOR_VARIABLE_BUTTON_W,
-            input_height(),
-        )
-    });
-    let field_right = variable.map_or(menu.origin.x, |v| v.origin.x) - FILL_ROW_GAP;
-    let field_x = x + pad_x();
-    let field = Rect::xywh(field_x, y, (field_right - field_x).max(0.0), input_height());
-    let opacity = Rect::xywh(
-        field_right - FILL_OPACITY_WIDTH,
-        y,
-        FILL_OPACITY_WIDTH,
-        input_height(),
-    );
-    let value_x = field_x + FILL_VALUE_X;
+    let mut right = x + width - pad_x();
+    // Small buttons, centred on the row, from the right edge inwards.
+    let mut button = |w: f32| {
+        right -= w;
+        let rect = Rect::xywh(right, y, w, input_height());
+        right -= FILL_BUTTON_GAP;
+        rect
+    };
+    let remove = button(SECTION_BUTTON);
+    let menu = button(SECTION_BUTTON);
+    let variable = show_variable.then(|| button(input_height()));
+    let left = x + pad_x();
+    let frame = Rect::xywh(left, y, (right - left).max(0.0), input_height());
+    let (swatch, swatch_hit, value) = color_field_rects(frame);
+    let opacity_x = right - FILL_OPACITY_WIDTH;
+    let value_w = (opacity_x - value.origin.x).max(0.0);
     FillRowRects {
-        frame: field,
-        swatch: Rect::xywh(
-            field_x + 6.0,
-            y + (input_height() - FILL_SWATCH_SIZE) / 2.0,
-            FILL_SWATCH_SIZE,
-            FILL_SWATCH_SIZE,
-        ),
-        swatch_hit: Rect::xywh(field_x, y, FILL_SWATCH_HIT_W, input_height()),
-        value: Rect::xywh(
-            value_x,
-            y,
-            (opacity.origin.x - value_x).max(0.0),
-            input_height(),
-        ),
-        opacity,
+        frame,
+        swatch,
+        swatch_hit,
+        value: Rect::xywh(value.origin.x, y, value_w, input_height()),
+        opacity: Rect::xywh(opacity_x, y, FILL_OPACITY_WIDTH, input_height()),
         variable,
         menu,
+        remove,
+    }
+}
+
+impl FillRowRects {
+    /// A bound variable takes the field up to the opacity: a press there
+    /// opens the list of variables.
+    pub(crate) fn token(&self) -> Rect {
+        let w = self.opacity.origin.x - self.frame.origin.x;
+        Rect::xywh(
+            self.frame.origin.x,
+            self.frame.origin.y,
+            w,
+            self.frame.size.y,
+        )
     }
 }
 
@@ -191,7 +214,7 @@ pub fn fill_row_height(
     is_primary: bool,
     primary_stop_count: usize,
 ) -> f32 {
-    input_height() + 6.0 + fill_row_body_height(fill_type, is_primary, primary_stop_count)
+    input_height() + ROW_GAP + fill_row_body_height(fill_type, is_primary, primary_stop_count)
 }
 
 /// Each fill with the top y of its row, starting at `first_row_y` (the
@@ -249,14 +272,14 @@ pub fn paint_fill_section(
 ) -> f32 {
     // Header row + "+" (appends a fill). One editable row per fill.
     let header_y = y;
-    let mut y = paint_section_label_with_add(cx, theme, labels.fill, x, y, width);
+    let first_row = paint_section_label_with_add(cx, theme, labels.fill, x, y, width);
     if let Some(rule) = snapshot.path_fill_rule {
         paint_fill_rule_control(cx, theme, labels, rule, x, header_y, width);
     }
     let primary_stop_count =
         crate::widgets::property_panel_shader_body::primary_body_items(snapshot);
-    for (index, fill, row_y) in fill_row_tops(&snapshot.fills, y, primary_stop_count) {
-        y = paint_one_fill(
+    for (index, fill, row_y) in fill_row_tops(&snapshot.fills, first_row, primary_stop_count) {
+        paint_one_fill(
             cx,
             theme,
             snapshot,
@@ -274,31 +297,27 @@ pub fn paint_fill_section(
             x,
             row_y,
             width,
-            primary_stop_count,
         );
     }
-    y += 12.0;
-    paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    let height = crate::widgets::property_panel_layout::fills_section_height(
+        &snapshot.fills,
+        primary_stop_count,
+    );
+    paint_section_end(cx, theme, x, y, width, height)
 }
 
 pub fn fill_rule_segment_rects(x: f32, y: f32, width: f32) -> [(PathFillRule, Rect); 2] {
     let total_w = 112.0;
     let segment_w = total_w / 2.0;
-    let left = x + width - pad_x() - 28.0 - 6.0 - total_w;
+    let left = section_add_target(x, y, width).origin.x - ROW_GAP - total_w;
     [
         (
             PathFillRule::Nonzero,
-            Rect::xywh(left, y - 2.0, segment_w, section_header_height() + 4.0),
+            Rect::xywh(left, y, segment_w, section_title_height()),
         ),
         (
             PathFillRule::Evenodd,
-            Rect::xywh(
-                left + segment_w,
-                y - 2.0,
-                segment_w,
-                section_header_height() + 4.0,
-            ),
+            Rect::xywh(left + segment_w, y, segment_w, section_title_height()),
         ),
     ]
 }
@@ -355,8 +374,7 @@ fn paint_fill_rule_control(
 /// Paint one fill row (#83): a single field — swatch, mono hex (or
 /// the fill type for gradient / image fills), opacity — then the
 /// colour-variable button and the `⋯` menu button, followed by the
-/// primary fill's gradient / image body. Returns the y just past the
-/// body. Geometry mirrors `fill_row_height` / the layout walkers.
+/// primary fill's gradient / image body. Geometry mirrors `fill_row_height` / the layout walkers.
 #[allow(clippy::too_many_arguments)]
 fn paint_one_fill(
     cx: &mut PaintCx<'_>,
@@ -372,8 +390,7 @@ fn paint_one_fill(
     x: f32,
     y: f32,
     width: f32,
-    primary_stop_count: usize,
-) -> f32 {
+) {
     use de_editor_core::FillType;
     let fill_type = fill.fill_type;
     let row = fill_row_rects(x, y, width, show_variable_button);
@@ -392,14 +409,7 @@ fn paint_one_fill(
         row.frame.origin.y + crate::widgets::property_panel_inputs::input_text_baseline();
     match (fill_type, fill_variable_ref) {
         (FillType::Solid, Some(name)) => {
-            paint_row_text(
-                cx,
-                theme,
-                &format!("${name}"),
-                text_metrics::CHROME_FONT_FAMILY,
-                row.value,
-                baseline,
-            );
+            paint_token_name(cx, theme, row.value, name);
         }
         (FillType::Solid, None) => {
             // A canonical solid may carry alpha in its colour
@@ -440,20 +450,12 @@ fn paint_one_fill(
         baseline,
     );
     if let Some(rect) = row.variable {
-        paint_color_variable_button(cx, theme, rect, fill_variable_ref.is_some());
+        paint_color_variable_button(cx, theme, rect);
     }
-    draw_icon(
-        cx.backend,
-        Icon::MoreHorizontal,
-        Point2D::new(
-            row.menu.origin.x + (row.menu.size.x - 14.0) / 2.0,
-            row.menu.origin.y + (row.menu.size.y - 14.0) / 2.0,
-        ),
-        14.0,
-        theme.muted_foreground,
-        1.4,
-    );
-    let body_y = y + input_height() + 6.0;
+    for (rect, icon) in [(row.menu, Icon::MoreHorizontal), (row.remove, Icon::Minus)] {
+        paint_icon_button(cx, rect, icon, 13.0, theme.muted_foreground);
+    }
+    let body_y = y + input_height() + ROW_GAP;
     // Every body keys off the primary fill (the gradient-stop, mesh,
     // shader-preset and image-fill editors operate on `fills[0]`), so
     // only the primary fill paints one.
@@ -480,12 +482,11 @@ fn paint_one_fill(
         }
         _ => {}
     }
-    body_y + fill_row_body_height(fill_type, is_primary, primary_stop_count)
 }
 
 /// One run of row text (hex, `$variable` or fill type), clipped to its
 /// slot with a trailing ellipsis.
-fn paint_row_text(
+pub(crate) fn paint_row_text(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     text: &str,
@@ -585,14 +586,14 @@ fn paint_fill_swatch(
     match fill_type {
         FillType::Solid | FillType::Shader => {
             // Shader fills preview their resolved fallback colour.
-            cx.backend.fill_round_rect(swatch, 3.0, color);
+            cx.backend.fill_round_rect(swatch, SWATCH_RADIUS, color);
         }
         FillType::LinearGradient => {
             // Two halves stand in for a black→white gradient.
             let half_w = swatch.size.x / 2.0;
             cx.backend.fill_round_rect(
                 Rect::xywh(swatch.origin.x, swatch.origin.y, half_w, swatch.size.y),
-                3.0,
+                SWATCH_RADIUS,
                 Color::BLACK,
             );
             cx.backend.fill_round_rect(
@@ -602,12 +603,13 @@ fn paint_fill_swatch(
                     swatch.size.x - half_w,
                     swatch.size.y,
                 ),
-                3.0,
+                SWATCH_RADIUS,
                 Color::WHITE,
             );
         }
         FillType::RadialGradient => {
-            cx.backend.fill_round_rect(swatch, 3.0, Color::BLACK);
+            cx.backend
+                .fill_round_rect(swatch, SWATCH_RADIUS, Color::BLACK);
             let inset = 3.0;
             cx.backend.fill_oval(
                 Rect::xywh(
@@ -623,7 +625,7 @@ fn paint_fill_swatch(
             // A black→white sweep (solid black on backends without one).
             cx.backend.fill_round_rect_angular_gradient(
                 swatch,
-                3.0,
+                SWATCH_RADIUS,
                 &[(0.0, Color::BLACK), (1.0, Color::WHITE)],
                 0.5,
                 0.5,
@@ -643,16 +645,18 @@ fn paint_fill_swatch(
             cx.backend.fill_round_rect(quad(hw, hh), 0.0, theme.muted);
         }
         FillType::Image => {
-            cx.backend.fill_round_rect(swatch, 3.0, theme.background);
+            cx.backend
+                .fill_round_rect(swatch, SWATCH_RADIUS, theme.background);
             draw_icon(
                 cx.backend,
                 Icon::ImagePlus,
-                Point2D::new(swatch.origin.x + 2.0, swatch.origin.y + 2.0),
+                Point2D::new(swatch.origin.x + 1.0, swatch.origin.y + 1.0),
                 12.0,
                 theme.muted_foreground,
                 1.4,
             );
         }
     }
-    cx.backend.stroke_round_rect(swatch, 3.0, theme.border, 1.0);
+    cx.backend
+        .stroke_round_rect(swatch, SWATCH_RADIUS, theme.border, 1.0);
 }

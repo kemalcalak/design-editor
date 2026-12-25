@@ -22,8 +22,9 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
-    paint_section_label_with_add, section_add_target, section_header_height, SECTION_GAP,
+    column_gap, input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_end,
+    paint_section_label_with_add, section_add_target, section_header_height, section_height,
+    stacked_rows, ROW_GAP,
 };
 use crate::widgets::property_panel_interactions::{
     paint_fitted_dropdown, paint_plain_row, translate, InteractionMenuTarget, InteractionSummary,
@@ -75,7 +76,7 @@ pub(crate) fn motion_of(node: &PenNode) -> Vec<MotionSummary> {
 }
 
 fn row_step() -> f32 {
-    input_height() + 6.0
+    input_height() + ROW_GAP
 }
 const REMOVE_SIZE: f32 = 22.0;
 /// The triggers the trigger dropdown lists, in order.
@@ -164,7 +165,7 @@ pub fn motion_section_height(summary: &InteractionSummary) -> f32 {
     if !shown(summary) {
         return 0.0;
     }
-    section_header_height() + lines(summary).len() as f32 * row_step() + 6.0 + SECTION_GAP
+    section_height(stacked_rows(lines(summary).len()))
 }
 
 /// A full-width row of the section.
@@ -192,10 +193,10 @@ fn head_parts(x: f32, y: f32, width: f32) -> (Rect, Rect) {
 
 /// The two half-width inputs of a value row.
 fn value_pair(x: f32, y: f32, width: f32) -> [Rect; 2] {
-    let half = (width - pad_x() * 2.0 - 8.0) / 2.0;
+    let half = (width - pad_x() * 2.0 - column_gap()) / 2.0;
     [
         Rect::xywh(x + pad_x(), y, half, input_height()),
-        Rect::xywh(x + pad_x() + half + 8.0, y, half, input_height()),
+        Rect::xywh(x + pad_x() + half + column_gap(), y, half, input_height()),
     ]
 }
 
@@ -517,9 +518,8 @@ pub(crate) fn paint_motion_section(
             edit.now_ms,
         );
     }
-    let y = y + motion_section_height(interactions) - SECTION_GAP;
-    paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    let height = motion_section_height(interactions);
+    paint_section_end(cx, theme, x, y, width, height)
 }
 
 #[cfg(test)]

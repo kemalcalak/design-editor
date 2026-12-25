@@ -1,8 +1,8 @@
-//! The Position section's corner smoothing row (#389), under the radius
-//! row (and the per-corner grid when it is open): a label, a 0–100 %
-//! slider and its value field, Figma's "Corner smoothing". Shown for the
-//! kinds that store `cornerSmoothing` — frames, rectangles, polygons and
-//! stars, paths — once a corner has a radius (nothing to smooth before).
+//! The corner smoothing row (#389), one of Appearance's "more" rows: a
+//! label, a 0–100 % slider and its value field, Figma's "Corner smoothing".
+//! Shown for the kinds that store `cornerSmoothing` — frames, rectangles,
+//! polygons and stars, paths — once a corner has a radius (nothing to
+//! smooth before).
 //!
 //! A slider drag is one undo step: the first step snapshots history and
 //! the host keeps the drag flag until release (the effect-amount slider's
@@ -10,17 +10,13 @@
 
 use crate::theme::Theme;
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, paint_input_with_suffix_focused_state,
+    column_gap, input_height, pad_x, paint_input_with_suffix_focused_state,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::PaintCx;
 use crate::Rect;
 use de_editor_core::{EditorCommand, EditorState, PropertyFocus};
 
-/// Height the row adds to the Position section (row + gap above it).
-pub fn smoothing_row_height() -> f32 {
-    input_height() + 6.0
-}
 /// Width of the percentage field.
 const VALUE_W: f32 = 56.0;
 /// Gap between the slider and the field.
@@ -37,12 +33,11 @@ pub struct SmoothingRowRects {
     pub value: Rect,
 }
 
-/// The row whose top (above its 6 px gap) is `y`.
-pub fn row_rects(x: f32, y: f32, width: f32) -> SmoothingRowRects {
-    let top = y + 6.0;
+/// The row whose top is `top`.
+pub fn row_rects(x: f32, top: f32, width: f32) -> SmoothingRowRects {
     let usable_w = width - pad_x() * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
-    let right_x = x + pad_x() + half_w + 8.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
+    let right_x = x + pad_x() + half_w + column_gap();
     let value = Rect::xywh(right_x + half_w - VALUE_W, top, VALUE_W, input_height());
     SmoothingRowRects {
         label: Rect::xywh(x + pad_x(), top, half_w, input_height()),

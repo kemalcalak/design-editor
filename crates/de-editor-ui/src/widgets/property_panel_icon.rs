@@ -6,13 +6,13 @@ use crate::widgets::icons::{draw_icon, draw_icon_catalog_entry, Icon};
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
     input_height, pad_x, paint_dropdown, paint_section_divider, paint_section_label,
-    section_header_height, SECTION_GAP,
+    section_bottom, section_gap, section_header_height, ROW_GAP,
 };
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 
 pub fn icon_section_height() -> f32 {
-    section_header_height() + input_height() * 2.0 + 6.0 + 12.0 + SECTION_GAP
+    section_header_height() + input_height() * 2.0 + ROW_GAP + section_bottom() + section_gap()
 }
 
 pub fn push_icon_action_rects(
@@ -65,9 +65,9 @@ pub fn paint_icon_section(
         size: Point2D::new(width - pad_x() * 2.0, input_height()),
     };
     paint_dropdown(cx, theme, library, display_family(icon.family.as_str()));
-    y += input_height() + 12.0;
+    y += input_height() + section_bottom();
     paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    y + section_gap()
 }
 
 fn paint_icon_name_row(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, family: &str, name: &str) {

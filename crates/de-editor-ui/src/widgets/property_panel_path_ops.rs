@@ -1,25 +1,19 @@
-//! Path operation buttons in the Position header (#388), left of the
-//! flip buttons. A boolean group shows its four ops (the active one lit;
+//! Path operation buttons at the right of the Position title (#388). A boolean group shows its four ops (the active one lit;
 //! a click switches it) and Flatten; a shape shows Flatten, Outline
 //! stroke when it has a stroke, and Simplify / Reverse when it is a path.
 //! Clicks run the same `PathOperation` as the menus and shortcuts,
 //! through the host (the geometry needs skia).
 
 use crate::theme::Theme;
-use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::icons::Icon;
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_inputs::section_header_height;
+use crate::widgets::property_panel_inputs::section_button_rect;
+use crate::widgets::property_panel_position::paint_toggle;
 use crate::widgets::PaintCx;
 use crate::Rect;
 use de_editor_core::path_ops::PathOperation;
 use de_editor_core::BooleanOp;
 use jian_ops_schema::node::PenNode;
-
-const BUTTON: f32 = 20.0;
-const GAP: f32 = 2.0;
-const GLYPH: f32 = 14.0;
-/// Room the two flip buttons take at the right of the header.
-const FLIP_WIDTH: f32 = BUTTON * 2.0 + GAP;
 
 /// Which path buttons the selected node gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -117,8 +111,8 @@ impl PathOpsButtons {
     }
 }
 
-/// Button rects, right-aligned against the flip buttons in the header row
-/// at `section_y`.
+/// Button rects, right-aligned in the title row of the section at
+/// `section_y`.
 fn rects(
     buttons: &PathOpsButtons,
     x: f32,
@@ -126,15 +120,12 @@ fn rects(
     width: f32,
 ) -> Vec<(PathOperation, Icon, bool, Rect)> {
     let items = buttons.items();
-    let top = section_y + (section_header_height() - BUTTON) / 2.0 - 1.0;
-    let right = x + width - crate::widgets::property_panel_inputs::pad_x() - FLIP_WIDTH - GAP * 4.0;
-    let n = items.len() as f32;
-    let mut left = right - n * BUTTON - (n - 1.0).max(0.0) * GAP;
+    let last = items.len().saturating_sub(1);
     items
         .into_iter()
-        .map(|(op, icon, active)| {
-            let rect = Rect::xywh(left, top, BUTTON, BUTTON);
-            left += BUTTON + GAP;
+        .enumerate()
+        .map(|(i, (op, icon, active))| {
+            let rect = section_button_rect(x, section_y, width, last - i);
             (op, icon, active, rect)
         })
         .collect()
@@ -161,22 +152,7 @@ pub(crate) fn paint(
     width: f32,
 ) {
     for (_, icon, active, rect) in rects(buttons, x, section_y, width) {
-        if active {
-            cx.backend.fill_round_rect(rect, 5.0, theme.muted);
-        }
-        let inset = (BUTTON - GLYPH) / 2.0;
-        draw_icon(
-            cx.backend,
-            icon,
-            crate::Point2D::new(rect.origin.x + inset, rect.origin.y + inset),
-            GLYPH,
-            if active {
-                theme.foreground
-            } else {
-                theme.muted_foreground
-            },
-            1.4,
-        );
+        paint_toggle(cx, theme, rect, icon, 14.0, active);
     }
 }
 
@@ -195,8 +171,8 @@ mod tests {
         assert_eq!(r.len(), 5);
         assert!(r[2].2, "intersect lit");
         assert_eq!(r[4].0, PathOperation::Flatten);
-        // Clear of the flip buttons and of the header label.
-        assert!(r[4].3.origin.x + BUTTON <= 272.0 - FLIP_WIDTH);
+        // Inside the panel, clear of the title.
+        assert!(r[4].3.origin.x + r[4].3.size.x < 272.0);
         assert!(r[0].3.origin.x > 90.0, "{:?}", r[0].3);
     }
 

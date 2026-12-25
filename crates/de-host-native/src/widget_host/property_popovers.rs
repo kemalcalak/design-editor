@@ -165,7 +165,7 @@ impl WidgetHostNative {
         if let Some(panel) = PropertyPanel::for_selection(&self.editor_state) {
             let property_rect = self.property_rect(viewport_width, viewport_height);
             if let Some(action) = panel.hit_test_action(property_rect, Point2D::new(x, y)) {
-                if de_editor_ui::widgets::property_panel_flex::is_layout_align_popover_action(
+                if de_editor_ui::widgets::property_panel_layout_menu::is_layout_align_popover_action(
                     &action,
                 ) || de_editor_ui::widgets::property_panel_fill_menu::is_fill_menu_action(
                     &action,
@@ -204,9 +204,9 @@ impl WidgetHostNative {
             let property_rect = self.property_rect(self.last_viewport_w, self.last_viewport_h);
             panel.hit_test_action(property_rect, Point2D::new(x, y))
         });
-        let align_hover = hovered
-            .as_ref()
-            .and_then(de_editor_ui::widgets::property_panel_flex::layout_align_popover_hover_row);
+        let align_hover = hovered.as_ref().and_then(
+            de_editor_ui::widgets::property_panel_layout_menu::layout_align_popover_hover_row,
+        );
         let stroke_hover = hovered
             .as_ref()
             .and_then(de_editor_ui::widgets::property_panel_stroke::stroke_mode_popover_hover_row);

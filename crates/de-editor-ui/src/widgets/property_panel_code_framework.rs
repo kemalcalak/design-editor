@@ -6,7 +6,7 @@ use super::{action_hovered, code_neutral_hover_color};
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_inputs::{
-    pad_x, panel_header_height, section_header_height, SECTION_GAP,
+    pad_x, panel_header_height, section_gap, section_header_height,
 };
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
@@ -144,7 +144,7 @@ pub(super) fn chips_body_top(y: f32) -> f32 {
 }
 
 pub(super) fn chips_body_top_for(y: f32) -> f32 {
-    y + strip_metrics().chip_height + CHIP_DIVIDER_GAP + SECTION_GAP
+    y + strip_metrics().chip_height + CHIP_DIVIDER_GAP + section_gap()
 }
 
 pub(super) fn framework_chevron_zones(x: f32, y: f32, width: f32) -> Option<(Rect, Rect)> {

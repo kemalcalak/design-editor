@@ -22,7 +22,7 @@
 
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    input_height, pad_x, section_header_height, SECTION_GAP,
+    input_height, pad_x, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_layout::VisibleSections;
 use crate::{Point2D, Rect, RenderBackend};
@@ -192,7 +192,7 @@ pub(crate) fn image_section_top(panel_rect: Rect, visible: VisibleSections) -> O
     let mut y = crate::widgets::property_panel_text::sections_top_before_text(panel_rect, visible);
     if visible.text {
         y += crate::widgets::property_panel_text::text_section_height();
-        y += SECTION_GAP;
+        y += section_gap();
     }
     Some(y)
 }
