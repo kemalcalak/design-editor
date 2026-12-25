@@ -394,8 +394,7 @@ impl WidgetHostNative {
         if self.editor_state.chat.focused {
             self.editor_state.chat.blur_input(self.now_ms);
         } else {
-            self.editor_state.chat.focus_input_at_end(self.now_ms);
-            self.chat_takes_the_keyboard();
+            self.give_chat_the_keyboard();
         }
         self.mark_dirty();
         true

@@ -168,8 +168,7 @@ impl WidgetHostNative {
         let chat = &mut self.editor_state.chat;
         chat.input.set_text(request.to_string());
         chat.expand();
-        chat.focus_input_at_end(self.now_ms);
-        self.chat_takes_the_keyboard();
+        self.give_chat_the_keyboard();
         // A window with no room for the composer shows the Agent tab instead.
         if self
             .ai_chat_rect(self.last_viewport_w, self.last_viewport_h)

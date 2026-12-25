@@ -275,3 +275,56 @@ fn a_request_is_never_typed_out_of_sight() {
         host.ai_chat_rect(300.0, 800.0).is_some() || host.editor_state().editor_ui.sidebar_open
     );
 }
+
+/// Whatever held the keyboard, the letters after Cmd+J or a request handed
+/// over from the palette go to the composer.
+#[test]
+fn every_field_lets_go_when_the_chat_takes_the_keyboard() {
+    type Open = fn(&mut WidgetHostNative);
+    let fields: [(&str, Open); 9] = [
+        ("git commit", |h| {
+            h.editor_state.editor_ui.git_panel.commit_focused = true
+        }),
+        ("git remote", |h| {
+            h.editor_state.editor_ui.git_panel.remote_focused = true
+        }),
+        ("variables search", |h| {
+            h.editor_state.editor_ui.variables_panel_open = true;
+            h.editor_state.editor_ui.variables_search_focus = true;
+        }),
+        ("layer rename", |h| {
+            assert!(h.editor_state.start_rename_layer(NodeId::new("board")));
+        }),
+        ("font picker", |h| {
+            h.editor_state.editor_ui.font_picker.open = true
+        }),
+        ("icon picker", |h| {
+            h.editor_state.editor_ui.open_icon_picker(false)
+        }),
+        ("model picker", |h| {
+            assert!(h.editor_state.editor_ui.toggle_chat_model_picker());
+        }),
+        ("canvas text", |h| {
+            assert!(h.editor_state.start_text_edit(NodeId::new("title")));
+        }),
+        ("component search", |h| {
+            h.editor_state.editor_ui.component_browser_search_focused = true
+        }),
+    ];
+    for (name, open) in fields {
+        for from_palette in [false, true] {
+            let mut host = at_size(Default::default());
+            open(&mut host);
+            if from_palette {
+                host.apply_toggle_command_palette(PaletteMode::Commands);
+                type_text(&mut host, "hi");
+                assert!(host.palette_ask_agent());
+            } else {
+                assert!(host.apply_toggle_chat());
+                type_text(&mut host, "hi");
+            }
+            assert!(host.apply_text('z'), "{name}");
+            assert_eq!(host.editor_state().chat.input.text(), "hiz", "{name}");
+        }
+    }
+}

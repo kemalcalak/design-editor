@@ -13,6 +13,8 @@ use crate::{EditorState, NodeId, PenNodeExt};
 
 /// A text match's content is cut to this many chars in its row.
 const SNIPPET_CHARS: usize = 80;
+/// Rows the Commands mode keeps for a query.
+const MAX_COMMAND_ROWS: usize = 200;
 
 fn command_score(query: &str, locale: Locale, command: PaletteCommand) -> Option<u32> {
     let spec = command.spec();
@@ -64,8 +66,9 @@ fn selected_name(state: &EditorState) -> Option<&str> {
 }
 
 /// Put the rows under their headings. The group holding the best match comes
-/// first, so Enter always runs the best match; with nothing typed the groups
-/// keep their own order, the selection's last while nothing is selected.
+/// first, so Enter always runs the best match. With nothing typed Enter must
+/// not change the document, so the tools lead: the selection's commands come
+/// second, or last while nothing is selected.
 fn grouped(state: &EditorState, mut rows: Vec<PaletteRow>) -> Vec<PaletteRow> {
     let nothing_selected = state.selection_count() == 0;
     let best = |group: Option<PaletteGroup>| {
@@ -77,9 +80,13 @@ fn grouped(state: &EditorState, mut rows: Vec<PaletteRow>) -> Vec<PaletteRow> {
     let keys: Vec<_> = rows
         .iter()
         .map(|row| {
-            let idle = nothing_selected && row.group == Some(PaletteGroup::Selection);
+            let place = match row.group {
+                Some(PaletteGroup::Insert) => 0,
+                Some(PaletteGroup::Selection) if nothing_selected => 2,
+                _ => 1,
+            };
             let score = std::cmp::Reverse(best(row.group));
-            (score, idle, row.group, std::cmp::Reverse(row.score))
+            (score, place, row.group, std::cmp::Reverse(row.score))
         })
         .collect();
     let mut order: Vec<usize> = (0..rows.len()).collect();
@@ -217,12 +224,19 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
                 item: PaletteItem::RecentFile(index),
                 group: Some(PaletteGroup::File),
                 label: Cow::Owned(name),
-                secondary: Cow::Owned(folder),
-                trailing: kind("palette.kind.recent"),
+                secondary: Cow::Owned(match folder.is_empty() {
+                    true => kind("palette.kind.recent").into_owned(),
+                    false => format!("{} · {folder}", kind("palette.kind.recent")),
+                }),
+                trailing: Cow::Borrowed(""),
                 score,
             });
         }
     }
+    // The best ones, whatever group they are in: a library full of matching
+    // components must not push the commands out.
+    rows.sort_by_key(|row| std::cmp::Reverse(row.score));
+    rows.truncate(MAX_COMMAND_ROWS);
     grouped(state, rows)
 }
 

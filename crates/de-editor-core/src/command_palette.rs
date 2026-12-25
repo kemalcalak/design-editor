@@ -40,8 +40,6 @@ pub const LIST_PAD_BOTTOM: f32 = 8.0;
 /// Rows and captions on show before the list scrolls.
 const VISIBLE_ROWS: f32 = 10.0;
 const VISIBLE_CAPTIONS: f32 = 2.0;
-/// Rows the Commands mode keeps for a query.
-const MAX_COMMAND_ROWS: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteMode {
@@ -124,6 +122,10 @@ pub struct CommandPaletteState {
     pub replace: TextInputState,
     pub field: PaletteField,
     pub rows: Vec<PaletteRow>,
+    /// Group captions over the row at each index, that row's own included;
+    /// one more entry than rows. Counted when the rows change, so placing a
+    /// row costs the same wherever it is.
+    captions: Vec<u32>,
     pub highlighted: usize,
     pub scroll: ScrollState,
     pub hover: Option<PaletteHover>,
@@ -142,6 +144,7 @@ impl CommandPaletteState {
             replace: TextInputState::default(),
             field: PaletteField::Query,
             rows: Vec::new(),
+            captions: vec![0],
             highlighted: 0,
             scroll: ScrollState::default(),
             hover: None,
@@ -172,10 +175,20 @@ impl CommandPaletteState {
         group(index).is_some() && (index == 0 || group(index - 1) != group(index))
     }
 
+    fn count_captions(&mut self) {
+        let mut above = 0;
+        self.captions = (0..=self.rows.len())
+            .map(|index| {
+                above += u32::from(self.starts_group(index));
+                above
+            })
+            .collect();
+    }
+
     /// Top of row `index` in the unscrolled list; `rows.len()` gives the end
     /// of the last one.
     pub fn row_top(&self, index: usize, m: &ChromeMetrics) -> f32 {
-        let captions = (0..=index).filter(|&i| self.starts_group(i)).count();
+        let captions = self.captions.get(index).copied().unwrap_or_default();
         LIST_PAD_TOP
             + index as f32 * m.palette_row_height
             + captions as f32 * m.palette_group_height
@@ -283,7 +296,6 @@ impl EditorState {
         match palette.mode {
             PaletteMode::Commands => {
                 let mut rows = rows::command_rows(self, palette.input.text());
-                rows.truncate(MAX_COMMAND_ROWS);
                 if let Some(ask) = rows::ask_agent_row(self, palette.input.text()) {
                     // Last, but never apart from its own group.
                     let agent = |row: &PaletteRow| row.group == ask.group;
@@ -300,6 +312,7 @@ impl EditorState {
                 palette.summary = summary;
             }
         }
+        palette.count_captions();
         palette.highlighted = 0;
         palette.scroll.offset = 0.0;
         palette.hover = None;

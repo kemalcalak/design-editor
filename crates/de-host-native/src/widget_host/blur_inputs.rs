@@ -56,6 +56,24 @@ impl WidgetHostNative {
         self.release_chat_without_room();
     }
 
+    /// Put the keyboard in the chat's composer. Every other field lets go of
+    /// it first, the way it does on a press elsewhere: most of them are asked
+    /// for a typed letter before the composer is.
+    pub(in crate::widget_host) fn give_chat_the_keyboard(&mut self) {
+        self.blur_text_inputs_on_blank_press();
+        self.editor_state.rename_commit();
+        self.editor_state.text_edit_commit();
+        self.editor_state.color_picker_blur_hex();
+        self.editor_state.color_picker_blur_rgb();
+        de_editor_core::shader_source_editor::blur(&mut self.editor_state);
+        self.close_font_picker();
+        self.close_image_popovers_for_higher_overlay();
+        let ui = &mut self.editor_state.editor_ui;
+        ui.close_icon_picker();
+        ui.component_browser_select_all = false;
+        self.editor_state.chat.focus_input_at_end(self.now_ms);
+    }
+
     /// The chat input has the keyboard alone: the Components tab's search box
     /// would get the letters first.
     pub(in crate::widget_host) fn chat_takes_the_keyboard(&mut self) {

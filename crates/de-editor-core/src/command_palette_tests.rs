@@ -278,7 +278,15 @@ fn rows_stand_in_groups_led_by_the_best_match() {
     state.close_command_palette();
     state.set_single_selection(NodeId::new("hero"));
     state.toggle_command_palette(PaletteMode::Commands, 0);
-    assert_eq!(groups(&state)[0], Some(Selection));
+    assert_eq!(groups(&state)[..2], [Insert, Selection].map(Some));
+    let first = state.editor_ui.command_palette.as_ref().unwrap().rows[0]
+        .item
+        .clone();
+    assert_eq!(
+        first,
+        PaletteItem::Command(PaletteCommand::ToolFrame),
+        "Enter on an empty query must not change the document"
+    );
 
     for query in ["s", "group", "save", "chat", "new", "e", "co"] {
         command_palette_select_all(&mut state);
@@ -343,4 +351,25 @@ fn what_is_typed_can_be_handed_to_the_agent() {
     type_text(&mut state, "zzqx");
     assert_eq!(command_palette_ask_agent(&mut state), Some(ask));
     assert!(!state.command_palette_open());
+}
+
+/// A library full of matches must not push the commands out.
+#[test]
+fn many_matching_components_leave_the_commands_listed() {
+    let masters: Vec<_> = (0..260)
+        .map(|i| {
+            serde_json::json!({"type": "frame", "id": format!("c{i}"),
+                "name": format!("Group card {i}"), "reusable": true, "width": 10, "height": 10})
+        })
+        .collect();
+    let doc = serde_json::json!({"version": "1.0.0", "children": masters}).to_string();
+    let mut state =
+        EditorState::from_document(jian_ops_schema::load_str(&doc).expect("fixture").value);
+    state.toggle_command_palette(PaletteMode::Commands, 0);
+    type_text(&mut state, "group");
+    let rows = &state.editor_ui.command_palette.as_ref().unwrap().rows;
+    let components = |row: &&PaletteRow| matches!(row.item, PaletteItem::Component(_));
+    assert!(rows.iter().filter(components).count() > 150);
+    let group = PaletteItem::Command(PaletteCommand::Group);
+    assert!(rows.iter().any(|row| row.item == group));
 }
