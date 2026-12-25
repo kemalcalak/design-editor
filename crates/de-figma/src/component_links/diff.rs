@@ -357,7 +357,6 @@ impl Differ<'_> {
         let before = self.master.json(master.id_str(), master)?;
         let after = json(own)?;
         let mut patch = own_patch(&before, &after);
-        patch.remove("variant");
         patch.remove("descendants");
         if patch.contains_key("props") {
             let props = props_over(
@@ -368,7 +367,7 @@ impl Differ<'_> {
         }
         if patch
             .keys()
-            .any(|key| !matches!(key.as_str(), "ref" | "props") && !is_direct(key))
+            .any(|key| !matches!(key.as_str(), "ref" | "props" | "variant") && !is_direct(key))
         {
             return Ok(false);
         }
@@ -461,7 +460,7 @@ impl Differ<'_> {
         };
         let Some(node) = node else { return Ok(None) };
         // A nested instance's look is not on the instance itself.
-        if matches!(node, PenNode::Ref(_)) && !is_direct(field) {
+        if matches!(node, PenNode::Ref(_)) && !is_direct(field) && field != "variant" {
             return Ok(None);
         }
         let absent = if field == "visible" {
@@ -606,6 +605,10 @@ fn move_into_props(
             };
             if covered {
                 fields.remove(&key);
+                if seen.field == BindingField::Ref {
+                    // It belongs to the component the property picks.
+                    fields.remove("variant");
+                }
             } else {
                 fields.insert(key, seen.raw);
             }

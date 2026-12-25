@@ -260,3 +260,57 @@ fn deleted_definitions_and_references_do_nothing() {
         );
     }
 }
+
+/// A nested chip swapped to the other variant.
+#[test]
+fn a_nested_swap_to_another_variant_takes_its_values() {
+    let mut nodes = variants();
+    nodes.push(layer(
+        "SYMBOL",
+        70,
+        1,
+        70,
+        "Card",
+        vec![
+            ("size", size(160.0, 60.0)),
+            ("transform", at(0.0, 200.0)),
+            definitions(vec![definition(950, "Title", "TEXT", vec![])]),
+        ],
+    ));
+    nodes.push(layer(
+        "INSTANCE",
+        71,
+        70,
+        0,
+        "Inner chip",
+        vec![
+            ("size", size(80.0, 20.0)),
+            ("transform", at(10.0, 10.0)),
+            instance_of(41, vec![]),
+        ],
+    ));
+    let mut title = label("Title");
+    title.push(refs(&[(950, "TEXT_DATA")]));
+    nodes.push(layer("TEXT", 72, 70, 1, "Title", title));
+    nodes.push(card_instance(
+        "Card use",
+        vec![over(&[71], vec![("overriddenSymbolID", guid(51))])],
+        vec![],
+    ));
+    let import = linked(&document(nodes));
+    instance(&import.document, "Card use");
+    let doc = &import.document;
+    let master = match find(doc, "Card") {
+        PenNode::Frame(frame) => frame.clone(),
+        other => panic!("{other:?}"),
+    };
+    let PenNode::Ref(inner) = &master.children.as_ref().expect("layers")[1] else {
+        panic!("{:?}", master.children);
+    };
+    let inner = serde_json::to_value(PenNode::Ref(inner.clone())).expect("serializes");
+    let patches = instance(doc, "Card use").descendants.as_ref();
+    let patches: serde_json::Map<String, Value> =
+        patches.expect("the swap").clone().into_iter().collect();
+    let shown = de_editor_core::instance_descendants::apply_entry(&inner, Some(&patches));
+    assert_eq!(shown["variant"], json!({"Size": "Small", "State": "On"}));
+}
