@@ -446,3 +446,142 @@ fn a_compact_panel_leaves_no_density_behind() {
         ChromeDensity::default().metrics()
     );
 }
+
+/// The tests below press through the public calls at points taken from rects
+/// laid out under a scope of their own. A method that forgets to enter the
+/// panel's density then answers for the Comfortable layout and misses.
+#[test]
+fn a_press_on_an_action_box_runs_that_action_in_both_densities() {
+    let compact = panels_in(ChromeDensity::Compact, Locale::EnUs);
+    let comfortable = panels_in(ChromeDensity::Comfortable, Locale::EnUs);
+    let mut problems = Vec::new();
+    let mut pressed = 0;
+    for ((name, compact), (_, comfortable)) in compact.iter().zip(&comfortable) {
+        if has_open_menu(name) || !has_inputs(name) {
+            continue;
+        }
+        for ((_, rect), (_, was)) in action_rects(compact).iter().zip(action_rects(comfortable)) {
+            let hit = |panel: &PropertyPanel, rect: Rect| {
+                panel
+                    .hit_test_action(PANEL, centre(rect))
+                    .map(|action| std::mem::discriminant(&action))
+            };
+            let (now, before) = (hit(compact, *rect), hit(comfortable, was));
+            pressed += usize::from(before.is_some());
+            if now != before {
+                problems.push(format!("{name}: a press at {rect:?}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(pressed > 100, "{pressed} actions pressed");
+}
+
+#[test]
+fn the_font_picker_is_hit_where_compact_lays_it_out() {
+    use super::property_panel_typography::{font_picker_layout, FontPickerRow};
+    let mut state = state();
+    state.editor_ui.chrome_density = ChromeDensity::Compact;
+    let families = ["Avenir", "Georgia", "Menlo"].map(str::to_owned);
+    state.editor_ui.system_font_families = families.to_vec().into();
+    state.set_single_selection(NodeId::new("text"));
+    let mut panel = PropertyPanel::for_selection(&state).expect("panel builds");
+    panel.font_picker.open = true;
+    let entries = panel.font_picker_entries();
+    let layout = {
+        let _density = panel.density_scope();
+        font_picker_layout(
+            panel.scrolled_rect(PANEL),
+            panel.visible_sections(),
+            &entries,
+            false,
+            0.0,
+        )
+        .expect("the text section is on show")
+    };
+    let mut rows = 0;
+    for (row, rect) in &layout.rows {
+        let FontPickerRow::Entry(index) = row else {
+            continue;
+        };
+        // Just inside the row's top edge: half a row of drift is a miss.
+        let at = Point2D::new(rect.origin.x + 12.0, rect.origin.y + 1.0);
+        if !layout.viewport.contains(at) {
+            continue;
+        }
+        rows += 1;
+        assert_eq!(
+            panel.hit_test_action(PANEL, at),
+            Some(PropertyPanelAction::SetFontFamilyIndex(*index))
+        );
+        assert_eq!(panel.font_picker_entry_index_at(PANEL, at), Some(*index));
+        assert!(panel.font_picker_contains(PANEL, at));
+    }
+    assert!(rows >= 3, "{rows} rows on show");
+}
+
+#[test]
+fn the_effect_add_menu_is_hit_where_compact_lays_it_out() {
+    use super::property_panel::EffectAddMenuHit;
+    use super::property_panel_effects::{effect_add_menu_rect, effect_add_menu_row_rects};
+    let mut state = state();
+    state.editor_ui.chrome_density = ChromeDensity::Compact;
+    state.set_single_selection(NodeId::new("frame"));
+    let mut panel = PropertyPanel::for_selection(&state).expect("panel builds");
+    panel.effect_add_picker_open = true;
+    let menu = {
+        let _density = panel.density_scope();
+        let button = panel
+            .effect_add_button_rect(panel.scrolled_rect(PANEL))
+            .expect("the effects section is on show");
+        effect_add_menu_rect(button)
+    };
+    assert_eq!(panel.effect_add_menu_rect(PANEL), Some(menu));
+    for (index, (action, row)) in effect_add_menu_row_rects(menu).into_iter().enumerate() {
+        let at = Point2D::new(row.origin.x + 12.0, row.origin.y + 1.0);
+        assert_eq!(
+            panel.hit_test_action(PANEL, at),
+            Some(action.clone()),
+            "row {index}"
+        );
+        assert_eq!(
+            panel.effect_add_menu_hit(PANEL, at),
+            EffectAddMenuHit::Row(action)
+        );
+        assert_eq!(panel.effect_add_menu_row_at(PANEL, at), Some(index));
+        assert!(panel.effect_add_menu_contains(PANEL, at));
+    }
+}
+
+#[test]
+fn the_code_view_strip_is_hit_where_compact_lays_it_out() {
+    use super::property_panel_action::CodegenAction;
+    use super::property_panel_code::code_action_rects_in_panel_with_locale_for_touch;
+    let (_, panel) = panels_in(ChromeDensity::Compact, Locale::EnUs)
+        .into_iter()
+        .find(|(name, _)| name == "code")
+        .expect("the Code view is in the list");
+    let rects = {
+        let _density = panel.density_scope();
+        code_action_rects_in_panel_with_locale_for_touch(PANEL, &panel.codegen, panel.locale)
+    };
+    let mut chips = 0;
+    for (action, rect) in &rects {
+        let at = Point2D::new(centre(*rect).x, rect.origin.y + 1.0);
+        // A scroll chevron covers the chip under it, so take what is on top.
+        let (top, _) = rects
+            .iter()
+            .find(|(_, rect)| rect.contains(at))
+            .expect("the point is in its own rect");
+        assert_eq!(
+            panel.hit_test_action(PANEL, at),
+            Some(PropertyPanelAction::Codegen(*top)),
+            "{action:?}"
+        );
+        if let CodegenAction::SelectFramework(framework) = top {
+            chips += 1;
+            assert_eq!(panel.code_hover_at(PANEL, at).0, Some(*framework));
+        }
+    }
+    assert!(chips >= 2, "{chips} framework chips on show");
+}

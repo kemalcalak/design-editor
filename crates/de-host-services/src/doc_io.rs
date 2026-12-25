@@ -222,6 +222,14 @@ pub fn preserve_app_preferences(previous: &EditorState, next: &mut EditorState) 
     // View toggles (#399) are app preferences, not document state.
     next.editor_ui.canvas_view.pixel_grid_hidden = previous.editor_ui.canvas_view.pixel_grid_hidden;
     next.ui.pixel_grid_snap_off = previous.ui.pixel_grid_snap_off;
+    // The rest of the desktop's `ui.json`. The desktop saves what it sees
+    // each frame, so a value lost here also overwrites the saved one.
+    next.editor_ui.chrome_density = previous.editor_ui.chrome_density;
+    next.editor_ui.pencil_cursor_style = previous.editor_ui.pencil_cursor_style;
+    next.editor_ui.pencil_smoothing = previous.editor_ui.pencil_smoothing;
+    next.editor_ui
+        .browser_live
+        .set_live_pages(previous.editor_ui.browser_live.live_pages());
     // Home's saved Recent view and the live MCP client outlive the
     // document they were seen on.
     next.editor_ui.home.recent_view = previous.editor_ui.home.recent_view;

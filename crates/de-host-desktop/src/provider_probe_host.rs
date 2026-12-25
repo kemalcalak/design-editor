@@ -200,15 +200,7 @@ impl DesktopApp {
     /// as the connection store — the picker mutates state in the widget
     /// layer, which cannot reach the store).
     pub(crate) fn persist_ui_pref_changes(&mut self) {
-        let ui = &self.host.editor_state().editor_ui;
-        let values = crate::ui_prefs::UiPrefValues {
-            pencil_cursor: ui.pencil_cursor_style,
-            pencil_smoothing: ui.pencil_smoothing,
-            live_pages: ui.browser_live.live_pages(),
-            pixel_grid: !ui.canvas_view.pixel_grid_hidden,
-            snap_pixel_grid: !self.host.editor_state().ui.pixel_grid_snap_off,
-            chrome_density: ui.chrome_density,
-        };
+        let values = crate::ui_prefs::UiPrefValues::of(self.host.editor_state());
         if self.last_saved_ui_prefs == Some(values) {
             return;
         }

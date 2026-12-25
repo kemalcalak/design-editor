@@ -2,7 +2,7 @@
 //! non-secret editor chrome choices that should survive a restart.
 
 use de_editor_core::chrome_metrics::ChromeDensity;
-use de_editor_core::{PencilCursorStyle, PencilSmoothing};
+use de_editor_core::{EditorState, PencilCursorStyle, PencilSmoothing};
 
 const FILE: &str = "ui.json";
 
@@ -39,6 +39,20 @@ pub(crate) struct UiPrefValues {
     pub(crate) chrome_density: ChromeDensity,
 }
 
+impl UiPrefValues {
+    pub(crate) fn of(state: &EditorState) -> Self {
+        let ui = &state.editor_ui;
+        Self {
+            pencil_cursor: ui.pencil_cursor_style,
+            pencil_smoothing: ui.pencil_smoothing,
+            live_pages: ui.browser_live.live_pages(),
+            pixel_grid: !ui.canvas_view.pixel_grid_hidden,
+            snap_pixel_grid: !state.ui.pixel_grid_snap_off,
+            chrome_density: ui.chrome_density,
+        }
+    }
+}
+
 /// Saved values; a field missing from the file (or an unknown id) is
 /// `None`, so the caller keeps its default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -49,6 +63,31 @@ pub(crate) struct LoadedUiPrefs {
     pub(crate) pixel_grid: Option<bool>,
     pub(crate) snap_pixel_grid: Option<bool>,
     pub(crate) chrome_density: Option<ChromeDensity>,
+}
+
+impl LoadedUiPrefs {
+    /// Put the saved choices on `state`; what the file lacks keeps its value.
+    pub(crate) fn apply(self, state: &mut EditorState) {
+        let ui = &mut state.editor_ui;
+        if let Some(style) = self.pencil_cursor {
+            ui.pencil_cursor_style = style;
+        }
+        if let Some(level) = self.pencil_smoothing {
+            ui.pencil_smoothing = level;
+        }
+        if let Some(on) = self.live_pages {
+            ui.browser_live.set_live_pages(on);
+        }
+        if let Some(on) = self.pixel_grid {
+            ui.canvas_view.pixel_grid_hidden = !on;
+        }
+        if let Some(density) = self.chrome_density {
+            ui.chrome_density = density;
+        }
+        if let Some(on) = self.snap_pixel_grid {
+            state.ui.pixel_grid_snap_off = !on;
+        }
+    }
 }
 
 impl From<UiPrefValues> for UiPrefs {
@@ -160,6 +199,52 @@ mod tests {
                 }
             );
         }
+    }
+
+    /// Open, New, templates and recents all build a fresh state and carry
+    /// the preferences over; the next frame saves what it then sees.
+    #[test]
+    fn every_saved_preference_survives_opening_another_document() {
+        let defaults = UiPrefValues::of(&EditorState::default());
+        let density = match defaults.chrome_density {
+            ChromeDensity::Compact => ChromeDensity::Comfortable,
+            ChromeDensity::Comfortable => ChromeDensity::Compact,
+        };
+        let chosen = LoadedUiPrefs {
+            pencil_cursor: PencilCursorStyle::ALL
+                .into_iter()
+                .find(|style| *style != defaults.pencil_cursor),
+            pencil_smoothing: PencilSmoothing::ALL
+                .into_iter()
+                .find(|level| *level != defaults.pencil_smoothing),
+            live_pages: Some(!defaults.live_pages),
+            pixel_grid: Some(!defaults.pixel_grid),
+            snap_pixel_grid: Some(!defaults.snap_pixel_grid),
+            chrome_density: Some(density),
+        };
+        let mut previous = EditorState::default();
+        chosen.apply(&mut previous);
+        let saved = UiPrefValues::of(&previous);
+        // Destructured in full, so a new preference has to join this check:
+        // one left at its default would pass without being carried.
+        let UiPrefValues {
+            pencil_cursor,
+            pencil_smoothing,
+            live_pages,
+            pixel_grid,
+            snap_pixel_grid,
+            chrome_density,
+        } = saved;
+        assert_ne!(pencil_cursor, defaults.pencil_cursor);
+        assert_ne!(pencil_smoothing, defaults.pencil_smoothing);
+        assert_ne!(live_pages, defaults.live_pages);
+        assert_ne!(pixel_grid, defaults.pixel_grid);
+        assert_ne!(snap_pixel_grid, defaults.snap_pixel_grid);
+        assert_ne!(chrome_density, defaults.chrome_density);
+
+        let mut next = EditorState::default();
+        de_host_services::doc_io::preserve_app_preferences(&previous, &mut next);
+        assert_eq!(UiPrefValues::of(&next), saved);
     }
 
     #[test]

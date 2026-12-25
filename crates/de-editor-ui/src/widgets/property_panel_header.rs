@@ -4,7 +4,7 @@
 //! the canvas `</>` button or a Code chip) it reads "Code" with a close
 //! button that returns to Design.
 //!
-//! Its band is [`PANEL_HEADER_HEIGHT`] tall, the same step every section
+//! Its band is [`panel_header_height`] tall, the same step every section
 //! y-walk starts with, so paint and hit-test stay aligned.
 
 use de_editor_core::PropertyTab;
