@@ -4,6 +4,7 @@
 //! file into either one page or the full document.
 
 use crate::common::FigLayoutMode;
+use crate::component_links::LinkMode;
 use crate::figma_types::{parse_fig_file, BlobOrString, FigmaDecodedFile};
 use crate::image_resolver::{resolve_image_blobs_owned_with, ImageTransform};
 use crate::node_mapper::{
@@ -105,7 +106,14 @@ impl PreparedFig {
             ..
         } = self;
         let tree = tree.expect("prepared file with pages must have a document tree");
-        let result = convert_tree_page(&tree, blobs, &file_name, page_index, layout_mode);
+        let result = convert_tree_page(
+            &tree,
+            blobs,
+            &file_name,
+            page_index,
+            layout_mode,
+            LinkMode::Linked,
+        );
         // Conversion owns its output; release the decoded source tree
         // before image transforms/base64 can allocate another large
         // document-sized payload.
@@ -134,7 +142,8 @@ impl PreparedFig {
         } = self;
         let result = match tree {
             Some(tree) => {
-                let result = convert_tree_all_pages(&tree, blobs, &file_name, layout_mode);
+                let result =
+                    convert_tree_all_pages(&tree, blobs, &file_name, layout_mode, LinkMode::Linked);
                 drop(tree);
                 result
             }

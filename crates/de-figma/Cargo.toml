@@ -20,12 +20,15 @@ de-editor-core = { path = "../de-editor-core" }
 flate2 = "1"
 ruzstd = "0.9.1"
 base64 = "0.22"
+# Instance overrides are partial nodes, kept as JSON by the schema (#419).
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 de-editor-ui = { path = "../de-editor-ui" }
 de-host-services = { path = "../de-host-services" }
 de-pen-loader = { path = "../de-pen-loader" }
-serde_json = { workspace = true }
+de-render-export = { path = "../de-render-export" }
 
 [lints]
 workspace = true

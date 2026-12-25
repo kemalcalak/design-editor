@@ -129,6 +129,8 @@ mod tests {
             layout_mode: FigLayoutMode::Preserve,
             instance_assignments: HashMap::new(),
             instance_expansions: Default::default(),
+            expanding: Vec::new(),
+            links: None,
         }
     }
 

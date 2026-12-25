@@ -10,7 +10,7 @@ use crate::kiwi::FigValue;
 use crate::tree::guid_to_string;
 use std::collections::HashMap;
 
-fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
+pub(crate) fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
     assignment
         .get("value")
         .and_then(|value| value.get("guidValue"))
@@ -25,7 +25,7 @@ fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
         })
 }
 
-fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValue)) {
+pub(crate) fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValue)) {
     match value {
         FigValue::Array(values) => values
             .iter()
@@ -91,7 +91,7 @@ fn same_path(entry: &FigValue, path: &[FigValue]) -> bool {
         })
 }
 
-fn assignment_entries(holder: &FigValue) -> Vec<FigValue> {
+pub(crate) fn assignment_entries(holder: &FigValue) -> Vec<FigValue> {
     holder
         .get_array("componentPropAssignments")
         .or_else(|| {

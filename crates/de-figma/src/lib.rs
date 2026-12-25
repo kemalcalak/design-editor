@@ -10,6 +10,7 @@ mod boolean_fallback;
 mod clipboard;
 mod color;
 mod common;
+mod component_links;
 mod component_props;
 mod container;
 mod converters;

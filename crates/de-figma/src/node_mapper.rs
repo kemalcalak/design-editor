@@ -3,6 +3,7 @@
 //! user page into a `PenDocument`.
 
 use crate::common::{collect_image_blobs, ConversionContext, FigLayoutMode};
+use crate::component_links::{link_pages, ComponentLinks, LinkMode};
 use crate::converters::{convert_children, convert_node};
 use crate::figma_types::FigmaDecodedFile;
 use crate::image_resolver::retain_referenced_image_blobs;
@@ -85,6 +86,18 @@ fn document_with_pages(name: &str, pages: Vec<PenPage>) -> PenDocument {
     }
 }
 
+fn prepare_links(
+    pages: &[&TreeNode],
+    component_map: &HashMap<String, String>,
+    link_mode: LinkMode,
+) -> Option<ComponentLinks> {
+    match link_mode {
+        LinkMode::Linked => ComponentLinks::prepare(pages, component_map),
+        #[cfg(test)]
+        LinkMode::Flat => None,
+    }
+}
+
 /// Convert every user page of a decoded `.fig` into one multi-page
 /// `PenDocument`.
 pub fn figma_all_pages_to_pen_document(
@@ -98,7 +111,13 @@ pub fn figma_all_pages_to_pen_document(
         return empty_import_result(file_name, "No document root found", decoded.blobs);
     };
 
-    convert_tree_all_pages(&tree, decoded.blobs, file_name, layout_mode)
+    convert_tree_all_pages(
+        &tree,
+        decoded.blobs,
+        file_name,
+        layout_mode,
+        LinkMode::Linked,
+    )
 }
 
 pub(crate) fn convert_tree_all_pages(
@@ -106,6 +125,7 @@ pub(crate) fn convert_tree_all_pages(
     blobs: Vec<crate::figma_types::BlobOrString>,
     file_name: &str,
     layout_mode: FigLayoutMode,
+    link_mode: LinkMode,
 ) -> FigmaImportResult {
     let pages: Vec<&TreeNode> = tree.children.iter().filter(|c| is_user_page(c)).collect();
     if pages.is_empty() {
@@ -122,6 +142,7 @@ pub(crate) fn convert_tree_all_pages(
     let mut instance_assignments: HashMap<String, String> = HashMap::new();
     crate::instance::seed_assignments_from_instances(tree, &symbol_tree, &mut instance_assignments);
 
+    let links = prepare_links(&pages, &component_map, link_mode);
     let mut ctx = ConversionContext {
         component_map,
         symbol_tree,
@@ -131,6 +152,8 @@ pub(crate) fn convert_tree_all_pages(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
+        expanding: Vec::new(),
+        links,
     };
 
     let mut pen_pages = Vec::new();
@@ -142,6 +165,9 @@ pub(crate) fn convert_tree_all_pages(
             .map(|s| s.to_string())
             .unwrap_or_else(|| format!("Page {}", i + 1));
         pen_pages.push(pen_page(page, format!("figma-page-{i}"), name, children));
+    }
+    if let Some(links) = ctx.links.take() {
+        ctx.warnings.extend(link_pages(&mut pen_pages, links));
     }
 
     let document = document_with_pages(file_name, pen_pages);
@@ -167,7 +193,14 @@ pub fn figma_to_pen_document(
         return empty_import_result(file_name, "No document root found", decoded.blobs);
     };
 
-    convert_tree_page(&tree, decoded.blobs, file_name, page_index, layout_mode)
+    convert_tree_page(
+        &tree,
+        decoded.blobs,
+        file_name,
+        page_index,
+        layout_mode,
+        LinkMode::Linked,
+    )
 }
 
 pub(crate) fn convert_tree_page(
@@ -176,6 +209,7 @@ pub(crate) fn convert_tree_page(
     file_name: &str,
     page_index: usize,
     layout_mode: FigLayoutMode,
+    link_mode: LinkMode,
 ) -> FigmaImportResult {
     let pages: Vec<&TreeNode> = tree.children.iter().filter(|c| is_user_page(c)).collect();
     let Some(page) = pages.get(page_index).or_else(|| pages.first()) else {
@@ -190,6 +224,7 @@ pub(crate) fn convert_tree_page(
     let mut instance_assignments: HashMap<String, String> = HashMap::new();
     crate::instance::seed_assignments_from_instances(tree, &symbol_tree, &mut instance_assignments);
 
+    let links = prepare_links(&[*page], &component_map, link_mode);
     let mut ctx = ConversionContext {
         component_map,
         symbol_tree,
@@ -199,6 +234,8 @@ pub(crate) fn convert_tree_page(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
+        expanding: Vec::new(),
+        links,
     };
     let children = convert_children(page, &mut ctx);
     let name = page
@@ -206,9 +243,17 @@ pub(crate) fn convert_tree_page(
         .get_str("name")
         .map(|s| s.to_string())
         .unwrap_or_else(|| "Page 1".to_string());
-    let pen = pen_page(page, format!("figma-page-{page_index}"), name, children);
+    let mut pen_pages = vec![pen_page(
+        page,
+        format!("figma-page-{page_index}"),
+        name,
+        children,
+    )];
+    if let Some(links) = ctx.links.take() {
+        ctx.warnings.extend(link_pages(&mut pen_pages, links));
+    }
 
-    let document = document_with_pages(file_name, vec![pen]);
+    let document = document_with_pages(file_name, pen_pages);
     let mut image_blobs = collect_image_blobs(std::mem::take(&mut ctx.blobs));
     retain_referenced_image_blobs(&document, &mut image_blobs);
     FigmaImportResult {
@@ -315,6 +360,8 @@ pub fn figma_node_changes_to_pen_nodes(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
+        expanding: Vec::new(),
+        links: None,
     };
     let mut nodes = Vec::new();
     for tree_node in &top_nodes {

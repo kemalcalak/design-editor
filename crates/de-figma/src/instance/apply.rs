@@ -311,6 +311,11 @@ pub(super) fn apply_to_node(
     let is_instance =
         figma.get_str("type") == Some("INSTANCE") || figma.get("symbolData").is_some();
     if is_instance {
+        // The nested instance's own property values, for the component links
+        // (#419); the Figma key is not copied, see OVERRIDE_SKIP_KEYS.
+        if let Some(assigned) = ov.and_then(|entry| entry.get("componentPropAssignments")) {
+            figma.set(crate::component_links::ASSIGNED_KEY, assigned.clone());
+        }
         let component_text = component_text_assignment(ov);
         if nested_ov.is_some() || component_text.is_some() {
             let existing: Vec<FigValue> = figma
