@@ -447,7 +447,8 @@ impl EditorState {
             C::AddPage { children, .. } => {
                 self.check_placed(&[], children.as_deref().unwrap_or_default())
             }
-            // Only running them tells what they build.
+            // Only running them tells what they build
+            // ([`finds_depth_running`]).
             C::EditInstanceDescendant { .. }
             | C::Instance(_)
             | C::InstantiateKitComponent { .. }
@@ -589,16 +590,26 @@ impl EditorState {
 
     /// Why `cmd`, which a document like this one refused, did not apply:
     /// the reason when it would have nested nodes too deep, `None` for any
-    /// other. Costs a lookup of the nodes the command names, so ask only
-    /// about a refused command.
+    /// other. Costs a lookup of the nodes the command names; one that only
+    /// finds out while it runs ([`finds_depth_running`]) is run again
+    /// on a copy of the document, so ask only about a refused command.
     pub fn nesting_refusal(&self, cmd: &EditorCommand) -> Option<NestingRefusal> {
         let commands = match cmd {
             EditorCommand::Batch { commands } => commands.as_slice(),
             other => std::slice::from_ref(other),
         };
-        commands
+        let told = commands
             .iter()
-            .find_map(|cmd| self.check_nesting(cmd).err())
+            .find_map(|cmd| self.check_nesting(cmd).err());
+        if told.is_some() || !commands.iter().any(finds_depth_running) {
+            return told;
+        }
+        let mut trial = self.clone();
+        trial.nesting_refused = None;
+        if trial.apply(cmd.clone()) {
+            return None;
+        }
+        trial.nesting_refused
     }
 }
 
@@ -609,6 +620,26 @@ pub(crate) fn patch_brings_nodes(patch: &Map<String, Value>) -> bool {
     ["children", "descendants", "ref", "type", "variant"]
         .into_iter()
         .any(|key| patch.contains_key(key))
+}
+
+/// Whether only running `cmd` tells what nodes it builds. These record the
+/// refusal themselves ([`EditorState::refuse_nesting`]).
+fn finds_depth_running(cmd: &EditorCommand) -> bool {
+    use EditorCommand as C;
+    matches!(
+        cmd,
+        C::EditInstanceDescendant { .. }
+            | C::Instance(_)
+            | C::InstantiateKitComponent { .. }
+            | C::ComponentSet(_)
+            | C::ConvertToInstances(_)
+            | C::UpsertComponent { .. }
+            | C::UpsertScreen { .. }
+            | C::ImportSvg { .. }
+            | C::PasteClipboard { .. }
+            | C::GroupSelected
+            | C::Path(_)
+    )
 }
 
 #[cfg(test)]

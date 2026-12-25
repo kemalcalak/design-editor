@@ -51,7 +51,7 @@ pub const CUT_INSTANCES_TOAST_KEY: &str = "nesting.instancesCut";
 
 impl EditorState {
     /// Record why the edit under way is refused, for
-    /// [`Self::say_nesting_refusal`].
+    /// [`Self::say_nesting_refusal`] and [`Self::nesting_refusal`].
     pub(crate) fn refuse_nesting(&mut self, refusal: impl Into<NestingRefusal>) {
         self.nesting_refused = Some(refusal.into());
     }

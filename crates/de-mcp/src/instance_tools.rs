@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use de_editor_core::id_allocator::SequentialIdAllocator;
+use de_editor_core::nesting_depth::NestingDepthError;
 use de_editor_core::shared_state::SharedState;
 use de_editor_core::{
     parse_descendants, EditorCommand, InstanceCommand, InstanceError, InstanceView, NodeId,
@@ -243,6 +244,9 @@ impl DetachInstance {
             .detached_instance(instance, &mut allocator, &mut HashSet::new())
             .map_err(|error| ToolOutcome::Err(ToolErrorCode::ToolFailed, error.to_string()))?
             .ok_or_else(|| {
+                if view.detaches_too_deep(instance) {
+                    return invalid(NestingDepthError);
+                }
                 invalid(format!(
                     "the master {} of {} is gone",
                     reference.target,

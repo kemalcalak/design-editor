@@ -105,6 +105,8 @@ fn a_file_backed_write_stops_at_the_limit_and_the_file_still_opens() {
     });
 }
 
+const INSTANCES_TOO_DEEP: &str = "component instances would nest deeper than 128 levels";
+
 /// Frames `f1` … `f127` with two leaves and an instance of a three-level
 /// master in the last, and a master of ninety levels.
 fn full_document() -> String {
@@ -138,6 +140,105 @@ fn full_document() -> String {
         roots.push(root);
     }
     serde_json::json!({"version": "1.0.0", "children": roots}).to_string()
+}
+
+/// The writes that build their nodes while they run (#511).
+#[test]
+fn every_write_names_the_limit_and_changes_nothing() {
+    on_mode_stack(|| {
+        let doc = TempDoc::new("writes", &full_document());
+        let mut state = load_editor_state(&doc.0).expect("opens");
+        let last = format!("f{}", MAX_NODE_DEPTH - 1);
+        let svg = r#"<svg viewBox="0 0 9 9"><rect width="4" height="4"/></svg>"#;
+        let screen = serde_json::json!({
+            "type": "frame", "id": "s", "children": [{"type": "ref", "id": "si", "ref": "t1"}]
+        });
+        let tall_screen = (0..50).fold(screen, |content, level| {
+            serde_json::json!({"type": "frame", "id": format!("s{level}"), "children": [content]})
+        });
+        let mut component = tall_screen.clone();
+        component["reusable"] = true.into();
+        let tree = serde_json::json!({"type": "frame", "id": "own", "children": [
+            {"type": "frame", "id": "own2"}]});
+        let calls = [
+            (
+                "import_svg",
+                serde_json::json!({"svg": svg, "parent": last}),
+                TOO_DEEP,
+            ),
+            (
+                "boolean_op",
+                serde_json::json!({"nodeIds": ["a", "b"], "operation": "union"}),
+                TOO_DEEP,
+            ),
+            (
+                "instantiate_component",
+                serde_json::json!({"componentId": "t1", "parent": "f100"}),
+                INSTANCES_TOO_DEEP,
+            ),
+            (
+                "swap_instance",
+                serde_json::json!({"nodeId": "i", "componentId": "t1"}),
+                INSTANCES_TOO_DEEP,
+            ),
+            (
+                "upsert_screen",
+                serde_json::json!({"key": "s", "node_json": tall_screen.to_string()}),
+                INSTANCES_TOO_DEEP,
+            ),
+            (
+                "upsert_component",
+                serde_json::json!({"key": "c", "name": "C", "node_json": component.to_string()}),
+                INSTANCES_TOO_DEEP,
+            ),
+            (
+                "insert_node",
+                serde_json::json!({"parent": last, "data": tree}),
+                TOO_DEEP,
+            ),
+            (
+                "batch_design",
+                serde_json::json!({"operations":
+                    format!("k=K(\"shadcn-ui/shadcn-btn-primary\", \"{last}\")")}),
+                INSTANCES_TOO_DEEP,
+            ),
+        ];
+        let file = std::fs::read_to_string(&doc.0).expect("read");
+        for (name, arguments, reason) in calls {
+            let (before, revision) = (state.doc.clone(), state.document_revision());
+            let line = serde_json::json!({
+                "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            });
+            let reply = process_message(&mut state, &doc.0, &line.to_string())
+                .expect("dispatch")
+                .expect("reply");
+            assert!(reply.contains(reason), "{name}: {reply}");
+            // A batch answers with what happened to its lines.
+            let refused = [r#""isError":true"#, r#"\"applied\":false"#];
+            assert!(
+                refused.iter().any(|sign| reply.contains(sign)),
+                "{name}: {reply}"
+            );
+            assert_eq!(state.doc, before, "{name}");
+            assert_eq!(state.document_revision(), revision, "{name}");
+            assert_eq!(
+                std::fs::read_to_string(&doc.0).expect("read"),
+                file,
+                "{name}"
+            );
+        }
+        // Any other refusal of the same commands keeps its own answer.
+        let line = serde_json::json!({
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {"name": "import_svg", "arguments": {"svg": svg, "parent": "nope"}},
+        });
+        let reply = process_message(&mut state, &doc.0, &line.to_string())
+            .expect("dispatch")
+            .expect("reply");
+        assert!(reply.contains(r#""isError":true"#), "{reply}");
+        assert!(!reply.contains("deeper than"), "{reply}");
+    });
 }
 
 /// A file from before the check opens, is named, and can be worked on.

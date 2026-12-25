@@ -70,6 +70,11 @@ fn on_document_stack(test: impl FnOnce() + Send + 'static) {
 
 fn assert_refused(state: &mut EditorState, cmd: EditorCommand) {
     let (before, revision, undo) = (state.doc.clone(), state.revision, state.history.past.len());
+    assert_eq!(
+        state.nesting_refusal(&cmd),
+        Some(NestingRefusal::Instances),
+        "{cmd:?}"
+    );
     assert!(!state.apply(cmd));
     assert_eq!(state.doc, before, "a refused write changes nothing");
     assert_eq!((state.revision, state.history.past.len()), (revision, undo));

@@ -367,10 +367,8 @@ fn component_writes_stop_at_the_limit() {
                 page_id: None,
             }))
         };
-        let before = state.doc.clone();
         for refused in [edit("i", slot()), detach("i")] {
-            assert!(!state.apply(refused));
-            assert_eq!(state.doc, before);
+            assert_refused(&mut state, refused);
         }
         // Styling the same instance adds no level, and higher up all fit.
         let style = InstanceEdit::Patch {
@@ -393,11 +391,7 @@ fn an_svg_below_a_deep_parent_is_refused_whole() {
             target_parent: NodeId::new(format!("f{parent}")),
             page_id: None,
         };
-        let before = state.doc.clone();
-        let undo = state.history.past.len();
-        assert!(!state.apply(import(MAX_NODE_DEPTH - 1)));
-        assert_eq!(state.doc, before);
-        assert_eq!(state.history.past.len(), undo);
+        assert_refused(&mut state, import(MAX_NODE_DEPTH - 1));
         assert!(state.apply(import(MAX_NODE_DEPTH - 2)));
     });
 }
