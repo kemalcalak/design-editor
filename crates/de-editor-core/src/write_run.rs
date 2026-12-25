@@ -122,9 +122,8 @@ impl EditorState {
         let context = self.props_context();
         (1..=path.len())
             .filter_map(|depth| walkers::node_at(self.active_children(), &path[..depth]))
-            .map(PenNodeExt::id_str)
-            .filter(|id| context.is_component(id))
-            .map(str::to_string)
+            .filter(|node| context.is_master(node))
+            .map(|node| node.id_str().to_string())
             .collect()
     }
 

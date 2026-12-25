@@ -343,10 +343,20 @@ impl<'a> PropsContext<'a> {
             .filter(|node| node.id_str() != id)
             .filter_map(|node| match node {
                 PenNode::Ref(reference) => Some(reference.target.clone()),
-                other if self.is_component(other.id_str()) => Some(other.id_str().to_string()),
+                other if self.is_master(other) => Some(other.id_str().to_string()),
                 _ => None,
             })
             .collect()
+    }
+
+    /// Whether `node` of the document is a component master, without the
+    /// search [`Self::is_component`] makes for an id that is none.
+    pub(crate) fn is_master(&self, node: &PenNode) -> bool {
+        matches!(node, PenNode::Frame(frame) if frame.reusable == Some(true))
+            || self
+                .components
+                .find_by_id(&crate::NodeId::new(node.id_str()))
+                .is_some()
     }
 
     /// Whether `component` is one of `preferred`, by its own id or by the

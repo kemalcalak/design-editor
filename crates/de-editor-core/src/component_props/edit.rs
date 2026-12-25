@@ -238,7 +238,8 @@ impl EditorState {
                 None
             }
         };
-        let snapshot = self.snapshot_for_history();
+        // Inside a run the batch around it is the undo step.
+        let snapshot = (!self.in_write_run()).then(|| self.snapshot_for_history());
         match (command, planned) {
             (ComponentPropertyCommand::Upsert(upsert), Some(planned)) => {
                 apply_upsert(&mut self.doc, upsert, planned);
@@ -261,7 +262,10 @@ impl EditorState {
             }
             _ => return Ok(()),
         }
-        self.history_push_past(snapshot);
+        match snapshot {
+            Some(snapshot) => self.history_push_past(snapshot),
+            None => self.mark_document_changed(),
+        }
         Ok(())
     }
 }

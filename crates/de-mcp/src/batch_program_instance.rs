@@ -162,13 +162,9 @@ fn retarget_program_instances(nodes: &mut [PenNode], map: &[(String, String)], c
     };
     // A target that is a node id in the document always means that node:
     // binding names and authored ids never hijack an existing master.
-    let existing = ctx.sim.collect_node_ids();
+    // Few targets have another name to follow, so ask the document for those.
     let target = |id: &str| {
-        if existing.contains(&de_editor_core::NodeId::new(id)) {
-            None
-        } else {
-            fresh(id)
-        }
+        fresh(id).filter(|_| !ctx.sim.uses_any_id(&std::collections::HashSet::from([id])))
     };
     let ids = super::import_ids::Lookups {
         target: &target,

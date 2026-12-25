@@ -533,3 +533,21 @@ fn update_node_reports_the_warnings_of_its_content() {
         "{out:?}"
     );
 }
+
+#[test]
+fn a_program_of_slot_fills_is_one_undo_step() {
+    let mut state = state();
+    run(&mut state, r#"c=I("screen",{"type":"ref","ref":"card"})"#);
+    let before = state.doc.clone();
+    run(
+        &mut state,
+        r#"U("c1",{"slots":{"actions":[{"type":"text","content":"A"}]}})
+I("c1/actions",{"type":"text","content":"B"})
+U("n1",{"slots":{"actions":[]}})"#,
+    );
+    assert_eq!(texts(&state, "c1"), ["A", "B"]);
+    state.undo();
+    assert_eq!(state.doc, before);
+    state.redo();
+    assert_eq!(texts(&state, "c1"), ["A", "B"]);
+}
