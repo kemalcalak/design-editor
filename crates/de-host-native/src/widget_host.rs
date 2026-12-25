@@ -180,6 +180,7 @@ mod mode_transition_host;
 #[cfg(test)]
 mod overlay_cursor_tests;
 mod overlay_rects;
+mod page_menu_host;
 #[cfg(test)]
 mod page_switch_center_tests;
 mod paint;
@@ -288,6 +289,8 @@ mod slides_panel_thumbs;
 #[cfg(test)]
 mod stroke_ends_width_tests;
 mod text_edit_press;
+#[cfg(test)]
+mod tool_rail_tests;
 mod update_modal_host;
 mod vector_edit_keys;
 mod vector_edit_press;

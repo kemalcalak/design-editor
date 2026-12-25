@@ -492,6 +492,7 @@ pub(crate) mod menu_paint;
 pub mod missing_fonts_flow;
 pub mod missing_fonts_panel;
 mod missing_fonts_row;
+pub mod page_menu;
 pub mod panel_toggle;
 pub mod property_panel_color_variables;
 #[cfg(test)]
@@ -603,7 +604,7 @@ pub use window_strip::{paint_window_control_dots, WindowControl, WINDOW_STRIP_H}
 // can size them consistently and route hits.
 pub use layer_panel::{DropPosition, DropTarget, LayerPanelHit, LAYER_PANEL_WIDTH};
 pub use property_panel::PROPERTY_PANEL_WIDTH;
-pub use toolbar::{ToolbarAction, ToolbarHit, TOOLBAR_WIDTH};
+pub use toolbar::{ToolbarAction, ToolbarHit};
 pub use variables_preset_menu::{PresetMenuHit, ThemePresetMenu};
 
 /// Stable identifier assigned by the widget host. Used by accesskit

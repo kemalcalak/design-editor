@@ -22,6 +22,12 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 true
             }
+            ToolbarAction::OpenCommandPalette => {
+                self.apply_toggle_command_palette(
+                    de_editor_core::command_palette::PaletteMode::Commands,
+                );
+                true
+            }
             // Same file action the shape menu's import row raised: the host
             // loop owns the file picker.
             ToolbarAction::ImportImage => {

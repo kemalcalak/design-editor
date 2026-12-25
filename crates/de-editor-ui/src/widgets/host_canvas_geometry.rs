@@ -11,6 +11,7 @@
 //! host keeps a thin forwarding method.
 
 use crate::widgets::label_widths::LabelWidths;
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::host_drag_state::{AnchorDragTarget, MarqueeDragState};
 use de_editor_core::EditorState;
 
@@ -22,7 +23,7 @@ use crate::widgets::slides_panel_flow;
 use crate::widgets::window_strip::{
     window_controls_inset, WINDOW_CONTROLS_AVAILABLE, WINDOW_STRIP_H,
 };
-use crate::widgets::{STATUS_BAR_HEIGHT, STATUS_BAR_WIDTH, TOOLBAR_WIDTH};
+use crate::widgets::{STATUS_BAR_HEIGHT, STATUS_BAR_WIDTH};
 use crate::{Point2D, Rect};
 
 /// Breathing room between the floating chrome and the canvas edges, so
@@ -30,19 +31,19 @@ use crate::{Point2D, Rect};
 /// asked for a little vertical spacing under the chat pill).
 pub const AICHAT_INSET_BOTTOM: f32 = 12.0;
 pub const AICHAT_INSET_LEFT: f32 = 12.0;
-pub const TOOLBAR_INSET_X: f32 = 16.0;
+pub const TOOLBAR_INSET_X: f32 = 12.0;
 /// Top clearance for the floating column under the file pill, which owns
 /// the canvas's top-left corner: the tool rail never rises above it, and
 /// the Variables panel opening beside the rail starts here.
-pub const TOOLBAR_INSET_Y: f32 = 64.0;
+pub const TOOLBAR_INSET_Y: f32 = floating_panels::CARD_TOP;
 /// Inset of the file pill and the canvas action group from the canvas's
 /// top edge and its left / right edges.
-pub const CHROME_INSET_TOP: f32 = 14.0;
-pub const CHROME_INSET_X: f32 = 16.0;
+pub const CHROME_INSET_TOP: f32 = 12.0;
+pub const CHROME_INSET_X: f32 = 12.0;
 /// Minimum gap between the file pill and the action group before the
 /// pill gives way on a narrow canvas.
 const CHROME_MIN_GAP: f32 = 8.0;
-pub const STATUS_INSET: f32 = 16.0;
+pub const STATUS_INSET: f32 = 12.0;
 /// Below this the canvas cannot hold the card at all.
 const AI_CHAT_MINIMIZED_MIN_WIDTH_REF: f32 = 240.0;
 
@@ -338,7 +339,7 @@ pub fn property_panel_rect(state: &EditorState, viewport_w: f32, viewport_h: f32
 pub struct ChromeLayout {
     pub file_pill: Option<FilePillLayout>,
     pub actions: Option<CanvasActionsLayout>,
-    /// The panel toggle above the tool rail (#86); `None` in Preview,
+    /// The panel toggle (#86), on the tool rail or in the card; `None` in Preview,
     /// where the panels are hidden.
     pub panel_toggle: Option<Rect>,
 }
@@ -386,24 +387,25 @@ fn chrome_layout_with(
     // (#86: no rail strip any more), so the pill starts right of them.
     let controls = window_controls_inset(ui.window_fullscreen);
     let left = cx0 + CHROME_INSET_X.max(controls + CHROME_MIN_GAP);
-    let pill = FilePill::for_editor_ui(ui).layout_at(Point2D::new(left, top), widths);
-    let pill_right = pill.rect.origin.x + pill.rect.size.x;
-    let mut place = |compact: bool| {
-        (cw >= actions_widget.width(compact, widths) + CHROME_INSET_X * 2.0)
-            .then(|| actions_widget.layout_right(cx0 + cw - CHROME_INSET_X, top, compact, widths))
-    };
-    let fits = |actions: &Option<crate::widgets::canvas_actions::CanvasActionsLayout>| {
-        pill_right <= actions.map_or(cx0 + cw, |a| a.rect.origin.x - CHROME_MIN_GAP)
-    };
-    // The agent / MCP chip gives up its text before the file pill gives
-    // up its place.
-    let mut actions = place(false);
-    if !fits(&actions) {
-        actions = place(true);
+    let pill_widget = FilePill::for_editor(state);
+    let origin = Point2D::new(left, top);
+    // What gives way on a narrow canvas, in order: the action pill's spare
+    // width, the page's name, the file pill.
+    let mut file_pill = None;
+    let mut actions = None;
+    for (tight, page) in [(false, true), (true, true), (true, false)] {
+        actions = (cw >= actions_widget.width(tight, widths) + CHROME_INSET_X * 2.0)
+            .then(|| actions_widget.layout_right(cx0 + cw - CHROME_INSET_X, top, tight, widths));
+        let pill = pill_widget.layout_at(origin, page, widths);
+        let limit = actions.map_or(cx0 + cw, |a| a.rect.origin.x - CHROME_MIN_GAP);
+        if pill.rect.origin.x + pill.rect.size.x <= limit {
+            file_pill = Some(pill);
+            break;
+        }
     }
     let toggle = floating_panels::panel_toggle_rect(state);
     ChromeLayout {
-        file_pill: fits(&actions).then_some(pill),
+        file_pill,
         actions,
         panel_toggle: (!ui.preview.mode && toggle.origin.x + toggle.size.x <= cx0 + cw)
             .then_some(toggle),
@@ -425,7 +427,7 @@ pub fn chrome_hit_at(
     let ui = &state.editor_ui;
     chrome
         .file_pill
-        .and_then(|layout| FilePill::for_editor_ui(ui).hit_test(&layout, point))
+        .and_then(|layout| FilePill::for_editor(state).hit_test(&layout, point))
         .or_else(|| {
             chrome
                 .actions
@@ -492,19 +494,20 @@ pub fn window_drag_band_at(
         && !toolbar_rect_for(state, viewport_w, viewport_h).contains(point)
 }
 
-/// The floating tool rail (#86): under the panel toggle, beside the left
-/// card when it is open (both slide with the card). Inside the workspace
+/// The floating tool rail (#86): at the window's left edge, beside the left
+/// card when it is open (it slides with the card). Inside the workspace
 /// it keeps its old place, inset from the dock's canvas edge and centred
 /// on its height. `toolbar_h` comes from the widget's own layout pass,
 /// which is why it is a parameter rather than derived.
 pub fn toolbar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32, toolbar_h: f32) -> Rect {
     let (canvas_left, canvas_top, _canvas_w, canvas_h) =
         canvas_region(state, viewport_w, viewport_h);
+    let toolbar_w = state.editor_ui.chrome_density.metrics().tool_rail_width();
     if !workspace_docked(state) {
         return Rect::xywh(
             floating_panels::tool_column_x(state),
-            canvas_top + floating_panels::tool_rail_top(state),
-            TOOLBAR_WIDTH,
+            canvas_top + floating_panels::CARD_TOP,
+            toolbar_w,
             toolbar_h,
         );
     }
@@ -514,29 +517,21 @@ pub fn toolbar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32, toolb
             canvas_left + TOOLBAR_INSET_X,
             centred.max(canvas_top + TOOLBAR_INSET_Y),
         ),
-        size: Point2D::new(TOOLBAR_WIDTH, toolbar_h),
+        size: Point2D::new(toolbar_w, toolbar_h),
     }
 }
 
 /// Whether the canvas is wide enough to float the toolbar without it
 /// covering the whole band. Below this the hosts skip painting it.
 pub fn toolbar_fits(canvas_w: f32) -> bool {
-    canvas_w > TOOLBAR_WIDTH + TOOLBAR_INSET_X * 2.0
+    canvas_w > ChromeMetrics::COMFORTABLE.tool_rail_width() + TOOLBAR_INSET_X * 2.0
 }
 
 /// Intrinsic height of the floating tool column — the widget's own
 /// layout pass, which depends on how many tool slots are live. Both
 /// hosts used to re-spell this `LayoutCx` dance at every hit-test site.
 pub fn toolbar_layout_height(state: &EditorState) -> f32 {
-    use crate::widgets::{LayoutCx, Toolbar, Widget};
-    Toolbar::for_editor(state)
-        .layout(&LayoutCx {
-            available_width: TOOLBAR_WIDTH,
-            dpi: 1.0,
-        })
-        .rect
-        .size
-        .y
+    crate::widgets::Toolbar::for_editor(state).size().y
 }
 
 /// [`toolbar_rect`] measured against the live [`toolbar_layout_height`]

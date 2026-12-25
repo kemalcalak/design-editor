@@ -665,6 +665,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.instance" => "อินสแตนซ์",
         "inspector.appearance" => "รูปลักษณ์",
         "inspector.more" => "เพิ่มเติม",
+        "shapes.pencil" => "ดินสอ",
         _ => return None,
     })
 }

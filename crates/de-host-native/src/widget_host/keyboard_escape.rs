@@ -299,6 +299,10 @@ impl WidgetHostNative {
             self.mark_dirty();
             return true;
         }
+        if self.editor_state.editor_ui.escape_page_menu() {
+            self.mark_dirty();
+            return true;
+        }
         if self.editor_state.editor_ui.escape_shape_picker() {
             self.mark_dirty();
             return true;

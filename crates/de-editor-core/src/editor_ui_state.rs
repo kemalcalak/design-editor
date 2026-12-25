@@ -31,7 +31,6 @@ pub mod workspace;
 pub use exports::*;
 
 use crate::node_id::NodeId;
-use crate::tool::Tool;
 use std::collections::HashSet;
 
 /// Editor-UI overlay + panel state — the widget-layer toggles, hover
@@ -237,15 +236,14 @@ pub struct EditorUiState {
     /// settings-modal input.
     pub settings_input: jian_core::text_input::TextInputState,
 
-    // --- Toolbar shape slot ----------------------------------------
-    /// Toolbar shape-tool dropdown state.
+    /// The file pill's page list.
+    pub page_menu: jian_widgets::components::select::SelectState,
+    // --- Tool rail ---------------------------------------------------
+    /// The list a rail slot opens; `tool_slots.menu` says whose it is.
     pub shape_picker: jian_widgets::components::select::SelectState,
-    /// Toolbar button currently hovered — drives the per-button
-    /// `theme.button_hover` wash on the vertical tool column.
+    /// Rail button under the pointer.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
-    /// Last-selected shape tool — drives the toolbar shape slot's
-    /// icon. Always one of Rect / Ellipse / Polygon / Line / Pen.
-    pub shape_tool: Tool,
+    pub tool_slots: crate::toolbar_state::ToolSlots,
     /// Toolbar/property icon picker interaction state.
     pub icon_picker: jian_widgets::components::select::SelectState,
     /// True when the icon picker should replace the selected icon

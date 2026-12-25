@@ -63,6 +63,7 @@ pub fn toolbar_action(a: crate::widgets::toolbar::ToolbarAction) -> de_editor_co
         W::ToggleVariablesPanel => O::ToggleVariablesPanel,
         W::ToggleDesignPanel => O::ToggleDesignPanel,
         W::ImportImage => O::ImportImage,
+        W::OpenCommandPalette => O::OpenCommandPalette,
     }
 }
 
@@ -75,7 +76,7 @@ pub fn toolbar_hover(hit: crate::widgets::toolbar::ToolbarHit) -> de_editor_core
     match hit {
         W::Tool(t) => O::Tool(t),
         W::Action(a) => O::Action(toolbar_action(a)),
-        W::ToggleShapePicker => O::ShapeSlot,
+        W::ToggleMenu(slot) => O::Slot(slot),
     }
 }
 

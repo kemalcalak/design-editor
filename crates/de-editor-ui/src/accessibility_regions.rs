@@ -25,8 +25,8 @@ use crate::widgets::host_canvas_geometry::{
     toolbar_fits, toolbar_rect as tool_rail_rect,
 };
 use crate::widgets::{
-    AIChatPlaceholder, CanvasActions, CanvasViewport, FilePill, LayerPanel, LayoutCx,
-    PropertyPanel, StatusBar, Toolbar, Widget, WidgetId, ROOT_WIDGET_ID, TOOLBAR_WIDTH,
+    AIChatPlaceholder, CanvasActions, CanvasViewport, FilePill, LayerPanel, PropertyPanel,
+    StatusBar, Toolbar, WidgetId, ROOT_WIDGET_ID,
 };
 use crate::{Point2D, Rect};
 
@@ -40,11 +40,6 @@ pub const PROPERTY_PANEL_WIDGET_ID: u64 = 2000;
 pub const CANVAS_WIDGET_ID: u64 = 4000;
 /// Toolbar region id.
 pub const TOOLBAR_WIDGET_ID: u64 = 3000;
-
-/// Toolbar layout is dpi-independent (fixed button metrics), so a 1.0
-/// scale is exact for the a11y pass; the real value is only threaded
-/// through paint for parity.
-const TOOLBAR_LAYOUT_DPI: f32 = 1.0;
 
 /// Host-resolved placement of the floating / band regions.
 ///
@@ -103,7 +98,7 @@ pub fn editor_tree_update(
 
     // 1. Floating chrome — the file pill and the canvas action group.
     let chrome = chrome_layout(state, viewport_width, viewport_height);
-    let file_pill = FilePill::for_editor_ui(ui);
+    let file_pill = FilePill::for_editor(state);
     let actions = CanvasActions::for_editor_ui(ui);
 
     // 2. LayerPanel — left rail, only when the sidebar is open.
@@ -123,14 +118,7 @@ pub fn editor_tree_update(
 
     // 5. Toolbar — floating vertical column over the canvas.
     let toolbar = Toolbar::for_editor(state);
-    let toolbar_h = toolbar
-        .layout(&LayoutCx {
-            available_width: TOOLBAR_WIDTH,
-            dpi: TOOLBAR_LAYOUT_DPI,
-        })
-        .rect
-        .size
-        .y;
+    let toolbar_h = toolbar.size().y;
     let toolbar_rect = tool_rail_rect(state, viewport_width, viewport_height, toolbar_h);
     let toolbar_visible = toolbar_fits(canvas_width);
 

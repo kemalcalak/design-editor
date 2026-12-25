@@ -11,6 +11,10 @@
 /// the page list and the conversation are laid out for it (#402).
 pub const LEFT_PANEL_WIDTH: f32 = 288.0;
 
+/// The file pill and the action pill. One value for both densities: the
+/// panels under them start on one line, whatever the density.
+pub const CHROME_PILL_HEIGHT: f32 = 36.0;
+
 /// How tightly the editor chrome is packed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChromeDensity {
@@ -166,22 +170,36 @@ pub struct ChromeMetrics {
     /// One step or tool call of a turn.
     pub chat_step_height: f32,
 
-    // The surfaces below still read the Comfortable value as a constant in
-    // both densities; each starts following the density when it is redesigned.
-
-    // Floating canvas chrome.
-    pub file_pill_height: f32,
-    pub action_pill_height: f32,
-    pub tool_rail_width: f32,
+    // Floating canvas chrome. Both pills are [`CHROME_PILL_HEIGHT`] tall.
+    /// The document's name in the file pill.
+    pub pill_title_size: f32,
+    /// The page's name beside it, and Export.
+    pub pill_label_size: f32,
+    /// The rail's buttons and the space around them.
     pub tool_button_size: f32,
+    pub tool_rail_pad: f32,
+    /// Glyphs on the rail and in the action pill.
+    pub tool_icon_size: f32,
+    /// A row of the menus the rail and the file pill open.
+    pub tool_menu_row_height: f32,
 
     // Command palette.
     pub palette_width: f32,
     pub palette_input_height: f32,
+    pub palette_input_size: f32,
+    pub palette_row_height: f32,
+    pub palette_group_height: f32,
+    pub palette_row_size: f32,
 
     // Home.
     pub home_sidebar_width: f32,
     pub home_nav_row_height: f32,
+    pub home_nav_row_gap: f32,
+    pub home_text_size: f32,
+    pub home_button_height: f32,
+
+    // The surfaces below still read the Comfortable value as a constant in
+    // both densities; each starts following the density when it is redesigned.
 
     // Settings.
     pub settings_width: f32,
@@ -195,6 +213,11 @@ pub struct ChromeMetrics {
 }
 
 impl ChromeMetrics {
+    /// The tool rail, its hairline included.
+    pub const fn tool_rail_width(&self) -> f32 {
+        self.tool_button_size + self.tool_rail_pad * 2.0
+    }
+
     /// The approved #402 design.
     pub const COMPACT: Self = Self {
         inspector_width: 232.0,
@@ -255,10 +278,6 @@ impl ChromeMetrics {
         chat_control_row: 35.0,
         chat_control_bottom: 7.0,
         chat_step_height: 22.0,
-        file_pill_height: 36.0,
-        action_pill_height: 36.0,
-        tool_rail_width: 36.0,
-        tool_button_size: 28.0,
         composer_width: 420.0,
         composer_bar_height: 42.0,
         composer_focus_width: 560.0,
@@ -269,10 +288,23 @@ impl ChromeMetrics {
         composer_tabs_height: 30.0,
         composer_run_width: 390.0,
         composer_run_height: 36.0,
+        pill_title_size: 12.5,
+        pill_label_size: 12.0,
+        tool_button_size: 28.0,
+        tool_rail_pad: 4.0,
+        tool_icon_size: 15.0,
+        tool_menu_row_height: 30.0,
         palette_width: 560.0,
         palette_input_height: 46.0,
+        palette_input_size: 15.0,
+        palette_row_height: 34.0,
+        palette_group_height: 30.0,
+        palette_row_size: 13.0,
         home_sidebar_width: 212.0,
         home_nav_row_height: 32.0,
+        home_nav_row_gap: 2.0,
+        home_text_size: 13.0,
+        home_button_height: 30.0,
         settings_width: 900.0,
         settings_height: 700.0,
         settings_nav_row_height: 32.0,
@@ -341,10 +373,6 @@ impl ChromeMetrics {
         chat_control_row: 40.0,
         chat_control_bottom: 8.0,
         chat_step_height: 30.0,
-        file_pill_height: 34.0,
-        action_pill_height: 38.0,
-        tool_rail_width: 42.0,
-        tool_button_size: 32.0,
         composer_width: 520.0,
         composer_bar_height: 48.0,
         composer_focus_width: 640.0,
@@ -355,10 +383,23 @@ impl ChromeMetrics {
         composer_tabs_height: 34.0,
         composer_run_width: 440.0,
         composer_run_height: 40.0,
+        pill_title_size: 13.0,
+        pill_label_size: 13.0,
+        tool_button_size: 32.0,
+        tool_rail_pad: 5.0,
+        tool_icon_size: 16.0,
+        tool_menu_row_height: 36.0,
         palette_width: 640.0,
         palette_input_height: 52.0,
+        palette_input_size: 15.0,
+        palette_row_height: 38.0,
+        palette_group_height: 32.0,
+        palette_row_size: 13.5,
         home_sidebar_width: 240.0,
         home_nav_row_height: 34.0,
+        home_nav_row_gap: 2.0,
+        home_text_size: 14.0,
+        home_button_height: 34.0,
         settings_width: 960.0,
         settings_height: 760.0,
         settings_nav_row_height: 34.0,

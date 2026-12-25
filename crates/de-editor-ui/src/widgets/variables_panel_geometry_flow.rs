@@ -10,7 +10,6 @@ use crate::widgets::variables_panel::{
     VariablesResizeEdge, VARIABLES_PANEL_DEFAULT_HEIGHT, VARIABLES_PANEL_MIN_HEIGHT,
     VARIABLES_PANEL_MIN_WIDTH, VARIABLES_PANEL_WIDTH,
 };
-use crate::widgets::TOOLBAR_WIDTH;
 use crate::{Point2D, Rect};
 
 /// Gap between the floating toolbar column and the panel.
@@ -38,7 +37,10 @@ pub fn variables_panel_rect(
         return None;
     }
     let (cx0, cy0, cw, ch) = canvas;
-    let x = cx0 + toolbar_inset_x + TOOLBAR_WIDTH + VARIABLES_PANEL_GAP;
+    let x = cx0
+        + toolbar_inset_x
+        + state.editor_ui.chrome_density.metrics().tool_rail_width()
+        + VARIABLES_PANEL_GAP;
     let y = cy0 + toolbar_inset_y;
     let max_w = (cx0 + cw - x - VARIABLES_PANEL_MAX_W_MARGIN).max(0.0);
     let max_h = (cy0 + ch - y - VARIABLES_PANEL_MAX_H_MARGIN).max(0.0);

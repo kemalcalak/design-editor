@@ -206,20 +206,19 @@ fn floating_chrome_holds_its_labels_in_the_painted_family() {
     crate::widgets::label_widths::reset();
     let mut measure = crate::widgets::test_family_gap_backend::FamilyGapBackend::default();
     for locale in de_i18n::Locale::ALL {
-        let ui = de_editor_core::editor_ui_state::EditorUiState {
-            locale,
-            file_name_display: Some("pricing.de".to_string()),
-            ..Default::default()
-        };
-        let pill = FilePill::for_editor_ui(&ui);
+        let mut state = de_editor_core::EditorState::new();
+        state.editor_ui.locale = locale;
+        state.editor_ui.file_name_display = Some("pricing.de".to_string());
+        let pill = FilePill::for_editor(&state);
         let pill_layout = pill.layout_at(
             Point2D::new(16.0, 14.0),
+            true,
             &mut LabelWidths::measuring(&mut measure),
         );
         assert_no_new_overflow(&format!("file pill {locale:?}"), pill_layout.rect, |cx| {
             pill.paint_layout(cx, &pill_layout)
         });
-        let actions = CanvasActions::for_editor_ui(&ui);
+        let actions = CanvasActions::for_editor_ui(&state.editor_ui);
         let actions_layout = actions.layout_right(
             1400.0,
             14.0,

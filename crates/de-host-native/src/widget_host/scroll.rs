@@ -469,6 +469,9 @@ impl WidgetHostNative {
         if self.try_scroll_variables_panel(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
+        if self.try_scroll_page_menu(x, y, delta_y, viewport_width, viewport_height) {
+            return true;
+        }
         if self.try_scroll_locale_picker(x, y, delta_y, viewport_width) {
             return true;
         }

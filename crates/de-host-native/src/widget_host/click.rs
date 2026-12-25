@@ -166,8 +166,8 @@ impl WidgetHostNative {
                 de_editor_ui::widgets::ToolbarHit::Action(action) => {
                     return self.dispatch_toolbar_action(action);
                 }
-                de_editor_ui::widgets::ToolbarHit::ToggleShapePicker => {
-                    core_press::toggle_shape_picker(&mut self.editor_state.editor_ui);
+                de_editor_ui::widgets::ToolbarHit::ToggleMenu(slot) => {
+                    core_press::toggle_tool_menu(&mut self.editor_state.editor_ui, slot);
                     self.mark_dirty();
                     return true;
                 }

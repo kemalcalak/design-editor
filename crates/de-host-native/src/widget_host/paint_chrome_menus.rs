@@ -37,7 +37,7 @@ impl WidgetHostNative {
             backend: &mut *frame,
         };
         if let Some(layout) = chrome.file_pill {
-            FilePill::for_editor_ui(ui).paint_layout(&mut cx, &layout);
+            FilePill::for_editor(&self.editor_state).paint_layout(&mut cx, &layout);
         }
         if let Some(layout) = chrome.actions {
             CanvasActions::for_editor_ui(ui).paint_layout(&mut cx, &layout);

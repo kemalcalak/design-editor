@@ -1,43 +1,44 @@
-//! `Toolbar` — the floating tool rail at the canvas's left edge (#30).
+//! `Toolbar` — the floating tool rail at the canvas's left edge (#30, #402).
 //!
-//! Ten flat buttons, top to bottom: Select, Rectangle, Ellipse, Pen,
-//! Pencil, Text, Frame, Note, Image, Hand. The Rectangle button is a slot: it carries
-//! whichever of Rectangle / Polygon / Line the user last chose (its icon
-//! follows), and a right-click on it opens the shape menu for the other
-//! two plus the icon picker. Image is a one-shot action — it imports an
-//! image or SVG file. Undo / Redo and the panel toggles live in the File
-//! menu now.
+//! Top to bottom: the left panel's toggle while the panel is shut, then
+//! Select, Frame, Shapes, Pen, Text, Image, Note, Hand, and Commands.
+//! Shapes and Pen are slots: each carries the last of its tools used, and
+//! its menu (a right press, or a press on the slot that is on already)
+//! lists the others. Image is a one-shot action.
 //!
-//! The active tool gets a `theme.primary` filled rounded square + the
-//! white foreground icon; the others paint their icon in
-//! `theme.muted_foreground` on a transparent background.
+//! The toggle is the floating chrome's button (`panel_toggle`); the rail
+//! only keeps its place, and gives it up while the panel slides open.
 
 use crate::theme::Theme;
 use crate::widgets::editor_state_ext::theme_for;
+use crate::widgets::home_surface::{glyph_paths, HomeGlyph};
 use crate::widgets::icons::Icon;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
 use de_editor_core::chrome_metrics::ChromeMetrics;
-use de_editor_core::EditorState;
-use de_editor_core::Tool;
+use de_editor_core::{EditorState, Tool, ToolSlot, ToolSlots};
 
-/// Outer rail width.
-pub const TOOLBAR_WIDTH: f32 = ChromeMetrics::COMFORTABLE.tool_rail_width;
-const BUTTON_SIZE: f32 = ChromeMetrics::COMFORTABLE.tool_button_size;
-const ICON_SIZE: f32 = 16.0;
 const STROKE_W: f32 = 1.5;
-const BUTTON_GAP: f32 = 2.0;
-const PAD_Y: f32 = 5.0;
+/// Between two neighbours on the rail.
+const GAP: f32 = 2.0;
+/// A hairline between two groups, with 1 px of air on both sides.
+const DIVIDER_BAND: f32 = 3.0;
+/// From the rail's button column to the ends of a hairline.
+const DIVIDER_INSET: f32 = 5.0;
 const RADIUS: f32 = 12.0;
+/// The mark in a slot's corner that says there is more behind it.
+const TICK: f32 = 4.0;
+const TICK_INSET: f32 = 4.0;
 
-/// Each button on the rail — a tool (selectable), an action (one-shot),
-/// or the shape slot (Rectangle / Polygon / Line, icon driven by
-/// `EditorUiState::shape_tool`).
-#[derive(Debug, Clone, Copy)]
+/// One place on the rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarItem {
+    /// Where the left panel's toggle sits while the panel is shut.
+    PanelToggle,
     Tool(Tool, Icon),
-    Action(ToolbarAction, Icon),
-    ShapeSlot,
+    Action(ToolbarAction, HomeGlyph),
+    Slot(ToolSlot),
+    Divider,
 }
 
 /// One-shot action a toolbar button (or its File-menu twin) dispatches.
@@ -49,6 +50,7 @@ pub enum ToolbarAction {
     ToggleDesignPanel,
     /// Import an image or SVG file onto the canvas.
     ImportImage,
+    OpenCommandPalette,
 }
 
 /// Hit-test result for a press inside the rail.
@@ -56,9 +58,8 @@ pub enum ToolbarAction {
 pub enum ToolbarHit {
     Tool(Tool),
     Action(ToolbarAction),
-    /// Right-click on the shape slot — the host toggles the shape menu
-    /// (`EditorUiState::shape_picker.open`).
-    ToggleShapePicker,
+    /// Open or close a slot's menu.
+    ToggleMenu(ToolSlot),
 }
 
 pub struct Toolbar {
@@ -66,18 +67,14 @@ pub struct Toolbar {
     pub items: Vec<ToolbarItem>,
     pub active: Tool,
     pub theme: Theme,
-    /// Which shape variant the shape slot carries. Read from
-    /// `EditorUiState::shape_tool` so the icon flips after the user picks
-    /// a shape from the menu.
-    pub shape_tool: Tool,
+    pub slots: ToolSlots,
     /// Which item the cursor is over — drives the per-button hover wash.
     pub hover: Option<de_editor_core::ToolbarHover>,
     pub pressed: Option<de_editor_core::ToolbarHover>,
-}
-
-/// Whether `tool` is one the shape slot carries.
-fn slot_carries(tool: Tool) -> bool {
-    matches!(tool, Tool::Rect | Tool::Polygon | Tool::Star | Tool::Line)
+    /// How much of the panel toggle's place is left: 1 while the panel is
+    /// shut, 0 once it is open, between the two while it slides.
+    toggle_share: f32,
+    metrics: &'static ChromeMetrics,
 }
 
 impl Toolbar {
@@ -92,54 +89,48 @@ impl Toolbar {
         // nodes are authored via the component kit (uikit) / AI+MCP and
         // matched by the jian runtime, not dropped as primitive tools.
         let items = vec![
+            ToolbarItem::PanelToggle,
+            ToolbarItem::Divider,
             ToolbarItem::Tool(Tool::Select, Icon::Cursor),
-            ToolbarItem::ShapeSlot,
-            ToolbarItem::Tool(Tool::Ellipse, Icon::Circle),
-            ToolbarItem::Tool(Tool::Pen, Icon::PenTool),
-            ToolbarItem::Tool(Tool::Pencil, Icon::Pencil),
-            ToolbarItem::Tool(Tool::Text, Icon::Type),
             ToolbarItem::Tool(Tool::Frame, Icon::Frame),
+            ToolbarItem::Slot(ToolSlot::Shapes),
+            ToolbarItem::Slot(ToolSlot::Draw),
+            ToolbarItem::Tool(Tool::Text, Icon::Type),
+            ToolbarItem::Action(ToolbarAction::ImportImage, HomeGlyph::Shared(Icon::Image)),
             ToolbarItem::Tool(Tool::Note, Icon::StickyNote),
-            ToolbarItem::Action(ToolbarAction::ImportImage, Icon::Image),
             ToolbarItem::Tool(Tool::Hand, Icon::Hand),
+            ToolbarItem::Divider,
+            ToolbarItem::Action(ToolbarAction::OpenCommandPalette, HomeGlyph::Command),
         ];
         Self {
             id: WidgetId::new(3000),
             items,
             active: state.tool,
             theme: theme_for(&state.editor_ui),
-            shape_tool: state.editor_ui.shape_tool,
+            slots: state.editor_ui.tool_slots,
             hover: state.editor_ui.toolbar_hover,
             pressed: match state.editor_ui.pressed_button {
                 Some(de_editor_core::ButtonPressTarget::Toolbar(button)) => Some(button),
                 _ => None,
             },
-        }
-    }
-
-    /// The tool a left-click on the shape slot selects: the last shape the
-    /// slot carried, Rectangle until one was picked.
-    pub fn slot_tool(&self) -> Tool {
-        if slot_carries(self.shape_tool) {
-            self.shape_tool
-        } else {
-            Tool::Rect
+            toggle_share: 1.0 - state.editor_ui.panel_reveal(),
+            metrics: state.editor_ui.chrome_density.metrics(),
         }
     }
 
     fn item_tool(&self, item: &ToolbarItem) -> Option<Tool> {
         match item {
             ToolbarItem::Tool(tool, _) => Some(*tool),
-            ToolbarItem::ShapeSlot => Some(self.slot_tool()),
-            ToolbarItem::Action(..) => None,
+            ToolbarItem::Slot(slot) => Some(self.slots.tool(*slot)),
+            _ => None,
         }
     }
 
     fn item_active(&self, item: &ToolbarItem) -> bool {
         match item {
             ToolbarItem::Tool(tool, _) => *tool == self.active,
-            ToolbarItem::ShapeSlot => slot_carries(self.active),
-            ToolbarItem::Action(..) => false,
+            ToolbarItem::Slot(slot) => ToolSlot::of(self.active) == Some(*slot),
+            _ => false,
         }
     }
 
@@ -160,32 +151,51 @@ impl Toolbar {
         }
         match (item, state) {
             (ToolbarItem::Action(action, _), H::Action(a)) => a == toolbar_action(*action),
-            (ToolbarItem::ShapeSlot, H::ShapeSlot) => true,
+            (ToolbarItem::Slot(slot), H::Slot(s)) => *slot == s,
             (_, H::Tool(t)) => self.item_tool(item) == Some(t),
             _ => false,
         }
     }
 
-    fn intrinsic_height(&self) -> f32 {
-        let n = self.items.len() as f32;
-        PAD_Y * 2.0 + n * BUTTON_SIZE + (n - 1.0).max(0.0) * BUTTON_GAP
-    }
-
-    /// Every item with its button rect, for a rail painted at `rect`.
-    fn item_rects(&self, rect: Rect) -> impl Iterator<Item = (&ToolbarItem, Rect)> {
-        let x = rect.origin.x + (rect.size.x - BUTTON_SIZE) / 2.0;
-        let top = rect.origin.y + PAD_Y;
-        self.items.iter().enumerate().map(move |(i, item)| {
-            let y = top + i as f32 * (BUTTON_SIZE + BUTTON_GAP);
-            (item, Rect::xywh(x, y, BUTTON_SIZE, BUTTON_SIZE))
+    /// Every item with its rect, from `(x, y)` down.
+    fn item_rects(&self, origin: Point2D) -> impl Iterator<Item = (&ToolbarItem, Rect)> {
+        let button = self.metrics.tool_button_size;
+        let pad = self.metrics.tool_rail_pad;
+        let mut y = origin.y + pad;
+        // While the panel slides, the toggle is already in its tab row; only
+        // the room it leaves on the rail closes with the motion.
+        let toggle_gone = self.toggle_share < 1.0;
+        if toggle_gone {
+            y += (button + DIVIDER_BAND + GAP * 2.0) * self.toggle_share;
+        }
+        let skip = if toggle_gone { 2 } else { 0 };
+        self.items.iter().skip(skip).map(move |item| {
+            let height = match item {
+                ToolbarItem::Divider => DIVIDER_BAND,
+                _ => button,
+            };
+            let rect = Rect::xywh(origin.x + pad, y, button, height);
+            y += height + GAP;
+            (item, rect)
         })
     }
 
-    /// On-screen rect of the shape slot — the shape menu's anchor.
-    /// `None` if the rail was built without one (test fixtures).
-    pub fn shape_slot_rect(&self, rect: Rect) -> Option<Rect> {
-        self.item_rects(rect)
-            .find(|(item, _)| matches!(item, ToolbarItem::ShapeSlot))
+    /// The rail's size at the editor's density.
+    pub fn size(&self) -> Point2D {
+        let bottom = self
+            .item_rects(Point2D::ZERO)
+            .last()
+            .map_or(0.0, |(_, last)| last.origin.y + last.size.y);
+        Point2D::new(
+            self.metrics.tool_rail_width(),
+            bottom + self.metrics.tool_rail_pad,
+        )
+    }
+
+    /// On-screen rect of `slot` — its menu's anchor.
+    pub fn slot_rect(&self, rail: Rect, slot: ToolSlot) -> Option<Rect> {
+        self.item_rects(rail.origin)
+            .find(|(item, _)| **item == ToolbarItem::Slot(slot))
             .map(|(_, r)| r)
     }
 
@@ -195,34 +205,48 @@ impl Toolbar {
         if !rect.contains(point) {
             return None;
         }
-        self.item_rects(rect)
-            .find(|(_, r)| r.contains(point))
-            .map(|(item, _)| match item {
-                ToolbarItem::Tool(tool, _) => ToolbarHit::Tool(*tool),
-                ToolbarItem::ShapeSlot => ToolbarHit::Tool(self.slot_tool()),
-                ToolbarItem::Action(action, _) => ToolbarHit::Action(*action),
-            })
+        let (item, _) = self
+            .item_rects(rect.origin)
+            .find(|(_, r)| r.contains(point))?;
+        match item {
+            ToolbarItem::Tool(tool, _) => Some(ToolbarHit::Tool(*tool)),
+            // The slot is on already: what a press can still ask for is
+            // another of its tools.
+            ToolbarItem::Slot(slot) if self.item_active(item) => {
+                Some(ToolbarHit::ToggleMenu(*slot))
+            }
+            ToolbarItem::Slot(slot) => Some(ToolbarHit::Tool(self.slots.tool(*slot))),
+            ToolbarItem::Action(action, _) => Some(ToolbarHit::Action(*action)),
+            ToolbarItem::PanelToggle | ToolbarItem::Divider => None,
+        }
     }
 
-    /// Resolve a right press: the shape slot opens the shape menu; every
-    /// other button has no secondary action.
+    /// Resolve a right press: a slot opens its menu; every other button has
+    /// no secondary action.
     pub fn secondary_hit_test(&self, rect: Rect, point: Point2D) -> Option<ToolbarHit> {
-        self.shape_slot_rect(rect)
-            .filter(|r| r.contains(point))
-            .map(|_| ToolbarHit::ToggleShapePicker)
+        if !rect.contains(point) {
+            return None;
+        }
+        self.item_rects(rect.origin)
+            .find(|(_, r)| r.contains(point))
+            .and_then(|(item, _)| match item {
+                ToolbarItem::Slot(slot) => Some(ToolbarHit::ToggleMenu(*slot)),
+                _ => None,
+            })
     }
 }
 
-/// Lucide icon for a shape variant. Used by the shape slot AND the menu
+/// The glyph of a tool a slot can carry. Used by the slot and its menu's
 /// rows so both stay visually aligned.
-pub fn icon_for_shape(tool: Tool) -> Icon {
+pub fn icon_for_tool(tool: Tool) -> Icon {
     match tool {
-        Tool::Rect => Icon::Square,
         Tool::Ellipse => Icon::Circle,
         Tool::Polygon => Icon::Triangle,
         Tool::Star => Icon::Star,
         Tool::Line => Icon::Minus,
+        Tool::Browser => Icon::Globe,
         Tool::Pen => Icon::PenTool,
+        Tool::Pencil => Icon::Pencil,
         _ => Icon::Square,
     }
 }
@@ -236,30 +260,65 @@ impl Widget for Toolbar {
         LayoutBox {
             rect: Rect {
                 origin: Point2D::new(0.0, 0.0),
-                size: Point2D::new(TOOLBAR_WIDTH, self.intrinsic_height()),
+                size: self.size(),
             },
         }
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
-        cx.backend.fill_round_rect(rect, RADIUS, self.theme.card);
+        let theme = &self.theme;
+        cx.backend.fill_round_rect(rect, RADIUS, theme.card);
         cx.backend
-            .stroke_round_rect(rect, RADIUS, self.theme.border, 1.0);
-        for (item, button) in self.item_rects(rect) {
-            let icon = match item {
-                ToolbarItem::Tool(_, icon) | ToolbarItem::Action(_, icon) => *icon,
-                ToolbarItem::ShapeSlot => icon_for_shape(self.slot_tool()),
+            .stroke_round_rect(rect, RADIUS, theme.border, 1.0);
+        for (item, at) in self.item_rects(rect.origin) {
+            let paths = match item {
+                ToolbarItem::PanelToggle => continue,
+                ToolbarItem::Divider => {
+                    let line = Rect::xywh(
+                        at.origin.x + DIVIDER_INSET,
+                        at.origin.y + 1.0,
+                        at.size.x - DIVIDER_INSET * 2.0,
+                        1.0,
+                    );
+                    cx.backend.fill_rect(line, theme.border);
+                    continue;
+                }
+                ToolbarItem::Tool(_, icon) => icon.paths(),
+                ToolbarItem::Action(_, glyph) => glyph_paths(*glyph),
+                ToolbarItem::Slot(slot) => icon_for_tool(self.slots.tool(*slot)).paths(),
             };
-            paint_button(
-                cx,
-                &self.theme,
-                button.origin.x,
-                button.origin.y,
-                icon,
-                self.item_active(item),
-                self.item_matches(item, self.hover),
-                self.item_matches(item, self.pressed),
+            let active = self.item_active(item);
+            jian_widgets::components::icon_button::IconButton {
+                icon_paths: paths,
+                hovered: self.item_matches(item, self.hover),
+                pressed: self.item_matches(item, self.pressed),
+                active,
+                enabled: true,
+                icon_size: self.metrics.tool_icon_size,
+                stroke_width: STROKE_W,
+            }
+            .paint(
+                cx.backend,
+                at,
+                &crate::widgets::button::tokens_from_theme(theme),
             );
+            if matches!(item, ToolbarItem::Slot(_)) {
+                let (right, bottom) = (
+                    at.origin.x + at.size.x - TICK_INSET,
+                    at.origin.y + at.size.y - TICK_INSET,
+                );
+                let color = if active {
+                    theme.primary_foreground
+                } else {
+                    theme.muted_subtle
+                };
+                let corner = [
+                    Point2D::new(right, bottom - TICK),
+                    Point2D::new(right, bottom),
+                    Point2D::new(right - TICK, bottom),
+                ];
+                cx.backend.fill_polygon(&corner, color);
+            }
         }
     }
 
@@ -270,160 +329,6 @@ impl Widget for Toolbar {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn paint_button(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    x: f32,
-    y: f32,
-    icon: Icon,
-    active: bool,
-    hovered: bool,
-    pressed: bool,
-) {
-    let button_rect = Rect {
-        origin: Point2D::new(x, y),
-        size: Point2D::new(BUTTON_SIZE, BUTTON_SIZE),
-    };
-    jian_widgets::components::icon_button::IconButton {
-        icon_paths: icon.paths(),
-        hovered,
-        pressed,
-        active,
-        enabled: true,
-        icon_size: ICON_SIZE,
-        stroke_width: STROKE_W,
-    }
-    .paint(
-        cx.backend,
-        button_rect,
-        &crate::widgets::button::tokens_from_theme(theme),
-    );
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rail(toolbar: &Toolbar) -> Rect {
-        Rect::xywh(0.0, 0.0, TOOLBAR_WIDTH, toolbar.intrinsic_height())
-    }
-
-    fn centre_of(toolbar: &Toolbar, index: usize) -> Point2D {
-        let (_, r) = toolbar.item_rects(rail(toolbar)).nth(index).unwrap();
-        Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0)
-    }
-
-    #[test]
-    fn the_rail_carries_the_ten_design_buttons_in_order() {
-        let toolbar = Toolbar::default_set();
-        let hits: Vec<_> = (0..toolbar.items.len())
-            .map(|i| toolbar.hit_test(rail(&toolbar), centre_of(&toolbar, i)))
-            .collect();
-        assert_eq!(
-            hits,
-            vec![
-                Some(ToolbarHit::Tool(Tool::Select)),
-                Some(ToolbarHit::Tool(Tool::Rect)),
-                Some(ToolbarHit::Tool(Tool::Ellipse)),
-                Some(ToolbarHit::Tool(Tool::Pen)),
-                Some(ToolbarHit::Tool(Tool::Pencil)),
-                Some(ToolbarHit::Tool(Tool::Text)),
-                Some(ToolbarHit::Tool(Tool::Frame)),
-                Some(ToolbarHit::Tool(Tool::Note)),
-                Some(ToolbarHit::Action(ToolbarAction::ImportImage)),
-                Some(ToolbarHit::Tool(Tool::Hand)),
-            ]
-        );
-    }
-
-    #[test]
-    fn height_is_ten_buttons_plus_gaps_and_padding() {
-        let toolbar = Toolbar::default_set();
-        assert_eq!(
-            toolbar.intrinsic_height(),
-            PAD_Y * 2.0 + 10.0 * BUTTON_SIZE + 9.0 * BUTTON_GAP
-        );
-    }
-
-    #[test]
-    fn the_shape_slot_follows_the_last_picked_shape() {
-        let mut state = EditorState::new();
-        state.editor_ui.shape_tool = Tool::Polygon;
-        let toolbar = Toolbar::for_editor(&state);
-        assert_eq!(
-            toolbar.hit_test(rail(&toolbar), centre_of(&toolbar, 1)),
-            Some(ToolbarHit::Tool(Tool::Polygon))
-        );
-        // Ellipse / Pen have their own buttons, so the slot falls back to
-        // Rectangle rather than duplicating them.
-        state.editor_ui.shape_tool = Tool::Ellipse;
-        let toolbar = Toolbar::for_editor(&state);
-        assert_eq!(toolbar.slot_tool(), Tool::Rect);
-    }
-
-    #[test]
-    fn right_click_on_the_shape_slot_opens_the_shape_menu() {
-        let toolbar = Toolbar::default_set();
-        let rect = rail(&toolbar);
-        assert_eq!(
-            toolbar.secondary_hit_test(rect, centre_of(&toolbar, 1)),
-            Some(ToolbarHit::ToggleShapePicker)
-        );
-        assert_eq!(
-            toolbar.secondary_hit_test(rect, centre_of(&toolbar, 0)),
-            None
-        );
-    }
-
-    #[test]
-    fn the_slot_reads_active_for_any_shape_it_carries() {
-        let mut state = EditorState::new();
-        state.tool = Tool::Line;
-        let toolbar = Toolbar::for_editor(&state);
-        assert!(toolbar.item_active(&ToolbarItem::ShapeSlot));
-        state.tool = Tool::Ellipse;
-        let toolbar = Toolbar::for_editor(&state);
-        assert!(!toolbar.item_active(&ToolbarItem::ShapeSlot));
-    }
-
-    #[test]
-    fn hit_test_outside_returns_none() {
-        let toolbar = Toolbar::default_set();
-        let rect = rail(&toolbar);
-        assert_eq!(toolbar.hit_test(rect, Point2D::new(-10.0, -10.0)), None);
-        assert_eq!(toolbar.hit_test(rect, Point2D::new(1000.0, 1000.0)), None);
-    }
-
-    #[test]
-    fn for_editor_picks_up_active_tool_and_pressed_button() {
-        let mut state = EditorState::new();
-        state.tool = Tool::Frame;
-        state.editor_ui.pressed_button = Some(de_editor_core::ButtonPressTarget::Toolbar(
-            de_editor_core::ToolbarHover::Tool(Tool::Hand),
-        ));
-        let toolbar = Toolbar::for_editor(&state);
-        assert_eq!(toolbar.active, Tool::Frame);
-        assert_eq!(
-            toolbar.pressed,
-            Some(de_editor_core::ToolbarHover::Tool(Tool::Hand))
-        );
-    }
-
-    #[test]
-    fn no_widget_tools_on_the_rail() {
-        let toolbar = Toolbar::default_set();
-        assert!(!toolbar
-            .items
-            .iter()
-            .any(|i| matches!(i, ToolbarItem::Tool(t, _) if t.is_widget())));
-    }
-
-    #[test]
-    fn access_node_advertises_toolbar_role() {
-        let toolbar = Toolbar::default_set();
-        let node = toolbar.access_node();
-        assert_eq!(node.role(), accesskit::Role::Toolbar);
-        assert_eq!(node.label(), Some("Toolbar"));
-    }
-}
+#[path = "toolbar_tests.rs"]
+mod tests;

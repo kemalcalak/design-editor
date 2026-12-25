@@ -170,7 +170,7 @@ impl DesktopApp {
                 && self
                     .host
                     .update_layer_hover(cx, cy, self.viewport_width, self.viewport_height);
-            // A top-most menu (file / import / locale / shape / layer context /
+            // A top-most menu (file / import / locale / page / shape / layer context /
             // chat model) paints OVER the layer panel, so when one is open the
             // cursor must still reach `apply_cursor_move` (which updates its
             // hover) even inside the panel's x-range. Otherwise the overlay's
@@ -183,6 +183,7 @@ impl DesktopApp {
                     || eui.import_menu_open
                     || eui.locale_picker.open
                     || eui.shape_picker.open
+                    || eui.page_menu.open
                     || eui.layer_context_menu.is_some()
                     || eui.chat_model_picker.open
             };

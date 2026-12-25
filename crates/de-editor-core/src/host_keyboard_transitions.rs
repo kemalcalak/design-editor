@@ -707,7 +707,7 @@ pub fn paste_clipboard_at_default_offset(state: &mut EditorState, next_node_id: 
 }
 
 /// Single-key tool switch tail: drop the canvas hover outline, install
-/// the tool, and sync the toolbar shape slot for shape variants.
+/// the tool, and let the rail slot that holds it carry it.
 ///
 /// Hosts run their own prologue first — image-crop exit, variable-row
 /// commit, and the pen-path discard (TS `onToolChange` resets the pen
@@ -724,12 +724,7 @@ pub fn set_active_tool(state: &mut EditorState, tool: Tool) {
         let _ = state.cancel_pencil_stroke();
     }
     state.tool = tool;
-    if matches!(
-        tool,
-        Tool::Rect | Tool::Ellipse | Tool::Polygon | Tool::Star | Tool::Line | Tool::Pen
-    ) {
-        state.editor_ui.shape_tool = tool;
-    }
+    state.editor_ui.tool_slots.carry(tool);
 }
 
 // ─── Import-modal chord (Cmd+Shift+F / Cmd+Shift+H) ────────────────────

@@ -514,7 +514,7 @@ pub use state::EditorState;
 pub use statusbar_state::StatusBarButton;
 pub use theme_presets::ThemePreset;
 pub use tool::Tool;
-pub use toolbar_state::{ToolbarAction, ToolbarHover};
+pub use toolbar_state::{ToolSlot, ToolSlots, ToolbarAction, ToolbarHover};
 pub use ui_draft::{
     ColorPickerDrag, ColorPickerState, ColorTarget, LayerContextTarget, LayerRenameState,
     PathAnchorMenuState, PropertyFocus, UiDraftState, VariableUiState,

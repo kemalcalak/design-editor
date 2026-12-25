@@ -194,6 +194,7 @@ impl WidgetHostNative {
             changed |= ui.file_menu.hover.take().is_some();
             changed |= ui.export_quick_menu_hover.take().is_some();
             changed |= ui.locale_picker.hover.take().is_some();
+            changed |= ui.page_menu.hover.take().is_some();
             changed |= ui.shape_picker.hover.take().is_some();
             changed |= ui.fill_type_picker.hover.take().is_some();
             changed |= ui.compositing_picker.hover.take().is_some();
@@ -326,6 +327,9 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 return true;
             }
+        }
+        if self.update_page_menu_hover(x, y) {
+            return true;
         }
         if self.editor_state.editor_ui.shape_picker.open {
             use de_editor_ui::widgets::shape_picker::ShapePicker;

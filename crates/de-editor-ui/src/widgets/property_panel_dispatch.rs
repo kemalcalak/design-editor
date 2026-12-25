@@ -795,7 +795,7 @@ pub fn apply_property_action(
         | A::ApplyGeneratedImage
         | A::RetryImageGenerate
         | A::OpenImageGenSettings => HostOwned,
-        // Platform IO (clipboard, download, export); skia path ops (#388).
+        // Clipboard, download, export; skia path ops (#388).
         A::Codegen(_) | A::PathOperation(_) => HostOwned,
     }
 }

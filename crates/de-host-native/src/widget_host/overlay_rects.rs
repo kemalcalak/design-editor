@@ -341,6 +341,12 @@ impl WidgetHostNative {
         let p = Point2D::new(x, y);
         let ui = &self.editor_state.editor_ui;
         (ui.shape_picker.open && (self.shape_picker_rect(viewport_w, viewport_h)).contains(p))
+            || de_editor_ui::widgets::page_menu::open_rect(
+                &self.editor_state,
+                viewport_w,
+                viewport_h,
+            )
+            .is_some_and(|r| r.contains(p))
             || (ui.locale_picker.open && (self.locale_picker_rect(viewport_w)).contains(p))
             || (ui.import_menu_open && (self.import_menu_rect(viewport_w, viewport_h)).contains(p))
             || self

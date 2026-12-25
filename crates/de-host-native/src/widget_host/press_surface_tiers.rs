@@ -142,8 +142,8 @@ impl WidgetHostNative {
                         let acted = self.dispatch_toolbar_action(action);
                         return Some(acted || rename_committed || text_edit_committed);
                     }
-                    de_editor_ui::widgets::ToolbarHit::ToggleShapePicker => {
-                        core_press::toggle_shape_picker(&mut self.editor_state.editor_ui);
+                    de_editor_ui::widgets::ToolbarHit::ToggleMenu(slot) => {
+                        core_press::toggle_tool_menu(&mut self.editor_state.editor_ui, slot);
                         self.mark_dirty();
                         return Some(true);
                     }

@@ -40,7 +40,7 @@ fn the_left_card_floats_inset_and_slides_fully_out_when_shut() {
     let open = state(true);
     let card = layer_panel_rect(&open, H);
     assert_eq!(card.origin.x, CARD_INSET);
-    assert_eq!(card.origin.y, LEFT_CARD_TOP);
+    assert_eq!(card.origin.y, CARD_TOP);
     assert_eq!(card.origin.y + card.size.y, H - CARD_INSET);
     assert!(left_card_on_screen(&open));
 
@@ -55,12 +55,15 @@ fn the_left_card_floats_inset_and_slides_fully_out_when_shut() {
 
 #[test]
 fn the_rail_stands_beside_the_open_card_and_at_the_edge_when_shut() {
+    // Shut, the toggle is the rail's first button.
     let shut = state(false);
     let toggle = panel_toggle_rect(&shut);
-    assert_eq!(toggle.origin.x, CARD_INSET);
     let rail = toolbar_rect(&shut, W, H, 200.0);
-    assert_eq!(rail.origin.x, toggle.origin.x);
-    assert!(rail.origin.y >= toggle.origin.y + toggle.size.y);
+    assert_eq!(rail.origin.x, CARD_INSET);
+    assert_eq!(rail.origin.y, CARD_TOP);
+    let pad = toggle.origin.x - rail.origin.x;
+    assert_eq!(toggle.origin.y - rail.origin.y, pad);
+    assert_eq!(toggle.size.x + pad * 2.0, rail.size.x);
 
     // Open, the toggle is the close button that ends the card's tab row, and
     // the rail stands beside the card, level with it.

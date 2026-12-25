@@ -1,14 +1,14 @@
-//! The lucide glyphs Home needs that the shared `icons` catalogue does
-//! not carry. Kept here rather than in `icons.rs`, which sits at the
+//! The lucide glyphs Home and the floating chrome need that the shared
+//! `icons` catalogue does not carry. Kept here rather than in `icons.rs`, which sits at the
 //! 800-line cap; the d-strings are lucide's 24×24 stroke art.
 
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::{Color, Point2D, RenderBackend};
 
-/// A glyph Home paints: a shared catalogue icon or one of the extras
+/// A glyph Home or the chrome paints: a shared catalogue icon or one of the extras
 /// below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HomeGlyph {
+pub enum HomeGlyph {
     Shared(Icon),
     Monitor,
     Tablet,
@@ -20,12 +20,16 @@ pub(crate) enum HomeGlyph {
     AppWindow,
     Presentation,
     PanelsTopLeft,
+    Command,
 }
 
 impl HomeGlyph {
     fn paths(self) -> &'static [&'static str] {
         match self {
-            Self::Shared(_) => &[],
+            Self::Shared(icon) => icon.paths(),
+            Self::Command => {
+                &["M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"]
+            }
             Self::Monitor => &[
                 "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
                 "M8 21h8",
@@ -82,6 +86,11 @@ impl HomeGlyph {
             ],
         }
     }
+}
+
+/// The strokes of `glyph`, in a 24×24 box.
+pub fn glyph_paths(glyph: HomeGlyph) -> &'static [&'static str] {
+    glyph.paths()
 }
 
 /// Stroke `glyph` into the `size`-px square at `top_left`.

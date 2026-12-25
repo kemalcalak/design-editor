@@ -665,6 +665,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.instance" => "Instanz",
         "inspector.appearance" => "Aussehen",
         "inspector.more" => "Mehr",
+        "shapes.pencil" => "Bleistift",
         _ => return None,
     })
 }

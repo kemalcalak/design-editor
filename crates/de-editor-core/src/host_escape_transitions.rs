@@ -71,7 +71,14 @@ impl EditorUiState {
         true
     }
 
-    /// Close the toolbar shape picker.
+    /// Close the file pill's page list.
+    pub fn escape_page_menu(&mut self) -> bool {
+        let open = self.page_menu.open;
+        self.page_menu = Default::default();
+        open
+    }
+
+    /// Close the rail's tool menu.
     pub fn escape_shape_picker(&mut self) -> bool {
         if !self.shape_picker.open {
             return false;
@@ -286,6 +293,7 @@ impl EditorUiState {
         self.settings_input.reset_transient();
 
         self.locale_picker = Default::default();
+        self.page_menu = Default::default();
         self.shape_picker = Default::default();
         self.close_icon_picker();
         self.close_chat_model_picker();

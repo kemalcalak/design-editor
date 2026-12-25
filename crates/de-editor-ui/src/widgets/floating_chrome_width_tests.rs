@@ -38,7 +38,7 @@ fn paint_and_hit_test_agree_in_every_locale() {
             assert_eq!(chrome_layout(&state, w, h), measured, "{locale:?}");
             let pill_layout = measured.file_pill.expect("the pill fits");
             let actions_layout = measured.actions.expect("the group fits");
-            let pill = FilePill::for_editor_ui(ui);
+            let pill = FilePill::for_editor(&state);
             let actions = CanvasActions::for_editor_ui(ui);
             {
                 let mut cx = PaintCx {
@@ -51,11 +51,9 @@ fn paint_and_hit_test_agree_in_every_locale() {
 
             let name = run(&backend, &pill.file_name, &what);
             assert_inside(name, pill_layout.name, 4.0, &what);
-            let save = pill_layout.save.expect("not embedded");
-            assert_inside(run(&backend, pill.save_label(), &what), save, 4.0, &what);
-            assert!(!actions_layout.status_compact, "{what}");
-            let status = run(&backend, &actions.status_text, &what);
-            assert_inside(status, actions_layout.status, 9.0, &what);
+            assert_eq!(pill_layout.save.is_some(), dirty, "{what}");
+            let page = pill_layout.page.expect("there is room for the page");
+            assert_inside(run(&backend, &pill.page_name, &what), page, 4.0, &what);
             let export = run(&backend, actions.label_export, &what);
             assert_inside(export, actions_layout.export, 0.0, &what);
             assert_centred(export, actions_layout.export, &what);
@@ -63,10 +61,13 @@ fn paint_and_hit_test_agree_in_every_locale() {
             // The last pixel of each labelled box is still that control.
             for (rect, hit) in [
                 (pill_layout.name, ChromeHit::ToggleFileMenu),
-                (save, ChromeHit::Save),
+                (page, ChromeHit::TogglePageMenu),
                 (actions_layout.status, ChromeHit::OpenAgentSettings),
                 (actions_layout.export, ChromeHit::OpenExportDialog),
-            ] {
+            ]
+            .into_iter()
+            .chain(pill_layout.save.map(|save| (save, ChromeHit::Save)))
+            {
                 let right = Point2D::new(rect.origin.x + rect.size.x - 0.5, mid_y(rect));
                 assert_eq!(chrome_hit_at(&state, w, h, right), Some(hit), "{what}");
             }
@@ -81,19 +82,25 @@ fn the_boxes_are_exactly_as_wide_as_the_painted_labels() {
     let state = state(Locale::EnUs, true);
     let ui = &state.editor_ui;
     let mut backend = fresh_backend();
-    let pill = FilePill::for_editor_ui(ui);
-    let layout = pill.layout_at(Point2D::ZERO, &mut LabelWidths::measuring(&mut backend));
-    let name_w = measure_chrome_weighted(&mut backend, &pill.file_name, 13.0, 600);
-    assert_eq!(layout.name.size.x, name_w + 8.0);
-    let save_w = measure_chrome_weighted(&mut backend, pill.save_label(), 12.0, 500);
-    // The Edited label leads with its dot.
-    assert_eq!(layout.save.unwrap().size.x, 6.0 + 5.0 + save_w + 8.0);
+    let pill = FilePill::for_editor(&state);
+    let layout = pill.layout_at(
+        Point2D::ZERO,
+        true,
+        &mut LabelWidths::measuring(&mut backend),
+    );
+    let name_w = measure_chrome_weighted(&mut backend, &pill.file_name, 13.0, 700);
+    // Name, unsaved dot, chevron, and 4 px of target on both ends.
+    let name = layout.name.size.x;
+    assert!((name - (name_w + 42.0)).abs() < 0.01, "{name} vs {name_w}");
+    let page_w = measure_chrome_weighted(&mut backend, &pill.page_name, 13.0, 600);
+    let page = layout.page.unwrap().size.x;
+    assert!((page - (page_w + 28.0)).abs() < 0.01, "{page} vs {page_w}");
 
     let actions = CanvasActions::for_editor_ui(ui);
-    let wide = actions.width(false, &mut LabelWidths::measuring(&mut backend));
+    let wide = actions.width(true, &mut LabelWidths::measuring(&mut backend));
     crate::widgets::label_widths::reset();
     let narrow = actions.width(
-        false,
+        true,
         &mut LabelWidths::measuring(
             &mut crate::widgets::test_family_gap_backend::FamilyGapBackend::uniform(),
         ),
@@ -113,8 +120,8 @@ fn a_long_name_is_capped_and_fitted() {
     let layout = measured_chrome_layout(&state, w, h, &mut backend)
         .file_pill
         .unwrap();
-    assert_eq!(layout.name.size.x, 220.0 + 8.0);
-    let pill = FilePill::for_editor_ui(&state.editor_ui);
+    assert_eq!(layout.name.size.x, 220.0 + 8.0 + 12.0 + 8.0);
+    let pill = FilePill::for_editor(&state);
     pill.paint_layout(
         &mut PaintCx {
             backend: &mut backend,
@@ -127,4 +134,33 @@ fn a_long_name_is_capped_and_fitted() {
         .find(|run| run.text.ends_with('…'))
         .expect("ellipsized");
     assert_inside(name, layout.name, 4.0, "long name");
+}
+
+/// What gives way on a narrowing window: the action pill's spare width, then
+/// the page's name, then the file pill. The buttons never do.
+#[test]
+fn a_narrow_window_drops_the_page_before_the_pill() {
+    let state = state(Locale::EnUs, true);
+    let mut backend = fresh_backend();
+    let mut seen = Vec::new();
+    for w in (300..=1000).rev().step_by(10) {
+        let layout = measured_chrome_layout(&state, w as f32, 700.0, &mut backend);
+        let step = match (layout.file_pill, layout.actions) {
+            (Some(pill), Some(actions)) => {
+                let pill_right = pill.rect.origin.x + pill.rect.size.x;
+                assert!(pill_right < actions.rect.origin.x, "{w}");
+                match (pill.page.is_some(), actions.rect.size.x >= 272.0) {
+                    (true, true) => "all",
+                    (true, false) => "tight",
+                    (false, _) => "no page",
+                }
+            }
+            (None, Some(_)) => "no pill",
+            other => panic!("{w}: {other:?}"),
+        };
+        if seen.last() != Some(&step) {
+            seen.push(step);
+        }
+    }
+    assert_eq!(seen, ["all", "tight", "no page", "no pill"]);
 }

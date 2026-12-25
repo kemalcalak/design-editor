@@ -179,6 +179,9 @@ impl WidgetHostNative {
         if self.dispatch_shape_picker_press(x, y, viewport_width, viewport_height) {
             return Some(true);
         }
+        if self.press_page_menu(x, y, viewport_width, viewport_height) {
+            return Some(true);
+        }
 
         if self.editor_state.editor_ui.file_menu_open {
             self.close_image_popovers_for_higher_overlay();

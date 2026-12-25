@@ -13,21 +13,20 @@
 //! — a dropdown whose painted rect and hit rect disagree eats clicks on
 //! its own edge.
 
+use de_editor_core::chrome_metrics::CHROME_PILL_HEIGHT;
 use de_editor_core::EditorState;
 
 use crate::layout_scene::LayoutScene;
-use crate::widgets::file_pill::FILE_PILL_HEIGHT;
 use crate::widgets::host_canvas_geometry::{
     canvas_rect, canvas_region, chrome_layout, components_tab_on_show, rail_body_rect,
-    toolbar_rect, CHROME_INSET_TOP, CHROME_INSET_X,
+    toolbar_rect_for, CHROME_INSET_TOP, CHROME_INSET_X,
 };
 use crate::widgets::window_strip::WINDOW_STRIP_H;
 use crate::widgets::{
-    ExportQuickMenu, ImportMenu, LayoutCx, LocalePicker, ShapePicker, Toolbar, Widget,
-    DESIGN_MD_PANEL_H, DESIGN_MD_PANEL_W, ICON_PICKER_PANEL_H, ICON_PICKER_PANEL_W,
-    IMPORT_MENU_WIDTH, LOCALE_PICKER_WIDTH, PROMPT_CENTER_MIN_H, PROMPT_CENTER_MIN_W,
-    PROMPT_CENTER_VIEWPORT_H_RATIO, PROMPT_CENTER_VIEWPORT_W_RATIO, SCENE_TEMPLATE_GALLERY_INSET,
-    SHAPE_PICKER_WIDTH, TOOLBAR_WIDTH,
+    ExportQuickMenu, ImportMenu, LocalePicker, ShapePicker, Toolbar, DESIGN_MD_PANEL_H,
+    DESIGN_MD_PANEL_W, ICON_PICKER_PANEL_H, ICON_PICKER_PANEL_W, IMPORT_MENU_WIDTH,
+    LOCALE_PICKER_WIDTH, PROMPT_CENTER_MIN_H, PROMPT_CENTER_MIN_W, PROMPT_CENTER_VIEWPORT_H_RATIO,
+    PROMPT_CENTER_VIEWPORT_W_RATIO, SCENE_TEMPLATE_GALLERY_INSET, SHAPE_PICKER_WIDTH,
 };
 use crate::{Point2D, Rect};
 
@@ -44,7 +43,7 @@ pub fn file_pill_anchor(state: &EditorState, viewport_w: f32, viewport_h: f32) -
         cx0 + CHROME_INSET_X,
         cy0 + CHROME_INSET_TOP,
         0.0,
-        FILE_PILL_HEIGHT,
+        CHROME_PILL_HEIGHT,
     )
 }
 
@@ -59,7 +58,7 @@ pub fn export_button_anchor(state: &EditorState, viewport_w: f32, viewport_h: f3
         cx0 + cw - CHROME_INSET_X,
         cy0 + CHROME_INSET_TOP,
         0.0,
-        FILE_PILL_HEIGHT,
+        CHROME_PILL_HEIGHT,
     )
 }
 
@@ -173,34 +172,23 @@ pub fn reveal_node(
     state.viewport != before
 }
 
-/// Intrinsic height of the floating tool column for the current tool
-/// set, at `dpi`.
-fn toolbar_height(toolbar: &Toolbar, dpi: f32) -> f32 {
-    toolbar
-        .layout(&LayoutCx {
-            available_width: TOOLBAR_WIDTH,
-            dpi,
-        })
-        .rect
-        .size
-        .y
-}
-
-/// Shape-menu rect — anchored to the right of the tool rail's
-/// shape slot, clamped so it never overhangs the canvas right edge.
+/// The open rail menu's rect: right of the slot it belongs to, inside the
+/// canvas's right and bottom edges.
 pub fn shape_picker_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Rect {
-    let (cx0, _cy, cw, _ch) = canvas_region(state, viewport_w, viewport_h);
-    let toolbar = Toolbar::for_editor(state);
-    let toolbar_rect = toolbar_rect(state, viewport_w, viewport_h, toolbar_height(&toolbar, 1.0));
-    let slot = toolbar
-        .shape_slot_rect(toolbar_rect)
-        .unwrap_or(toolbar_rect);
+    let (cx0, cy0, cw, ch) = canvas_region(state, viewport_w, viewport_h);
+    let rail = toolbar_rect_for(state, viewport_w, viewport_h);
+    let slot = Toolbar::for_editor(state)
+        .slot_rect(rail, state.editor_ui.tool_slots.menu)
+        .unwrap_or(rail);
+    let height = ShapePicker::for_editor_ui(&state.editor_ui).panel_height();
     let max_x = cx0 + cw - SHAPE_PICKER_WIDTH - 4.0;
-    let toolbar_right = toolbar_rect.origin.x + toolbar_rect.size.x;
-    Rect {
-        origin: Point2D::new((toolbar_right + 8.0).min(max_x), slot.origin.y),
-        size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
-    }
+    let max_y = (cy0 + ch - height - 4.0).max(cy0);
+    Rect::xywh(
+        (rail.origin.x + rail.size.x + 8.0).min(max_x),
+        slot.origin.y.min(max_y),
+        SHAPE_PICKER_WIDTH,
+        height,
+    )
 }
 
 /// `(anchor, viewport)` for the import dropdown (opened from File ▸

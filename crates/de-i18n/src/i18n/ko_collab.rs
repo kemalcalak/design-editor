@@ -667,6 +667,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "inspector.instance" => "인스턴스",
         "inspector.appearance" => "모양",
         "inspector.more" => "더 보기",
+        "shapes.pencil" => "연필",
         _ => return None,
     })
 }

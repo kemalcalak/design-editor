@@ -31,13 +31,9 @@ pub const ALIGN_TOOLBAR_WIDTH: f32 =
     BUTTON_SIZE * 8.0 + INNER_GAP * 6.0 + GROUP_GAP * 2.0 + SIDE_PAD * 2.0;
 
 /// Pixels reserved on the canvas-left edge for the vertical Toolbar
-/// column. Mirrors paint-side geometry: `TOOLBAR_INSET_X` (12 in
-/// shell-native `widget_host/helpers.rs` and shell-web `widget_host.rs`)
-/// + `TOOLBAR_WIDTH` (44) = 56 — leaves the tool column unobscured.
-///
-/// Has to be a shell-core local because shell-core can't depend on
-/// either host crate's helpers. Keep in sync if either constant moves.
-const VERTICAL_TOOLBAR_RESERVE: f32 = 56.0;
+/// column: its inset and its wider (Comfortable) width.
+const VERTICAL_TOOLBAR_RESERVE: f32 = crate::widgets::host_canvas_geometry::TOOLBAR_INSET_X
+    + de_editor_core::chrome_metrics::ChromeMetrics::COMFORTABLE.tool_rail_width();
 
 const ITEMS: &[(AlignAction, Icon)] = &[
     (AlignAction::Left, Icon::AlignLeft),
@@ -107,7 +103,7 @@ impl AlignToolbar {
         // which now shares the canvas's top edge.
         let y = canvas_region.origin.y
             + crate::widgets::host_canvas_geometry::CHROME_INSET_TOP
-            + crate::widgets::canvas_actions::CANVAS_ACTIONS_HEIGHT
+            + de_editor_core::chrome_metrics::CHROME_PILL_HEIGHT
             + 8.0;
         Some(Self {
             rect: Rect::xywh(x, y, toolbar_width, ALIGN_TOOLBAR_HEIGHT),
@@ -462,8 +458,8 @@ mod tests {
         // Horizontally centered in canvas (cx = 500).
         let expected_x = 500.0 - ALIGN_TOOLBAR_WIDTH / 2.0;
         assert!((tb.rect.origin.x - expected_x).abs() < 0.5);
-        // Sits just below the floating chrome row (14 + 38 + 8).
-        assert_eq!(tb.rect.origin.y, 60.0);
+        // Sits just below the floating chrome row (12 + 36 + 8).
+        assert_eq!(tb.rect.origin.y, 56.0);
         assert_eq!(tb.rect.size.x, ALIGN_TOOLBAR_WIDTH);
         assert_eq!(tb.rect.size.y, ALIGN_TOOLBAR_HEIGHT);
     }

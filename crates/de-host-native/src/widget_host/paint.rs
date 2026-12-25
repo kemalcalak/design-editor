@@ -9,8 +9,7 @@ use de_editor_ui::widgets::editor_state_ext::theme_for;
 use de_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use de_editor_ui::widgets::{
     variables_panel::VariablesPanel, AIChatPlaceholder, AlignToolbar, CanvasViewport, GitPanel,
-    HomeSurface, LayoutCx, LocalePicker, PaintCx, PropertyPanel, ShapePicker, StatusBar, Toolbar,
-    Widget, TOOLBAR_WIDTH,
+    HomeSurface, LocalePicker, PaintCx, PropertyPanel, ShapePicker, StatusBar, Toolbar, Widget,
 };
 use de_editor_ui::{Point2D, Rect, RenderBackend};
 
@@ -375,19 +374,11 @@ impl WidgetHostNative {
 
         // 6. Toolbar — floating column.
         let toolbar = Toolbar::for_editor(&self.editor_state);
-        let toolbar_h = toolbar
-            .layout(&LayoutCx {
-                available_width: TOOLBAR_WIDTH,
-                dpi,
-            })
-            .rect
-            .size
-            .y;
         let toolbar_rect = canvas_geometry::toolbar_rect(
             &self.editor_state,
             viewport_width,
             viewport_height,
-            toolbar_h,
+            toolbar.size().y,
         );
         if canvas_geometry::toolbar_fits(canvas_w) && !presenting && !workspace_visible {
             let mut cx = PaintCx {
@@ -585,6 +576,8 @@ impl WidgetHostNative {
             };
             picker.paint(&mut cx, picker_rect);
         }
+
+        self.paint_page_menu(frame, viewport_width, viewport_height);
 
         // 10b. Chrome dropdowns — the File menu and the export quick menu
         //      (bodies in `paint_chrome_menus.rs`). Only one is open at a

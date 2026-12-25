@@ -23,6 +23,8 @@ pub(crate) use palette::{fade, MONO, SANS};
 
 #[path = "home_surface_icons.rs"]
 mod icons;
+pub(crate) use icons::draw_glyph;
+pub use icons::{glyph_paths, HomeGlyph};
 
 #[path = "home_surface_copy.rs"]
 mod copy;

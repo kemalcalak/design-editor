@@ -11,11 +11,13 @@
 /// `EditorUiState.chrome_button_hover` = no hover wash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChromeButton {
-    /// File pill house icon — returns to the Home surface.
+    /// File pill logo — returns to the Home surface.
     Home,
     /// File pill name — toggles the file menu.
     ToggleFileMenu,
-    /// File pill save-state label — saves the document.
+    /// File pill page name — toggles the list of pages.
+    TogglePageMenu,
+    /// File pill unsaved dot — saves the document.
     Save,
     /// `</>` — flips the right panel between Design and Code.
     ToggleCodeView,
@@ -25,8 +27,8 @@ pub enum ChromeButton {
     OpenExportMenu,
     /// Export — opens the export dialog.
     OpenExportDialog,
-    /// The agent / MCP status chip — opens the Agents & MCP settings.
+    /// The agent / MCP button — opens the Agents & MCP settings.
     OpenAgentSettings,
-    /// The panel toggle above the tool rail — opens / closes the left card.
+    /// The panel toggle on the tool rail — opens / closes the left card.
     TogglePanel,
 }
