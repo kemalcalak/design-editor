@@ -10,12 +10,13 @@
 //! are exact. An override of the same field on the layer wins over a value.
 
 use crate::component_schema::{
-    assigned_definition, assignments, boolean_value, canonical, definitions, outer_definition,
-    references, text_value, NodeField,
+    assigned_definition, assignments, boolean_value, definitions, outer_definition, references,
+    text_value, Definitions, NodeField,
 };
 use crate::figma_types::FigGuid;
 use crate::kiwi::FigValue;
 use crate::tree::guid_to_string;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 /// The property values of an instance: override entries holding one
@@ -44,8 +45,7 @@ struct Target {
 
 #[derive(Default)]
 struct Properties {
-    aliases: HashMap<FigGuid, FigGuid>,
-    deleted: HashSet<FigGuid>,
+    definitions: Definitions,
     /// The value a definition starts with, as an assignment.
     initial: HashMap<FigGuid, FigValue>,
     targets: HashMap<FigGuid, Vec<Target>>,
@@ -53,8 +53,28 @@ struct Properties {
     shows: HashMap<FigGuid, FigGuid>,
 }
 
-/// `(path, key, value)`, the last one of a path and key.
-type Values = Vec<(Vec<FigGuid>, &'static str, FigValue)>;
+/// The value of every layer path and field, in the order they were found.
+#[derive(Default)]
+struct Values {
+    entries: Vec<(Vec<FigGuid>, &'static str, FigValue)>,
+    places: HashMap<(Vec<FigGuid>, &'static str), usize>,
+}
+
+impl Values {
+    /// A later value of a path and field replaces the one before.
+    fn set(&mut self, path: Vec<FigGuid>, key: &'static str, value: FigValue) {
+        match self.places.entry((path, key)) {
+            Entry::Occupied(place) => self.entries[*place.get()].2 = value,
+            Entry::Vacant(place) => {
+                self.entries.push((place.key().0.clone(), key, value));
+                place.insert(self.entries.len() - 1);
+            }
+        }
+    }
+}
+
+/// Finds the component a layer path shows.
+type ComponentAt<'a> = dyn Fn(&[FigGuid]) -> Option<FigGuid> + 'a;
 
 fn guid_of(value: &FigValue, field: &str) -> Option<FigGuid> {
     value.get(field).and_then(FigGuid::from_value)
@@ -79,17 +99,14 @@ fn overrides_of(instance: &FigValue) -> &[FigValue] {
 
 impl Properties {
     fn read(nodes: &[FigValue]) -> Self {
-        let mut out = Self::default();
+        let mut out = Self {
+            definitions: Definitions::read(nodes),
+            ..Self::default()
+        };
         // Layers with something to drive, before their component is known.
         let mut driven: Vec<(FigGuid, FigGuid, Field)> = Vec::new();
         for node in nodes {
             for definition in definitions(node) {
-                if definition.is_deleted {
-                    out.deleted.insert(definition.id);
-                }
-                if let Some(parent) = definition.parent {
-                    out.aliases.insert(definition.id, parent);
-                }
                 if let Some(initial) = definition.initial() {
                     out.initial.insert(definition.id, initial);
                 }
@@ -98,7 +115,7 @@ impl Properties {
                 continue;
             };
             for reference in references(node) {
-                let field = match reference.field {
+                let field = match out.definitions.field(&reference) {
                     NodeField::Text => Field::Text,
                     NodeField::Visible => Field::Visible,
                     NodeField::Component | NodeField::Unsupported => continue,
@@ -139,9 +156,9 @@ impl Properties {
                 else {
                     break;
                 };
-                if is_component && !out.is_deleted(def) {
+                if is_component && !out.definitions.is_deleted(def) {
                     out.targets
-                        .entry(canonical(&out.aliases, def))
+                        .entry(out.definitions.canonical(def))
                         .or_default()
                         .push(Target {
                             component: guid,
@@ -158,10 +175,6 @@ impl Properties {
         out
     }
 
-    fn is_deleted(&self, def: FigGuid) -> bool {
-        self.deleted.contains(&def) || self.deleted.contains(&canonical(&self.aliases, def))
-    }
-
     /// What `assignment` sets, looked up in `outer` (the assignments of the
     /// surrounding instance) or the outer definition when it names one.
     fn resolved<'a>(
@@ -172,35 +185,42 @@ impl Properties {
         let Some(def) = outer_definition(assignment) else {
             return Some(assignment);
         };
-        if self.is_deleted(def) {
+        if self.definitions.is_deleted(def) {
             return None;
         }
-        let def = canonical(&self.aliases, def);
-        let set = outer.iter().rev().find(|assignment| {
-            assigned_definition(assignment).map(|d| canonical(&self.aliases, d)) == Some(def)
-        });
+        let canonical = |def| self.definitions.canonical(def);
+        let def = canonical(def);
+        let set = outer
+            .iter()
+            .rev()
+            .find(|assignment| assigned_definition(assignment).map(canonical) == Some(def));
         set.filter(|assignment| outer_definition(assignment).is_none())
             .or_else(|| self.initial.get(&def))
     }
 
     fn values_of(&self, instance: &FigValue) -> Values {
-        let mut out = Values::new();
         let own = assignments(instance);
-        let shown = shown_component(instance);
         let entries = overrides_of(instance);
+        let swapped: HashMap<Vec<FigGuid>, FigGuid> = entries
+            .iter()
+            .filter_map(|entry| Some((path_of(entry)?, guid_of(entry, "overriddenSymbolID")?)))
+            .collect();
         // A path may show another component than the file's own instance.
         let component_at = |path: &[FigGuid]| {
-            entries
-                .iter()
-                .filter(|entry| entry.get("overriddenSymbolID").is_some())
-                .find(|entry| path_of(entry).as_deref() == Some(path))
-                .and_then(|entry| guid_of(entry, "overriddenSymbolID"))
-                .or_else(|| self.shows.get(path.last()?).copied())
+            let shown = || self.shows.get(path.last()?);
+            swapped.get(path).or_else(shown).copied()
+        };
+        let mut route = Route {
+            properties: self,
+            component_at: &component_at,
+            path: Vec::new(),
+            open: Vec::new(),
+            values: Values::default(),
         };
         for assignment in own {
             if let Some(value) = self.resolved(assignment, &[]) {
                 let def = assigned_definition(assignment);
-                self.route(shown, def, value, &[], &component_at, &mut out);
+                route.follow(shown_component(instance), def, value);
             }
         }
         for entry in entries {
@@ -210,61 +230,64 @@ impl Properties {
                 continue;
             };
             let outer = if path.len() == 1 { own } else { &[] };
+            let component = component_at(&path);
+            route.path = path;
             for assignment in set {
                 if let Some(value) = self.resolved(assignment, outer) {
-                    let def = assigned_definition(assignment);
-                    self.route(
-                        component_at(&path),
-                        def,
-                        value,
-                        &path,
-                        &component_at,
-                        &mut out,
-                    );
+                    route.follow(component, assigned_definition(assignment), value);
                 }
             }
         }
-        out
+        route.values
     }
+}
 
+/// Follows a value from an instance to the layers it is shown on.
+struct Route<'a> {
+    properties: &'a Properties,
+    component_at: &'a ComponentAt<'a>,
+    /// Where the value has got to, and the components on the way.
+    path: Vec<FigGuid>,
+    open: Vec<FigGuid>,
+    values: Values,
+}
+
+impl Route<'_> {
     /// Write `value` of the property `def` down for every layer of
     /// `component` it drives. An unknown component takes every layer: a path
-    /// that is not in the instance finds nothing to change.
-    fn route(
-        &self,
-        component: Option<FigGuid>,
-        def: Option<FigGuid>,
-        value: &FigValue,
-        path: &[FigGuid],
-        component_at: &dyn Fn(&[FigGuid]) -> Option<FigGuid>,
-        out: &mut Values,
-    ) {
-        let Some(def) = def.filter(|def| !self.is_deleted(*def)) else {
+    /// that is not in the instance finds nothing to change. A component that
+    /// hands a property on to instances of itself is entered once; following
+    /// all of them would take a number of steps no file is worth.
+    fn follow(&mut self, component: Option<FigGuid>, def: Option<FigGuid>, value: &FigValue) {
+        let properties = self.properties;
+        let definitions = &properties.definitions;
+        let Some(def) = def.filter(|def| !definitions.is_deleted(*def)) else {
             return;
         };
-        let targets = self.targets.get(&canonical(&self.aliases, def));
+        let targets = properties.targets.get(&definitions.canonical(def));
         for target in targets.into_iter().flatten() {
-            if component.is_some_and(|component| component != target.component) {
+            if component.is_some_and(|component| component != target.component)
+                || self.open.contains(&target.component)
+            {
                 continue;
             }
-            let mut path = path.to_vec();
-            path.push(target.layer);
-            let (key, value) = match target.field {
-                Field::Text => ("textData", text_value(value)),
-                Field::Visible => ("visible", boolean_value(value).map(FigValue::Bool)),
+            self.path.push(target.layer);
+            let shown = match target.field {
+                Field::Text => text_value(value).map(|text| ("textData", text)),
+                Field::Visible => boolean_value(value).map(|on| ("visible", FigValue::Bool(on))),
                 Field::Nested(inner) => {
-                    if path.len() < MAX_NESTING {
-                        let nested = component_at(&path);
-                        self.route(nested, Some(inner), value, &path, component_at, out);
+                    if self.path.len() < MAX_NESTING {
+                        self.open.push(target.component);
+                        self.follow((self.component_at)(&self.path), Some(inner), value);
+                        self.open.pop();
                     }
-                    continue;
+                    None
                 }
             };
-            let Some(value) = value else { continue };
-            match out.iter_mut().find(|(p, k, _)| *k == key && *p == path) {
-                Some(known) => known.2 = value,
-                None => out.push((path, key, value)),
+            if let Some((key, value)) = shown {
+                self.values.set(self.path.clone(), key, value);
             }
+            self.path.pop();
         }
     }
 }
@@ -300,7 +323,7 @@ pub(crate) fn resolve_property_values(nodes: &mut [FigValue]) {
         if node.get_str("type") != Some("INSTANCE") {
             continue;
         }
-        let values = properties.values_of(node);
+        let values = properties.values_of(node).entries;
         if !values.is_empty() {
             let entries = values.into_iter().map(|(path, key, v)| entry(path, key, v));
             let entries = entries.collect();

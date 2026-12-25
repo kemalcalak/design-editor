@@ -101,7 +101,9 @@ pub(super) enum Row {
         component: String,
         layer: String,
     },
-    PreferredNotImported {
+    /// A preferred component is named by its published key, which Figma leaves
+    /// out on components of the file itself.
+    PreferredUnknown {
         component: String,
         property: String,
     },
@@ -179,12 +181,12 @@ fn warning(row: &Row, count: usize) -> String {
             "{count} property reference(s) on \"{layer}\" in \"{component}\" not imported: \
              unsupported field"
         ),
-        Row::PreferredNotImported {
+        Row::PreferredUnknown {
             component,
             property,
         } => format!(
-            "{count} preferred value(s) of property \"{property}\" of \"{component}\" dropped: \
-             the components were not imported"
+            "{count} preferred value(s) of property \"{property}\" of \"{component}\" left out: \
+             no component in the file carries their keys"
         ),
         Row::ValueNotShown {
             component,

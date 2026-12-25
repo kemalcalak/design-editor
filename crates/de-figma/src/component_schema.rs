@@ -2,8 +2,11 @@
 //!
 //! The schema travels inside every `.fig`:
 //! - a layer (`NodeChange`) holds `componentPropDefs` (on a component or a
-//!   set), `componentPropRefs` (on the layer a property drives) and
-//!   `componentPropAssignments` (on an instance or one of its overrides);
+//!   set) and `componentPropAssignments` (on an instance or one of its
+//!   overrides);
+//! - the layer a property drives names it in `parameterConsumptionMap`, whose
+//!   `entries` hold `variableField` and a `PROP_REF` in `variableData`; the
+//!   schema has `componentPropRefs` for the same;
 //! - `ComponentPropDef`: `id`, `name`, `type`, `initialValue`, `varValue`,
 //!   `parentPropDefId`, `preferredValues`, `isDeleted`;
 //! - `ComponentPropRef`: `defID`, `componentPropNodeField`,
@@ -12,7 +15,7 @@
 
 use crate::figma_types::FigGuid;
 use crate::kiwi::FigValue;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How far a chain of definitions standing for each other is followed.
 const MAX_ALIAS_HOPS: usize = 8;
@@ -91,6 +94,61 @@ pub(crate) fn definitions(figma: &FigValue) -> impl Iterator<Item = Definition<'
     })
 }
 
+/// What the definitions of a file say about each other and themselves.
+#[derive(Default)]
+pub(crate) struct Definitions {
+    /// A variant's definition → the one of its set.
+    pub aliases: HashMap<FigGuid, FigGuid>,
+    kinds: HashMap<FigGuid, PropType>,
+    deleted: HashSet<FigGuid>,
+}
+
+impl Definitions {
+    pub fn read(nodes: &[FigValue]) -> Self {
+        let mut out = Self::default();
+        for definition in nodes.iter().flat_map(definitions) {
+            out.add(&definition);
+        }
+        out
+    }
+
+    pub fn add(&mut self, definition: &Definition<'_>) {
+        if let Some(parent) = definition.parent {
+            self.aliases.insert(definition.id, parent);
+        }
+        if let Some(kind) = definition.kind {
+            self.kinds.insert(definition.id, kind);
+        }
+        if definition.is_deleted {
+            self.deleted.insert(definition.id);
+        }
+    }
+
+    /// The definition `def` stands for.
+    pub fn canonical(&self, def: FigGuid) -> FigGuid {
+        canonical(&self.aliases, def)
+    }
+
+    pub fn is_deleted(&self, def: FigGuid) -> bool {
+        self.deleted.contains(&def) || self.deleted.contains(&self.canonical(def))
+    }
+
+    /// The field a reference drives. One that names none goes by the type of
+    /// its definition, and without one by the schema's first field.
+    pub fn field(&self, reference: &Reference<'_>) -> NodeField {
+        if let Some(field) = reference.field {
+            return field;
+        }
+        let kind = self.kinds.get(&reference.def);
+        match kind.or_else(|| self.kinds.get(&self.canonical(reference.def))) {
+            Some(PropType::Text) => NodeField::Text,
+            Some(PropType::InstanceSwap) => NodeField::Component,
+            Some(PropType::Boolean) | None => NodeField::Visible,
+            Some(PropType::Variant | PropType::Unsupported) => NodeField::Unsupported,
+        }
+    }
+}
+
 /// The layer field a reference drives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NodeField {
@@ -101,33 +159,55 @@ pub(crate) enum NodeField {
     Unsupported,
 }
 
-/// A live `ComponentPropRef`.
+impl NodeField {
+    fn named(name: &str) -> Self {
+        match name {
+            "TEXT_DATA" => Self::Text,
+            "VISIBLE" => Self::Visible,
+            "OVERRIDDEN_SYMBOL_ID" => Self::Component,
+            _ => Self::Unsupported,
+        }
+    }
+}
+
+/// A live reference of a layer to the property that drives it.
 pub(crate) struct Reference<'a> {
     pub def: FigGuid,
-    pub field: NodeField,
+    /// See [`Definitions::field`].
+    field: Option<NodeField>,
     /// The property's name, kept for when its definition is gone.
     pub fallback_name: Option<&'a str>,
 }
 
-/// The references of a layer that are not deleted.
+/// The references of a layer that are not deleted, from both records.
 pub(crate) fn references(figma: &FigValue) -> impl Iterator<Item = Reference<'_>> {
     let records = figma.get_array("componentPropRefs").unwrap_or_default();
-    records
+    let named = records
         .iter()
         .filter(|record| !is_deleted(record))
         .filter_map(|record| {
             Some(Reference {
                 def: guid(record, "defID")?,
-                field: match record.get_str("componentPropNodeField") {
-                    Some("TEXT_DATA") => NodeField::Text,
-                    // The enum's first value, which a writer may leave out.
-                    Some("VISIBLE") | None => NodeField::Visible,
-                    Some("OVERRIDDEN_SYMBOL_ID") => NodeField::Component,
-                    _ => NodeField::Unsupported,
-                },
+                field: record
+                    .get_str("componentPropNodeField")
+                    .map(NodeField::named),
                 fallback_name: record.get_str("zombieFallbackName"),
             })
+        });
+    let entries = figma
+        .get("parameterConsumptionMap")
+        .and_then(|map| map.get_array("entries"))
+        .unwrap_or_default();
+    // An entry may take a variable instead of a property.
+    let consumed = entries.iter().filter_map(|entry| {
+        let value = entry.get("variableData")?.get("value")?;
+        Some(Reference {
+            def: guid(value.get("propRefValue")?, "defId")?,
+            field: entry.get_str("variableField").map(NodeField::named),
+            fallback_name: None,
         })
+    });
+    named.chain(consumed)
 }
 
 /// The assignments an instance or an override entry holds.

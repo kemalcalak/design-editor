@@ -32,6 +32,8 @@ mod tests_hidden;
 #[cfg(test)]
 mod tests_random;
 #[cfg(test)]
+mod tests_stored;
+#[cfg(test)]
 mod tests_values;
 
 pub(crate) use link::link_pages;

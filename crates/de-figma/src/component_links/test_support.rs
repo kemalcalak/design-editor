@@ -138,6 +138,25 @@ pub(super) fn refs(entries: &[(u32, &str)]) -> (&'static str, FigValue) {
     ("componentPropRefs", FigValue::Array(entries))
 }
 
+/// Move the bindings to the record newer files keep them in.
+pub(super) fn use_consumption_maps(nodes: &mut [FigValue]) {
+    for node in nodes {
+        let Some(references) = node.get_array("componentPropRefs") else {
+            continue;
+        };
+        let entries = references.iter().filter_map(|reference| {
+            let def = reference.get("defID")?.clone();
+            let field = reference.get("componentPropNodeField")?.clone();
+            let value = obj(vec![("propRefValue", obj(vec![("defId", def)]))]);
+            let data = obj(vec![("value", value), ("dataType", text("PROP_REF"))]);
+            Some(obj(vec![("variableData", data), ("variableField", field)]))
+        });
+        let map = obj(vec![("entries", FigValue::Array(entries.collect()))]);
+        node.set("componentPropRefs", FigValue::Null);
+        node.set("parameterConsumptionMap", map);
+    }
+}
+
 /// A `ComponentPropDef` of type `kind`.
 pub(super) fn definition(def: u32, name: &str, kind: &str, extra: Fields) -> FigValue {
     let mut fields = vec![

@@ -7,7 +7,7 @@ use super::ComponentLinks;
 use crate::component_props::assignment_target;
 use crate::component_schema::{
     assigned_definition, assignments, boolean_value, canonical, definitions, outer_definition,
-    references, text_value, NodeField, PropType,
+    references, text_value, Definitions, NodeField, PropType,
 };
 use crate::figma_types::FigGuid;
 use crate::kiwi::FigValue;
@@ -107,8 +107,7 @@ struct Reader<'t> {
     components: Vec<Component>,
     by_guid: HashMap<FigGuid, usize>,
     declarations: HashMap<FigGuid, Declaration>,
-    aliases: HashMap<FigGuid, FigGuid>,
-    deleted: HashSet<FigGuid>,
+    definitions: Definitions,
     /// Definitions listed on a component or its set, in order.
     declared: HashMap<FigGuid, Vec<FigGuid>>,
     /// Per component.
@@ -137,7 +136,7 @@ pub(super) fn read(
     let Reader {
         components,
         by_guid,
-        aliases,
+        definitions,
         sets,
         report,
         has_values,
@@ -170,7 +169,7 @@ pub(super) fn read(
         found: HashSet::new(),
         by_guid,
         sets,
-        aliases,
+        aliases: definitions.aliases,
         swap_layers,
         toggled_layers,
         in_flow,
@@ -315,11 +314,8 @@ impl<'t> Reader<'t> {
     fn read_definitions(&mut self, figma: &FigValue, holder: Option<FigGuid>) {
         let Some(holder) = holder else { return };
         for definition in definitions(figma) {
-            if let Some(parent) = definition.parent {
-                self.aliases.insert(definition.id, parent);
-            }
+            self.definitions.add(&definition);
             if definition.is_deleted {
-                self.deleted.insert(definition.id);
                 continue;
             }
             self.declared.entry(holder).or_default().push(definition.id);
@@ -334,14 +330,10 @@ impl<'t> Reader<'t> {
         }
     }
 
-    fn is_deleted(&self, def: FigGuid) -> bool {
-        self.deleted.contains(&def) || self.deleted.contains(&canonical(&self.aliases, def))
-    }
-
     fn read_bindings(&mut self, figma: &FigValue, layer: FigGuid, owner: usize) {
         let name = figma.get_str("name").unwrap_or("");
         for reference in references(figma) {
-            let field = match reference.field {
+            let field = match self.definitions.field(&reference) {
                 NodeField::Text => SourceField::Content,
                 NodeField::Visible => SourceField::Visible,
                 NodeField::Component => SourceField::Component,
@@ -385,7 +377,7 @@ impl<'t> Reader<'t> {
             .iter()
             .map(|spec| {
                 let def = spec.get("propDefId").and_then(FigGuid::from_value)?;
-                let def = canonical(&self.aliases, def);
+                let def = self.definitions.canonical(def);
                 let axis = self.declarations.get(&def)?.raw_name.clone()?;
                 Some((axis, spec.get_str("value")?.to_string()))
             })
@@ -398,9 +390,12 @@ impl<'t> Reader<'t> {
         is_plain.then(|| pairs.into_iter().collect())
     }
 
-    /// A frame Figma marks as a state group is a variant set.
+    /// A frame Figma marks as a state group is a variant set, and so is one
+    /// that declares an axis: not every file has the mark.
     fn read_set(&mut self, node: &'t TreeNode, guid: FigGuid) {
-        if node.figma.get_bool("isStateGroup") != Some(true) {
+        let declares_axis = definitions(&node.figma)
+            .any(|def| def.kind == Some(PropType::Variant) && !def.is_deleted);
+        if node.figma.get_bool("isStateGroup") != Some(true) && !declares_axis {
             return;
         }
         let mut members = Vec::new();
@@ -502,8 +497,8 @@ impl<'t> Reader<'t> {
     ) {
         let mut order: Vec<FigGuid> = Vec::new();
         for def in listed {
-            let is_gone = self.is_deleted(def);
-            let def = canonical(&self.aliases, def);
+            let is_gone = self.definitions.is_deleted(def);
+            let def = self.definitions.canonical(def);
             if !is_gone && !order.contains(&def) {
                 order.push(def);
             }
@@ -512,10 +507,10 @@ impl<'t> Reader<'t> {
         let mut bound: HashMap<FigGuid, Vec<(usize, &Binding)>> = HashMap::new();
         for member in members {
             for binding in &bindings[*member] {
-                if self.is_deleted(binding.def) {
+                if self.definitions.is_deleted(binding.def) {
                     continue;
                 }
-                let def = canonical(&self.aliases, binding.def);
+                let def = self.definitions.canonical(binding.def);
                 if !order.contains(&def) {
                     order.push(def);
                 }
@@ -584,7 +579,7 @@ impl<'t> Reader<'t> {
             }
             if missing > 0 {
                 self.report.add_many(
-                    Row::PreferredNotImported {
+                    Row::PreferredUnknown {
                         component: owner.clone(),
                         property: name.clone(),
                     },

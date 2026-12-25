@@ -12,7 +12,7 @@ use jian_ops_schema::node::PenNode;
 use serde_json::{json, Value};
 
 /// The text of every text layer under the layer `name`, as it was expanded.
-fn texts(nodes: &[FigValue], name: &str) -> Vec<String> {
+pub(super) fn texts(nodes: &[FigValue], name: &str) -> Vec<String> {
     fn walk(node: &PenNode, out: &mut Vec<String>) {
         if let PenNode::Text(text) = node {
             let content = serde_json::to_value(&text.content).expect("serializes");
@@ -313,4 +313,45 @@ fn a_nested_swap_to_another_variant_takes_its_values() {
         patches.expect("the swap").clone().into_iter().collect();
     let shown = de_editor_core::instance_descendants::apply_entry(&inner, Some(&patches));
     assert_eq!(shown["variant"], json!({"Size": "Small", "State": "On"}));
+}
+
+/// A component that holds instances of itself and passes a property on to
+/// them: each value stops at the first repetition.
+#[test]
+fn a_value_passed_on_to_the_same_component_stops() {
+    let mut nodes = vec![layer(
+        "SYMBOL",
+        30,
+        1,
+        0,
+        "Loop",
+        vec![
+            ("size", size(100.0, 100.0)),
+            definitions(vec![definition(910, "Text", "TEXT", vec![])]),
+        ],
+    )];
+    for local in 31..35 {
+        let taken = assignments(&[(910, Set::Outer(910))]);
+        let fields = vec![("size", size(10.0, 10.0)), instance_of(30, vec![]), taken];
+        nodes.push(layer("INSTANCE", local, 30, local, "Again", fields));
+    }
+    let mut words = label("x");
+    words.push(refs(&[(910, "TEXT_DATA")]));
+    nodes.push(layer("TEXT", 36, 30, 36, "Words", words));
+    let value = assignments(&[(910, Set::Text("Hi"))]);
+    nodes.push(layer(
+        "INSTANCE",
+        40,
+        1,
+        9,
+        "Use",
+        vec![instance_of(30, vec![]), value],
+    ));
+    let mut nodes = document(nodes);
+    crate::component_values::resolve_property_values(&mut nodes);
+    let values = nodes
+        .last()
+        .and_then(|node| node.get_array(crate::component_values::VALUES_KEY));
+    // The text of the instance itself, and of no copy inside it.
+    assert_eq!(values.map(<[FigValue]>::len), Some(1));
 }
