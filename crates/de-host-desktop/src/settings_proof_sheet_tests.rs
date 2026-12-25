@@ -234,3 +234,6 @@ mod panel_proof_sheet_tests;
 
 #[path = "inspector_proof_sheet_tests.rs"]
 mod inspector_proof_sheet_tests;
+
+#[path = "chrome_proof_sheet_tests.rs"]
+mod chrome_proof_sheet_tests;
