@@ -49,6 +49,27 @@ pub(crate) fn text_width(widths: &mut LabelWidths<'_>, text: &str, size: f32) ->
         .sum()
 }
 
+/// Whether `parts`, one after the other, stay on one line of `max_w`. Every
+/// pointer move asks, so a long draft is only read up to where it overflows.
+pub(crate) fn fits_line(
+    widths: &mut LabelWidths<'_>,
+    parts: &[&str],
+    size: f32,
+    max_w: f32,
+) -> bool {
+    if parts.iter().any(|part| part.contains('\n')) {
+        return false;
+    }
+    let mut room = max_w;
+    parts
+        .iter()
+        .flat_map(|part| clusters(part))
+        .all(|(_, cluster)| {
+            room -= widths.chrome_weighted(cluster, size, COMPOSER_TEXT_WEIGHT);
+            room >= 0.0
+        })
+}
+
 /// `text` broken into lines no wider than `max_w`.
 pub(crate) fn wrap(widths: &mut LabelWidths<'_>, text: &str, size: f32, max_w: f32) -> Wrap {
     let mut hasher = DefaultHasher::new();

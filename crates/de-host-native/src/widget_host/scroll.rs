@@ -669,6 +669,9 @@ impl WidgetHostNative {
         {
             return true;
         }
+        if self.chat_keeps_wheel(Point2D::new(x, y), viewport_width, viewport_height) {
+            return true;
+        }
         if !self.over_canvas(x, y, viewport_width, viewport_height) {
             return false;
         }

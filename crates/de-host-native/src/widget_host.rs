@@ -65,6 +65,8 @@ mod chat_design_hover_tests;
 mod chat_input_caret_tests;
 mod chat_mentions_keys;
 #[cfg(test)]
+mod composer_draft_tests;
+#[cfg(test)]
 mod composer_tests;
 #[cfg(test)]
 mod nesting_refusal_tests;

@@ -62,6 +62,23 @@ impl<'a> AIChatPlaceholder<'a> {
         })
     }
 
+    /// Whether an open menu paints at `point`. Narrower than
+    /// [`open_menu_hit`](Self::open_menu_hit), which also answers a press
+    /// outside a menu, because that press closes it.
+    pub fn menu_contains(&self, rect: Rect, point: Point2D) -> bool {
+        [
+            self.mention_popup_bounds(rect),
+            self.context_panel_bounds(rect),
+            self.session_menu_bounds(rect),
+            self.plus_menu_bounds(rect),
+            self.parallel_picker_bounds(rect),
+            self.model_picker_bounds(rect),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|menu| menu.contains(point))
+    }
+
     /// The press an open dropdown claims. A press on a row acts; any other
     /// press closes the dropdown it missed (its own toggle) — except a
     /// press on the control that opened it, which the regular header and

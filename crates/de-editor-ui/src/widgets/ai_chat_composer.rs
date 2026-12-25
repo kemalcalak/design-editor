@@ -237,11 +237,13 @@ impl AIChatPlaceholder<'_> {
         let field_min = self.field_min(widths);
         let inline = self.composer_row(width - end * 2.0, field_min, widths);
         let input = &self.state.input;
-        let line_w = draft::text_width(widths, input.text(), m.composer_text_size)
-            + input.composition().map_or(0.0, |composition| {
-                draft::text_width(widths, &composition.text, m.composer_text_size)
-            });
-        let stacked = input.text().contains('\n') || line_w > inline.field;
+        let composing = input.composition().map_or("", |c| c.text.as_str());
+        let stacked = !draft::fits_line(
+            widths,
+            &[input.text(), composing],
+            m.composer_text_size,
+            inline.field,
+        );
         let row = if stacked {
             self.composer_row(width - end * 2.0, 0.0, widths)
         } else {

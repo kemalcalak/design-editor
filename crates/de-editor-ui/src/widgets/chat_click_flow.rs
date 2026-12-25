@@ -94,7 +94,11 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             }
         }
         AIChatHit::FocusInput => {
-            state.chat.focus_input_at_end(now_ms);
+            // Beside the pill's controls a press keeps the focus, and with
+            // it the place the user is writing at.
+            if !(state.chat.focused && state.editor_ui.chat_composer_only()) {
+                state.chat.focus_input_at_end(now_ms);
+            }
             state.chat.transcript_selection = None;
             ChatClickStep::Dirty
         }
@@ -125,12 +129,6 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             // up its own toggle owns collapse, and in the professional
             // editor the tab row does.
             if state.editor_ui.chat_pinned() {
-                return ChatClickStep::Dirty;
-            }
-            // Same for the composer card's minimize glyph.
-            if state.editor_ui.chat_composer_only() {
-                state.editor_ui.enter_chat_tab();
-                state.editor_ui.close_chat_model_picker();
                 return ChatClickStep::Dirty;
             }
             let expanding = state.chat.is_minimized();

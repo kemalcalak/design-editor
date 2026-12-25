@@ -234,6 +234,7 @@ impl<'a> AIChatPlaceholder<'a> {
             })
             .collect();
         let active_tab_index = state.chat.active_index();
+        let (selected_label, selected_component) = selection_chip_for_state(state);
         Self {
             id: WidgetId::new(7000),
             theme: chrome_theme(ui.effective_theme_mode()),
@@ -266,8 +267,8 @@ impl<'a> AIChatPlaceholder<'a> {
             label_tip_select_elements: translate(ui, "ai.tipSelectElements").to_string(),
             label_no_models: translate(ui, "home.model.addProvider").to_string(),
             selected_count: state.selection_count(),
-            selected_label: selection_chip_label_for_state(state),
-            selected_component: selection_is_component(state),
+            selected_label,
+            selected_component,
             style_receipt: crate::widgets::ai_chat_style_receipt::StyleReceipt::for_state(state),
             style_card: crate::widgets::ai_chat_style_card::StyleCard::for_state(state, now_ms),
             model_picker: &ui.chat_model_picker,
@@ -703,48 +704,33 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 }
 
-fn selection_is_component(state: &EditorState) -> bool {
+/// The selection chip's label, and whether the one selected node is a
+/// component or an instance of one. Both come from one walk to the node.
+fn selection_chip_for_state(state: &EditorState) -> (Option<String>, bool) {
     use jian_ops_schema::node::PenNode;
-    if state.selection_count() != 1 {
-        return false;
-    }
-    let node = state
-        .selection
-        .set
-        .first()
-        .and_then(|id| de_editor_core::walkers::find_node(state.active_children(), id));
-    match node {
-        Some(PenNode::Ref(_)) => true,
-        Some(PenNode::Frame(frame)) => frame.reusable == Some(true),
-        _ => false,
-    }
-}
-
-fn selection_chip_label_for_state(state: &EditorState) -> Option<String> {
     match state.selection_count() {
-        0 => None,
+        0 => (None, false),
         1 => {
-            let id = state.selection.set.first()?;
-            if !id.is_real() {
-                return None;
-            }
+            let Some(id) = state.selection.set.first().filter(|id| id.is_real()) else {
+                return (None, false);
+            };
             let node = de_editor_core::walkers::find_node(state.active_children(), id);
-            Some(
-                node.and_then(|node| {
-                    node.base()
-                        .name
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|name| !name.is_empty())
-                        .map(str::to_string)
-                })
-                .unwrap_or_else(|| id.as_str().to_string()),
-            )
+            let component = match node {
+                Some(PenNode::Ref(_)) => true,
+                Some(PenNode::Frame(frame)) => frame.reusable == Some(true),
+                _ => false,
+            };
+            let name = node
+                .and_then(|node| node.base().name.as_deref())
+                .map(str::trim)
+                .filter(|name| !name.is_empty());
+            (Some(name.unwrap_or(id.as_str()).to_string()), component)
         }
-        count => Some(
-            de_i18n::translate(state.editor_ui.effective_locale(), "common.selected")
-                .replace("{{count}}", &count.to_string()),
-        ),
+        count => {
+            let label = de_i18n::translate(state.editor_ui.effective_locale(), "common.selected")
+                .replace("{{count}}", &count.to_string());
+            (Some(label), false)
+        }
     }
 }
 

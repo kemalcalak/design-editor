@@ -61,7 +61,12 @@ impl WidgetHostNative {
                     return Some(true);
                 }
                 if let AIChatHit::SelectInputText(anchor) = hit {
-                    self.chat_input_selection_drag = Some(ChatInputSelectionDragState { anchor });
+                    // The press that focuses the pill also widens it, so the
+                    // draft moves under a still pointer: this press places
+                    // the caret, and only one into the settled layout selects.
+                    let settled = pinned || self.editor_state.chat.focused;
+                    self.chat_input_selection_drag =
+                        settled.then_some(ChatInputSelectionDragState { anchor });
                     chat_click_flow::begin_chat_input_selection(
                         &mut self.editor_state,
                         anchor,
