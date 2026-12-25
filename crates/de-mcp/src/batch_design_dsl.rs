@@ -26,12 +26,48 @@ enum ParentRef {
 
 #[derive(Debug)]
 pub(crate) struct InsertForest {
-    pub(crate) parent_id: NodeId,
+    pub(crate) targets: InsertTargets,
     pub(crate) nodes: Vec<PenNode>,
     pub(crate) bindings: Vec<String>,
     /// Authored id → binding for bound nodes, whose authored id the binding
     /// stamp replaced, first-wins: an instance may name its master by it.
     pub(crate) authored_roots: BTreeMap<String, String>,
+}
+
+/// Where the top-level nodes of an insert forest go: the one existing parent
+/// a program may name, or the page root (#534).
+#[derive(Debug)]
+pub(crate) struct InsertTargets {
+    /// `NONE` when no line names an existing node.
+    pub(crate) existing: NodeId,
+    /// One entry per top-level node: its line named the page root.
+    at_page_root: Vec<bool>,
+}
+
+impl InsertTargets {
+    /// Whether the top-level node at `index` lands at the page root.
+    pub(crate) fn is_page_root(&self, index: usize) -> bool {
+        !self.existing.is_real() || self.at_page_root.get(index).copied().unwrap_or(false)
+    }
+
+    /// The forest split by destination, each part in program order. The
+    /// existing parent comes first: a page-root insert may take the place of
+    /// an empty root frame, which could be that very parent.
+    pub(crate) fn split(&self, nodes: Vec<PenNode>) -> Vec<(NodeId, Vec<PenNode>)> {
+        let mut inside = Vec::new();
+        let mut at_root = Vec::new();
+        for (index, node) in nodes.into_iter().enumerate() {
+            if self.is_page_root(index) {
+                at_root.push(node);
+            } else {
+                inside.push(node);
+            }
+        }
+        [(self.existing.clone(), inside), (NodeId::NONE, at_root)]
+            .into_iter()
+            .filter(|(_, nodes)| !nodes.is_empty())
+            .collect()
+    }
 }
 
 pub(crate) fn parse_insert_operations(input: &str) -> Result<InsertForest, InsertDslError> {
@@ -87,9 +123,9 @@ pub(crate) fn parse_insert_operations(input: &str) -> Result<InsertForest, Inser
         });
     }
     let bindings: Vec<String> = inserts.iter().map(|i| i.binding.clone()).collect();
-    let (parent_id, nodes, _count) = assemble_insert_forest(inserts, &binding_to_idx)?;
+    let (targets, nodes) = assemble_insert_forest(inserts, &binding_to_idx)?;
     Ok(InsertForest {
-        parent_id,
+        targets,
         nodes,
         bindings,
         authored_roots,
@@ -99,13 +135,17 @@ pub(crate) fn parse_insert_operations(input: &str) -> Result<InsertForest, Inser
 fn assemble_insert_forest(
     inserts: Vec<ParsedInsert>,
     binding_to_idx: &BTreeMap<String, usize>,
-) -> Result<(NodeId, Vec<PenNode>, usize), InsertDslError> {
+) -> Result<(InsertTargets, Vec<PenNode>), InsertDslError> {
     let mut children_by_parent = vec![Vec::<usize>::new(); inserts.len()];
     let mut roots = Vec::<usize>::new();
+    let mut at_page_root = Vec::<bool>::new();
     let mut real_parent: Option<NodeId> = None;
     for (idx, item) in inserts.iter().enumerate() {
         match &item.parent {
-            ParentRef::Root => roots.push(idx),
+            ParentRef::Root => {
+                roots.push(idx);
+                at_page_root.push(true);
+            }
             ParentRef::Ref(raw) => {
                 if let Some(parent_idx) = binding_to_idx.get(raw).copied() {
                     if parent_idx == idx {
@@ -114,6 +154,7 @@ fn assemble_insert_forest(
                     children_by_parent[parent_idx].push(idx);
                 } else {
                     let parent_id = root_or_node_id(raw);
+                    at_page_root.push(!parent_id.is_real());
                     if parent_id.is_real() {
                         match &real_parent {
                             Some(existing) if existing != &parent_id => {
@@ -136,7 +177,11 @@ fn assemble_insert_forest(
     for root in roots {
         nodes.push(build_tree(root, &inserts, &children_by_parent, &mut visit)?);
     }
-    Ok((real_parent.unwrap_or(NodeId::NONE), nodes, inserts.len()))
+    let targets = InsertTargets {
+        existing: real_parent.unwrap_or(NodeId::NONE),
+        at_page_root,
+    };
+    Ok((targets, nodes))
 }
 
 fn build_tree(
