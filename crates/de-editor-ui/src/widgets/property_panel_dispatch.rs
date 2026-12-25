@@ -19,10 +19,9 @@ use de_editor_core::{EditorState, NodeId};
 use crate::widgets::property_panel_layout_ops as layout_ops;
 use crate::widgets::PropertyPanelAction;
 
-// The Code-panel action half, the effect-param focus seed and the
-// font / colour resolution helpers live in a sibling module (800-line
-// cap); re-exported so both hosts keep one `property_panel_dispatch::`
-// entry point.
+// The Code-panel action half, the effect-param focus seed and the font /
+// colour resolution helpers live in a sibling module (800-line cap);
+// re-exported so the host keeps one `property_panel_dispatch::` entry point.
 use crate::widgets::property_panel_dispatch_support::font_picker_family_at;
 pub use crate::widgets::property_panel_dispatch_support::{
     apply_codegen_action, color_target, color_variable_name_at, compositing_picker_target,
@@ -794,8 +793,8 @@ pub fn apply_property_action(
         | A::RunImageGenerate
         | A::ApplyGeneratedImage
         | A::RetryImageGenerate
-        | A::OpenImageGenSettings => HostOwned,
-        // Clipboard, download, export; skia path ops (#388).
-        A::Codegen(_) | A::PathOperation(_) => HostOwned,
+        | A::OpenImageGenSettings
+        | A::Codegen(_)
+        | A::PathOperation(_) => HostOwned,
     }
 }

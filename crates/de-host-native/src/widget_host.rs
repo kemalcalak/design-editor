@@ -289,8 +289,6 @@ mod slides_panel_thumbs;
 #[cfg(test)]
 mod stroke_ends_width_tests;
 mod text_edit_press;
-#[cfg(test)]
-mod tool_rail_tests;
 mod update_modal_host;
 mod vector_edit_keys;
 mod vector_edit_press;

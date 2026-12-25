@@ -163,6 +163,22 @@ pub(crate) fn effect_add_menu_rect(add_rect: Rect) -> Rect {
     )
 }
 
+/// The add-menu's place in the panel: under the "+" when it fits in
+/// `viewport`, else above it, so its last rows are never cut off.
+pub(crate) fn effect_add_menu_rect_in(add_rect: Rect, viewport: Rect) -> Rect {
+    let mut menu = effect_add_menu_rect(add_rect);
+    let bottom = viewport.origin.y + viewport.size.y;
+    if menu.origin.y + menu.size.y > bottom {
+        let above = add_rect.origin.y - menu.size.y;
+        menu.origin.y = if above >= viewport.origin.y {
+            above
+        } else {
+            (bottom - menu.size.y).max(viewport.origin.y)
+        };
+    }
+    menu
+}
+
 pub(crate) fn effect_add_menu_row_rects(menu: Rect) -> Vec<(PropertyPanelAction, Rect)> {
     EFFECT_ADD_MENU_ROWS
         .iter()
@@ -185,10 +201,9 @@ pub(crate) fn paint_effect_add_menu(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     labels: &PropertyLabels,
-    add_rect: Rect,
+    menu: Rect,
     hover: Option<usize>,
 ) {
-    let menu = effect_add_menu_rect(add_rect);
     cx.backend
         .fill_round_rect(menu, input_radius(), theme.popover);
     cx.backend

@@ -55,7 +55,12 @@ impl PropertyPanel {
             return None;
         }
         self.effect_add_button_rect(self.scrolled_rect(panel_rect))
-            .map(crate::widgets::property_panel_effects::effect_add_menu_rect)
+            .map(|button| {
+                crate::widgets::property_panel_effects::effect_add_menu_rect_in(
+                    button,
+                    crate::widgets::property_panel_fill::fill_type_picker_viewport(panel_rect),
+                )
+            })
     }
 
     /// Whether `point` lies anywhere inside the open Effects add-menu chrome.

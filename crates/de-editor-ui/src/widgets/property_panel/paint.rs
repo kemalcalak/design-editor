@@ -474,16 +474,14 @@ impl PropertyPanel {
             cut_labels::paint_tooltip(cx, &self.theme, rect, index);
         }
         // Effects "+" add-menu overlay.
-        if self.effect_add_picker_open {
-            if let Some(add_rect) = self.effect_add_button_rect(scrolled) {
-                crate::widgets::property_panel_effects::paint_effect_add_menu(
-                    cx,
-                    &self.theme,
-                    &self.labels,
-                    add_rect,
-                    self.effect_add_menu_hover,
-                );
-            }
+        if let Some(menu) = self.effect_add_menu_rect(rect) {
+            crate::widgets::property_panel_effects::paint_effect_add_menu(
+                cx,
+                &self.theme,
+                &self.labels,
+                menu,
+                self.effect_add_menu_hover,
+            );
         }
         // The shared Interactions / Motion popover.
         if self.interaction_menu_open {

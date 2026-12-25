@@ -567,6 +567,41 @@ fn the_effect_add_menu_is_hit_where_compact_lays_it_out() {
     }
 }
 
+/// Near the panel's end the menu opens upward: every row stays inside the
+/// panel and can be pressed (#402).
+#[test]
+fn the_effect_add_menu_stays_whole_near_the_panels_end() {
+    for density in ChromeDensity::ALL {
+        let mut state = state();
+        state.editor_ui.chrome_density = density;
+        state.set_single_selection(NodeId::new("frame"));
+        let mut panel = PropertyPanel::for_selection(&state).expect("panel builds");
+        panel.effect_add_picker_open = true;
+        let button = {
+            let _density = panel.density_scope();
+            panel
+                .effect_add_button_rect(panel.scrolled_rect(PANEL))
+                .expect("the effects section is on show")
+        };
+        // A slot that ends just under the "+".
+        let bottom = button.origin.y + button.size.y + 20.0;
+        let slot = Rect::xywh(
+            PANEL.origin.x,
+            PANEL.origin.y,
+            PANEL.size.x,
+            bottom - PANEL.origin.y,
+        );
+        let menu = panel.effect_add_menu_rect(slot).expect("open");
+        assert!(menu.origin.y + menu.size.y <= bottom, "{density:?}");
+        assert!(menu.origin.y >= slot.origin.y);
+        let rows = super::property_panel_effects::effect_add_menu_row_rects(menu);
+        for (action, row) in rows {
+            let at = Point2D::new(row.origin.x + 12.0, row.origin.y + row.size.y / 2.0);
+            assert_eq!(panel.hit_test_action(slot, at), Some(action));
+        }
+    }
+}
+
 #[test]
 fn the_code_view_strip_is_hit_where_compact_lays_it_out() {
     use super::property_panel_action::CodegenAction;

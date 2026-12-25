@@ -39,3 +39,7 @@ impl WidgetHostNative {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tool_rail_tests.rs"]
+mod tool_rail_tests;
