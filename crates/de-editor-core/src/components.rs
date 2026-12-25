@@ -8,8 +8,8 @@
 //! component is addressable through the same id space as the tree.
 //!
 use crate::component_backing::{
-    find_node_and_location, find_node_in_document, resolve_document_location, shallow_root,
-    DocumentComponentBacking, DocumentNodeLocation,
+    find_node_and_location, find_node_in_document, resolve_document_location,
+    resolve_under_moved_root, shallow_root, DocumentComponentBacking, DocumentNodeLocation,
 };
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
 use crate::nesting_depth::NestingDepthError;
@@ -130,6 +130,18 @@ impl ComponentLibrary {
     ) -> Option<&'a PenNode> {
         let location = self.document_backing.get(id)?;
         resolve_document_location(doc, location, id.as_str())
+    }
+
+    /// [`Self::root_at_stored_location`], also when page roots were added or
+    /// removed since.
+    pub(crate) fn root_near_stored_location<'a>(
+        &self,
+        doc: &'a PenDocument,
+        id: &NodeId,
+    ) -> Option<&'a PenNode> {
+        let location = self.document_backing.get(id)?;
+        resolve_document_location(doc, location, id.as_str())
+            .or_else(|| resolve_under_moved_root(doc, location, id.as_str()))
     }
 
     pub(crate) fn document_backing(&self) -> DocumentComponentBacking {

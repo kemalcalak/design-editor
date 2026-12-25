@@ -105,7 +105,7 @@ impl<'a> Shown<'a> {
         let (doc, components) = (self.doc, self.components);
         *self.targets.entry(target).or_insert_with(|| {
             components
-                .and_then(|library| library.root_at_stored_location(doc, &NodeId::new(target)))
+                .and_then(|library| library.root_near_stored_location(doc, &NodeId::new(target)))
                 .or_else(|| first_nodes(doc, &HashSet::from([target])).remove(target))
         })
     }
