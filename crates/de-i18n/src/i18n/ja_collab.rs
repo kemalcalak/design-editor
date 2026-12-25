@@ -657,6 +657,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "チャットを開く",
         "composer.earlier" => "履歴",
         "composer.step" => "ステップ {{step}} / {{total}}",
+        "inspector.fill" => "拡大",
+        "inspector.hug" => "内包",
+        "inspector.radius" => "角丸",
+        "inspector.properties" => "プロパティ",
+        "inspector.slots" => "スロット",
+        "inspector.instance" => "インスタンス",
+        "inspector.more" => "その他",
         _ => return None,
     })
 }

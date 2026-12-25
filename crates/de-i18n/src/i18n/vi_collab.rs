@@ -657,6 +657,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "Mở trò chuyện",
         "composer.earlier" => "Trước đó",
         "composer.step" => "Bước {{step}} / {{total}}",
+        "inspector.fill" => "Đầy",
+        "inspector.hug" => "Ôm",
+        "inspector.radius" => "Bán kính",
+        "inspector.properties" => "Thuộc tính",
+        "inspector.slots" => "Khe",
+        "inspector.instance" => "Bản thể",
+        "inspector.more" => "Thêm",
         _ => return None,
     })
 }

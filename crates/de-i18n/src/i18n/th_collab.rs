@@ -657,6 +657,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "เปิดแชท",
         "composer.earlier" => "ก่อนหน้า",
         "composer.step" => "ขั้นที่ {{step}} จาก {{total}}",
+        "inspector.fill" => "เต็ม",
+        "inspector.hug" => "พอดี",
+        "inspector.radius" => "รัศมี",
+        "inspector.properties" => "คุณสมบัติ",
+        "inspector.slots" => "ช่องเนื้อหา",
+        "inspector.instance" => "อินสแตนซ์",
+        "inspector.more" => "เพิ่มเติม",
         _ => return None,
     })
 }

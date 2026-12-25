@@ -657,6 +657,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "Open chat",
         "composer.earlier" => "Earlier",
         "composer.step" => "Step {{step}} of {{total}}",
+        "inspector.fill" => "Fill",
+        "inspector.hug" => "Hug",
+        "inspector.radius" => "Radius",
+        "inspector.properties" => "Properties",
+        "inspector.slots" => "Slots",
+        "inspector.instance" => "Instance",
+        "inspector.more" => "More",
         _ => return None,
     })
 }

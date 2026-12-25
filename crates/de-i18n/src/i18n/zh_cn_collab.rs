@@ -657,6 +657,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "打开对话",
         "composer.earlier" => "历史",
         "composer.step" => "第 {{step}} / {{total}} 步",
+        "inspector.fill" => "填充",
+        "inspector.hug" => "适应",
+        "inspector.radius" => "圆角",
+        "inspector.properties" => "属性",
+        "inspector.slots" => "插槽",
+        "inspector.instance" => "实例",
+        "inspector.more" => "更多",
         _ => return None,
     })
 }

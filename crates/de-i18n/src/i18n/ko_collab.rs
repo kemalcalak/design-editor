@@ -659,6 +659,13 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "composer.openChat" => "대화 열기",
         "composer.earlier" => "이전 대화",
         "composer.step" => "{{total}}단계 중 {{step}}단계",
+        "inspector.fill" => "채움",
+        "inspector.hug" => "맞춤",
+        "inspector.radius" => "반경",
+        "inspector.properties" => "속성",
+        "inspector.slots" => "슬롯",
+        "inspector.instance" => "인스턴스",
+        "inspector.more" => "더 보기",
         _ => return None,
     })
 }
