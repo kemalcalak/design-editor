@@ -1,5 +1,8 @@
 //! Desktop-app glue for the live MCP server and terminal integrations.
 
+#[path = "agent_mcp_host.rs"]
+pub(crate) mod agent_mcp_host;
+
 use super::{mcp_integrations, DesktopApp};
 
 fn mark_external_document_replacement_dirty(state: &mut de_editor_core::EditorState) {
@@ -34,6 +37,7 @@ impl DesktopApp {
             self.host.mark_editor_state_dirty();
         }
         changed |= self.reconcile_mcp_server_from_settings();
+        changed |= self.reconcile_agent_mcp();
         if any_cli_enabled {
             changed |= self.reconcile_mcp_cli_integrations(Some(([false; 13], port)));
         }

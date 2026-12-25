@@ -192,7 +192,10 @@ pub(crate) fn builtin_provider_with_tools(host: &WidgetHostNative) -> Option<Bui
     // which read as "modification tools randomly drop". Mutation safety is
     // enforced at the execution sink (`execute_tool_requests`'s per-tool
     // validation), not by hiding definitions.
-    let provider = provider.with_canvas_tools(chat_tool_defs(), Arc::new(executor));
+    // The user's own MCP servers that are ready join the turn (#402).
+    let (defs, executor) =
+        crate::mcp_runtime::agent_mcp_host::tools().extend(chat_tool_defs(), executor);
+    let provider = provider.with_canvas_tools(defs, executor);
     Some((Box::new(provider), tool_rx, meter))
 }
 

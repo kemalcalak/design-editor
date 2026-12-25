@@ -212,8 +212,10 @@ pub(crate) fn builtin_provider_with_design_tools(
     let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
         .with_usage_meter(Arc::clone(&meter));
     let (executor, tool_rx) = chat_tool_channel();
+    let (defs, executor) =
+        crate::mcp_runtime::agent_mcp_host::tools().extend(design_tool_defs(), executor);
     let provider = provider
-        .with_canvas_tools(design_tool_defs(), Arc::new(executor))
+        .with_canvas_tools(defs, executor)
         .with_loop_finalize();
     Some((Box::new(provider), tool_rx, meter))
 }

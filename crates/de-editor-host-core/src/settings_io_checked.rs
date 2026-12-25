@@ -76,7 +76,9 @@ pub(super) fn validate_payload_fields(raw: &serde_json::Value) -> Result<()> {
     )?;
     validate_array_object_fields(
         root.get("agent_mcp_servers"),
-        &["name", "enabled", "command", "args", "env", "url", "headers"],
+        &[
+            "name", "enabled", "command", "args", "env", "url", "headers",
+        ],
         "agent MCP server",
     )?;
     validate_array_object_fields(

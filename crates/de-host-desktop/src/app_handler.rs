@@ -411,7 +411,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: DesktopEvent) {
         match event {
             DesktopEvent::McpWake => {
-                if self.poll_mcp_server() {
+                let servers_changed = self.reconcile_agent_mcp();
+                if self.poll_mcp_server() || servers_changed {
                     self.request_redraw(true);
                 }
                 if self.mcp_shutdown_requested() {
@@ -620,7 +621,7 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
             self.request_redraw(true);
         }
         // The system's own theme change arrives here as an event too.
-        if self.follow_system_theme() {
+        if self.reconcile_agent_mcp() | self.follow_system_theme() {
             self.request_redraw(true);
         }
         if let Some(before) = settings_before {
@@ -664,6 +665,7 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // to a worker that outlives the window (#398).
         self.host.editor_state_mut().decline_all_agent_permissions();
         self.current_chat = None;
+        crate::mcp_runtime::agent_mcp_host::shutdown();
         // macOS Cmd+Q / Alt+F4 / WM-close can deliver `exiting` without
         // `CloseRequested`; flush MCP port draft before snapshotting so
         // a focused-but-uncommitted edit isn't silently dropped.
