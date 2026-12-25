@@ -707,7 +707,7 @@ impl From<EditorStateInvariant> for String {
 // --- Free helpers ----------------------------------------------------
 
 /// True when a node is editable — not hidden, not locked.
-fn node_editable(node: &PenNode) -> bool {
+pub(crate) fn node_editable(node: &PenNode) -> bool {
     let base = node.base();
     base.visible.unwrap_or(true) && !base.locked.unwrap_or(false)
 }

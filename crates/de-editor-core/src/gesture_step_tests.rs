@@ -189,13 +189,7 @@ fn a_lifted_node_goes_back_between_its_siblings() {
     assert!(state.reorder_before(id("agent"), id("one")));
     state.mark_document_changed();
     assert_eq!(refuse(&mut state, step), "nesting.refused");
-    let ids: Vec<&str> = state.doc.children[0]
-        .children()
-        .expect("children")
-        .iter()
-        .map(PenNodeExt::id_str)
-        .collect();
-    assert_eq!(ids, ["agent", "one", "two", "three"]);
+    assert_eq!(ids_in(&state), ["agent", "one", "two", "three"]);
     let two = walkers::find_node(state.active_children(), &id("two")).expect("two");
     assert_eq!((two.base().x, two.base().y), (None, None));
     let filled = Some(SizingBehavior::Keyword(
@@ -227,8 +221,147 @@ fn a_node_another_writer_moved_stays_there() {
         page_id: None,
         index: None,
     }));
-    refuse(&mut state, step);
+    assert_eq!(refuse(&mut state, step), "nesting.notAllBack");
     let (parent, _) =
         walkers::find_parent_and_index(state.active_children(), &id("two")).expect("there");
     assert_eq!(parent, Some(id("g")));
+}
+
+fn ids_in(state: &EditorState) -> Vec<&str> {
+    let frame = &state.doc.children[0];
+    let children = frame.children().expect("children");
+    children.iter().map(PenNodeExt::id_str).collect()
+}
+
+#[test]
+fn a_lifted_node_goes_ahead_of_the_next_sibling_when_the_one_before_is_gone() {
+    let (mut state, step) = lifted();
+    assert!(state.apply(EditorCommand::InsertAuthoredSubtree {
+        nodes: vec![rect("agent", "Agent", 0.0, 0.0, 9.0, 9.0)],
+        parent_id: id("f"),
+        page_id: None,
+    }));
+    assert!(state.reorder_before(id("agent"), id("one")));
+    state.mark_document_changed();
+    assert!(state.apply(EditorCommand::DeleteNode {
+        node_id: id("one"),
+        page_id: None,
+    }));
+    // Another at the front, so the old index is not it.
+    assert!(state.apply(EditorCommand::InsertAuthoredSubtree {
+        nodes: vec![rect("agent2", "Agent", 0.0, 0.0, 9.0, 9.0)],
+        parent_id: id("f"),
+        page_id: None,
+    }));
+    assert!(state.reorder_before(id("agent2"), id("agent")));
+    state.mark_document_changed();
+    assert_eq!(refuse(&mut state, step), "nesting.refused");
+    assert_eq!(ids_in(&state), ["agent2", "agent", "two", "three"]);
+}
+
+fn xs(state: &EditorState) -> Vec<f64> {
+    let children = state.active_children().iter();
+    children.map(|node| node.base().x.expect("x")).collect()
+}
+
+/// Another writer's value is what the node goes back to, however often it and
+/// others are written while the drag goes on.
+#[test]
+fn a_value_written_early_in_the_drag_is_kept_exactly() {
+    let mut state = state();
+    let mut step = state.commit_history_step();
+    drag(&mut state, &mut step, (5.0, 0.0));
+    assert!(state.apply(update("a", Some(77), None)));
+    drag(&mut state, &mut step, (10.0, 0.0));
+    assert!(state.apply(update("b", None, Some("agent"))));
+    drag(&mut state, &mut step, (5.0, 0.0));
+    assert_eq!(refuse(&mut state, step), "nesting.refused");
+    assert_eq!(xs(&state), [77.0, 20.0, 40.0]);
+}
+
+/// What the drag does not move, it does not take back either.
+#[test]
+fn a_selected_node_the_drag_cannot_move_keeps_what_was_written() {
+    let mut state = state();
+    state.doc.children[1].base_mut().locked = Some(true);
+    state.selection.set = vec![id("a"), id("b")];
+    let mut step = state.commit_history_step();
+    drag(&mut state, &mut step, (5.0, 0.0));
+    state.doc.children[1].base_mut().x = Some(77.0);
+    state.mark_document_changed();
+    drag(&mut state, &mut step, (10.0, 0.0));
+    assert_eq!(refuse(&mut state, step), "nesting.refused");
+    assert_eq!(xs(&state), [1.0, 77.0, 40.0]);
+}
+
+/// The selection may change in the middle, before or after another write, and
+/// so may what of it can move.
+#[test]
+fn each_node_goes_back_by_what_it_was_moved_itself() {
+    let mut state = state();
+    let mut step = state.commit_history_step();
+    drag(&mut state, &mut step, (5.0, 0.0));
+    assert!(state.apply(update("c", None, Some("agent"))));
+    state.selection.set = vec![id("a"), id("b")];
+    drag(&mut state, &mut step, (10.0, 0.0));
+    state.doc.children[0].base_mut().locked = Some(true);
+    state.mark_document_changed();
+    drag(&mut state, &mut step, (3.0, 0.0));
+    state.set_single_selection(id("c"));
+    drag(&mut state, &mut step, (7.0, 0.0));
+    assert_eq!(xs(&state), [16.0, 33.0, 47.0]);
+    assert_eq!(refuse(&mut state, step), "nesting.refused");
+    assert_eq!(xs(&state), [1.0, 20.0, 40.0]);
+}
+
+#[test]
+fn a_node_moved_and_placed_by_another_writer_is_left_and_named() {
+    let mut state = state();
+    let mut step = state.commit_history_step();
+    drag(&mut state, &mut step, (5.0, 0.0));
+    let mut node = state.doc.children.remove(0);
+    // Counted from its new parent, from where the drag had it.
+    node.base_mut().x = Some(-14.0);
+    let parent = &mut state.doc.children[0];
+    parent
+        .children_mut_or_insert()
+        .expect("container")
+        .push(node);
+    state.mark_document_changed();
+    let left = state.doc.clone();
+    assert_eq!(refuse(&mut state, step), "nesting.notAllBack");
+    assert_eq!(state.doc, left);
+}
+
+/// The page is found again wherever it is, and with it the node.
+#[test]
+fn a_page_that_moved_is_still_the_page_of_the_drag() {
+    let reorder = EditorCommand::ReorderPage { from: 1, to: 0 };
+    for (command, pages) in [(reorder, 2), (EditorCommand::DeletePage { index: 0 }, 1)] {
+        let mut state = state();
+        assert!(state.add_page().is_some());
+        let nodes = vec![rect("d", "D", 1.0, 0.0, 9.0, 9.0)];
+        *state.active_children_mut() = nodes.clone();
+        state.set_single_selection(id("d"));
+        let page = state.doc.pages.as_ref().expect("pages")[1].id.clone();
+        let mut step = state.commit_history_step();
+        drag(&mut state, &mut step, (5.0, 5.0));
+        assert!(state.apply(command));
+        assert_eq!(refuse(&mut state, step), "nesting.refused");
+        let left = state.doc.pages.as_ref().expect("pages");
+        assert_eq!(left.len(), pages);
+        assert_eq!((&left[0].id, &left[0].children), (&page, &nodes));
+    }
+}
+
+#[test]
+fn the_only_page_is_found_among_the_pages_added_since() {
+    let mut state = state();
+    let mut step = state.commit_history_step();
+    drag(&mut state, &mut step, (5.0, 5.0));
+    assert!(state.add_page().is_some());
+    state.mark_document_changed();
+    refuse(&mut state, step);
+    let first = &state.doc.pages.as_ref().expect("pages")[0];
+    assert_eq!(first.children[0].base().x, Some(1.0));
 }
