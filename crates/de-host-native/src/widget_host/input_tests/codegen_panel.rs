@@ -154,8 +154,8 @@ fn codegen_preview_drag_selects_code_text() {
     let card = host.property_rect(viewport_w, viewport_h);
     let panel_x = card.origin.x;
     let char_w = 11.0 * 0.55;
-    let start = de_editor_ui::Point2D::new(panel_x + 66.0, card.origin.y + 112.0);
-    let end = de_editor_ui::Point2D::new(panel_x + 66.0 + char_w * 6.0, card.origin.y + 112.0);
+    let start = de_editor_ui::Point2D::new(panel_x + 66.0, card.origin.y + 118.0);
+    let end = de_editor_ui::Point2D::new(panel_x + 66.0 + char_w * 6.0, card.origin.y + 118.0);
 
     assert!(host.apply_press(start.x, start.y, viewport_w, viewport_h));
     assert!(host.apply_cursor_move(end.x, end.y));
@@ -193,7 +193,7 @@ fn codegen_preview_wheel_scrolls_code_not_property_panel() {
     let panel_x = card.origin.x;
     assert!(host.apply_wheel(
         panel_x + 80.0,
-        card.origin.y + 112.0,
+        card.origin.y + 118.0,
         -160.0,
         viewport_w,
         viewport_h

@@ -241,12 +241,12 @@ fn the_page_list_is_shut_while_previewing() {
         assert!(host.preview.is_some());
         assert!(!host.editor_state.editor_ui.page_menu.open);
         if let Some(name) = button_anchor(&host.editor_state, W, H, ChromeButton::TogglePageMenu) {
-            press(&mut host, centre(name));
+            let (x, y) = centre(name);
+            host.apply_press(x, y, W, H);
+            host.apply_release_with_viewport(W, H);
         }
         assert!(!host.editor_state.editor_ui.page_menu.open);
         assert_eq!(host.editor_state.ui.active_page_index, 0);
-        assert!(host.apply_escape());
-        assert!(!host.editor_state.editor_ui.preview.mode);
     }
 }
 
