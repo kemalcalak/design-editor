@@ -506,7 +506,7 @@ fn first_page_has_reliable_figma_id(pages_head: &str) -> bool {
     })
 }
 
-fn skip_ws(bytes: &[u8], mut cursor: usize) -> usize {
+pub(crate) fn skip_ws(bytes: &[u8], mut cursor: usize) -> usize {
     while bytes
         .get(cursor)
         .is_some_and(|byte| matches!(byte, b' ' | b'\n' | b'\r' | b'\t'))
@@ -516,7 +516,7 @@ fn skip_ws(bytes: &[u8], mut cursor: usize) -> usize {
     cursor
 }
 
-fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
+pub(crate) fn string_end(bytes: &[u8], start: usize) -> Option<usize> {
     if bytes.get(start) != Some(&b'"') {
         return None;
     }
@@ -540,7 +540,7 @@ fn key_matches(raw_json_string: &str, wanted: &str) -> bool {
     serde_json::from_str::<String>(raw_json_string).is_ok_and(|key| key == wanted)
 }
 
-fn value_end(bytes: &[u8], start: usize) -> Option<usize> {
+pub(crate) fn value_end(bytes: &[u8], start: usize) -> Option<usize> {
     match bytes.get(start)? {
         b'"' => string_end(bytes, start),
         b'{' | b'[' => compound_value_end(bytes, start),

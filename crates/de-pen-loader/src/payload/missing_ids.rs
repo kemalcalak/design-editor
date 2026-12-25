@@ -16,13 +16,8 @@ const MISSING_ID_PREFIX: &str = "missing-id-";
 /// Assign a unique id to every node in `root`'s tree that has none. Returns
 /// whether anything changed.
 pub(super) fn assign_missing_ids(root: &mut Value) -> bool {
-    // Detect first, allocation-free: almost every document has no id-less
-    // node and pays only this walk.
-    let mut missing = false;
-    visit_nodes(root, &mut |node| {
-        missing |= node.get("id").and_then(Value::as_str).is_none();
-    });
-    if !missing {
+    // Almost every document has no id-less node and pays only this walk.
+    if !has_missing_ids(root) {
         return false;
     }
     let mut used = HashSet::new();
@@ -46,6 +41,15 @@ pub(super) fn assign_missing_ids(root: &mut Value) -> bool {
         node.insert("id".to_owned(), Value::String(id));
     });
     true
+}
+
+/// Whether a node in `root`'s tree has no id. Allocation-free.
+pub(super) fn has_missing_ids(root: &mut Value) -> bool {
+    let mut missing = false;
+    visit_nodes(root, &mut |node| {
+        missing |= node.get("id").and_then(Value::as_str).is_none();
+    });
+    missing
 }
 
 /// Iterative (deep trees must not blow the stack) walk over every node in

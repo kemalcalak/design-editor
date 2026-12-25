@@ -10,6 +10,7 @@
 //! saves byte-identically.
 
 use std::collections::{BTreeSet, HashMap};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
@@ -23,11 +24,13 @@ use crate::pen_dev::AssetReader;
 pub const FOLDER_SUFFIX: &str = ".assets";
 
 /// Top-level image table (`jian_ops_schema::image_table`).
-const IMAGES_KEY: &str = "images";
+pub(crate) const IMAGES_KEY: &str = "images";
 /// Reference into [`IMAGES_KEY`] (`jian_ops_schema::image_table`).
-const IMAGE_REF_PREFIX: &str = "op-image:";
+pub(crate) const IMAGE_REF_PREFIX: &str = "op-image:";
 /// Top-level blur-up thumbnail table (`jian_ops_schema::image_thumbs`).
-const IMAGE_THUMBS_KEY: &str = "imageThumbs";
+pub(crate) const IMAGE_THUMBS_KEY: &str = "imageThumbs";
+/// What the ids [`reference_files`] gives start with.
+pub(crate) const FILE_ID_PREFIX: &str = "asset-folder-";
 
 /// Distinguishes the temp files of overlapping saves in one process.
 static NEXT_TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -37,6 +40,16 @@ static NEXT_TEMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 pub struct AssetFile {
     pub name: String,
     pub bytes: Vec<u8>,
+}
+
+impl AssetFile {
+    /// A file named after its content.
+    pub(crate) fn new(bytes: Vec<u8>, extension: &str) -> Self {
+        Self {
+            name: file_name(&bytes, extension),
+            bytes,
+        }
+    }
 }
 
 /// What a save puts in the asset folder.
@@ -89,7 +102,7 @@ pub fn externalize(root: &mut Value, folder: &str) -> Externalized {
             };
             let path = by_id
                 .entry(id.to_owned())
-                .or_insert_with(|| store(payload, &prefix, &mut out))
+                .or_insert_with(|| Some(store(encode_asset(payload)?, &prefix, &mut out)))
                 .clone();
             *slot = path.unwrap_or_else(|| payload.clone());
         } else {
@@ -113,7 +126,7 @@ pub fn externalize(root: &mut Value, folder: &str) -> Externalized {
             let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) else {
                 continue;
             };
-            *value = Value::String(add_file(bytes, "jpg", &prefix, &mut out));
+            *value = Value::String(store(AssetFile::new(bytes, "jpg"), &prefix, &mut out));
         }
         if let Some(map) = root.as_object_mut() {
             map.insert(IMAGE_THUMBS_KEY.to_owned(), Value::Object(thumbs));
@@ -133,7 +146,8 @@ fn externalize_inline(
     if slot.starts_with("data:") {
         if let Some(path) = by_payload.get(slot.as_str()) {
             *slot = path.clone();
-        } else if let Some(path) = store(slot, prefix, out) {
+        } else if let Some(file) = encode_asset(slot) {
+            let path = store(file, prefix, out);
             by_payload.insert(std::mem::replace(slot, path.clone()), path);
         }
     } else if let Some(name) = slot.strip_prefix(prefix) {
@@ -141,22 +155,22 @@ fn externalize_inline(
     }
 }
 
-/// The relative path for a base64 image `data:` URL, recording its file.
-fn store(payload: &str, prefix: &str, out: &mut Externalized) -> Option<String> {
+/// The folder file of a base64 image `data:` URL.
+pub(crate) fn encode_asset(payload: &str) -> Option<AssetFile> {
     let (extension, bytes) = decode_image_data_url(payload)?;
-    Some(add_file(bytes, extension, prefix, out))
+    Some(AssetFile::new(bytes, extension))
 }
 
-fn add_file(bytes: Vec<u8>, extension: &str, prefix: &str, out: &mut Externalized) -> String {
-    let name = file_name(&bytes, extension);
-    if !out.files.iter().any(|file| file.name == name) {
-        out.files.push(AssetFile {
-            name: name.clone(),
-            bytes,
-        });
+/// Record `file` (once per name) and return its path relative to the
+/// document.
+pub(crate) fn store(file: AssetFile, prefix: &str, out: &mut Externalized) -> String {
+    let path = format!("{prefix}{}", file.name);
+    // `names` also holds files the document already named, so it cannot
+    // tell whether this one is recorded.
+    if !out.files.iter().any(|known| known.name == file.name) {
+        out.names.insert(file.name.clone());
+        out.files.push(file);
     }
-    let path = format!("{prefix}{name}");
-    out.names.insert(name);
     path
 }
 
@@ -197,7 +211,7 @@ fn serialize_deep(root: &Value) -> Result<Vec<u8>, serde_json::Error> {
 }
 
 /// A vectorized search: a save scans the whole file for three needles.
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     memchr::memmem::find(haystack, needle).is_some()
 }
 
@@ -209,52 +223,18 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 /// Returns the paths that could not be read.
 pub fn resolve(root: &mut Value, assets: AssetReader<'_>) -> Vec<String> {
     let mut missing = Vec::new();
-    let mut table = Map::new();
-    let mut refs: HashMap<String, Option<String>> = HashMap::new();
-    jian_ops_schema::image_table::visit_image_src_strings_mut(root, &mut |slot| {
-        if !is_asset_folder_path(slot) {
-            return;
-        }
-        let reference = refs
-            .entry(slot.clone())
-            .or_insert_with(|| {
-                let relative = slot.trim_start_matches("./");
-                let data_url = data_url(mime_type(relative)?, &assets(relative)?);
-                let id = format!("asset-folder-{}", table.len());
-                table.insert(id.clone(), Value::String(data_url));
-                Some(format!("{IMAGE_REF_PREFIX}{id}"))
-            })
-            .clone();
-        match reference {
-            Some(reference) => *slot = reference,
-            None => missing.push(slot.clone()),
-        }
-    });
-    // Shader image uniforms are plain strings in the schema, so they take
-    // the `data:` URL itself rather than an `op-image:` reference.
-    let mut inline: HashMap<String, Option<String>> = HashMap::new();
-    crate::asset_folder_shader::visit_shader_image_uniforms_mut(root, &mut |slot| {
-        if !is_asset_folder_path(slot) {
-            return;
-        }
-        let resolved = inline
-            .entry(slot.clone())
-            .or_insert_with(|| {
-                let relative = slot.trim_start_matches("./");
-                Some(data_url(mime_type(relative)?, &assets(relative)?))
-            })
-            .clone();
-        match resolved {
-            Some(data_url) => *slot = data_url,
-            None => missing.push(slot.clone()),
-        }
-    });
+    let read = |path: &str| file_data_url(path, assets);
+    let table = reference_files(root, read, &mut missing);
+    inline_shader_files(root, read, &mut missing);
     if let Some(map) = root.as_object_mut() {
         if !table.is_empty() {
+            let table = table
+                .into_iter()
+                .map(|(id, data_url)| (id, Value::String(data_url)));
             match map.get_mut(IMAGES_KEY) {
                 Some(Value::Object(existing)) => existing.extend(table),
                 _ => {
-                    map.insert(IMAGES_KEY.to_owned(), Value::Object(table));
+                    map.insert(IMAGES_KEY.to_owned(), Value::Object(table.collect()));
                 }
             }
         }
@@ -280,10 +260,71 @@ pub fn resolve(root: &mut Value, assets: AssetReader<'_>) -> Vec<String> {
     missing
 }
 
+/// The `data:` URL of the folder image at `path`.
+pub(crate) fn file_data_url(path: &str, assets: AssetReader<'_>) -> Option<String> {
+    Some(data_url(mime_type(path)?, &assets(path)?))
+}
+
+/// Turn every image slot naming a folder file into an `op-image:` reference,
+/// one id per file. Returns what `read` gave for each id; a path it gives
+/// nothing for stays and goes into `missing`.
+pub(crate) fn reference_files<P>(
+    root: &mut Value,
+    read: impl Fn(&str) -> Option<P>,
+    missing: &mut Vec<String>,
+) -> Vec<(String, P)> {
+    let mut table = Vec::new();
+    let mut refs: HashMap<String, Option<String>> = HashMap::new();
+    jian_ops_schema::image_table::visit_image_src_strings_mut(root, &mut |slot| {
+        if !is_asset_folder_path(slot) {
+            return;
+        }
+        let reference = refs
+            .entry(slot.clone())
+            .or_insert_with(|| {
+                let payload = read(slot.trim_start_matches("./"))?;
+                let id = format!("{FILE_ID_PREFIX}{}", table.len());
+                let reference = format!("{IMAGE_REF_PREFIX}{id}");
+                table.push((id, payload));
+                Some(reference)
+            })
+            .clone();
+        match reference {
+            Some(reference) => *slot = reference,
+            None => missing.push(slot.clone()),
+        }
+    });
+    table
+}
+
+/// Put the `data:` URL in place of every folder file a shader image uniform
+/// names. Those are plain strings in the schema, so an `op-image:` reference
+/// would not resolve there.
+pub(crate) fn inline_shader_files(
+    root: &mut Value,
+    read: impl Fn(&str) -> Option<String>,
+    missing: &mut Vec<String>,
+) {
+    let mut inline: HashMap<String, Option<String>> = HashMap::new();
+    crate::asset_folder_shader::visit_shader_image_uniforms_mut(root, &mut |slot| {
+        if !is_asset_folder_path(slot) {
+            return;
+        }
+        let resolved = inline
+            .entry(slot.clone())
+            .or_insert_with(|| read(slot.trim_start_matches("./")))
+            .clone();
+        match resolved {
+            Some(data_url) => *slot = data_url,
+            None => missing.push(slot.clone()),
+        }
+    });
+}
+
 /// Whether `src` may name a folder-layout file, a cheap probe that lets
 /// loaders keep their fast path for documents without an asset folder.
 pub fn mentions_asset_folder(src: &str) -> bool {
-    src.contains(".assets/")
+    contains(src.as_bytes(), b".assets/")
 }
 
 /// Write `files` into `folder`, creating it when needed. Content-addressed
@@ -313,42 +354,57 @@ pub fn write_files(folder: &Path, files: &[AssetFile]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Save a serialized single-file document at `document` in the folder
-/// layout, in the one order that keeps a crash safe: the images first, then
-/// `commit` publishes the JSON naming them, then images it no longer names
-/// are pruned. A crash before the commit leaves the previous document and
-/// every file it names intact. `commit` is the host's atomic document writer.
-pub fn write_with<E: From<AssetFolderError>>(
-    document: &Path,
-    source: Vec<u8>,
-    commit: impl FnOnce(&[u8]) -> Result<(), E>,
+/// Save a document at `document` in the folder layout, in the one order that
+/// keeps a crash safe: the images first, then `commit` publishes the JSON
+/// naming them, then images it no longer names are pruned. A crash before
+/// the commit leaves the previous document and every file it names intact.
+/// `commit` is the host's atomic document writer.
+pub(crate) fn publish<E: From<AssetFolderError>>(
+    folder: &Path,
+    externalized: &Externalized,
+    commit: impl FnOnce() -> Result<(), E>,
 ) -> Result<(), E> {
-    let (Some(name), Some(folder)) = (folder_name(document), folder_path(document)) else {
-        return commit(&source);
-    };
-    let (bytes, externalized) =
-        externalize_source(source, &name).map_err(AssetFolderError::Json)?;
-    write_files(&folder, &externalized.files).map_err(AssetFolderError::Io)?;
-    commit(&bytes)?;
+    write_files(folder, &externalized.files).map_err(AssetFolderError::Io)?;
+    commit()?;
     // The document is already safe on disk; a failed cleanup only leaves
     // unused images behind.
-    if let Err(error) = prune(&folder, &externalized.names) {
+    if let Err(error) = prune(folder, &externalized.names) {
         eprintln!("[save] asset folder cleanup failed: {error}");
     }
     Ok(())
 }
 
-/// [`write_with`] for hosts without their own atomic writer (MCP
-/// `save_document`, the CLI importers): a sibling temp + rename.
+/// Save a serialized single-file document in the folder layout.
 pub fn write_document(document: &Path, source: Vec<u8>) -> Result<(), AssetFolderError> {
-    write_with(document, source, |bytes| {
-        let temp = sibling_temp(document);
-        std::fs::write(&temp, bytes)?;
-        std::fs::rename(&temp, document).map_err(|error| {
-            let _ = std::fs::remove_file(&temp);
-            AssetFolderError::Io(error)
-        })
+    let (Some(name), Some(folder)) = (folder_name(document), folder_path(document)) else {
+        return replace_document(document, |file| Ok(file.write_all(&source)?));
+    };
+    let (bytes, externalized) = externalize_source(source, &name)?;
+    publish(&folder, &externalized, || {
+        replace_document(document, |file| Ok(file.write_all(&bytes)?))
     })
+}
+
+/// Replace `document` with what `write` writes: into a sibling temp that
+/// takes its place only once complete. For hosts without their own atomic
+/// writer (MCP `save_document`, the CLI importers).
+pub fn replace_document(
+    document: &Path,
+    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), AssetFolderError>,
+) -> Result<(), AssetFolderError> {
+    let temp = sibling_temp(document);
+    let written = (|| {
+        let file = std::fs::File::create(&temp)?;
+        let mut file = std::io::BufWriter::with_capacity(1024 * 1024, file);
+        write(&mut file)?;
+        file.flush()?;
+        drop(file);
+        Ok(std::fs::rename(&temp, document)?)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
 }
 
 /// [`write_document`] for a document already held as a JSON tree.

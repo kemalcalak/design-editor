@@ -31,6 +31,7 @@ mod editor_meta_error;
 mod editor_scene;
 mod effects;
 pub mod effects_shader;
+pub mod folder_save;
 mod layout_repair;
 mod layout_scene;
 mod legacy_payload_repair;
@@ -60,6 +61,8 @@ mod painter_wrap_measure;
 mod path_bounds;
 #[cfg(test)]
 mod property_edit_scene_tests;
+mod root_bounds;
+mod root_builds;
 mod scene_cache;
 #[cfg(test)]
 mod script_scene_tests;
@@ -112,6 +115,8 @@ pub use layout_scene::{
     blend_mode_to_scene, pen_document_to_layout_scene, pen_document_to_layout_scene_for_preview,
     pen_document_to_layout_scene_with_geometry_mode, rebuild_box_corner_path,
 };
+/// What a page's roots cover, for placing new ones beside them.
+pub use root_bounds::{PageBounds, RootBounds};
 /// Skips the layout-scene rebuild when the document / active theme / active page
 /// are unchanged — the hosts hold one and drive `refresh_layout_scene` through it.
 pub use scene_cache::SceneBuildCache;

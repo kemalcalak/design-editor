@@ -17,8 +17,8 @@ use de_editor_core::page_mutators::is_components_page;
 use de_editor_core::root_placement::{plan_root_placement, IncomingRoot, ROOT_GAP};
 use de_editor_core::shared_state::SharedState;
 use de_editor_core::{EditorCommand, EditorState, InstanceCommand, NodeId, PenNodeExt};
+use de_pen_loader::{PageBounds, RootBounds};
 use jian_ops_schema::node::PenNode;
-use jian_scene::layout_scene::SceneNode;
 use serde_json::Value;
 
 /// Whether `tool` creates new content whose page roots get placed.
@@ -117,16 +117,12 @@ pub fn place_new_roots(
     for (idx, new) in pages {
         let (page_id, roots) = trial_pages[idx];
         // Only the pages that gained a root: the others are not measured.
-        let scene = de_pen_loader::editor_state_to_page_layout_scene(&trial, idx);
-        let scene_roots = scene
-            .pages
-            .get(idx)
-            .map(|page| page.children.as_slice())
-            .unwrap_or_default();
+        // Boards measured for an earlier insert are kept, not laid out again.
+        let laid_out = trial.with_aside(|bounds: &mut RootBounds| bounds.measure(&trial, idx));
         let page = PagePlacement {
             roots,
             new: &new,
-            scene_roots,
+            laid_out: &laid_out,
             page_id: has_pages.then(|| page_id.to_string()),
             origin_from_args,
             allow_overlap,
@@ -225,7 +221,8 @@ fn new_root_indices(
 struct PagePlacement<'a> {
     roots: &'a [PenNode],
     new: &'a [usize],
-    scene_roots: &'a [SceneNode],
+    /// The page's roots on the canvas and what each covers.
+    laid_out: &'a PageBounds,
     page_id: Option<String>,
     /// `Some(asked)` for tools whose command always writes an origin.
     origin_from_args: Option<bool>,
@@ -288,14 +285,10 @@ impl PagePlacement<'_> {
     }
 
     fn bounds_of(&self, node: &PenNode) -> Option<DocRect> {
-        let scene = self.scene_roots.iter().find(|n| n.id == node.id_str())?;
-        let b = scene.aggregate_bounds();
-        Some(DocRect {
-            x: f64::from(b.origin.x),
-            y: f64::from(b.origin.y),
-            w: f64::from(b.size.x),
-            h: f64::from(b.size.y),
-        })
+        let mut roots = self.laid_out.iter();
+        roots
+            .find(|(id, _)| id == node.id_str())
+            .map(|(_, bounds)| *bounds)
     }
 }
 

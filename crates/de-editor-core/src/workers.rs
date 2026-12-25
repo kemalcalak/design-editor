@@ -2,8 +2,7 @@
 
 /// Copying and comparing nodes is memory-bound: more threads mostly contend
 /// for the allocator.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-const MAX_WORKERS: usize = 8;
+pub const MAX_WORKERS: usize = 8;
 /// Node work recurses as deep as the node tree, so workers get the stack the
 /// threads they stand in for have.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -24,6 +23,42 @@ pub fn on_workers<T: Send, R: Send>(
     }
     let _ = worthwhile;
     items.into_iter().map(work).collect()
+}
+
+/// `main` on this thread and, when `worthwhile`, `aside` on another one
+/// meanwhile; else `aside` runs after it.
+pub fn beside<A: Send, M>(
+    worthwhile: bool,
+    aside: impl FnOnce() -> A + Send,
+    main: impl FnOnce() -> M,
+) -> (A, M) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if worthwhile {
+        // Whoever takes it runs it: a refused thread never does.
+        let waiting = std::sync::Mutex::new(Some(aside));
+        let take = || {
+            waiting
+                .lock()
+                .expect("nothing panics under the lock")
+                .take()
+        };
+        return std::thread::scope(|scope| {
+            let helper = std::thread::Builder::new()
+                .stack_size(WORKER_STACK)
+                .spawn_scoped(scope, || take().map(|aside| aside()))
+                .ok();
+            let main = main();
+            let done = helper.and_then(|helper| match helper.join() {
+                Ok(done) => done,
+                Err(panic) => std::panic::resume_unwind(panic),
+            });
+            let aside = done.or_else(|| take().map(|aside| aside()));
+            (aside.expect("one of the threads ran it"), main)
+        });
+    }
+    let _ = worthwhile;
+    let main = main();
+    (aside(), main)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -86,6 +121,14 @@ mod tests {
             let items: Vec<usize> = (0..count).collect();
             let want: Vec<usize> = items.iter().map(|i| i * 3).collect();
             assert_eq!(on_workers(worthwhile, items, |i| i * 3), want);
+        }
+    }
+
+    #[test]
+    fn work_beside_the_main_thread_comes_back_with_it() {
+        for worthwhile in [true, false] {
+            let text = String::from("aside");
+            assert_eq!(beside(worthwhile, || text.len(), || "main"), (5, "main"));
         }
     }
 

@@ -11,6 +11,156 @@
 # Write for users: short, plain, no issue numbers or technical terms.
 
 [[note]]
+version = "0.6.6"
+locale = "en-US"
+title = "Faster saving, dependable exports"
+item = "Very large documents save many times faster and open in about half the time."
+item = "AI agents connected over MCP make changes in large documents faster and read a page's layout much faster."
+item = "Long exports started by an agent or from the command line no longer stop after a minute, and an interrupted one can be continued."
+item = "WebP export works, and frames exported by an agent as JPEG or WebP are now really in that format."
+item = "Also improved: undo is faster in large documents, chats with Claude Code, Codex, OpenCode and Copilot show their token use, and tabs and buttons fit their labels in every language."
+
+[[note]]
+version = "0.6.6"
+locale = "tr"
+title = "Daha hızlı kaydetme, güvenilir dışa aktarma"
+item = "Çok büyük belgeler kat kat hızlı kaydediliyor ve yaklaşık yarı sürede açılıyor."
+item = "MCP ile bağlanan yapay zekâ ajanları büyük belgelerde daha hızlı değişiklik yapıyor, sayfa düzenini çok daha hızlı okuyor."
+item = "Ajanın veya komut satırının başlattığı uzun dışa aktarmalar artık bir dakikada kesilmiyor, yarıda kalan iş sürdürülebiliyor."
+item = "WebP dışa aktarma çalışıyor, ajanın JPEG veya WebP olarak dışa aktardığı çerçeveler artık gerçekten o biçimde."
+item = "Ayrıca iyileştirildi: büyük belgelerde geri alma daha hızlı, Claude Code, Codex, OpenCode ve Copilot sohbetleri token kullanımını gösteriyor, sekmeler ve düğmeler her dilde yazısına uyuyor."
+
+[[note]]
+version = "0.6.6"
+locale = "zh-CN"
+title = "保存更快，导出更可靠"
+item = "超大文档的保存速度快了许多倍，打开时间缩短到约一半。"
+item = "通过 MCP 连接的 AI 智能体修改大型文档更快，读取页面布局也快得多。"
+item = "由智能体或命令行启动的长时间导出不再在一分钟后中断，中断的导出也可以继续。"
+item = "WebP 导出现已可用，智能体以 JPEG 或 WebP 导出的画框现在真正采用该格式。"
+item = "其他改进：大型文档中的撤销更快，Claude Code、Codex、OpenCode 和 Copilot 的聊天会显示 token 用量，标签页和按钮在各种语言下都与文字相符。"
+
+[[note]]
+version = "0.6.6"
+locale = "zh-TW"
+title = "儲存更快，匯出更可靠"
+item = "超大文件的儲存速度快了許多倍，開啟時間縮短到約一半。"
+item = "透過 MCP 連線的 AI 代理修改大型文件更快，讀取頁面版面也快得多。"
+item = "由代理或命令列啟動的長時間匯出不再於一分鐘後中斷，中斷的匯出也可以繼續。"
+item = "WebP 匯出現已可用，代理以 JPEG 或 WebP 匯出的畫框現在真正採用該格式。"
+item = "其他改進：大型文件中的復原更快，Claude Code、Codex、OpenCode 和 Copilot 的聊天會顯示 token 用量，分頁和按鈕在各種語言下都與文字相符。"
+
+[[note]]
+version = "0.6.6"
+locale = "ja"
+title = "保存はより速く、書き出しは確実に"
+item = "とても大きなドキュメントの保存が何倍も速くなり、開く時間も約半分になりました。"
+item = "MCP で接続した AI エージェントが、大きなドキュメントをより速く変更し、ページのレイアウトをはるかに速く読み取ります。"
+item = "エージェントやコマンドラインから始めた長い書き出しが 1 分で止まらなくなり、中断した書き出しも続行できます。"
+item = "WebP の書き出しが使えるようになり、エージェントが JPEG や WebP で書き出したフレームは実際にその形式になります。"
+item = "その他の改善: 大きなドキュメントでの取り消しが速くなり、Claude Code、Codex、OpenCode、Copilot のチャットがトークン使用量を表示し、タブとボタンがどの言語でも文字に合う幅になりました。"
+
+[[note]]
+version = "0.6.6"
+locale = "ko"
+title = "더 빠른 저장, 믿을 수 있는 내보내기"
+item = "아주 큰 문서가 몇 배 더 빠르게 저장되고 절반 정도의 시간에 열립니다."
+item = "MCP로 연결된 AI 에이전트가 큰 문서를 더 빠르게 수정하고 페이지 레이아웃을 훨씬 빠르게 읽습니다."
+item = "에이전트나 명령줄에서 시작한 긴 내보내기가 1분 뒤에 멈추지 않으며, 중단된 내보내기를 이어서 할 수 있습니다."
+item = "WebP 내보내기가 작동하고, 에이전트가 JPEG나 WebP로 내보낸 프레임이 이제 실제로 그 형식입니다."
+item = "기타 개선: 큰 문서에서 실행 취소가 더 빨라졌고, Claude Code, Codex, OpenCode, Copilot 채팅이 토큰 사용량을 표시하며, 탭과 버튼이 모든 언어에서 글자에 맞습니다."
+
+[[note]]
+version = "0.6.6"
+locale = "fr"
+title = "Enregistrement plus rapide, exports fiables"
+item = "Les très grands documents s'enregistrent bien plus vite et s'ouvrent en environ deux fois moins de temps."
+item = "Les agents IA connectés via MCP modifient plus vite les grands documents et lisent bien plus vite la mise en page."
+item = "Les longs exports lancés par un agent ou en ligne de commande ne s'arrêtent plus au bout d'une minute, et un export interrompu peut reprendre."
+item = "L'export WebP fonctionne, et les cadres exportés par un agent en JPEG ou WebP sont vraiment dans ce format."
+item = "Aussi amélioré : l'annulation est plus rapide dans les grands documents, les chats avec Claude Code, Codex, OpenCode et Copilot indiquent leurs tokens, et les onglets et boutons s'adaptent à leur texte dans toutes les langues."
+
+[[note]]
+version = "0.6.6"
+locale = "es"
+title = "Guardado más rápido, exportaciones fiables"
+item = "Los documentos muy grandes se guardan mucho más rápido y se abren en aproximadamente la mitad de tiempo."
+item = "Los agentes de IA conectados por MCP modifican más rápido los documentos grandes y leen mucho más rápido el diseño de una página."
+item = "Las exportaciones largas iniciadas por un agente o desde la línea de comandos ya no se detienen al minuto, y una interrumpida se puede continuar."
+item = "La exportación a WebP funciona, y los marcos que un agente exporta como JPEG o WebP están de verdad en ese formato."
+item = "También mejorado: deshacer es más rápido en documentos grandes, los chats con Claude Code, Codex, OpenCode y Copilot muestran su uso de tokens, y las pestañas y los botones se ajustan a su texto en todos los idiomas."
+
+[[note]]
+version = "0.6.6"
+locale = "de"
+title = "Schneller speichern, zuverlässig exportieren"
+item = "Sehr große Dokumente werden um ein Vielfaches schneller gespeichert und öffnen sich in etwa der halben Zeit."
+item = "Über MCP verbundene KI-Agenten ändern große Dokumente schneller und lesen das Layout einer Seite deutlich schneller."
+item = "Lange Exporte, die ein Agent oder die Befehlszeile startet, brechen nicht mehr nach einer Minute ab, und ein unterbrochener Export lässt sich fortsetzen."
+item = "Der WebP-Export funktioniert, und Frames, die ein Agent als JPEG oder WebP exportiert, haben jetzt wirklich dieses Format."
+item = "Ebenfalls verbessert: Rückgängig ist in großen Dokumenten schneller, Chats mit Claude Code, Codex, OpenCode und Copilot zeigen ihren Token-Verbrauch, und Tabs und Schaltflächen passen in jeder Sprache zu ihrem Text."
+
+[[note]]
+version = "0.6.6"
+locale = "pt"
+title = "Salvamento mais rápido, exportações confiáveis"
+item = "Documentos muito grandes são salvos muito mais rápido e abrem em cerca de metade do tempo."
+item = "Agentes de IA conectados por MCP alteram documentos grandes mais rápido e leem o layout de uma página muito mais rápido."
+item = "Exportações longas iniciadas por um agente ou pela linha de comando não param mais após um minuto, e uma exportação interrompida pode continuar."
+item = "A exportação em WebP funciona, e os quadros que um agente exporta como JPEG ou WebP agora estão mesmo nesse formato."
+item = "Também melhorado: desfazer é mais rápido em documentos grandes, chats com Claude Code, Codex, OpenCode e Copilot mostram o uso de tokens, e abas e botões se ajustam ao texto em todos os idiomas."
+
+[[note]]
+version = "0.6.6"
+locale = "ru"
+title = "Быстрое сохранение, надёжный экспорт"
+item = "Очень большие документы сохраняются во много раз быстрее и открываются примерно вдвое быстрее."
+item = "ИИ-агенты, подключённые по MCP, быстрее меняют большие документы и намного быстрее читают макет страницы."
+item = "Долгий экспорт, запущенный агентом или из командной строки, больше не обрывается через минуту, а прерванный можно продолжить."
+item = "Экспорт в WebP работает, а фреймы, которые агент экспортирует в JPEG или WebP, теперь действительно в этом формате."
+item = "Также улучшено: отмена в больших документах быстрее, чаты с Claude Code, Codex, OpenCode и Copilot показывают расход токенов, а вкладки и кнопки подходят по ширине к тексту на всех языках."
+
+[[note]]
+version = "0.6.6"
+locale = "hi"
+title = "तेज़ सेव, भरोसेमंद निर्यात"
+item = "बहुत बड़े दस्तावेज़ कई गुना तेज़ी से सेव होते हैं और लगभग आधे समय में खुलते हैं।"
+item = "MCP से जुड़े AI एजेंट बड़े दस्तावेज़ों में तेज़ी से बदलाव करते हैं और पेज का लेआउट कहीं ज़्यादा तेज़ी से पढ़ते हैं।"
+item = "एजेंट या कमांड लाइन से शुरू हुए लंबे निर्यात अब एक मिनट बाद नहीं रुकते, और बीच में रुका निर्यात जारी रखा जा सकता है।"
+item = "WebP निर्यात काम करता है, और एजेंट जो फ़्रेम JPEG या WebP में निर्यात करता है वे अब सच में उसी फ़ॉर्मैट में होते हैं।"
+item = "अन्य सुधार: बड़े दस्तावेज़ों में पूर्ववत करना तेज़ है, Claude Code, Codex, OpenCode और Copilot की चैट टोकन उपयोग दिखाती हैं, और टैब व बटन हर भाषा में अपने टेक्स्ट के अनुसार होते हैं।"
+
+[[note]]
+version = "0.6.6"
+locale = "th"
+title = "บันทึกเร็วขึ้น ส่งออกได้อย่างมั่นใจ"
+item = "เอกสารขนาดใหญ่มากบันทึกเร็วขึ้นหลายเท่า และเปิดได้ในเวลาประมาณครึ่งหนึ่ง"
+item = "เอเจนต์ AI ที่เชื่อมต่อผ่าน MCP แก้ไขเอกสารขนาดใหญ่ได้เร็วขึ้น และอ่านเลย์เอาต์ของหน้าได้เร็วขึ้นมาก"
+item = "การส่งออกที่ใช้เวลานานซึ่งเริ่มโดยเอเจนต์หรือบรรทัดคำสั่งไม่หยุดหลังหนึ่งนาทีอีกต่อไป และการส่งออกที่ถูกขัดจังหวะทำต่อได้"
+item = "ส่งออกเป็น WebP ได้แล้ว และเฟรมที่เอเจนต์ส่งออกเป็น JPEG หรือ WebP เป็นรูปแบบนั้นจริง ๆ"
+item = "ปรับปรุงเพิ่มเติม: การเลิกทำในเอกสารขนาดใหญ่เร็วขึ้น แชตกับ Claude Code, Codex, OpenCode และ Copilot แสดงการใช้โทเค็น และแท็บกับปุ่มพอดีกับข้อความในทุกภาษา"
+
+[[note]]
+version = "0.6.6"
+locale = "vi"
+title = "Lưu nhanh hơn, xuất đáng tin cậy"
+item = "Tài liệu rất lớn được lưu nhanh hơn nhiều lần và mở trong khoảng một nửa thời gian."
+item = "Tác nhân AI kết nối qua MCP thay đổi tài liệu lớn nhanh hơn và đọc bố cục trang nhanh hơn nhiều."
+item = "Các lần xuất dài do tác nhân hoặc dòng lệnh bắt đầu không còn dừng sau một phút, và lần xuất bị gián đoạn có thể tiếp tục."
+item = "Xuất WebP đã hoạt động, và các khung mà tác nhân xuất dưới dạng JPEG hoặc WebP giờ thực sự ở định dạng đó."
+item = "Cũng được cải thiện: hoàn tác nhanh hơn trong tài liệu lớn, cuộc trò chuyện với Claude Code, Codex, OpenCode và Copilot hiển thị lượng token, và các tab, nút vừa với chữ ở mọi ngôn ngữ."
+
+[[note]]
+version = "0.6.6"
+locale = "id"
+title = "Simpan lebih cepat, ekspor yang andal"
+item = "Dokumen yang sangat besar disimpan berkali-kali lebih cepat dan terbuka dalam sekitar setengah waktu."
+item = "Agen AI yang terhubung lewat MCP mengubah dokumen besar lebih cepat dan membaca tata letak halaman jauh lebih cepat."
+item = "Ekspor panjang yang dimulai agen atau dari baris perintah tidak lagi berhenti setelah satu menit, dan ekspor yang terputus dapat dilanjutkan."
+item = "Ekspor WebP berfungsi, dan bingkai yang diekspor agen sebagai JPEG atau WebP kini benar-benar dalam format itu."
+item = "Juga ditingkatkan: urungkan lebih cepat di dokumen besar, chat dengan Claude Code, Codex, OpenCode, dan Copilot menampilkan pemakaian token, dan tab serta tombol pas dengan teksnya di setiap bahasa."
+
+[[note]]
 version = "0.6.5"
 locale = "en-US"
 title = "Large documents, without the wait"

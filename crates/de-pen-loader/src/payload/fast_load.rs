@@ -10,7 +10,7 @@
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -80,8 +80,11 @@ struct CanonicalHeader {
 
 pub(super) fn try_load_preserve(
     src: &str,
+    split: Option<&super::source_split::SplitSource<'_>>,
 ) -> Option<jian_ops_schema::LoadResult<jian_ops_schema::PenDocument>> {
-    let header: CanonicalHeader = super::deserialize_deep(src).ok()?;
+    // The header is what a split source has left.
+    let text = split.map_or(src, |split| &split.skeleton);
+    let header: CanonicalHeader = super::deserialize_deep(text).ok()?;
     let declared_version = header
         .format_version
         .as_deref()
@@ -101,7 +104,7 @@ pub(super) fn try_load_preserve(
     }
 
     let mut warnings = header_warnings(&header);
-    let image_table: HashMap<String, Arc<str>> = header
+    let image_table: super::parallel_load::ImageTable = header
         .images
         .0
         .unwrap_or_default()
@@ -109,11 +112,21 @@ pub(super) fn try_load_preserve(
         .map(|(id, source)| (id, Arc::from(source)))
         .collect();
     let pending_thumbs = pending_thumbs(header.image_thumbs.0);
-    let mut document =
-        jian_ops_schema::node::image_src::intern::with_load_scope(image_table, || {
-            super::deserialize_deep::<jian_ops_schema::PenDocument>(src)
+    let parse = |text: &str, images| {
+        jian_ops_schema::node::image_src::intern::with_load_scope(images, || {
+            super::deserialize_deep::<jian_ops_schema::PenDocument>(text)
         })
-        .ok()?;
+        .ok()
+    };
+    let in_parts = split.and_then(|split| {
+        let mut document = parse(&split.skeleton, image_table.clone())?;
+        split.fill_as_written(&mut document, &image_table)?;
+        Some(document)
+    });
+    let mut document = match in_parts {
+        Some(document) => document,
+        None => parse(src, image_table)?,
+    };
     jian_ops_schema::image_thumbs::attach_to_document(&mut document, pending_thumbs);
     // Same motion repair as the compat loader: a bad animation is dropped
     // with a warning instead of reaching the host.
@@ -136,12 +149,13 @@ pub(super) fn try_load_preserve(
 /// such as `en\u0061bled` is semantically identical after parsing and must not
 /// bypass normalization.
 fn contains_legacy_normalization_marker(src: &str) -> bool {
-    src.contains("\\u")
-        || src.contains("\"enabled\"")
-        || src.contains("\"geometry\"")
+    let contains = |needle: &str| crate::asset_folder::contains(src.as_bytes(), needle.as_bytes());
+    contains("\\u")
+        || contains("\"enabled\"")
+        || contains("\"geometry\"")
         // The fast path deserializes directly and therefore cannot rewrite
         // the authoring-only video alias before PenNode sees its tag.
-        || (src.contains("\"type\"") && src.contains("\"video\""))
+        || (contains("\"type\"") && contains("\"video\""))
 }
 
 fn pending_thumbs(
@@ -214,7 +228,8 @@ mod tests {
             }}"#
         );
 
-        let loaded = try_load_preserve(&src).expect("current Preserve document uses fast load");
+        let loaded =
+            try_load_preserve(&src, None).expect("current Preserve document uses fast load");
         assert_eq!(
             loaded.warnings,
             vec![jian_ops_schema::LoadWarning::UnknownField {
@@ -249,7 +264,7 @@ mod tests {
           "editorMeta":{"preserveAuthoredGeometry":false}
         }"##;
 
-        assert!(try_load_preserve(src).is_none());
+        assert!(try_load_preserve(src, None).is_none());
         let loaded = super::super::load_canonical(src).expect("legacy compatibility load");
         assert_eq!(loaded.value.version, "1.0");
         let PenNode::Frame(frame) = &loaded.value.children[0] else {
@@ -271,7 +286,7 @@ mod tests {
           "editorMeta":{"preserveAuthoredGeometry":true}
         }"##;
 
-        assert!(try_load_preserve(src).is_none());
+        assert!(try_load_preserve(src, None).is_none());
         let loaded = super::super::load_canonical(src).expect("fallback repairs legacy fill");
         let PenNode::Frame(frame) = &loaded.value.children[0] else {
             panic!("legacy frame expected");
@@ -302,7 +317,7 @@ mod tests {
           "editorMeta":{"preserveAuthoredGeometry":true}
         }"##;
 
-        assert!(try_load_preserve(src).is_none());
+        assert!(try_load_preserve(src, None).is_none());
         let loaded = super::super::load_canonical(src).expect("escaped keys use legacy repair");
         let PenNode::Rectangle(disabled) = &loaded.value.children[0] else {
             panic!("disabled rectangle expected");
@@ -322,7 +337,7 @@ mod tests {
           "editorMeta":{"preserveAuthoredGeometry":true}
         } trailing"#;
 
-        assert!(try_load_preserve(src).is_none());
+        assert!(try_load_preserve(src, None).is_none());
         assert!(super::super::load_canonical(src).is_err());
     }
 }

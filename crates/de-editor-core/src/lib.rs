@@ -95,6 +95,8 @@ mod library_sync;
 mod library_sync_tests;
 // Runtime-fetched product assets for the browser bundle (native embeds them).
 mod document_copy;
+mod document_fonts;
+pub mod document_nodes;
 pub mod duplicate_ids;
 pub mod editor_ui_state;
 pub mod export_batch;

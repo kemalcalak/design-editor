@@ -60,7 +60,7 @@ mod thumbnail_load_tests;
 #[cfg(test)]
 mod version_stamp_tests;
 
-use asset_layout::{write_document_bytes, write_document_with_asset_folder};
+use asset_layout::write_document_file;
 #[cfg(test)]
 use atomic_file::create_sibling_temp;
 use atomic_file::replace_file;
@@ -110,7 +110,7 @@ pub fn save_single_file_to_path(
         de_pen_loader::EditorMeta::for_document(state, path),
         &thumbnails,
     )?;
-    write_document_bytes(&source, path)
+    write_document_file(path, |file| std::io::Write::write_all(file, &source))
 }
 
 /// Save a self-contained snapshot captured for a background job.
@@ -118,7 +118,7 @@ pub fn save_snapshot_to_path(
     snapshot: &CanonicalSaveSnapshot,
     path: &std::path::Path,
 ) -> Result<(), DocIoError> {
-    save_serializable_document_with_thumbnails_to_path(
+    save_document_with_thumbnails_to_path(
         snapshot.document(),
         snapshot.editor_meta(),
         snapshot.image_thumbnails(),
@@ -126,32 +126,20 @@ pub fn save_snapshot_to_path(
     )
 }
 
-fn save_document_with_thumbnails_to_path(
-    document: &jian_ops_schema::PenDocument,
+fn save_document_with_thumbnails_to_path<'a, D>(
+    document: &'a D,
     meta: de_pen_loader::EditorMeta,
     thumbnails: &jian_ops_schema::image_thumbs::ImageThumbSnapshot,
     path: &std::path::Path,
-) -> Result<(), DocIoError> {
-    save_serializable_document_with_thumbnails_to_path(document, meta, thumbnails, path)
-}
-
-fn save_serializable_document_with_thumbnails_to_path<
-    D: serde::Serialize + jian_ops_schema::image_table::SaveImageOrder + ?Sized,
->(
-    document: &D,
-    meta: de_pen_loader::EditorMeta,
-    thumbnails: &jian_ops_schema::image_thumbs::ImageThumbSnapshot,
-    path: &std::path::Path,
-) -> Result<(), DocIoError> {
+) -> Result<(), DocIoError>
+where
+    D: serde::Serialize + jian_ops_schema::image_table::SaveImageOrder,
+    de_editor_core::document_nodes::DocumentNodes<'a>: From<&'a D>,
+{
     pen_dev::refuse_overwrite(path)?;
-    let mut source = Vec::new();
-    canonical_save::write_serializable_document_with_thumbnails(
-        &mut source,
-        document,
-        meta,
-        thumbnails,
-    )?;
-    write_document_with_asset_folder(source, path)
+    de_pen_loader::folder_save::save(path, document, thumbnails, &meta, |source| {
+        write_document_file(path, |file| source.write_to(file))
+    })
 }
 
 /// Atomically install a completed sibling `.de` file at its fixed destination.
