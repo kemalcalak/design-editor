@@ -362,7 +362,7 @@ impl AIChatPlaceholder<'_> {
         } else {
             (self.label_no_models.as_str(), f32::INFINITY)
         };
-        // Connected, with no model listed yet: nothing to name.
+        // Only an agent saved without a name leaves nothing to say.
         let named = !name.is_empty();
         let model = model_glyph
             + MODEL_GAP

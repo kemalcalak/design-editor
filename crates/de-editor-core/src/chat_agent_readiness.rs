@@ -60,6 +60,36 @@ impl crate::EditorState {
             || settings.connected.iter().any(|connected| *connected)
             || settings.acp_agents.iter().any(|agent| agent.enabled)
     }
+
+    /// The agent the next message goes to, by name, for when no model can be
+    /// named: a remembered connection lists none until its check has run, and
+    /// neither does an agent with every model unticked. `None` when no agent
+    /// can answer ([`has_usable_chat_agent`](Self::has_usable_chat_agent)).
+    pub fn answering_agent_name(&self) -> Option<&str> {
+        let settings = &self.editor_ui.agent_settings;
+        let connected = |index: usize| settings.connected.get(index).copied().unwrap_or(false);
+        let selected = self.editor_ui.chat_selected_agent;
+        let cli = std::iter::once(selected)
+            .chain(0..AgentProvider::ALL.len())
+            .find(|index| connected(*index))
+            .and_then(|index| AgentProvider::ALL.get(index))
+            .map(|provider| provider.name());
+        cli.or_else(|| {
+            settings
+                .builtin_agents
+                .iter()
+                .find(|agent| agent.enabled && !agent.api_key.trim().is_empty())
+                .map(|agent| agent.display_name.as_str())
+        })
+        .or_else(|| {
+            settings
+                .acp_agents
+                .iter()
+                .find(|agent| agent.enabled)
+                .map(|agent| agent.display_name.as_str())
+        })
+        .filter(|name| !name.trim().is_empty())
+    }
 }
 
 #[cfg(test)]

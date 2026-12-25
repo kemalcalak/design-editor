@@ -245,8 +245,10 @@ impl<'a> AIChatPlaceholder<'a> {
             model_name: state
                 .chat
                 .selected_model_entry()
-                .map(|entry| entry.display_name.clone())
-                .unwrap_or_default(),
+                .map(|entry| entry.display_name.as_str())
+                .or_else(|| state.answering_agent_name())
+                .unwrap_or_default()
+                .to_string(),
             density: ui.chrome_density,
             run_status: crate::widgets::ai_chat_composer_run::run_status(&state.chat),
             reply_notice: crate::widgets::ai_chat_composer_run::reply_line(state),

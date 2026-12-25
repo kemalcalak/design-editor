@@ -314,7 +314,7 @@ pub(crate) fn paint_bottom_toolbar(
                 cx,
                 &label,
                 MODEL_FONT,
-                if hovered { p.text } else { p.accent },
+                if hovered { p.text } else { p.accent_ink() },
                 ADD_PROVIDER_WEIGHT,
                 Point2D::new(chip.origin.x + 8.0, baseline),
             );
@@ -326,7 +326,7 @@ pub(crate) fn paint_bottom_toolbar(
                     chip.origin.y + (chip.size.y - 12.0) / 2.0,
                 ),
                 12.0,
-                p.accent,
+                p.accent_ink(),
                 1.8,
             );
         }

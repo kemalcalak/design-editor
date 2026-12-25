@@ -258,7 +258,11 @@ impl AIChatPlaceholder<'_> {
         let (text, ink, icon) = if self.usable_agent {
             (self.model_name.as_str(), p.text_2, Icon::ChevronDown)
         } else {
-            (self.label_no_models.as_str(), p.accent, Icon::ArrowRight)
+            (
+                self.label_no_models.as_str(),
+                p.accent_ink(),
+                Icon::ArrowRight,
+            )
         };
         let ink = if hovered { p.text } else { ink };
         let icon_x = rect.origin.x + rect.size.x - MODEL_PAD - CHEVRON;

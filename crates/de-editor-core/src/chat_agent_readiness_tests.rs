@@ -157,3 +157,22 @@ fn launch_route_defaults_to_auto_and_only_orchestrator_bypasses_the_loop() {
     chat.new_chat();
     assert_eq!(chat.launch_route, crate::LaunchRoute::Auto);
 }
+
+/// A remembered connection has no models until its check has run, and an
+/// agent can have all of its models unticked: the model button still has to
+/// say who answers (#402).
+#[test]
+fn an_agent_without_listed_models_still_has_a_name() {
+    let mut state = EditorState::default();
+    assert_eq!(state.answering_agent_name(), None);
+    let settings = &mut state.editor_ui.agent_settings;
+    settings.builtin_agents.push(builtin_agent("sk-live", true));
+    settings.builtin_agents[0].display_name = "Work gateway".into();
+    assert_eq!(state.answering_agent_name(), Some("Work gateway"));
+    let codex = AgentProvider::ALL[1];
+    state.editor_ui.agent_settings.connected[1] = true;
+    assert_eq!(state.answering_agent_name(), Some(codex.name()));
+    state.editor_ui.agent_settings.connected[0] = true;
+    state.editor_ui.chat_selected_agent = 1;
+    assert_eq!(state.answering_agent_name(), Some(codex.name()));
+}

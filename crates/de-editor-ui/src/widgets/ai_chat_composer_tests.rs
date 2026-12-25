@@ -515,3 +515,23 @@ fn a_finished_turn_is_named_until_it_is_opened_or_dismissed() {
         }
     }
 }
+
+/// Before a remembered agent's check has run it lists no model: the button
+/// names the agent instead of showing a lone chevron (#402).
+#[test]
+fn an_agent_without_listed_models_is_named_on_the_model_button() {
+    for density in ChromeDensity::ALL {
+        let mut state = state(density);
+        state.chat.available_models.clear();
+        let agent = state.answering_agent_name().expect("connected").to_owned();
+        let panel = AIChatPlaceholder::from_editor(&state);
+        assert_eq!(panel.model_name, agent);
+        for width in widths(density) {
+            let (_, _, layout) = paint(&panel, width);
+            if width >= density.metrics().composer_width {
+                assert!(layout.model_labelled, "{width}");
+            }
+        }
+        assert!(crate::widgets::home_surface::model_chip_label(&state).contains(&agent));
+    }
+}
