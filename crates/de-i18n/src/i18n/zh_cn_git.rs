@@ -334,7 +334,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "git 命令执行失败:\n{{detail}}",
         "git.gitError.mergeInProgress" => "已有合并正在进行 — 请先解决或中止它。",
         "git.gitError.workingTreeDirty" => "工作区有未提交的更改 — 合并前请先提交或暂存。",
-        "git.gitError.tooDeep" => "{{detail}} 未合并：其图层嵌套会超过 128 层，文件将无法再次打开。",
+        "git.gitError.tooDeep" => "{{detail}} 未合并：其图层嵌套会超过 {{limit}} 层，文件将无法再次打开。",
         "git.gitError.io" => "Git 进程错误:{{detail}}",
         "git.empty.cloneComingSoon" => "克隆需要远程仓库 URL — 面板内克隆表单即将推出。",
         _ => return super::zh_cn_panel::lookup(key),

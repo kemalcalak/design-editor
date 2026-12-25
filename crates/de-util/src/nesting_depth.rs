@@ -43,6 +43,19 @@ pub fn check_node_depth(level: usize) -> Result<(), NestingDepthError> {
 /// inside strings do not count. Malformed JSON gets some depth too: the
 /// parser reports it.
 pub fn json_depth(src: &str) -> Result<usize, NestingDepthError> {
+    match bracket_depth(src, MAX_JSON_DEPTH) {
+        deepest if deepest > MAX_JSON_DEPTH => Err(NestingDepthError),
+        deepest => Ok(deepest),
+    }
+}
+
+/// [`json_depth`] without a limit, for comparing documents that pass it.
+pub fn json_depth_unlimited(src: &str) -> usize {
+    bracket_depth(src, usize::MAX)
+}
+
+/// The deepest bracket nesting of `src`; stops counting once past `limit`.
+fn bracket_depth(src: &str, limit: usize) -> usize {
     let bytes = src.as_bytes();
     let (mut depth, mut deepest) = (0usize, 0usize);
     let mut at = 0;
@@ -54,8 +67,8 @@ pub fn json_depth(src: &str) -> Result<usize, NestingDepthError> {
                 depth += 1;
                 if depth > deepest {
                     deepest = depth;
-                    if deepest > MAX_JSON_DEPTH {
-                        return Err(NestingDepthError);
+                    if deepest > limit {
+                        return deepest;
                     }
                 }
             }
@@ -63,7 +76,7 @@ pub fn json_depth(src: &str) -> Result<usize, NestingDepthError> {
             _ => {}
         }
     }
-    Ok(deepest)
+    deepest
 }
 
 /// Index after the closing quote of the string whose content starts at

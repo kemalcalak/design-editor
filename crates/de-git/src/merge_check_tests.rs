@@ -80,6 +80,24 @@ fn a_clean_merge_past_the_limit_changes_nothing() {
     assert_eq!(merged, MergeOutcome::Merge);
 }
 
+/// A document of ours that is already too deep is no reason to keep the rest
+/// out, unless the merge would nest it deeper.
+#[test]
+fn a_document_already_as_deep_on_our_side_does_not_block() {
+    for (theirs, merges) in [("[[[x]]] ", true), ("[[x]]", true), ("[[[[x]]]]", false)] {
+        let Some(repo) = TempRepo::new(&format!("deep-ours-{}", theirs.len())) else {
+            return;
+        };
+        commit(&repo, "a.de", "[[[x]]]");
+        repo.repo.run(&["checkout", "-b", "other"]).expect("branch");
+        commit(&repo, "a.de", theirs);
+        repo.repo.run(&["checkout", "main"]).expect("back");
+        commit(&repo, "b.txt", "ours");
+        let checked = repo.repo.with_document_check(check);
+        assert_eq!(checked.merge("other").is_ok(), merges, "{theirs}");
+    }
+}
+
 #[test]
 fn a_fast_forward_past_the_limit_changes_nothing() {
     let Some(repo) = TempRepo::new("deep-ff") else {

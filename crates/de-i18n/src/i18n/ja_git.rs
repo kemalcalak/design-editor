@@ -327,7 +327,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "git コマンドが失敗しました:\n{{detail}}",
         "git.gitError.mergeInProgress" => "すでにマージが進行中です — まず解決するか中止してください。",
         "git.gitError.workingTreeDirty" => "作業ツリーに未コミットの変更があります — マージ前にコミットまたはスタッシュしてください。",
-        "git.gitError.tooDeep" => "{{detail}} はマージされませんでした。レイヤーの入れ子が 128 階層を超え、ファイルを再び開けなくなるためです。",
+        "git.gitError.tooDeep" => "{{detail}} はマージされませんでした。レイヤーの入れ子が {{limit}} 階層を超え、ファイルを再び開けなくなるためです。",
         "git.gitError.io" => "Git プロセスエラー: {{detail}}",
         "git.empty.openNotARepo" => "そのフォルダは Git リポジトリではありません。",
         "git.empty.cloneComingSoon" => "クローンにはリモート URL が必要です — パネル内のクローンフォームは近日公開予定です。",

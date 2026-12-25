@@ -124,8 +124,12 @@ impl DesktopApp {
         };
         // The translated variant message keeps the actionable git
         // output via its `{{detail}}` slot (stderr / path / IO text).
-        let detail =
-            de_i18n::translate(locale, err.i18n_key()).replace("{{detail}}", &err.i18n_detail());
+        let detail = de_i18n::translate(locale, err.i18n_key())
+            .replace(
+                "{{limit}}",
+                &de_editor_core::nesting_depth::MAX_NODE_DEPTH.to_string(),
+            )
+            .replace("{{detail}}", &err.i18n_detail());
         let message = match body_key {
             "" => detail,
             key => format!("{}\n\n{detail}", de_i18n::translate(locale, key)),

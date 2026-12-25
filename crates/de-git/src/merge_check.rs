@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use de_util::nesting_depth::NestingDepthError;
+use de_util::nesting_depth::{json_depth_unlimited, NestingDepthError};
 use git2::{Oid, Repository, Tree};
 
 use crate::{GitError, GitRepo};
@@ -29,8 +29,9 @@ impl GitRepo {
     }
 
     /// Check every document `merged` holds in another version than the
-    /// commit `ours`. Cost: the tree diff, and reading the documents that
-    /// changed.
+    /// commit `ours`. One that is already as deep on our side is no reason to
+    /// refuse: the merge makes nothing worse, and may be what brings the
+    /// rest. Cost: the tree diff, and reading the documents that changed.
     pub(crate) fn check_merged_documents(
         &self,
         repo: &Repository,
@@ -54,10 +55,22 @@ impl GitRepo {
             let Ok(text) = std::str::from_utf8(blob.content()) else {
                 continue;
             };
-            check(text).map_err(|error| GitError::TooDeep {
-                path: path.to_path_buf(),
-                error,
-            })?;
+            let Err(error) = check(text) else {
+                continue;
+            };
+            let ours = repo.find_blob(delta.old_file().id()).ok();
+            let ours = ours.as_ref().map(|blob| blob.content());
+            let as_deep = ours
+                .and_then(|ours| std::str::from_utf8(ours).ok())
+                .is_some_and(|ours| {
+                    check(ours).is_err() && json_depth_unlimited(ours) >= json_depth_unlimited(text)
+                });
+            if !as_deep {
+                return Err(GitError::TooDeep {
+                    path: path.to_path_buf(),
+                    error,
+                });
+            }
         }
         Ok(())
     }

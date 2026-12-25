@@ -331,7 +331,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "The git command failed:\n{{detail}}",
         "git.gitError.mergeInProgress" => "A merge is already in progress — resolve or abort it first.",
         "git.gitError.workingTreeDirty" => "The working tree has uncommitted changes — commit or stash them before merging.",
-        "git.gitError.tooDeep" => "{{detail}} was not merged: its layers would nest deeper than 128 levels and the file would not open again.",
+        "git.gitError.tooDeep" => "{{detail}} was not merged: its layers would nest deeper than {{limit}} levels and the file would not open again.",
         "git.gitError.io" => "Git process error: {{detail}}",
         _ => return super::en_panel::lookup(key),
     })

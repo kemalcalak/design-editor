@@ -327,7 +327,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "El comando git falló:\n{{detail}}",
         "git.gitError.mergeInProgress" => "Ya hay una fusión en curso — resuélvela o cancélala primero.",
         "git.gitError.workingTreeDirty" => "El árbol de trabajo tiene cambios sin confirmar — confírmalos o guárdalos antes de fusionar.",
-        "git.gitError.tooDeep" => "{{detail}} no se fusionó: sus capas quedarían anidadas a más de 128 niveles y el archivo no volvería a abrirse.",
+        "git.gitError.tooDeep" => "{{detail}} no se fusionó: sus capas quedarían anidadas a más de {{limit}} niveles y el archivo no volvería a abrirse.",
         "git.gitError.io" => "Error de proceso git: {{detail}}",
         "git.empty.openNotARepo" => "Esa carpeta no es un repositorio Git.",
         "git.empty.cloneComingSoon" => "La clonación necesita una URL remota — el formulario de clonación en el panel llegará pronto.",

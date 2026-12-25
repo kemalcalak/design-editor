@@ -327,7 +327,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "Команда git завершилась с ошибкой:\n{{detail}}",
         "git.gitError.mergeInProgress" => "Слияние уже выполняется — сначала завершите или отмените его.",
         "git.gitError.workingTreeDirty" => "В рабочем дереве есть незакоммиченные изменения — закоммитьте или спрячьте их перед слиянием.",
-        "git.gitError.tooDeep" => "{{detail}} не объединён: вложенность слоёв превысила бы 128 уровней, и файл больше не открылся бы.",
+        "git.gitError.tooDeep" => "{{detail}} не объединён: вложенность слоёв превысила бы {{limit}} уровней, и файл больше не открылся бы.",
         "git.gitError.io" => "Ошибка процесса git: {{detail}}",
         "git.empty.openNotARepo" => "Эта папка не является Git-репозиторием.",
         "git.empty.cloneComingSoon" => "Для клонирования нужен удалённый URL — форма клонирования в панели появится скоро.",
