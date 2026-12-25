@@ -94,6 +94,9 @@ pub struct FilePill {
     /// The VS Code embed drops Home and the save state — the workbench
     /// already owns both.
     pub embedded: bool,
+    /// Preview and Present play the page they were started on: its name
+    /// stays, without the list.
+    pub page_locked: bool,
     metrics: &'static ChromeMetrics,
 }
 
@@ -114,6 +117,7 @@ impl FilePill {
                 _ => None,
             },
             embedded: ui.embed == de_editor_core::EmbedHost::VsCode,
+            page_locked: ui.preview.mode,
             metrics: ui.chrome_density.metrics(),
         }
     }
@@ -157,8 +161,7 @@ impl FilePill {
                 + widths
                     .chrome_weighted(&self.page_name, m.pill_label_size, PAGE_WEIGHT)
                     .min(PAGE_MAX_W)
-                + GAP
-                + CHEVRON;
+                + self.page_chevron();
             target(page_x, x - page_x)
         });
         FilePillLayout {
@@ -175,6 +178,15 @@ impl FilePill {
         }
     }
 
+    /// Room the page's name leaves for the list's chevron.
+    fn page_chevron(&self) -> f32 {
+        if self.page_locked {
+            0.0
+        } else {
+            GAP + CHEVRON
+        }
+    }
+
     pub fn hit_test(&self, layout: &FilePillLayout, point: Point2D) -> Option<ChromeHit> {
         if !layout.rect.contains(point) {
             return None;
@@ -184,7 +196,10 @@ impl FilePill {
             (layout.home, ChromeHit::Home),
             (layout.save, ChromeHit::Save),
             (Some(layout.name), ChromeHit::ToggleFileMenu),
-            (layout.page, ChromeHit::TogglePageMenu),
+            (
+                layout.page.filter(|_| !self.page_locked),
+                ChromeHit::TogglePageMenu,
+            ),
         ]
         .into_iter()
         .find_map(|(rect, hit)| rect?.contains(point).then_some(hit))
@@ -214,7 +229,7 @@ impl FilePill {
         }
     }
 
-    /// A name with the chevron that closes `target`.
+    /// A name, with the chevron that closes `target` when it opens a list.
     #[allow(clippy::too_many_arguments)]
     fn paint_menu_label(
         &self,
@@ -225,6 +240,7 @@ impl FilePill {
         size: f32,
         weight: u16,
         color: Color,
+        chevron: bool,
     ) {
         let label = crate::util::ellipsize_to_width(text, width + FIT_EPS, |s| {
             measure_chrome_weighted(cx.backend, s, size, weight)
@@ -241,6 +257,9 @@ impl FilePill {
             .with_font_weight(weight);
             cx.backend
                 .draw_text(&run, Point2D::new(target.origin.x + BLEED, baseline));
+        }
+        if !chevron {
+            return;
         }
         draw_icon(
             cx.backend,
@@ -282,6 +301,7 @@ impl FilePill {
             m.pill_title_size,
             NAME_WEIGHT,
             theme.foreground,
+            true,
         );
         if let Some(save) = layout.save {
             self.wash(cx, save, ChromeButton::Save);
@@ -302,10 +322,11 @@ impl FilePill {
                 cx,
                 page,
                 &self.page_name,
-                page.size.x - BLEED * 2.0 - CHEVRON - GAP,
+                page.size.x - BLEED * 2.0 - self.page_chevron(),
                 m.pill_label_size,
                 PAGE_WEIGHT,
                 theme.muted_foreground,
+                !self.page_locked,
             );
         }
     }

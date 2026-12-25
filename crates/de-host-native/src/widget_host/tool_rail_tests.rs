@@ -228,6 +228,43 @@ fn the_page_list_closes_on_escape_outside_and_when_another_menu_opens() {
     }
 }
 
+/// The running session plays one page: the list closes when it starts and
+/// does not open over it.
+#[test]
+fn the_page_list_is_shut_while_previewing() {
+    for mut host in hosts() {
+        three_pages(&mut host, 0);
+        let name = button_anchor(&host.editor_state, W, H, ChromeButton::TogglePageMenu).unwrap();
+        press(&mut host, centre(name));
+        assert!(host.editor_state.editor_ui.page_menu.open);
+        assert!(host.toggle_preview_with_cached_viewport());
+        assert!(host.preview.is_some());
+        assert!(!host.editor_state.editor_ui.page_menu.open);
+        if let Some(name) = button_anchor(&host.editor_state, W, H, ChromeButton::TogglePageMenu) {
+            press(&mut host, centre(name));
+        }
+        assert!(!host.editor_state.editor_ui.page_menu.open);
+        assert_eq!(host.editor_state.ui.active_page_index, 0);
+        assert!(host.apply_escape());
+        assert!(!host.editor_state.editor_ui.preview.mode);
+    }
+}
+
+#[test]
+fn the_page_list_opens_at_the_page_on_show() {
+    for mut host in hosts() {
+        three_pages(&mut host, 30);
+        assert!(host.editor_state.set_active_page(25));
+        host.mark_dirty();
+        let name = button_anchor(&host.editor_state, W, H, ChromeButton::TogglePageMenu).unwrap();
+        press(&mut host, centre(name));
+        let panel = page_menu::open_rect(&host.editor_state, W, H).expect("open list");
+        let offset = host.editor_state.editor_ui.page_menu.scroll.offset;
+        let row = 25.0 * 30.0 - offset;
+        assert!(row >= 0.0 && row + 30.0 <= panel.size.y, "row at {row}");
+    }
+}
+
 #[test]
 fn a_long_page_list_scrolls_instead_of_zooming_the_canvas() {
     for mut host in hosts() {

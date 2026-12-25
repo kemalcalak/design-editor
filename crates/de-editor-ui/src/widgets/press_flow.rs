@@ -393,6 +393,7 @@ pub fn apply_shared_chrome_hit(
         }
         ChromeHit::TogglePageMenu => {
             core_press::toggle_page_menu(ui);
+            super::page_menu::reveal_active(state);
             ChromePress::Handled
         }
         ChromeHit::Save => {

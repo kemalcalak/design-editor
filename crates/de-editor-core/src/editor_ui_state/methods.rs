@@ -138,6 +138,8 @@ impl EditorUiState {
     /// knows to build a fresh runtime. Idempotent.
     pub fn enter_preview(&mut self) {
         self.preview.mode = true;
+        // The running session plays the page it was started on.
+        self.page_menu = Default::default();
         self.preview.warnings.clear();
     }
 

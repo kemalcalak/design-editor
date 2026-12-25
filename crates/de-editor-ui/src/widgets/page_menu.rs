@@ -121,6 +121,16 @@ pub fn open_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Optio
         .then(|| PageMenu::for_editor(state).rect(state, viewport_w, viewport_h))
 }
 
+/// Scroll the list that just opened so the page on show is in the middle.
+pub fn reveal_active(state: &mut EditorState) {
+    let above = state
+        .ui
+        .active_page_index
+        .saturating_sub(MAX_VISIBLE_ROWS / 2);
+    let max = PageMenu::for_editor(state).max_scroll();
+    state.editor_ui.page_menu.scroll.offset = (above as f32 * ROW_HEIGHT).min(max);
+}
+
 /// What a press on the open list did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageMenuPress {
