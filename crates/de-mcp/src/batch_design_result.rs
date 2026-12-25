@@ -24,6 +24,7 @@ use super::batch_design::{
     dispatch_batch_design, expand_script_arg, parse_operations, select_batch_input, BatchInputKind,
     ParsedOperations,
 };
+use super::batch_design_dsl::InsertTargets;
 use super::batch_direct_ops::is_direct_image_operation;
 use super::batch_page::optional_page_id;
 use super::{EditorCommand, McpTool, ToolErrorCode, ToolOutcome};
@@ -118,7 +119,7 @@ impl BatchDesign {
         }
         match parse_operations(operations) {
             Ok(ParsedOperations::Insert {
-                parent_id,
+                targets,
                 nodes,
                 count: _,
                 bindings,
@@ -126,8 +127,8 @@ impl BatchDesign {
                 promoted,
             }) => self.insert_with_result(
                 args,
-                parent_id,
                 InsertedForest {
+                    targets,
                     nodes,
                     bindings,
                     authored_roots,
@@ -221,11 +222,11 @@ impl BatchDesign {
     fn insert_with_result(
         &self,
         args: &BTreeMap<String, String>,
-        parent_id: NodeId,
         forest: InsertedForest,
         promoted: Vec<PromoteNote>,
     ) -> ToolOutcome {
         let InsertedForest {
+            mut targets,
             mut nodes,
             bindings,
             authored_roots,
@@ -238,10 +239,10 @@ impl BatchDesign {
         // root later in this function, so choose the refine scope from the
         // destination that will actually be emitted rather than merely from
         // whether the parsed id is syntactically real.
-        let document_root = !parent_id.is_real() || !self.exists(parent_id.as_str());
+        let unknown_parent = targets.existing.is_real() && !self.exists(targets.existing.as_str());
         if post_processed {
-            for node in &mut nodes {
-                if document_root {
+            for (index, node) in nodes.iter_mut().enumerate() {
+                if unknown_parent || targets.is_page_root(index) {
                     let _ = de_editor_core::command_refine::refine_subtree(node);
                 } else {
                     let _ = de_editor_core::command_refine::refine_child_subtree(node);
@@ -309,25 +310,26 @@ impl BatchDesign {
         // retried its complete 4-card program away over a phantom `sec`).
         // Insert at the root instead and say so — the section coalesce /
         // finalize passes reparent stray roots anyway.
-        let mut parent_id = parent_id;
-        if parent_id.is_real() && document_root {
+        if unknown_parent {
             result["warnings"] = json!([format!(
                 "parent '{}' does not exist — inserted at the document root instead",
-                parent_id.as_str()
+                targets.existing.as_str()
             )]);
-            parent_id = NodeId::NONE;
+            targets.existing = NodeId::NONE;
         }
         let hoist = super::batch_design::hoist_generation_state(&mut nodes);
+        let inserts = targets
+            .split(nodes)
+            .into_iter()
+            .map(|(parent_id, nodes)| EditorCommand::InsertAuthoredSubtree {
+                nodes,
+                parent_id,
+                page_id: optional_page_id(args),
+            })
+            .collect();
         ToolOutcome::OkJsonWithCommand(
             result.to_string(),
-            super::batch_design::with_hoisted_state(
-                hoist,
-                EditorCommand::InsertAuthoredSubtree {
-                    nodes,
-                    parent_id,
-                    page_id: optional_page_id(args),
-                },
-            ),
+            super::batch_design::with_hoisted_inserts(hoist, inserts),
         )
     }
 
@@ -371,6 +373,7 @@ fn count_subtree(node: &PenNode) -> usize {
 
 /// The parsed forest `insert_with_result` lands.
 struct InsertedForest {
+    targets: InsertTargets,
     nodes: Vec<PenNode>,
     bindings: Vec<String>,
     authored_roots: BTreeMap<String, String>,

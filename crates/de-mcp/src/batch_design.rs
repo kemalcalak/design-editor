@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use de_editor_core::{NodeId, PenNodeExt};
+use de_editor_core::PenNodeExt;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::promote::{promote_frame, widget_kind_for, PromoteNote};
 
@@ -19,7 +19,7 @@ use super::batch_layered::{dispatch_design_content, dispatch_design_skeleton};
 use super::batch_page::{command_with_outer_page_id, optional_page_id};
 use super::{EditorCommand, McpTool, ToolErrorCode, ToolOutcome};
 
-use super::batch_design_dsl::{parse_insert_operations, InsertForest};
+use super::batch_design_dsl::{parse_insert_operations, InsertForest, InsertTargets};
 use super::batch_design_dsl_error::OperationsError;
 use super::batch_design_wire::parse_batch_items;
 
@@ -263,7 +263,7 @@ pub(crate) fn dispatch_batch_design(
         }
         return match parse_operations(operations) {
             Ok(ParsedOperations::Insert {
-                parent_id,
+                targets,
                 mut nodes,
                 count,
                 promoted,
@@ -279,17 +279,16 @@ pub(crate) fn dispatch_batch_design(
                 // legacy role frames that were normalized into widget nodes.
                 surface_promotions(&mut out, &promoted);
                 let hoist = hoist_generation_state(&mut nodes);
-                ToolOutcome::OkWithCommand(
-                    out,
-                    with_hoisted_state(
-                        hoist,
-                        EditorCommand::InsertSubtree {
-                            nodes,
-                            parent_id,
-                            page_id,
-                        },
-                    ),
-                )
+                let inserts = targets
+                    .split(nodes)
+                    .into_iter()
+                    .map(|(parent_id, nodes)| EditorCommand::InsertSubtree {
+                        nodes,
+                        parent_id,
+                        page_id: page_id.clone(),
+                    })
+                    .collect();
+                ToolOutcome::OkWithCommand(out, with_hoisted_inserts(hoist, inserts))
             }
             Ok(ParsedOperations::Direct(command)) => {
                 let mut out = BTreeMap::new();
@@ -329,7 +328,7 @@ pub(crate) fn dispatch_batch_design(
 
 pub(crate) enum ParsedOperations {
     Insert {
-        parent_id: NodeId,
+        targets: InsertTargets,
         nodes: Vec<PenNode>,
         count: usize,
         /// One binding name per top-level `I()` op, used to trace post-remap
@@ -353,7 +352,7 @@ pub(crate) fn parse_operations(input: &str) -> Result<ParsedOperations, Operatio
         }
     }
     let InsertForest {
-        parent_id,
+        targets,
         mut nodes,
         bindings,
         authored_roots,
@@ -370,7 +369,7 @@ pub(crate) fn parse_operations(input: &str) -> Result<ParsedOperations, Operatio
     promote_in_slice(&mut nodes, &mut promoted);
     let count = count_forest(&nodes);
     Ok(ParsedOperations::Insert {
-        parent_id,
+        targets,
         nodes,
         count,
         bindings,
@@ -433,11 +432,20 @@ pub(crate) fn with_hoisted_state(
     hoist: Option<EditorCommand>,
     insert: EditorCommand,
 ) -> EditorCommand {
-    match hoist {
-        Some(merge) => EditorCommand::Batch {
-            commands: vec![merge, insert],
-        },
-        None => insert,
+    with_hoisted_inserts(hoist, vec![insert])
+}
+
+/// [`with_hoisted_state`] for a program that inserts in more than one place
+/// (#534): one batch, so it stays one undo step.
+pub(crate) fn with_hoisted_inserts(
+    hoist: Option<EditorCommand>,
+    inserts: Vec<EditorCommand>,
+) -> EditorCommand {
+    let mut commands: Vec<EditorCommand> = hoist.into_iter().chain(inserts).collect();
+    if commands.len() == 1 {
+        commands.remove(0)
+    } else {
+        EditorCommand::Batch { commands }
     }
 }
 

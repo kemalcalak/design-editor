@@ -27,6 +27,8 @@ mod batch_design_normalize;
 #[cfg(test)]
 mod batch_design_ops_tests;
 #[cfg(test)]
+mod batch_design_parents_tests;
+#[cfg(test)]
 mod batch_design_ref_tests;
 pub mod batch_design_result;
 #[cfg(test)]
