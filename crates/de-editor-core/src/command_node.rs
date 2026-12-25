@@ -27,7 +27,6 @@ mod state_ops;
 mod tree_ops;
 
 pub use builders::{build_leaf_node, kind_is_valid, WIDGET_KINDS};
-pub(crate) use state_ops::{overridden_copy, patched_node};
 pub(crate) use tree_ops::remap_subtree_ids_with_allocator;
 pub use tree_ops::{
     remap_subtree_ids, remap_subtree_ids_mapping, remap_subtree_ids_mapping_with_allocator,

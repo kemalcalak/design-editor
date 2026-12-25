@@ -65,6 +65,10 @@ pub trait PenNodeExt {
     fn width_px(&self) -> Option<f64>;
     /// Explicit pixel height — parallel to [`PenNodeExt::width_px`].
     fn height_px(&self) -> Option<f64>;
+    /// The authored width and height, on variants that have them.
+    fn size(&self) -> Option<(&Option<SizingBehavior>, &Option<SizingBehavior>)>;
+    /// Mutable form of [`PenNodeExt::size`].
+    fn size_mut(&mut self) -> Option<(&mut Option<SizingBehavior>, &mut Option<SizingBehavior>)>;
     /// Overwrite the variant's width with a literal pixel number.
     /// No-op on variants without a width field (Line / Text-input-
     /// less kinds handled per-variant).
@@ -131,6 +135,46 @@ macro_rules! base_arms {
             PenNode::Ref(n) => &n.base,
             PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => &n.base,
             PenNode::Browser(n) => &n.base,
+        }
+    };
+}
+
+/// The width and height fields of every variant that has them, borrowed as
+/// the second argument says.
+macro_rules! size_arms {
+    ($self:ident $(, $mutable:tt)?) => {
+        match $self {
+            PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
+                Some((&$($mutable)? n.container.width, &$($mutable)? n.container.height))
+            }
+            PenNode::Group(n)
+            | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
+                Some((&$($mutable)? n.container.width, &$($mutable)? n.container.height))
+            }
+            PenNode::Rectangle(n) => {
+                Some((&$($mutable)? n.container.width, &$($mutable)? n.container.height))
+            }
+            PenNode::Ellipse(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Polygon(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Path(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Text(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::TextInput(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Image(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::IconFont(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::TextArea(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Select(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Switch(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Checkbox(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Slider(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::RadioGroup(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::NumberInput(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Progress(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Tabs(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => {
+                Some((&$($mutable)? n.width, &$($mutable)? n.height))
+            }
+            PenNode::Browser(n) => Some((&$($mutable)? n.width, &$($mutable)? n.height)),
+            PenNode::Line(_) | PenNode::Ref(_) => None,
         }
     };
 }
@@ -296,99 +340,24 @@ impl PenNodeExt for PenNode {
     }
 
     fn width_px(&self) -> Option<f64> {
-        match self {
-            PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-                sizing_px(&n.container.width)
-            }
-            PenNode::Group(n)
-            | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-                sizing_px(&n.container.width)
-            }
-            PenNode::Rectangle(n) => sizing_px(&n.container.width),
-            PenNode::Ellipse(n) => sizing_px(&n.width),
-            PenNode::Polygon(n) => sizing_px(&n.width),
-            PenNode::Path(n) => sizing_px(&n.width),
-            PenNode::Text(n) => sizing_px(&n.width),
-            PenNode::TextInput(n) => sizing_px(&n.width),
-            PenNode::Image(n) => sizing_px(&n.width),
-            PenNode::IconFont(n) => sizing_px(&n.width),
-            PenNode::TextArea(n) => sizing_px(&n.width),
-            PenNode::Select(n) => sizing_px(&n.width),
-            PenNode::Switch(n) => sizing_px(&n.width),
-            PenNode::Checkbox(n) => sizing_px(&n.width),
-            PenNode::Slider(n) => sizing_px(&n.width),
-            PenNode::RadioGroup(n) => sizing_px(&n.width),
-            PenNode::NumberInput(n) => sizing_px(&n.width),
-            PenNode::Progress(n) => sizing_px(&n.width),
-            PenNode::Tabs(n) => sizing_px(&n.width),
-            PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => sizing_px(&n.width),
-            PenNode::Browser(n) => sizing_px(&n.width),
-            PenNode::Line(_) | PenNode::Ref(_) => None,
-        }
+        self.size().and_then(|(width, _)| sizing_px(width))
     }
 
     fn height_px(&self) -> Option<f64> {
-        match self {
-            PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-                sizing_px(&n.container.height)
-            }
-            PenNode::Group(n)
-            | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-                sizing_px(&n.container.height)
-            }
-            PenNode::Rectangle(n) => sizing_px(&n.container.height),
-            PenNode::Ellipse(n) => sizing_px(&n.height),
-            PenNode::Polygon(n) => sizing_px(&n.height),
-            PenNode::Path(n) => sizing_px(&n.height),
-            PenNode::Text(n) => sizing_px(&n.height),
-            PenNode::TextInput(n) => sizing_px(&n.height),
-            PenNode::Image(n) => sizing_px(&n.height),
-            PenNode::IconFont(n) => sizing_px(&n.height),
-            PenNode::TextArea(n) => sizing_px(&n.height),
-            PenNode::Select(n) => sizing_px(&n.height),
-            PenNode::Switch(n) => sizing_px(&n.height),
-            PenNode::Checkbox(n) => sizing_px(&n.height),
-            PenNode::Slider(n) => sizing_px(&n.height),
-            PenNode::RadioGroup(n) => sizing_px(&n.height),
-            PenNode::NumberInput(n) => sizing_px(&n.height),
-            PenNode::Progress(n) => sizing_px(&n.height),
-            PenNode::Tabs(n) => sizing_px(&n.height),
-            PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => sizing_px(&n.height),
-            PenNode::Browser(n) => sizing_px(&n.height),
-            PenNode::Line(_) | PenNode::Ref(_) => None,
-        }
+        self.size().and_then(|(_, height)| sizing_px(height))
+    }
+
+    fn size(&self) -> Option<(&Option<SizingBehavior>, &Option<SizingBehavior>)> {
+        size_arms!(self)
+    }
+
+    fn size_mut(&mut self) -> Option<(&mut Option<SizingBehavior>, &mut Option<SizingBehavior>)> {
+        size_arms!(self, mut)
     }
 
     fn set_width_px(&mut self, w: f64) {
-        let v = SizingBehavior::Number(w.max(0.0));
-        match self {
-            PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-                n.container.width = Some(v)
-            }
-            PenNode::Group(n)
-            | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-                n.container.width = Some(v)
-            }
-            PenNode::Rectangle(n) => n.container.width = Some(v),
-            PenNode::Ellipse(n) => n.width = Some(v),
-            PenNode::Polygon(n) => n.width = Some(v),
-            PenNode::Path(n) => n.width = Some(v),
-            PenNode::Text(n) => n.width = Some(v),
-            PenNode::TextInput(n) => n.width = Some(v),
-            PenNode::Image(n) => n.width = Some(v),
-            PenNode::IconFont(n) => n.width = Some(v),
-            PenNode::TextArea(n) => n.width = Some(v),
-            PenNode::Select(n) => n.width = Some(v),
-            PenNode::Switch(n) => n.width = Some(v),
-            PenNode::Checkbox(n) => n.width = Some(v),
-            PenNode::Slider(n) => n.width = Some(v),
-            PenNode::RadioGroup(n) => n.width = Some(v),
-            PenNode::NumberInput(n) => n.width = Some(v),
-            PenNode::Progress(n) => n.width = Some(v),
-            PenNode::Tabs(n) => n.width = Some(v),
-            PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => n.width = Some(v),
-            PenNode::Browser(n) => n.width = Some(v),
-            PenNode::Line(_) | PenNode::Ref(_) => {}
+        if let Some((width, _)) = self.size_mut() {
+            *width = Some(SizingBehavior::Number(w.max(0.0)));
         }
     }
 
@@ -403,35 +372,8 @@ impl PenNodeExt for PenNode {
     }
 
     fn set_height_px(&mut self, h: f64) {
-        let v = SizingBehavior::Number(h.max(0.0));
-        match self {
-            PenNode::Frame(n) | PenNode::Script(ScriptNode { frame: n, .. }) => {
-                n.container.height = Some(v)
-            }
-            PenNode::Group(n)
-            | PenNode::Boolean(jian_ops_schema::node::BooleanNode { group: n, .. }) => {
-                n.container.height = Some(v)
-            }
-            PenNode::Rectangle(n) => n.container.height = Some(v),
-            PenNode::Ellipse(n) => n.height = Some(v),
-            PenNode::Polygon(n) => n.height = Some(v),
-            PenNode::Path(n) => n.height = Some(v),
-            PenNode::Text(n) => n.height = Some(v),
-            PenNode::TextInput(n) => n.height = Some(v),
-            PenNode::Image(n) => n.height = Some(v),
-            PenNode::IconFont(n) => n.height = Some(v),
-            PenNode::TextArea(n) => n.height = Some(v),
-            PenNode::Select(n) => n.height = Some(v),
-            PenNode::Switch(n) => n.height = Some(v),
-            PenNode::Checkbox(n) => n.height = Some(v),
-            PenNode::Slider(n) => n.height = Some(v),
-            PenNode::RadioGroup(n) => n.height = Some(v),
-            PenNode::NumberInput(n) => n.height = Some(v),
-            PenNode::Progress(n) => n.height = Some(v),
-            PenNode::Tabs(n) => n.height = Some(v),
-            PenNode::Note(n) | PenNode::Context(n) | PenNode::Prompt(n) => n.height = Some(v),
-            PenNode::Browser(n) => n.height = Some(v),
-            PenNode::Line(_) | PenNode::Ref(_) => {}
+        if let Some((_, height)) = self.size_mut() {
+            *height = Some(SizingBehavior::Number(h.max(0.0)));
         }
     }
 }

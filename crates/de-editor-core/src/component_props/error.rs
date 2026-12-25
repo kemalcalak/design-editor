@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::nesting_depth::NestingRefusal;
+
 /// A refused component-property write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PropsError {
@@ -62,8 +64,14 @@ pub enum PropsError {
     SlotInUse { name: String, instances: usize },
     /// Slot content that would show a component inside itself.
     SlotCycle { component: String, instance: String },
-    /// Slot content that is no list of nodes, or nests too deep.
+    /// Slot content that is no list of nodes.
     InvalidSlotContent { name: String, reason: String },
+    /// Slot content that nests too deep, where the slot or its component
+    /// stands (#511).
+    TooDeep {
+        name: String,
+        refusal: NestingRefusal,
+    },
     /// The instance swapped or replaced what holds the slot's frame, so
     /// content for it would not show.
     SlotHidden { name: String, instance: String },
@@ -161,6 +169,9 @@ impl fmt::Display for PropsError {
             ),
             Self::InvalidSlotContent { name, reason } => {
                 write!(f, "invalid content for slot {name:?}: {reason}")
+            }
+            Self::TooDeep { name, refusal } => {
+                write!(f, "content for slot {name:?} is refused: {refusal}")
             }
             Self::SlotHidden { name, instance } => write!(
                 f,

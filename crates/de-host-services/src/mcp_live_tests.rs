@@ -113,7 +113,7 @@ fn set_active_page_fast_path_sends_apply_without_full_snapshot() {
     };
     assert_eq!(tool_name, "set_active_page");
     assert_eq!(index, 1);
-    ack.send(ApplyAck { applied: true }).expect("ack apply");
+    ack.send(WriteAnswer::from(true)).expect("ack apply");
 
     let response = requester
         .join()
@@ -600,7 +600,10 @@ fn root_frame_with_child(root_id: &str, child_id: &str) -> PenNode {
         .expect("valid frame json")
 }
 
-fn send_batch_design_insert(req_tx: &Sender<UiRequest>, node: PenNode) -> mpsc::Receiver<ApplyAck> {
+fn send_batch_design_insert(
+    req_tx: &Sender<UiRequest>,
+    node: PenNode,
+) -> mpsc::Receiver<WriteAnswer> {
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
     req_tx
         .send(UiRequest::Apply {

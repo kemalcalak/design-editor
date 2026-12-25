@@ -642,6 +642,10 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "拒绝",
         "settings.system.confirmAgentActions" => "执行破坏性操作前先询问",
         "settings.system.confirmAgentActionsDesc" => "智能体删除图层、页面、组件或变量，或写入文件前，会等待你点击允许",
+        "nesting.refused" => "图层嵌套会超过 {{limit}} 层，因此未做任何更改",
+        "nesting.instancesRefused" => "此处组件相互嵌套会超过 {{limit}} 层，因此未做任何更改",
+        "nesting.notAllBack" => "图层在该处的嵌套会超过 {{limit}} 层，且部分图层无法回到原位",
+        "nesting.instancesCut" => "此文件中有些组件的嵌套超过 {{limit}} 层，更深的内容不会绘制",
         _ => return None,
     })
 }

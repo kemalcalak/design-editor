@@ -96,6 +96,7 @@ impl DesktopApp {
             }
             Err(err) => {
                 eprintln!("design-editor: git merge of {other} failed: {err}");
+                self.show_git_op_error_dialog("merge", &err);
             }
         }
         self.refresh_git_panel();
@@ -137,6 +138,13 @@ impl DesktopApp {
             Some(Ok(_)) => self.reload_tracked_document(),
             Some(Err(err)) => {
                 eprintln!("design-editor: applying merge resolution failed: {err}");
+                self.show_git_op_error_dialog("merge", &err);
+                // Nothing was merged: the choices are still there to change.
+                self.host
+                    .editor_state_mut()
+                    .editor_ui
+                    .git_panel
+                    .merge_resolve = Some(state);
             }
             None => {}
         }

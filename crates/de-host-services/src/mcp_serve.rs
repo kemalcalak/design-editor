@@ -240,6 +240,7 @@ fn mcp_response_succeeded(response: &str) -> bool {
 // Split out at the 800-line cap; the path stays `mcp_serve::McpWrite`.
 mod mcp_write;
 pub use mcp_write::McpWrite;
+pub(crate) use mcp_write::WriteAnswer;
 
 // One message through the registry; split out at the 800-line cap.
 mod dispatch;

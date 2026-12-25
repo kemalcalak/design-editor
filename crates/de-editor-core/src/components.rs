@@ -8,10 +8,11 @@
 //! component is addressable through the same id space as the tree.
 //!
 use crate::component_backing::{
-    find_node_and_location, find_node_in_document, resolve_document_location, shallow_root,
-    DocumentComponentBacking, DocumentNodeLocation,
+    find_node_and_location, find_node_in_document, resolve_document_location,
+    resolve_under_moved_root, shallow_root, DocumentComponentBacking, DocumentNodeLocation,
 };
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
+use crate::nesting_depth::NestingDepthError;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -129,6 +130,18 @@ impl ComponentLibrary {
     ) -> Option<&'a PenNode> {
         let location = self.document_backing.get(id)?;
         resolve_document_location(doc, location, id.as_str())
+    }
+
+    /// [`Self::root_at_stored_location`], also when page roots were added or
+    /// removed since.
+    pub(crate) fn root_near_stored_location<'a>(
+        &self,
+        doc: &'a PenDocument,
+        id: &NodeId,
+    ) -> Option<&'a PenNode> {
+        let location = self.document_backing.get(id)?;
+        resolve_document_location(doc, location, id.as_str())
+            .or_else(|| resolve_under_moved_root(doc, location, id.as_str()))
     }
 
     pub(crate) fn document_backing(&self) -> DocumentComponentBacking {
@@ -503,6 +516,12 @@ impl EditorState {
         if reference.target == component_id.as_str() {
             return false;
         }
+        let mut swapped = reference.clone();
+        swapped.target = component_id.as_str().to_string();
+        if let Err(refusal) = self.fits_in_place_of(node_id, &PenNode::Ref(swapped)) {
+            self.refuse_nesting(refusal);
+            return false;
+        }
 
         let snap = self.snapshot_for_history();
         let Some(PenNode::Ref(reference)) =
@@ -558,9 +577,13 @@ impl EditorState {
                     .instance_view()
                     .detached_instance(&node, allocator, &mut taken)?
                 else {
+                    if self.instance_view().detaches_too_deep(&node) {
+                        self.refuse_nesting(NestingDepthError);
+                    }
                     return Ok(None);
                 };
-                if !self.fits_in_place_of(node_id, &detached) {
+                if let Err(refusal) = self.fits_in_place_of(node_id, &detached) {
+                    self.refuse_nesting(refusal);
                     return Ok(None);
                 }
                 let snap = self.snapshot_for_history();

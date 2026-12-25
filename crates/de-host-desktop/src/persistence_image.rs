@@ -113,13 +113,18 @@ pub fn handle_import_image_or_svg(host: &mut WidgetHostNative) {
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::to_string);
-        let count = host.editor_state_mut().import_svg_named(
-            &mut next_id,
-            &svg,
-            (centre_x - 200.0, centre_y - 150.0),
-            stem.as_deref(),
-        );
-        if count == 0 {
+        let now_ms = host.now_ms();
+        let (count, refused) = host
+            .editor_state_mut()
+            .say_nesting_refusal(now_ms, |state| {
+                state.import_svg_named(
+                    &mut next_id,
+                    &svg,
+                    (centre_x - 200.0, centre_y - 150.0),
+                    stem.as_deref(),
+                )
+            });
+        if count == 0 && !refused {
             eprintln!("[import-svg] {} yielded no nodes", path.display());
         }
         host.mark_editor_state_dirty();

@@ -14,11 +14,32 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use de_editor_core::nesting_depth::{json_depth, NestingDepthError, MAX_NODE_DEPTH};
 use de_editor_core::MergeResolveState;
 use de_git::{
     AuthStore, Commit, GitError, GitRepo, MergeOutcome, RepoStatus, SshKeyStore,
     WorktreeMergeReport,
 };
+
+/// `repo`, refusing to merge or pull a document that would not open again
+/// for its depth (#511).
+fn checked(repo: GitRepo) -> GitRepo {
+    repo.with_document_check(check_document_depth)
+}
+
+/// The loader's own verdict on `src`. Every node takes two brackets, so the
+/// scan alone clears a document that is not even half as deep as the limit
+/// allows; only the others are parsed.
+fn check_document_depth(src: &str) -> Result<(), NestingDepthError> {
+    if json_depth(src)? <= MAX_NODE_DEPTH {
+        return Ok(());
+    }
+    match de_pen_loader::load_canonical(src) {
+        Err(de_pen_loader::DocumentLoadError::TooDeep(error)) => Err(error),
+        // Anything else a file may hold is reported when it is opened.
+        _ => Ok(()),
+    }
+}
 
 /// The git repository bound to the currently-open document.
 #[derive(Default)]
@@ -55,7 +76,7 @@ impl GitSession {
                 self.tracked_file = Some(p.to_path_buf());
                 // A discovery error (e.g. `git` missing) leaves the
                 // session unbound — version control is best-effort.
-                self.repo = GitRepo::discover(p).ok().flatten();
+                self.repo = GitRepo::discover(p).ok().flatten().map(checked);
             }
             None => {
                 self.tracked_file = None;
@@ -72,7 +93,7 @@ impl GitSession {
         self.tracked_file = doc
             .filter(|p| p.starts_with(repo.workdir()))
             .map(|p| p.to_path_buf());
-        self.repo = Some(repo);
+        self.repo = Some(checked(repo));
     }
 
     /// Current branch of the bound repository.
@@ -269,6 +290,10 @@ impl GitSession {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "git_session_nesting_tests.rs"]
+mod nesting_tests;
 
 #[cfg(test)]
 mod tests {

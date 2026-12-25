@@ -5,7 +5,6 @@
 //! sat; ungroup splices the group's children back in-place.
 
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::{make_group, PenNodeExt};
 use crate::state::EditorState;
@@ -47,12 +46,9 @@ impl EditorState {
             indices.push(idx);
         }
         indices.sort_unstable();
-        // The group adds a level above its members.
-        let deepest = indices
-            .iter()
-            .map(|idx| forest_depth(std::slice::from_ref(&children[*idx])))
-            .max();
-        if check_node_depth(1 + deepest.unwrap_or(0)).is_err() {
+        let members = indices.iter().map(|idx| children[*idx].clone()).collect();
+        if let Err(refusal) = self.fits_grouped(&[], members) {
+            self.refuse_nesting(refusal);
             return Ok(None);
         }
         let mut live = self.collect_node_ids();

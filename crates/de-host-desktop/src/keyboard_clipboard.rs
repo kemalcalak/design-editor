@@ -161,11 +161,17 @@ impl DesktopApp {
             self.viewport_height,
         );
         let mut next_id = 0;
-        let pasted = self.host.editor_state_mut().paste_svg_centered(
-            &mut next_id,
-            svg,
-            (f64::from(centre.x), f64::from(centre.y)),
-        );
+        let now_ms = self.host.now_ms();
+        let (pasted, refused) = self
+            .host
+            .editor_state_mut()
+            .say_nesting_refusal(now_ms, |state| {
+                let centre = (f64::from(centre.x), f64::from(centre.y));
+                state.paste_svg_centered(&mut next_id, svg, centre)
+            });
+        if refused {
+            return true;
+        }
         if pasted == 0 {
             return self.host.apply_paste();
         }

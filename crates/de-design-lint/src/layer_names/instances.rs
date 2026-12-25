@@ -9,13 +9,16 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+use de_util::nesting_depth::MAX_NODE_DEPTH;
 use jian_ops_schema::node::PenNode;
 
 use crate::node_mut::{base_mut, children_mut};
 use crate::node_util::{base, children, node_id};
 
 /// Expansions stop this deep, so a master that (through others) holds an
-/// instance of itself cannot loop.
+/// instance of itself cannot loop. Nor do they pass the nesting limit
+/// (#511), where the canvas ends too: tall masters inside each other would
+/// overflow the stack of every walk of the page.
 const MAX_NESTED_INSTANCES: usize = 8;
 
 /// Expands a component instance into the content it shows.
@@ -54,7 +57,7 @@ impl<'a> NamingPage<'a> {
         let mut owned = roots.to_vec();
         let mut instances = HashSet::new();
         for root in &mut owned {
-            expand_in(root, source, 0, &mut Some(&mut instances));
+            expand_in(root, source, (0, 1), &mut Some(&mut instances));
         }
         Self {
             roots: Cow::Owned(owned),
@@ -86,7 +89,7 @@ impl ExpandedInstances {
         fn walk(node: &PenNode, source: &dyn InstanceSource, out: &mut HashMap<String, PenNode>) {
             if matches!(node, PenNode::Ref(_)) {
                 let mut expanded = node.clone();
-                expand_in(&mut expanded, source, 0, &mut None);
+                expand_in(&mut expanded, source, (0, 1), &mut None);
                 if !matches!(expanded, PenNode::Ref(_)) {
                     out.insert(node_id(node).to_string(), expanded);
                 }
@@ -115,13 +118,14 @@ fn holds_instance(node: &PenNode) -> bool {
     matches!(node, PenNode::Ref(_)) || children(node).iter().any(holds_instance)
 }
 
-/// Expand the instances in `node`'s subtree. `page_instances` records the
+/// Expand the instances in `node`'s subtree. `at` is how many expansions
+/// and how many levels deep it stands. `page_instances` records the
 /// page's own instances (`None` inside an expansion, whose instances
 /// belong to a master).
 fn expand_in(
     node: &mut PenNode,
     source: &dyn InstanceSource,
-    depth: usize,
+    (depth, level): (usize, usize),
     page_instances: &mut Option<&mut HashSet<String>>,
 ) {
     if matches!(node, PenNode::Ref(_)) {
@@ -139,13 +143,16 @@ fn expand_in(
         if let Some(instances) = page_instances {
             instances.insert(id.to_string());
         }
-        expand_in(&mut expanded, source, depth + 1, &mut None);
+        expand_in(&mut expanded, source, (depth + 1, level), &mut None);
         *node = expanded;
         return;
     }
     if let Some(kids) = children_mut(node) {
+        if level >= MAX_NODE_DEPTH {
+            kids.clear();
+        }
         for kid in kids {
-            expand_in(kid, source, depth, page_instances);
+            expand_in(kid, source, (depth, level + 1), page_instances);
         }
     }
 }

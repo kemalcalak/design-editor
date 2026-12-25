@@ -127,6 +127,10 @@ struct Scope<'a> {
     owned_by: Option<String>,
     /// Build the matched node's display node.
     with_display: bool,
+    /// The level of the nodes walked, the outer instance at 1. Nothing below
+    /// the nesting limit is drawn (#511), so the walk ends there; components
+    /// showing each other could otherwise lead it past any stack.
+    level: usize,
 }
 
 /// Resolve a canvas anchor (`inst__child`) to the node it names. Authored
@@ -260,6 +264,7 @@ fn locate_in(
         key_prefix: String::new(),
         owned_by: None,
         with_display,
+        level: 2,
     };
     let mut visited = BTreeSet::from([reference.target.clone()]);
     let hit = walk_instance(&scope, &ref_value, wanted, &mut visited)?;
@@ -315,6 +320,9 @@ fn walk_node(
     wanted: &Wanted<'_>,
     visited: &mut BTreeSet<String>,
 ) -> Option<Hit> {
+    if scope.level > crate::nesting_depth::MAX_NODE_DEPTH {
+        return None;
+    }
     let original_id = raw.get("id").and_then(Value::as_str)?;
     // This node's own entry only: the entries below it are applied for the
     // node that matches (a whole-subtree merge per node is quadratic). A node
@@ -382,6 +390,7 @@ fn walk_node(
             // keys (`nested/leaf`), which the resolver forwards.
             owned_by: None,
             with_display: scope.with_display,
+            level: scope.level + 1,
         };
         let hit = walk_instance(&nested, &effective, wanted, visited);
         visited.remove(&nested_target);
@@ -404,6 +413,7 @@ fn walk_node(
         key_prefix: scope.key_prefix.clone(),
         owned_by,
         with_display: scope.with_display,
+        level: scope.level + 1,
     };
     walk_children(&child_scope, kids, overrides, wanted, visited)
 }

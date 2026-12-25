@@ -94,7 +94,22 @@ fn read_editor_state_with_report(
     let (state, embedded_meta, report) = parse_editor_state_source(src, locale, &assets)?;
     let mut loaded = finish_loaded_state_with_report(state, embedded_meta, report);
     attach_libraries(&mut loaded, path);
+    report_cut_instances(&mut loaded);
     Ok(loaded)
+}
+
+/// Note the instances the canvas will not draw whole (#511). After the
+/// libraries: their masters are what many instances show.
+fn report_cut_instances(loaded: &mut LoadedEditorState) {
+    let cut = de_editor_core::nesting_depth::cut_instances(&loaded.state.doc);
+    if !cut.is_empty() {
+        eprintln!(
+            "[open] {}; not drawn whole: {}",
+            de_editor_core::nesting_depth::NestingRefusal::Instances,
+            cut.join(", ")
+        );
+    }
+    loaded.report.cut_instances = cut;
 }
 
 /// Resolve the opened file's linked libraries (#15) and re-read them from
@@ -206,6 +221,8 @@ fn parse_editor_state_source(
         pptx_import: None,
         motion_repairs: motion_repair_lines(&loaded.warnings),
         duplicate_ids: de_editor_core::duplicate_ids::find_duplicate_ids(&loaded.value),
+        // Known once the libraries are attached.
+        cut_instances: Vec::new(),
     };
     Ok((
         EditorState::from_opened_document(loaded.value),

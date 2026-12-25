@@ -2,10 +2,11 @@
 
 use super::commit::node_paint_style;
 use super::tree_position;
-use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::state::EditorState;
-use crate::walkers::{find_node, find_node_mut, find_parent_and_index, insert_into_parent};
+use crate::walkers::{
+    find_node, find_node_mut, find_parent_and_index, insert_into_parent, nodes_on,
+};
 use crate::BooleanOp;
 use jian_ops_schema::node::{BooleanNode, ContainerProps, GroupNode, PenNode, PenNodeBase};
 
@@ -50,13 +51,14 @@ impl EditorState {
             return None;
         }
         // The group takes the operands' level and moves them one down.
-        let level = placed[0].0.len();
-        let fits = placed.iter().all(|(_, id)| {
-            find_node(self.active_children(), id).is_some_and(|node| {
-                check_node_depth(level + forest_depth(std::slice::from_ref(node))).is_ok()
-            })
-        });
-        if !fits {
+        let mut around = nodes_on(self.active_children(), &placed[0].0);
+        around.pop();
+        let members = placed
+            .iter()
+            .filter_map(|(_, id)| find_node(self.active_children(), id).cloned())
+            .collect();
+        if let Err(refusal) = self.fits_grouped(&around, members) {
+            self.refuse_nesting(refusal);
             return None;
         }
         let parent = parent.flatten();

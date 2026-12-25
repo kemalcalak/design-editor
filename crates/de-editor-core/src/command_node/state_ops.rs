@@ -16,7 +16,7 @@ use super::tree_ops::{
 use crate::command::BatchInsertItem;
 use crate::fills::set_primary_fill_hex;
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::{fits_at, forest_depth, locate};
+use crate::nesting_depth::{fits_at, locate, patch_brings_nodes};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -38,17 +38,6 @@ fn merge_patch(
     let mut value = serde_json::to_value(current).ok()?;
     value.as_object_mut()?.extend(patch);
     serde_json::from_value(value).ok()
-}
-
-/// The node `PatchNodeData` makes of `current`; `None` when it refuses.
-pub(crate) fn patched_node(current: &PenNode, patch_json: &str) -> Option<PenNode> {
-    merge_patch(current, parse_patch(patch_json)?)
-}
-
-/// The node `CopyNode` makes of `source`, under its old ids.
-pub(crate) fn overridden_copy(source: &PenNode, overrides_json: Option<&str>) -> Option<PenNode> {
-    let mut copy = source.clone();
-    apply_copy_overrides(&mut copy, overrides_json).then_some(copy)
 }
 
 impl EditorState {
@@ -85,7 +74,8 @@ impl EditorState {
                 return Ok(false);
             }
         }
-        if !self.accepts_children(target_parent, 1) {
+        let fits = self.accepts_children(target_parent, 1);
+        if !self.admits(fits) {
             return Ok(false);
         }
         let mut taken = self.ids_to_avoid(allocator);
@@ -194,13 +184,21 @@ impl EditorState {
             })
             .unwrap_or(false);
         }
+        let brings_nodes = patch_brings_nodes(&patch);
         let Some((current, level)) = locate(self.active_children(), node_id) else {
             return false;
         };
         let Some(replacement) = merge_patch(current, patch) else {
             return false;
         };
-        if replacement.id_str().is_empty() || !fits_at(level, &replacement) {
+        if replacement.id_str().is_empty() {
+            return false;
+        }
+        let fits = match fits_at(level, &replacement) {
+            Ok(()) if brings_nodes => self.fits_in_place_of(node_id, &replacement),
+            fits => fits.map_err(Into::into),
+        };
+        if !self.admits(fits) {
             return false;
         }
         let mut slot = Some(replacement);
@@ -229,7 +227,7 @@ impl EditorState {
         }
         // Pre-validate EVERYTHING before detaching: a bad target would
         // detach → reattach-fail → silently drop the source.
-        {
+        let fits = {
             let children = self.active_children();
             let Some(src) = walkers::find_node(children, node_id) else {
                 return false;
@@ -243,16 +241,22 @@ impl EditorState {
                 // array on demand. Refusing it here made an empty media slot
                 // unreachable: a photo could not be moved into the very slot
                 // the design authored for it (measured test0711-1-glm).
-                if !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(src))) {
-                    return false;
-                }
+                self.accepts_children(target_parent, 0)
+                    .and_then(|()| Ok(self.fits_moved(node_id, Some(target_parent))?))
+            } else {
+                Ok(())
             }
-        }
-        let children = self.active_children_mut();
-        let Some(detached) = walkers::extract_node(children, node_id) else {
-            return false;
         };
-        insert_into_parent_or_root(children, target_parent, detached, index).is_ok()
+        if !self.admits(fits) {
+            return false;
+        }
+        self.moving_uses(node_id, |state| {
+            let children = state.active_children_mut();
+            let Some(detached) = walkers::extract_node(children, node_id) else {
+                return false;
+            };
+            insert_into_parent_or_root(children, target_parent, detached, index).is_ok()
+        })
     }
 
     /// `CopyNode` — deep-clone a node + subtree under a new parent
@@ -268,15 +272,16 @@ impl EditorState {
             return Ok(false);
         }
         // Validate source + target up front.
-        {
+        let fits = {
             let children = self.active_children();
             let Some(src) = walkers::find_node(children, node_id) else {
                 return Ok(false);
             };
             // Same rule as MoveNode: childless container, still a container.
-            if !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(src))) {
-                return Ok(false);
-            }
+            self.accepts_nodes(target_parent, std::slice::from_ref(src))
+        };
+        if !self.admits(fits) {
+            return Ok(false);
         }
         let mut taken = self.ids_to_avoid(allocator);
         // Clone the owned subtree before re-borrowing the tree mutably.
@@ -289,10 +294,11 @@ impl EditorState {
             return Ok(false);
         }
         // The overrides may bring children of their own.
-        if overrides_json.is_some()
-            && !self.accepts_children(target_parent, forest_depth(std::slice::from_ref(&clone)))
-        {
-            return Ok(false);
+        if overrides_json.is_some() {
+            let fits = self.accepts_nodes(target_parent, std::slice::from_ref(&clone));
+            if !self.admits(fits) {
+                return Ok(false);
+            }
         }
         let children = self.active_children_mut();
         Ok(insert_into_parent_or_root(children, target_parent, clone, None).is_ok())
@@ -368,15 +374,21 @@ impl EditorState {
         if !node_id.is_real() {
             return Ok(false);
         }
-        {
+        let fits = {
             let children = self.active_children();
             let Some((target, level)) = locate(children, node_id) else {
                 return Ok(false);
             };
             let has_children = target.children().map(|c| !c.is_empty()).unwrap_or(false);
-            if (has_children && !drop_children) || !fits_at(level, &node) {
+            if has_children && !drop_children {
                 return Ok(false);
             }
+            fits_at(level, &node)
+                .map_err(Into::into)
+                .and_then(|()| self.fits_in_place_of(node_id, &node))
+        };
+        if !self.admits(fits) {
+            return Ok(false);
         }
         let mut taken = self.ids_to_avoid(allocator);
         let mut nodes = vec![node];
@@ -461,7 +473,8 @@ impl EditorState {
             return Ok(false);
         }
         // Validate the parent up front (when not the page root).
-        if !self.accepts_children(parent_id, forest_depth(&nodes)) {
+        let fits = self.accepts_nodes(parent_id, &nodes);
+        if !self.admits(fits) {
             return Ok(false);
         }
         // Allocate fresh ids for the whole incoming forest.
@@ -554,7 +567,8 @@ impl EditorState {
             return Ok(None);
         }
         // Validate the parent up front (when not the page root).
-        if !self.accepts_children(parent_id, forest_depth(&nodes)) {
+        let fits = self.accepts_nodes(parent_id, &nodes);
+        if !self.admits(fits) {
             return Ok(None);
         }
         let mut taken: HashSet<NodeId> = self.ids_to_avoid(allocator);

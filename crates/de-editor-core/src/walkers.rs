@@ -79,6 +79,18 @@ pub(crate) fn node_at<'a>(children: &'a [PenNode], path: &[usize]) -> Option<&'a
     siblings.get(*last)
 }
 
+/// The nodes on the way to `path`, its own included.
+pub(crate) fn nodes_on<'a>(children: &'a [PenNode], path: &[usize]) -> Vec<&'a PenNode> {
+    let mut siblings = Some(children);
+    path.iter()
+        .map_while(|index| {
+            let node = siblings?.get(*index)?;
+            siblings = node.children().map(Vec::as_slice);
+            Some(node)
+        })
+        .collect()
+}
+
 /// Mutable form of [`node_at`].
 pub(crate) fn node_at_mut<'a>(
     children: &'a mut [PenNode],

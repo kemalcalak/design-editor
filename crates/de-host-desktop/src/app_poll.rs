@@ -112,22 +112,31 @@ impl DesktopApp {
         true
     }
 
-    /// Report a failed git op (pull / push / commit) in a dialog —
+    /// Report a failed git op (pull / push / commit / merge) in a dialog —
     /// the panel otherwise just returns to idle with no signal.
     pub(crate) fn show_git_op_error_dialog(&self, op: &str, err: &de_git::GitError) {
         let locale = self.host.editor_state().editor_ui.locale;
         let (title_key, body_key) = match op {
             "push" => ("git.error.pushTitle", "git.error.pushBody"),
             "commit" => ("git.error.commitTitle", "git.error.commitBody"),
+            "merge" => ("git.error.title", ""),
             _ => ("git.error.pullTitle", "git.error.pullBody"),
         };
         // The translated variant message keeps the actionable git
         // output via its `{{detail}}` slot (stderr / path / IO text).
-        let detail =
-            de_i18n::translate(locale, err.i18n_key()).replace("{{detail}}", &err.i18n_detail());
+        let detail = de_i18n::translate(locale, err.i18n_key())
+            .replace(
+                "{{limit}}",
+                &de_editor_core::nesting_depth::MAX_NODE_DEPTH.to_string(),
+            )
+            .replace("{{detail}}", &err.i18n_detail());
+        let message = match body_key {
+            "" => detail,
+            key => format!("{}\n\n{detail}", de_i18n::translate(locale, key)),
+        };
         crate::message_dialog::alert(
             de_i18n::translate(locale, title_key),
-            &format!("{}\n\n{}", de_i18n::translate(locale, body_key), detail),
+            &message,
             rfd::MessageLevel::Error,
         );
     }

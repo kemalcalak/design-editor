@@ -74,7 +74,7 @@ impl WidgetHostNative {
         {
             return false;
         }
-        use de_editor_ui::widgets::{DropPosition, LayerPanel};
+        use de_editor_ui::widgets::LayerPanel;
         let layer_rect = self.layers_content_rect(viewport_h);
         // Build with source excluded so indicator y matches post-commit.
         let panel = LayerPanel::from_editor_with_drag_source(&self.editor_state, &d.source);
@@ -85,19 +85,32 @@ impl WidgetHostNative {
         if drop.anchor == d.source {
             return true; // self-drop no-op
         }
-        let source = d.source.clone();
-        let anchor = drop.anchor.clone();
+        self.drop_layer(d.source.clone(), drop.position, drop.anchor.clone());
+        true
+    }
+
+    /// Move the layer `source` to `position` at `anchor`.
+    pub(in crate::widget_host) fn drop_layer(
+        &mut self,
+        source: de_editor_core::NodeId,
+        position: de_editor_ui::widgets::DropPosition,
+        anchor: de_editor_core::NodeId,
+    ) {
+        use de_editor_ui::widgets::DropPosition;
         // TS moveNode wraps the reorder/reparent in mutateWithHistory
         // (document-store-node-actions.ts:106-132) — push only when
         // the mutator actually moved something (a rejected cycle /
         // missing anchor must not pollute the undo stack).
-        self.with_doc_history(|s| match drop.position {
-            DropPosition::Before => s.reorder_before(source, anchor),
-            DropPosition::After => s.reorder_after(source, anchor),
-            DropPosition::Into => s.reorder_into(source, anchor),
+        let now_ms = self.now_ms;
+        self.with_doc_history(|s| {
+            s.say_nesting_refusal(now_ms, |s| match position {
+                DropPosition::Before => s.reorder_before(source, anchor),
+                DropPosition::After => s.reorder_after(source, anchor),
+                DropPosition::Into => s.reorder_into(source, anchor),
+            })
+            .0
         });
         self.mark_dirty();
-        true
     }
 
     pub(in crate::widget_host) fn commit_marquee_selection(

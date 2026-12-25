@@ -119,7 +119,7 @@ fn a_new_default_counts_from_the_slot_frame_without_a_bind() {
                 ..PropertyUpsert::default()
             });
             let error = state.apply_component_property(&command).unwrap_err();
-            assert!(matches!(error, PropsError::InvalidSlotContent { .. }));
+            assert!(matches!(error, PropsError::TooDeep { .. }));
             assert!(crate::nesting_depth::check_document(&state.doc).is_ok());
         })
         .unwrap()

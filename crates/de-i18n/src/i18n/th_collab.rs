@@ -642,6 +642,10 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "ปฏิเสธ",
         "settings.system.confirmAgentActions" => "ถามก่อนการกระทำที่ทำลายของเอเจนต์",
         "settings.system.confirmAgentActionsDesc" => "เอเจนต์จะรอการอนุญาตก่อนลบเลเยอร์ หน้า คอมโพเนนต์ หรือตัวแปร หรือก่อนเขียนไฟล์",
+        "nesting.refused" => "เลเยอร์จะซ้อนกันลึกเกิน {{limit}} ระดับ จึงไม่มีการเปลี่ยนแปลง",
+        "nesting.instancesRefused" => "คอมโพเนนต์ที่ซ้อนกันจะลึกเกิน {{limit}} ระดับตรงนี้ จึงไม่มีการเปลี่ยนแปลง",
+        "nesting.notAllBack" => "เลเยอร์จะซ้อนกันลึกเกิน {{limit}} ระดับที่ตำแหน่งนั้น และบางเลเยอร์กลับไปยังตำแหน่งเดิมไม่ได้",
+        "nesting.instancesCut" => "บางคอมโพเนนต์ในไฟล์นี้ซ้อนกันลึกเกิน {{limit}} ระดับ เนื้อหาที่ลึกกว่านั้นจะไม่แสดง",
         _ => return None,
     })
 }

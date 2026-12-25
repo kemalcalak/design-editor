@@ -230,7 +230,7 @@ impl EditorState {
         if nested {
             self.forget_known_ids();
         } else {
-            self.write_run = None;
+            self.end_write_run();
         }
     }
 }

@@ -84,6 +84,19 @@ pub fn apply_descendants(
     overrides: Option<&Map<String, Value>>,
     virtual_prefix: Option<&str>,
 ) -> Value {
+    apply_at(child, overrides, virtual_prefix, 2)
+}
+
+/// [`apply_descendants`] on a node at `level` of its instance. Stops one
+/// level past the nesting limit, which still shows that it was passed: a
+/// replacement that holds a node with its own key would replace that one
+/// again without end.
+fn apply_at(
+    child: &Value,
+    overrides: Option<&Map<String, Value>>,
+    virtual_prefix: Option<&str>,
+    level: usize,
+) -> Value {
     let mut mapped = apply_entry(child, overrides);
     let Value::Object(map) = &mut mapped else {
         return mapped;
@@ -93,9 +106,11 @@ pub fn apply_descendants(
         let virtual_id = crate::ref_resolve::instance_child_virtual_id(prefix, node_id);
         map.insert("id".into(), Value::String(virtual_id));
     }
-    if let Some(Value::Array(children)) = map.get_mut("children") {
+    if level > crate::nesting_depth::MAX_NODE_DEPTH {
+        map.remove("children");
+    } else if let Some(Value::Array(children)) = map.get_mut("children") {
         for child in children.iter_mut() {
-            *child = apply_descendants(child, overrides, virtual_prefix);
+            *child = apply_at(child, overrides, virtual_prefix, level + 1);
         }
     }
     mapped

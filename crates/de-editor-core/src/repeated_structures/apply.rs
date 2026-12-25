@@ -77,11 +77,14 @@ impl EditorState {
             Err(ConvertError::IdAllocation(error)) => return Err(error),
             Err(_) => return Ok(None),
         };
-        if !plan
+        // An instance shows what the copy it replaces held, so only the
+        // authored levels can grow.
+        let refusal = plan
             .converted
             .iter()
-            .all(|member| self.fits_in_place_of(&member.id, &member.instance))
-        {
+            .find_map(|member| self.nests_in_place_of(&member.id, &member.instance).err());
+        if let Some(refusal) = refusal {
+            self.refuse_nesting(refusal);
             return Ok(None);
         }
         let snap = self.snapshot_for_history();

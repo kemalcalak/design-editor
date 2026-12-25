@@ -1,8 +1,8 @@
 //! The write an MCP call hands its host to apply (split out of
 //! `mcp_serve.rs` at the 800-line cap).
 
-use de_editor_core::nesting_depth::NestingDepthError;
-use de_editor_core::EditorCommand;
+use de_editor_core::nesting_depth::NestingRefusal;
+use de_editor_core::{EditorCommand, EditorState};
 use de_mcp::{tool_response_to_json, ToolCall, ToolErrorCode, ToolResponse};
 
 /// One MCP write as the host should apply it.
@@ -19,13 +19,47 @@ pub struct McpWrite<'a> {
     pub revision: u64,
 }
 
+/// What became of one write.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct WriteAnswer {
+    pub(crate) applied: bool,
+    /// Why it was refused, when it would have nested too deep. Only the
+    /// state the write was tried on knows.
+    pub(crate) too_deep: Option<NestingRefusal>,
+}
+
+impl From<bool> for WriteAnswer {
+    fn from(applied: bool) -> Self {
+        Self {
+            applied,
+            too_deep: None,
+        }
+    }
+}
+
+impl WriteAnswer {
+    /// Run `write` on `state`; a refusal carries the reason `state` recorded.
+    pub(crate) fn of(
+        state: &mut EditorState,
+        write: impl FnOnce(&mut EditorState) -> bool,
+    ) -> Self {
+        // A host may refuse a write without trying it.
+        state.forget_nesting_refusal();
+        let applied = write(state);
+        Self {
+            applied,
+            too_deep: state.nesting_refusal().filter(|_| !applied),
+        }
+    }
+}
+
 /// The reply to a call whose write the document refused for its depth
 /// (#464): the reason instead of the generic "host rejected command", so an
 /// agent stops nesting rather than retrying.
 pub(super) fn name_deep_nesting(
     response: Option<String>,
     call: Option<&ToolCall>,
-    too_deep: Option<NestingDepthError>,
+    too_deep: Option<NestingRefusal>,
 ) -> Option<String> {
     let (Some(call), Some(error)) = (call, too_deep) else {
         return response;

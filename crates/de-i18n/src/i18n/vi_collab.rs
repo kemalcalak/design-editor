@@ -642,6 +642,10 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Từ chối",
         "settings.system.confirmAgentActions" => "Hỏi trước các thao tác phá hủy của tác tử",
         "settings.system.confirmAgentActionsDesc" => "Tác tử chờ bạn cho phép trước khi xóa lớp, trang, thành phần, biến hoặc ghi tệp",
+        "nesting.refused" => "Các lớp sẽ lồng sâu hơn {{limit}} cấp nên không có gì thay đổi",
+        "nesting.instancesRefused" => "Ở đây các thành phần lồng nhau sẽ vượt quá {{limit}} cấp nên không có gì thay đổi",
+        "nesting.notAllBack" => "Các lớp sẽ lồng sâu hơn {{limit}} cấp ở đó và không phải lớp nào cũng trở lại được vị trí cũ",
+        "nesting.instancesCut" => "Một số thành phần trong tệp này lồng sâu hơn {{limit}} cấp. Nội dung bên dưới không được vẽ",
         _ => return None,
     })
 }

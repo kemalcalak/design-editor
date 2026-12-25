@@ -52,6 +52,8 @@ mod tests_panel;
 #[cfg(test)]
 mod tests_slots;
 #[cfg(test)]
+mod tests_slots_nesting;
+#[cfg(test)]
 mod tests_slots_panel;
 #[cfg(test)]
 mod tests_slots_shown;

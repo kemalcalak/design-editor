@@ -259,7 +259,7 @@ fn a_remote_applier_gets_the_same_writes() {
         let mut sent = Vec::new();
         let got = process_message_with_remote_applier(&mut mirror, &body, |_, write| {
             sent.push((format!("{:?}", write.command), write.revision));
-            remote.apply(write.command.clone())
+            remote.apply(write.command.clone()).into()
         })
         .expect("dispatch");
         assert_eq!(got, expected);

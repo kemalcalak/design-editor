@@ -74,21 +74,23 @@ pub fn commit_node_drag(
     excluded_ids: &[NodeId],
 ) -> bool {
     let ids = state.selection.set.clone();
-    let mut mutated = false;
-    for id in &ids {
-        let plan = cache
-            .index(state, scene, id, excluded_ids)
-            .and_then(|index| index.plan(state, scene, total_dx, total_dy));
-        let Some(plan) = plan else {
-            continue;
-        };
-        if apply_drag_commit(state, id, plan) {
-            // The next node must see the tree this one left.
-            cache.clear();
-            mutated = true;
+    state.keep_instance_uses(|state| {
+        let mut mutated = false;
+        for id in &ids {
+            let plan = cache
+                .index(state, scene, id, excluded_ids)
+                .and_then(|index| index.plan(state, scene, total_dx, total_dy));
+            let Some(plan) = plan else {
+                continue;
+            };
+            if apply_drag_commit(state, id, plan) {
+                // The next node must see the tree this one left.
+                cache.clear();
+                mutated = true;
+            }
         }
-    }
-    mutated
+        mutated
+    })
 }
 
 /// Recompute the drop indicator for the anchor node without mutating

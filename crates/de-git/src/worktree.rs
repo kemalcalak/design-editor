@@ -116,6 +116,7 @@ impl MergeWorktree {
             repo: GitRepo {
                 workdir: dir.clone(),
                 auth_env: Vec::new(),
+                document_check: None,
             },
             main: main.clone(),
             dir,

@@ -381,10 +381,16 @@ impl EditorState {
                     let Some(parent) = walkers::find_node(children, parent_id) else {
                         return false;
                     };
-                    if parent.children().is_none()
-                        || !self.fits_under(Some(parent_id), std::slice::from_ref(source))
-                    {
+                    if parent.children().is_none() {
                         return false;
+                    }
+                    // A reorder, which a drag does again and again, nests
+                    // nothing deeper.
+                    if source_parent.as_ref() != Some(parent_id) {
+                        if let Err(refusal) = self.fits_moved(id, Some(parent_id)) {
+                            self.refuse_nesting(refusal);
+                            return false;
+                        }
                     }
                     (
                         Some(parent_id.clone()),
@@ -396,36 +402,38 @@ impl EditorState {
             }
         };
 
-        let Some(mut node) = walkers::extract_node(self.active_children_mut(), id) else {
-            return false;
-        };
-        if source_parent != target_parent {
-            if abs_w.is_finite() && abs_w > 0.0 {
-                node.set_width_px(abs_w);
+        self.moving_uses(id, |state| {
+            let Some(mut node) = walkers::extract_node(state.active_children_mut(), id) else {
+                return false;
+            };
+            if source_parent != target_parent {
+                if abs_w.is_finite() && abs_w > 0.0 {
+                    node.set_width_px(abs_w);
+                }
+                if abs_h.is_finite() && abs_h > 0.0 {
+                    node.set_height_px(abs_h);
+                }
             }
-            if abs_h.is_finite() && abs_h > 0.0 {
-                node.set_height_px(abs_h);
+            {
+                let base = node.base_mut();
+                if target_flex {
+                    base.x = None;
+                    base.y = None;
+                } else if target_parent.is_some() {
+                    base.x = Some(abs_x - target_abs.0);
+                    base.y = Some(abs_y - target_abs.1);
+                } else {
+                    base.x = Some(abs_x);
+                    base.y = Some(abs_y);
+                }
             }
-        }
-        {
-            let base = node.base_mut();
-            if target_flex {
-                base.x = None;
-                base.y = None;
-            } else if target_parent.is_some() {
-                base.x = Some(abs_x - target_abs.0);
-                base.y = Some(abs_y - target_abs.1);
-            } else {
-                base.x = Some(abs_x);
-                base.y = Some(abs_y);
-            }
-        }
 
-        walkers::insert_into_parent(
-            self.active_children_mut(),
-            target_parent.as_ref(),
-            Some(target_index),
-            node,
-        )
+            walkers::insert_into_parent(
+                state.active_children_mut(),
+                target_parent.as_ref(),
+                Some(target_index),
+                node,
+            )
+        })
     }
 }

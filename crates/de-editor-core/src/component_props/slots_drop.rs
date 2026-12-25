@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::check::properties_of;
 use super::slots::is_slot;
 use super::slots_write::{SlotEdit, SlotWrite};
+use super::PropsError;
 use crate::drag_mutators::{auto_layout_direction, FlexDirection};
 use crate::instance_anchor::locate_path;
 use crate::instance_descendants::PATH_SEPARATOR;
@@ -109,6 +110,10 @@ impl EditorState {
     /// drop the slot refuses leaves the node where it was. The gesture that
     /// drags the node owns the undo step.
     pub(crate) fn move_node_to_slot(&mut self, id: &NodeId, drop: &SlotDrop) -> bool {
+        self.moving_uses(id, |state| state.put_in_slot(id, drop))
+    }
+
+    fn put_in_slot(&mut self, id: &NodeId, drop: &SlotDrop) -> bool {
         let Some((parent, index)) = walkers::find_parent_and_index(self.active_children(), id)
         else {
             return false;
@@ -118,7 +123,7 @@ impl EditorState {
         };
         // Planned with the node out of the tree: its id is free for the slot.
         match self.plan_slot_drop(&node, drop) {
-            Some((filled, anchor)) => {
+            Ok((filled, anchor)) => {
                 let written = super::edit::find_node_mut(&mut self.doc, drop.instance_id.as_str())
                     .map(|instance| *instance = filled)
                     .is_some();
@@ -131,7 +136,10 @@ impl EditorState {
                 }
                 written
             }
-            None => {
+            Err(refused) => {
+                if let PropsError::TooDeep { refusal, .. } = refused {
+                    self.refuse_nesting(refusal);
+                }
                 walkers::insert_into_parent(
                     self.active_children_mut(),
                     parent.as_ref(),
@@ -144,11 +152,19 @@ impl EditorState {
     }
 
     /// The instance with `node` in the slot, and the node's canvas id there.
-    fn plan_slot_drop(&self, node: &PenNode, drop: &SlotDrop) -> Option<(PenNode, NodeId)> {
+    fn plan_slot_drop(
+        &self,
+        node: &PenNode,
+        drop: &SlotDrop,
+    ) -> Result<(PenNode, NodeId), PropsError> {
         let context = self.props_context();
-        let instance = context.instance_node(drop.instance_id.as_str()).ok()?;
-        let slot = context.instance_slot(instance, &drop.slot).ok()?;
-        let frame = locate_path(&self.doc, instance, &slot.key)?;
+        let instance = context.instance_node(drop.instance_id.as_str())?;
+        let slot = context.instance_slot(instance, &drop.slot)?;
+        let hidden = || PropsError::SlotHidden {
+            name: slot.name.clone(),
+            instance: drop.instance_id.as_str().to_string(),
+        };
+        let frame = locate_path(&self.doc, instance, &slot.key).ok_or_else(hidden)?;
         let flows = auto_layout_direction(&frame.display).is_some();
         let mut node = node.clone();
         let base = node.base_mut();
@@ -166,8 +182,8 @@ impl EditorState {
                 index: Some(drop.index),
             },
         };
-        let filled = write.plan(context).ok()?;
-        let anchor = locate_path(&self.doc, &filled, &path)?.anchor;
-        Some((filled, anchor))
+        let filled = write.plan(context)?;
+        let shown = locate_path(&self.doc, &filled, &path).ok_or_else(hidden)?;
+        Ok((filled, shown.anchor))
     }
 }

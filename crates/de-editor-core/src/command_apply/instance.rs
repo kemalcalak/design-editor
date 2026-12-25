@@ -61,11 +61,14 @@ impl EditorState {
                     return Ok(false);
                 };
                 self.on_page(page, |state| {
-                    Ok(state
+                    let checked = state
                         .instance_view()
-                        .check_instance_swap(&node_id, &component_id)
-                        .is_ok()
-                        && state.set_instance_component(&node_id, &component_id))
+                        .check_instance_swap(&node_id, &component_id);
+                    if let Err(error) = checked {
+                        state.note_instance_refusal(&error);
+                        return Ok(false);
+                    }
+                    Ok(state.set_instance_component(&node_id, &component_id))
                 })
             }
         }

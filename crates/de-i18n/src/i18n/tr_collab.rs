@@ -642,6 +642,10 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Reddet",
         "settings.system.confirmAgentActions" => "Yıkıcı ajan işlemlerinden önce sor",
         "settings.system.confirmAgentActionsDesc" => "Ajan katman, sayfa, bileşen veya değişken silmeden ya da dosya yazmadan önce izninizi bekler",
+        "nesting.refused" => "Katmanlar {{limit}} düzeyden derine inecekti, bu yüzden hiçbir şey değiştirilmedi",
+        "nesting.instancesRefused" => "Burada iç içe bileşenler {{limit}} düzeyi aşacaktı, bu yüzden hiçbir şey değiştirilmedi",
+        "nesting.notAllBack" => "Katmanlar orada {{limit}} düzeyden derine inecekti ve hepsi eski yerine geri dönemedi",
+        "nesting.instancesCut" => "Bu dosyadaki bazı bileşenler {{limit}} düzeyden derine iniyor. Daha alttaki içerik çizilmiyor",
         _ => return None,
     })
 }

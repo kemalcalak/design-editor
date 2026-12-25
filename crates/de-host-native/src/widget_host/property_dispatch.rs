@@ -37,10 +37,13 @@ impl WidgetHostNative {
         // Instance / component lifecycle actions act on the REAL Ref
         // node, so they dispatch BEFORE the instance-write redirect
         // scope below swaps in the merged display node.
+        let (lifecycle, _) = self.editor_state.say_nesting_refusal(self.now_ms, |state| {
+            dispatch::apply_instance_lifecycle_action(state, &action)
+        });
         if let InstanceLifecycleOutcome::Handled {
             page_switched,
             select,
-        } = dispatch::apply_instance_lifecycle_action(&mut self.editor_state, &action)
+        } = lifecycle
         {
             if page_switched {
                 self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);

@@ -109,7 +109,13 @@ pub(crate) fn resolve_target_in<'a>(
 /// The master an instance shows now: its `ref`, or the variant its
 /// `variant` picks when `ref` names the set.
 pub(crate) fn shown_master<'a>(doc: &'a PenDocument, reference: &RefNode) -> Option<&'a PenNode> {
-    let node = find(doc, &reference.target)?;
+    shown_variant(find(doc, &reference.target)?, reference)
+}
+
+/// The master `reference` shows when its `ref` names `node`: `node` itself,
+/// or the variant its `variant` picks when `node` is a component set (#368;
+/// writes and loads normally store the master itself).
+pub(crate) fn shown_variant<'a>(node: &'a PenNode, reference: &RefNode) -> Option<&'a PenNode> {
     match component_set_of(node) {
         Some(set) => {
             let values = full_values(set, reference.variant.as_ref(), None);

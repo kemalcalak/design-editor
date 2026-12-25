@@ -6,8 +6,9 @@ use jian_ops_schema::node::PenNode;
 use super::edit::apply_to_document;
 use super::pick::variant_masters;
 use super::{ComponentSetCommand, VariantError, VariantReport};
+use crate::history::EditorSnapshot;
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::NestingDepthError;
+use crate::nesting_depth::{cuts_more, NestingRefusal};
 use crate::pen_node_ext::PenNodeExt;
 use crate::{EditorState, NodeId};
 
@@ -44,15 +45,10 @@ impl EditorState {
                 return Err(error);
             }
         };
-        // The set is the only node that gained a level.
-        let set = report.set_id.as_deref();
-        let fits = set.is_none_or(|id| {
-            super::tree::find(&self.doc, id)
-                .is_none_or(|set| self.fits_in_place_of(&NodeId::new(id), set))
-        });
-        if !fits {
+        if let Err(refusal) = self.check_set_write(&report, &snapshot) {
             self.restore(snapshot);
-            return Ok(Err(VariantError::TooDeep(NestingDepthError)));
+            self.refuse_nesting(refusal);
+            return Ok(Err(VariantError::TooDeep(refusal)));
         }
         self.refresh_set_registry(report.set_id.as_deref(), &before);
         match command {
@@ -91,6 +87,26 @@ impl EditorState {
             }
         }
         result
+    }
+
+    /// Whether the write behind `report` keeps the document inside the
+    /// nesting limit. Only the set itself can have gained an authored level;
+    /// which variant an instance shows can have changed anywhere.
+    fn check_set_write(
+        &self,
+        report: &VariantReport,
+        before: &EditorSnapshot,
+    ) -> Result<(), NestingRefusal> {
+        let set = report.set_id.as_deref().map(NodeId::new);
+        if let Some((id, set)) =
+            set.and_then(|id| Some((id.clone(), super::tree::find(&self.doc, id.as_str())?)))
+        {
+            self.nests_in_place_of(&id, set)?;
+        }
+        match cuts_more(&self.doc, || before.doc.materialize()) {
+            true => Err(NestingRefusal::Instances),
+            false => Ok(()),
+        }
     }
 
     /// Register the set's masters where they now are, under their current

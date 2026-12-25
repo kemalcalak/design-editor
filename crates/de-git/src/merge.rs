@@ -84,6 +84,7 @@ impl GitRepo {
         if self.is_ancestor(before, target) {
             let repo = self.open()?;
             let target_oid = Oid::from_str(target)?;
+            self.check_commit_documents(&repo, Oid::from_str(before)?, target_oid)?;
             fast_forward(&repo, target_oid)?;
             return Ok(MergeOutcome::FastForward);
         }
@@ -91,6 +92,7 @@ impl GitRepo {
         let repo = self.open()?;
         let before_oid = Oid::from_str(before)?;
         let target_oid = Oid::from_str(target)?;
+        self.check_merge_documents(&repo, before_oid, target_oid)?;
         merge_commit_or_conflict(&repo, before_oid, target_oid)
     }
 
@@ -194,6 +196,7 @@ impl GitRepo {
         let mut index = repo.index()?;
         let tree_oid = index.write_tree()?;
         let tree = repo.find_tree(tree_oid)?;
+        self.check_merged_documents(&repo, ours.id(), &tree)?;
 
         // Keep git's generated merge message (`MERGE_MSG`) when present,
         // matching `git commit --no-edit`; otherwise synthesize one.
@@ -293,6 +296,7 @@ impl GitRepo {
         // straight onto `target`.
         if self.is_ancestor(&head, &target) {
             let live = self.open()?;
+            self.check_commit_documents(&live, head_oid, target_oid)?;
             fast_forward(&live, target_oid)?;
             return Ok(WorktreeMergeReport::clean(
                 MergeOutcome::FastForward,
@@ -358,6 +362,7 @@ impl GitRepo {
         // `head`; the live branch can fast-forward onto it exactly.
         let live = self.open()?;
         let merged_oid = Oid::from_str(&merged)?;
+        self.check_commit_documents(&live, head_oid, merged_oid)?;
         fast_forward(&live, merged_oid)?;
         Ok(WorktreeMergeReport::clean(MergeOutcome::Merge, merged))
         // `worktree` drops here → the throwaway worktree is removed.

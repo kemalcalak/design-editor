@@ -506,6 +506,9 @@ impl DesktopApp {
                 Ok(()) => true,
                 Err(err) => {
                     eprintln!("design-editor: git {label} failed: {err}");
+                    if matches!(err, de_git::GitError::TooDeep { .. }) {
+                        self.show_git_op_error_dialog("merge", &err);
+                    }
                     false
                 }
             },

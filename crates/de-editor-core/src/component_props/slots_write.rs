@@ -18,6 +18,7 @@ use crate::instance_anchor::{locate_path, DescendantTarget};
 use crate::instance_descendants::{
     self as desc, find_owned_node_mut, is_replacement, PATH_SEPARATOR,
 };
+use crate::nesting_depth::{KeptUses, NestingCheck};
 use crate::pen_node_ext::PenNodeExt;
 use crate::NodeId;
 
@@ -78,36 +79,37 @@ impl SlotWrite {
 
     /// The instance as the write leaves it.
     pub fn plan(&self, context: PropsContext<'_>) -> Result<PenNode, PropsError> {
-        self.plan_with(context, |claimed| {
+        self.plan_with(context, None, |claimed| {
             crate::walkers::document_uses_any_id(context.doc, claimed)
         })
     }
 
-    /// [`Self::plan`] for a caller that knows which ids are in use.
+    /// [`Self::plan`] for a caller that knows which ids are in use, and in a
+    /// run where instances stand.
     pub(super) fn plan_with(
         &self,
         context: PropsContext<'_>,
+        uses: Option<&KeptUses>,
         in_use: impl FnOnce(&HashSet<&str>) -> bool,
     ) -> Result<PenNode, PropsError> {
         let instance = context.instance_node(&self.node_id)?;
         let slot = context.instance_slot(instance, &self.slot)?;
-        let level = level_of(context.doc, &self.node_id);
-        let too_deep = || PropsError::InvalidSlotContent {
+        let nesting = context.nesting(uses);
+        let path = nesting.path_of(&NodeId::new(&self.node_id));
+        let path = path.unwrap_or_default();
+        let too_deep = |refusal| PropsError::TooDeep {
             name: slot.name.clone(),
-            reason: crate::nesting_depth::NestingDepthError.to_string(),
+            refusal,
         };
         // Before anything below recurses into the nodes.
         let height = crate::nesting_depth::forest_depth(self.nodes());
-        if crate::nesting_depth::check_node_depth(level + height).is_err() {
-            return Err(too_deep());
-        }
+        crate::nesting_depth::check_node_depth(path.len() + height)
+            .map_err(|refusal| too_deep(refusal.into()))?;
         self.check_ids(context.doc, in_use)?;
         let updated = context.fill_slot(instance, &self.slot, &self.edit, || {
             context.components_around(&self.node_id)
         })?;
-        if !crate::nesting_depth::fits_at(level, &updated) {
-            return Err(too_deep());
-        }
+        nesting.replacing(&path, &updated).map_err(too_deep)?;
         Ok(updated)
     }
 
@@ -138,7 +140,15 @@ impl SlotWrite {
     }
 }
 
-impl PropsContext<'_> {
+impl<'a> PropsContext<'a> {
+    fn nesting(&self, uses: Option<&'a KeptUses>) -> NestingCheck<'a> {
+        NestingCheck {
+            doc: self.doc,
+            components: self.components,
+            uses,
+        }
+    }
+
     /// `instance` with `edit` applied to its slot `path` (as
     /// [`Self::instance_slot`] takes it). The instance need not be in the
     /// document yet; `around` gives the components it stands in or will
@@ -195,22 +205,6 @@ impl PropsContext<'_> {
         }
         serde_json::from_value(Value::Object(map)).map_err(|error| invalid(error.to_string()))
     }
-}
-
-/// The nesting level of node `id` (1 for a page's direct child).
-fn level_of(doc: &PenDocument, id: &str) -> usize {
-    let id = NodeId::new(id);
-    let pages = doc.pages.iter().flatten().map(|page| &page.children);
-    pages
-        .chain([&doc.children])
-        .find_map(|roots| crate::nesting_depth::locate(roots, &id))
-        .map_or(1, |(_, level)| level)
-}
-
-/// Whether `nodes` fit below node `parent` (#464).
-fn fits_below(doc: &PenDocument, parent: &str, nodes: &[PenNode]) -> bool {
-    let height = crate::nesting_depth::forest_depth(nodes);
-    crate::nesting_depth::check_node_depth(level_of(doc, parent) + height).is_ok()
 }
 
 /// An instance that itself sits in owned content: its own `descendants`
@@ -478,9 +472,17 @@ impl PropertyUpsert {
         }
         let nodes: Vec<PenNode> = serde_json::from_value(default.clone())
             .map_err(|error| invalid(format!("the default is an array of nodes: {error}")))?;
-        if !fits_below(context.doc, &binding.node, &nodes) {
-            return Err(invalid(crate::nesting_depth::NestingDepthError.to_string()));
-        }
+        let nesting = context.nesting(None);
+        let path = nesting.path_of(&NodeId::new(&binding.node));
+        let path = path.unwrap_or_default();
+        let too_deep = |refusal| PropsError::TooDeep {
+            name: name.to_string(),
+            refusal,
+        };
+        // Before anything below recurses into the nodes.
+        let height = crate::nesting_depth::forest_depth(&nodes);
+        crate::nesting_depth::check_node_depth(path.len() + height)
+            .map_err(|refusal| too_deep(refusal.into()))?;
         let mut targets = Vec::new();
         super::slots::collect_targets(&nodes, &mut targets);
         let mut outer = context.components_around(master.id_str());
@@ -494,6 +496,7 @@ impl PropertyUpsert {
                 instance: master.id_str().to_string(),
             });
         }
+        nesting.as_children(&path, &nodes).map_err(too_deep)?;
         Ok(Some(nodes))
     }
 }

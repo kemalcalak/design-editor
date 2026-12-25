@@ -96,6 +96,26 @@ pub(crate) fn resolve_document_location<'a>(
     (node.id_str() == expected_id).then_some(node)
 }
 
+/// [`resolve_document_location`] after page roots came or went: the node
+/// still at its place inside a root that moved up or down the list. Reads one
+/// path per root, where searching the id reads every node.
+pub(crate) fn resolve_under_moved_root<'a>(
+    doc: &'a PenDocument,
+    location: &DocumentNodeLocation,
+    expected_id: &str,
+) -> Option<&'a PenNode> {
+    let nodes = match location.page_index {
+        Some(page_index) => &doc.pages.as_ref()?.get(page_index)?.children,
+        None => &doc.children,
+    };
+    let (_, rest) = location.child_path.split_first()?;
+    nodes.iter().find_map(|root| {
+        let mut steps = rest.iter();
+        let node = steps.try_fold(root, |node, index| node.children()?.get(*index))?;
+        (node.id_str() == expected_id).then_some(node)
+    })
+}
+
 pub(crate) fn find_node_and_location<'a>(
     doc: &'a PenDocument,
     node_id: &str,

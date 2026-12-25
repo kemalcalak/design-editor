@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::walkers;
+use crate::EditorCommand;
 
 fn node(json: serde_json::Value) -> PenNode {
     serde_json::from_value(json).expect("test node")
@@ -62,8 +63,8 @@ fn assert_refused(state: &mut EditorState, cmd: EditorCommand) {
     let before = state.doc.clone();
     let revision = state.revision;
     let undo = state.history.past.len();
-    assert_eq!(state.nesting_refusal(&cmd), Some(NestingDepthError));
     assert!(!state.apply(cmd), "too deep");
+    assert_eq!(state.nesting_refusal(), Some(NestingRefusal::Nodes));
     assert_eq!(state.doc, before, "a refused write changes nothing");
     assert_eq!(state.revision, revision);
     assert_eq!(state.history.past.len(), undo);
@@ -159,7 +160,7 @@ fn moves_copies_patches_and_batches_are_checked_too() {
             &deepest
         )));
         let last = format!("a{half}");
-        assert!(state.nesting_refusal(&patch(&last)).is_none());
+        assert!(state.clone().apply(patch(&last)));
         // The second command of the program is the one that goes too deep.
         assert_refused(
             &mut state,
@@ -172,8 +173,12 @@ fn moves_copies_patches_and_batches_are_checked_too() {
 
 #[test]
 fn other_refusals_are_not_blamed_on_the_depth() {
-    let state = state(vec![chain("f", 2)]);
-    assert_eq!(state.nesting_refusal(&move_into("nope", "f1")), None);
+    let mut state = state(vec![chain("f", 2)]);
+    // Not even when the edit before was refused for it.
+    assert!(!state.apply(insert(vec![chain("x", 9 + MAX_NODE_DEPTH)], "f2")));
+    assert_eq!(state.nesting_refusal(), Some(NestingRefusal::Nodes));
+    assert!(!state.apply(move_into("nope", "f1")));
+    assert_eq!(state.nesting_refusal(), None);
 }
 
 #[test]
@@ -256,9 +261,7 @@ fn a_write_is_judged_by_the_tree_as_it_is_now() {
         let last = state.doc.clone();
         assert!(state.undo());
         assert_eq!(state.doc, shallow);
-        assert!(state
-            .nesting_refusal(&insert(vec![chain("y", 3)], &deepest))
-            .is_none());
+        assert!(state.clone().apply(insert(vec![chain("y", 3)], &deepest)));
         assert!(state.redo());
         assert_eq!(state.doc, last);
 
@@ -367,10 +370,8 @@ fn component_writes_stop_at_the_limit() {
                 page_id: None,
             }))
         };
-        let before = state.doc.clone();
         for refused in [edit("i", slot()), detach("i")] {
-            assert!(!state.apply(refused));
-            assert_eq!(state.doc, before);
+            assert_refused(&mut state, refused);
         }
         // Styling the same instance adds no level, and higher up all fit.
         let style = InstanceEdit::Patch {
@@ -393,11 +394,7 @@ fn an_svg_below_a_deep_parent_is_refused_whole() {
             target_parent: NodeId::new(format!("f{parent}")),
             page_id: None,
         };
-        let before = state.doc.clone();
-        let undo = state.history.past.len();
-        assert!(!state.apply(import(MAX_NODE_DEPTH - 1)));
-        assert_eq!(state.doc, before);
-        assert_eq!(state.history.past.len(), undo);
+        assert_refused(&mut state, import(MAX_NODE_DEPTH - 1));
         assert!(state.apply(import(MAX_NODE_DEPTH - 2)));
     });
 }

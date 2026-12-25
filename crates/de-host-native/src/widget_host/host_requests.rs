@@ -40,16 +40,13 @@ impl WidgetHostNative {
             canvas_geometry::canvas_centre_doc_point(&self.editor_state, viewport_w, viewport_h);
         let dx = doc.x as f64 - cw_comp / 2.0;
         let dy = doc.y as f64 - ch_comp / 2.0;
-        let inserted = self
-            .editor_state
-            .instantiate_kit_component(&kit_id, &comp_id, dx, dy)
-            .is_some();
-        if inserted {
+        let (inserted, refused) = self.editor_state.say_nesting_refusal(self.now_ms, |state| {
+            state.instantiate_kit_component(&kit_id, &comp_id, dx, dy)
+        });
+        if inserted.is_some() {
             self.mark_dirty();
-            true
-        } else {
-            false
         }
+        inserted.is_some() || refused
     }
 
     /// Insert nodes parsed from the Figma clipboard, centred on the
@@ -65,13 +62,11 @@ impl WidgetHostNative {
         if nodes.is_empty() {
             return false;
         }
-        if !self.editor_state.fits_under(None, &nodes) {
-            // The paste would make a document that cannot be opened again.
-            eprintln!(
-                "[paste] {}",
-                de_editor_core::nesting_depth::NestingDepthError
-            );
-            return false;
+        let (fits, refused) = self
+            .editor_state
+            .say_nesting_refusal(self.now_ms, |state| state.admits_pasted(&nodes));
+        if !fits {
+            return refused;
         }
         // Union of the incoming roots' own bounds — the paste centres
         // this box on the canvas viewport centre.

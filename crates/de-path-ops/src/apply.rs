@@ -37,7 +37,10 @@ pub fn apply_path_operation(
                         op,
                     });
             }
-            state.create_canvas_boolean_group(ids, op, next_id)
+            let (grouped, refused) = state.say_nesting_refusal(now_ms, |state| {
+                state.create_canvas_boolean_group(ids, op, next_id)
+            });
+            grouped || refused
         }
         PathOperation::Flatten => {
             if state.refuse_boolean_on_containers(&ids, now_ms) {

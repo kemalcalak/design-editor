@@ -10,7 +10,6 @@
 use crate::command_node::{build_leaf_node, remap_subtree_ids_with_allocator};
 use crate::fills::set_primary_fill_hex;
 use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
-use crate::nesting_depth::{check_node_depth, forest_depth};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -181,8 +180,9 @@ impl EditorState {
             Some(name) => Some(name),
             None => None,
         };
-        let height = children.as_deref().map_or(0, forest_depth);
-        if check_node_depth(height).is_err() {
+        let nodes = children.as_deref().unwrap_or_default();
+        let fits = self.accepts_nodes(&NodeId::NONE, nodes);
+        if !self.admits(fits) {
             return Ok(None);
         }
         let before_doc = self.doc.clone();

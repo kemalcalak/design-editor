@@ -327,6 +327,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "git.gitError.commandFailed" => "Der git-Befehl ist fehlgeschlagen:\n{{detail}}",
         "git.gitError.mergeInProgress" => "Es läuft bereits ein Merge — löse ihn zuerst auf oder brich ihn ab.",
         "git.gitError.workingTreeDirty" => "Das Arbeitsverzeichnis hat nicht committete Änderungen — committe oder stashe sie vor dem Merge.",
+        "git.gitError.tooDeep" => "{{detail}} wurde nicht zusammengeführt: Die Ebenen wären tiefer als {{limit}} Stufen verschachtelt und die Datei ließe sich nicht mehr öffnen.",
         "git.gitError.io" => "Git-Prozessfehler: {{detail}}",
         "git.empty.openNotARepo" => "Dieser Ordner ist kein Git-Repository.",
         "git.empty.cloneComingSoon" => "Zum Klonen ist eine Remote-URL erforderlich — das Klon-Formular im Panel kommt bald.",

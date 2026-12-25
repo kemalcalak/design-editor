@@ -5,6 +5,7 @@
 //! hashing every node into an index first took longer than the expansion.
 
 use super::{resolve_in_place, roots_have_refs, NodeLookup};
+use crate::nesting_depth::MAX_NODE_DEPTH;
 use crate::pen_node_ext::PenNodeExt;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
@@ -64,7 +65,12 @@ impl<'a> NodeLookup<'a> {
         for root in roots {
             collect_targets(root, &mut wanted);
         }
-        while !wanted.is_empty() {
+        // Each round looks one level deeper than the one before, and nothing
+        // below the nesting limit is expanded.
+        for _ in 0..MAX_NODE_DEPTH {
+            if wanted.is_empty() {
+                break;
+            }
             let found = first_nodes(doc, &wanted);
             asked.extend(wanted.drain());
             for node in found.values() {
@@ -101,7 +107,7 @@ impl<'a> RefExpander<'a> {
     /// is an instance without a component.
     pub fn expand(&self, root: &PenNode) -> Vec<PenNode> {
         let mut nodes = vec![root.clone()];
-        resolve_in_place(&mut nodes, &self.lookup, &mut BTreeSet::new());
+        resolve_in_place(&mut nodes, &self.lookup, &mut BTreeSet::new(), 1);
         nodes
     }
 

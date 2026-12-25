@@ -28,6 +28,7 @@ impl EditorState {
     /// Returns `false` on validation or id exhaustion. Hosts that keep one
     /// allocator for the document call [`Self::apply_with_allocator`].
     pub fn apply(&mut self, command: EditorCommand) -> bool {
+        self.forget_nesting_refusal();
         let Ok(mut allocator) = self.document_allocator() else {
             return false;
         };

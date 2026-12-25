@@ -207,6 +207,17 @@ impl EditorState {
         &mut self,
         command: &ComponentPropertyCommand,
     ) -> Result<(), PropsError> {
+        let applied = self.write_component_property(command);
+        if let Err(PropsError::TooDeep { refusal, .. }) = &applied {
+            self.refuse_nesting(*refusal);
+        }
+        applied
+    }
+
+    fn write_component_property(
+        &mut self,
+        command: &ComponentPropertyCommand,
+    ) -> Result<(), PropsError> {
         let free = match command {
             // Asked of a run's known ids where there are any.
             ComponentPropertyCommand::Slot(write) => {
@@ -230,7 +241,7 @@ impl EditorState {
                 Some(planned)
             }
             ComponentPropertyCommand::Slot(write) => {
-                filled = Some(write.plan_with(context, |_| !free)?);
+                filled = Some(write.plan_with(context, self.instance_uses.as_ref(), |_| !free)?);
                 None
             }
             other => {

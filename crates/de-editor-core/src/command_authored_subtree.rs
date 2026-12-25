@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::nesting_depth::{check_node_depth, forest_depth};
+use crate::nesting_depth::{check_node_depth, forest_depth, NestingRefusal};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
@@ -60,7 +60,14 @@ impl EditorState {
         }
         // The path holds one index per level down to the parent (#464).
         let level = parent_path.as_ref().map_or(0, Vec::len);
-        if check_node_depth(level + forest_depth(&nodes)).is_err() {
+        let fits = check_node_depth(level + forest_depth(&nodes)).map_err(NestingRefusal::from);
+        if !self.admits(fits) {
+            return false;
+        }
+        let path = parent_path.as_deref().unwrap_or_default();
+        let around = walkers::nodes_on(self.active_children(), path);
+        let fits = self.check_expanded(&around, &nodes);
+        if !self.admits(fits) {
             return false;
         }
 
@@ -79,8 +86,14 @@ impl EditorState {
         }
         match replacement {
             // The replaced root's ids leave with it.
-            Some(_) => self.forget_known_ids(),
-            None => self.note_known_nodes(&nodes),
+            Some(_) => {
+                self.forget_known_ids();
+                self.forget_instance_uses();
+            }
+            None => {
+                self.note_known_nodes(&nodes);
+                self.note_placed_uses(parent_path.as_deref().unwrap_or_default(), &nodes);
+            }
         }
 
         if let Some(path) = parent_path {

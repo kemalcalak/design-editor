@@ -297,7 +297,7 @@ impl ProgramCtx {
         self.sim.begin_write_run();
         if !self.sim.apply(cmd.clone()) {
             // `failure` guesses a wrong target; too deep is another problem.
-            let reason = match self.sim.nesting_refusal(&cmd) {
+            let reason = match self.sim.nesting_refusal() {
                 Some(too_deep) => too_deep.to_string(),
                 None => failure.to_string(),
             };

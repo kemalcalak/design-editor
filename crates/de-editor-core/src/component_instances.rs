@@ -51,11 +51,15 @@ impl EditorState {
                 .name
                 .clone()
         });
-        let Ok(master) = self
+        let checked = self
             .instance_view()
-            .check_instance_insert(component_id, parent)
-        else {
-            return Ok(None);
+            .check_instance_insert(component_id, parent);
+        let master = match checked {
+            Ok(master) => master,
+            Err(error) => {
+                self.note_instance_refusal(&error);
+                return Ok(None);
+            }
         };
         let Ok(descendants) = parse_descendants(descendants_json) else {
             return Ok(None);
@@ -87,15 +91,24 @@ impl EditorState {
         if !self.place_instance(parent, node) {
             return Ok(None);
         }
+        self.note_new_uses(&id);
         self.set_single_selection(id.clone());
         self.history_push_past(snap);
         Ok(Some(id))
     }
 
+    /// Record a refusal of the instance checks that is about depth.
+    pub(crate) fn note_instance_refusal(&mut self, error: &InstanceError) {
+        if let InstanceError::TooDeep(refusal) = error {
+            self.refuse_nesting(*refusal);
+        }
+    }
+
     /// Append `node` under `parent` on the active page (`NONE` = page
     /// root). False when the parent is gone or holds no children.
     pub(crate) fn place_instance(&mut self, parent: &NodeId, node: PenNode) -> bool {
-        if !self.fits_under(Some(parent), std::slice::from_ref(&node)) {
+        if let Err(refusal) = self.fits_under(Some(parent), std::slice::from_ref(&node)) {
+            self.refuse_nesting(refusal);
             return false;
         }
         if !parent.is_real() {

@@ -63,6 +63,9 @@ pub enum IssueCategory {
     /// letting content sit on the page surface. Report-only.
     #[serde(rename = "slop/rounded-card-wall")]
     SlopRoundedCardWall,
+    /// Component instances nest past what the canvas draws (#511). Reported
+    /// by MCP `lint_document` only.
+    InstancesTooDeep,
     /// A layer still carries an editor default name (`Frame 1`,
     /// `Rectangle 3`). Info; the fix is `rename_layers` (#383).
     DefaultLayerName,

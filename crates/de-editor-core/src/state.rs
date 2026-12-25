@@ -86,9 +86,18 @@ pub struct EditorState {
     pub(crate) history_push_count: u64,
     /// Open while many commands are applied as one (`write_run`). Runtime only.
     pub(crate) write_run: Option<crate::write_run::WriteRun>,
+    /// Where instances stand, kept while many nodes are placed in a row
+    /// (`nesting_depth::uses`). Runtime only.
+    pub(crate) instance_uses: Option<crate::nesting_depth::KeptUses>,
+    /// Why the last edit that would have nested too deep was refused (#511).
+    /// Runtime only; see `nesting_depth::refusal`.
+    pub(crate) nesting_refused: Option<crate::nesting_depth::NestingRefusal>,
     /// Cross-action clipboard: copy / cut fill it, paste clones from it (so
     /// repeated paste works). Transient, not part of the `.de` file.
     pub clipboard: Vec<jian_ops_schema::node::PenNode>,
+    /// The nodes of `clipboard` the canvas did not draw whole where they
+    /// were copied (#511): pasting one back hides nothing more.
+    pub(crate) clipboard_cut: (u64, Vec<crate::NodeId>),
     /// Process-wide number of the copy that filled `clipboard` (0 = none; #445).
     pub(crate) clipboard_generation: u64,
     /// Transient UI state — draft buffers, focus, active page index,
@@ -169,7 +178,10 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            instance_uses: None,
+            nesting_refused: None,
             clipboard: Vec::new(),
+            clipboard_cut: (0, Vec::new()),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
@@ -203,7 +215,10 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             write_run: None,
+            instance_uses: None,
+            nesting_refused: None,
             clipboard: Vec::new(),
+            clipboard_cut: (0, Vec::new()),
             clipboard_generation: 0,
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),

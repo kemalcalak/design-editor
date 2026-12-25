@@ -198,3 +198,71 @@ fn a_drag_builds_its_drop_index_once() {
     assert_eq!(builds_over_moves(&mut several, -23.0), 1);
     assert_eq!(several.editor_state().selection_count(), 2);
 }
+
+/// The button nests 127 levels: whole on the page, too deep two further down.
+#[test]
+fn a_drop_that_would_nest_too_deep_is_taken_back() {
+    use de_editor_core::nesting_depth::{DOCUMENT_STACK_BYTES, MAX_NODE_DEPTH};
+    let test = || {
+        let mut host = host("horizontal");
+        let mut doc = host.editor_state().doc.clone();
+        let frame = |id: String| -> PenNode {
+            serde_json::from_value(json!({"type":"frame","id":id,"width":9,"height":9})).unwrap()
+        };
+        let mut inner = frame("deep".into());
+        for level in 3..MAX_NODE_DEPTH {
+            let mut outer = frame(format!("deep{level}"));
+            *outer.children_mut_or_insert().unwrap() = vec![inner];
+            inner = outer;
+        }
+        // A button of its own: the card's default content shows the other.
+        let mut master = doc.children[5].clone();
+        master.base_mut().id = "tall".into();
+        *master.children_mut_or_insert().unwrap() = vec![inner];
+        doc.children.push(master);
+        if let PenNode::Ref(button) = &mut doc.children[1] {
+            button.target = "tall".into();
+        }
+        *host.editor_state_mut() = de_editor_core::EditorState::from_document(doc.clone());
+        host.mark_paint_dirty_for_test();
+        let undo = host.editor_state().history.past.len();
+
+        // Twice: the first refusal leaves nothing behind for the next drag.
+        for _ in 0..2 {
+            drag(&mut host, "b1", (730.0, 275.0), (500.0, 310.0));
+            release(&mut host);
+            let state = host.editor_state();
+            let toast = state.editor_ui.editor_toast.as_ref().expect("a message");
+            assert_eq!(toast.i18n_key, "nesting.instancesRefused");
+            assert_eq!(state.doc, doc);
+            assert_eq!(state.history.past.len(), undo);
+            assert_eq!(state.selection.anchor, NodeId::new("b1"));
+            host.editor_state_mut().editor_ui.dismiss_toast();
+        }
+
+        // Another writer in the middle of the drag stays.
+        drag(&mut host, "b1", (730.0, 275.0), (500.0, 310.0));
+        let state = host.editor_state_mut();
+        let other = state.doc.children.iter_mut().find(|n| n.id_str() == "box");
+        other.unwrap().base_mut().name = Some("agent".into());
+        state.mark_document_changed();
+        let builds = host.canvas_drop.builds();
+        let (x, y) = screen(&host, 505.0, 310.0);
+        host.apply_cursor_move(x, y);
+        assert_eq!(
+            host.canvas_drop.builds(),
+            builds + 1,
+            "the old index is gone"
+        );
+        release(&mut host);
+        let other = doc.children.iter_mut().find(|n| n.id_str() == "box");
+        other.unwrap().base_mut().name = Some("agent".into());
+        assert_eq!(host.editor_state().doc, doc);
+    };
+    std::thread::Builder::new()
+        .stack_size(DOCUMENT_STACK_BYTES)
+        .spawn(test)
+        .unwrap()
+        .join()
+        .unwrap();
+}

@@ -155,6 +155,7 @@ pub fn resolve_instance_display_node(doc: &PenDocument, ref_node: &PenNode) -> O
             .collect();
         merged.insert("children".into(), Value::Array(with_overrides));
     }
+    crate::ref_resolve::cut_json(&mut merged, 1);
     serde_json::from_value(Value::Object(merged)).ok()
 }
 

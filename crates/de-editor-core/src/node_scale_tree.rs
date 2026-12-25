@@ -14,6 +14,7 @@ use jian_ops_schema::node::{PenNode, RefNode};
 use jian_ops_schema::PenDocument;
 use serde_json::{Map, Value};
 
+use crate::nesting_depth::{forest_depth, MAX_NODE_DEPTH};
 use crate::node_scale::{PropScaler, ScaleReport};
 use crate::pen_node_ext::PenNodeExt;
 
@@ -39,6 +40,9 @@ pub(crate) struct TreeScaler<'a> {
     /// Where instance masters are looked up.
     pub doc: &'a PenDocument,
     depth: Cell<u32>,
+    /// The level of the node being scaled, the scaled root at 1 and content
+    /// shown by instances included.
+    level: Cell<usize>,
 }
 
 impl<'a> TreeScaler<'a> {
@@ -47,6 +51,7 @@ impl<'a> TreeScaler<'a> {
             props,
             doc,
             depth: Cell::new(0),
+            level: Cell::new(1),
         }
     }
 
@@ -68,9 +73,7 @@ impl<'a> TreeScaler<'a> {
         if let PenNode::Ref(reference) = node {
             self.scale_instance(reference, report);
             // Slot content the instance supplies itself is ordinary nodes.
-            for child in reference.children.iter_mut().flatten() {
-                self.scale_node(child, Position::Multiply, report);
-            }
+            self.scale_children(reference.children.iter_mut().flatten(), report);
             return;
         }
         let children = node.children_mut().map(std::mem::take);
@@ -83,11 +86,21 @@ impl<'a> TreeScaler<'a> {
             }
         }
         if let (Some(mut children), Some(slot)) = (children, node.children_mut()) {
-            for child in &mut children {
-                self.scale_node(child, Position::Multiply, report);
-            }
+            self.scale_children(&mut children, report);
             *slot = children;
         }
+    }
+
+    fn scale_children<'n>(
+        &self,
+        children: impl IntoIterator<Item = &'n mut PenNode>,
+        report: &mut ScaleReport,
+    ) {
+        self.level.set(self.level.get() + 1);
+        for child in children {
+            self.scale_node(child, Position::Multiply, report);
+        }
+        self.level.set(self.level.get() - 1);
     }
 
     /// Scale what the instance shows and store the difference as
@@ -106,6 +119,10 @@ impl<'a> TreeScaler<'a> {
         let Some(display) = crate::ref_resolve::materialize_instance(&as_node, &master) else {
             return unresolved(report);
         };
+        // What the canvas does not draw (#511) is not scaled either.
+        if self.level.get() - 1 + forest_depth(std::slice::from_ref(&display)) > MAX_NODE_DEPTH {
+            return unresolved(report);
+        }
         let mut scaled = display.clone();
         self.depth.set(self.depth.get() + 1);
         self.scale_node(&mut scaled, Position::Keep, report);

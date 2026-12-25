@@ -68,16 +68,16 @@ impl<'a> RemoteWrites<'a> {
         }
     }
 
-    /// Have the UI thread apply `cmd`; `false` when it did not report it
-    /// applied. Nothing more is sent once a write is unsettled.
+    /// Have the UI thread apply `cmd`; not applied when it did not report it
+    /// so. Nothing more is sent once a write is unsettled.
     pub(super) fn apply(
         &mut self,
         tool_name: &str,
         cmd: &EditorCommand,
         unplaced: Option<Box<UnplacedWrite>>,
-    ) -> bool {
+    ) -> WriteAnswer {
         if self.unsettled.is_some() {
-            return false;
+            return false.into();
         }
         let tool_name = tool_name.to_string();
         let waits = self.shared.write_waits;
@@ -89,16 +89,16 @@ impl<'a> RemoteWrites<'a> {
             cmd.clone(),
             unplaced,
         ) {
-            Ok(ack) => {
-                self.landed |= ack.applied;
-                ack.applied
+            Ok(answer) => {
+                self.landed |= answer.applied;
+                answer
             }
             Err(e) => {
                 eprintln!("design-editor mcp: apply failed: {e}");
                 if matches!(e, McpLiveError::Busy(_) | McpLiveError::WritePending { .. }) {
                     self.unsettled = Some(e);
                 }
-                false
+                false.into()
             }
         }
     }

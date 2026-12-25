@@ -161,7 +161,8 @@ impl EditorState {
         if let PenNode::Frame(frame) = &mut clone {
             frame.reusable = None;
         }
-        if !self.fits_under(Some(parent_id), std::slice::from_ref(&clone)) {
+        if let Err(refusal) = self.fits_under(Some(parent_id), std::slice::from_ref(&clone)) {
+            self.refuse_nesting(refusal);
             return Ok(None);
         }
         let new_id = NodeId::new(clone.base().id.clone());
