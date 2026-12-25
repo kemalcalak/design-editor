@@ -113,7 +113,7 @@ pub fn apply_layer_context_action(
         (A::DetachComponent | A::DetachInstance, T::Layer(id)) => {
             // Reusable component sheds its flag; a Ref instance
             // materializes into an independent subtree (#22).
-            let _ = state.detach_component(&id);
+            let _ = state.say_nesting_refusal(now_ms, |s| s.detach_component(&id));
             LayerContextStep::Done
         }
         // Page CRUD pushes history in TS (document-store-pages.ts:19-121)
@@ -187,7 +187,12 @@ fn convert_similar_layers(state: &mut EditorState, id: de_editor_core::NodeId, n
         node_ids,
         ..Default::default()
     };
-    let (key, args, level) = match state.convert_to_instances(&request) {
+    let (converted, refused) =
+        state.say_nesting_refusal(now_ms, |s| s.convert_to_instances(&request));
+    if refused {
+        return;
+    }
+    let (key, args, level) = match converted {
         Some(plan) if plan.skipped.is_empty() => (
             "convertInstances.done",
             vec![("converted".to_string(), plan.converted.len().to_string())],

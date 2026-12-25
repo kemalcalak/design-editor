@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "拒絕",
         "settings.system.confirmAgentActions" => "執行破壞性操作前先詢問",
         "settings.system.confirmAgentActionsDesc" => "代理刪除圖層、頁面、元件或變數，或寫入檔案前，會等待你按下允許",
+        "nesting.refused" => "圖層巢狀會超過 {{limit}} 層，因此未做任何變更",
+        "nesting.instancesRefused" => "此處元件相互巢狀會超過 {{limit}} 層，因此未做任何變更",
+        "nesting.instancesCut" => "此檔案中有些元件的巢狀超過 {{limit}} 層，更深的內容不會繪製",
         _ => return None,
     })
 }

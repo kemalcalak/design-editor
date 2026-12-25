@@ -132,7 +132,7 @@ impl WidgetHostNative {
     /// Open a fresh node-drag gesture, snapshotting history so the whole
     /// drag undoes as one step.
     pub(in crate::widget_host) fn start_node_drag(&mut self, x: f32, y: f32) {
-        self.editor_state.commit_history();
+        self.node_drag_step = Some(self.editor_state.commit_history_step());
         self.canvas_drop_index = None;
         self.option_drag_source_ids.clear();
         self.node_drag_pixel_residual = (0.0, 0.0);
@@ -215,21 +215,22 @@ impl WidgetHostNative {
     /// reparents there; a node dropped outside every container becomes
     /// a page root; a child dropped within an auto-layout parent
     /// re-inserts at the midpoint-derived sibling index. Free-layout
-    /// children were already translated live.
+    /// children were already translated live. A drop that would nest too
+    /// deep takes the whole drag back and says so.
     pub(in crate::widget_host) fn commit_node_drag(&mut self, drag: &NodeDragState) -> bool {
+        let step = self.node_drag_step.take();
         if !drag.moved {
             return false;
         }
         // Free-node translations were committed live into the doc;
         // re-derive the scene so the policy reads dropped positions.
         self.refresh_layout_scene();
-        let mutated = drag_flow::commit_node_drag(
-            &mut self.editor_state,
-            &self.layout_scene,
-            drag.total_dx,
-            drag.total_dy,
-            &self.option_drag_source_ids,
-        );
+        let (scene, sources) = (&self.layout_scene, &self.option_drag_source_ids);
+        let mutated = self
+            .editor_state
+            .finish_gesture(step, self.now_ms, |state| {
+                drag_flow::commit_node_drag(state, scene, drag.total_dx, drag.total_dy, sources)
+            });
         if mutated {
             self.canvas_drop_index = None;
             // The drag snapshot already consumed this gesture's document

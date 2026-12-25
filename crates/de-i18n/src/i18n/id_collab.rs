@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Tolak",
         "settings.system.confirmAgentActions" => "Tanya sebelum aksi agen yang merusak",
         "settings.system.confirmAgentActionsDesc" => "Agen menunggu izin Anda sebelum menghapus layer, halaman, komponen, atau variabel, atau menulis file",
+        "nesting.refused" => "Ini akan membuat layer bersarang lebih dari {{limit}} tingkat, jadi tidak ada yang diubah",
+        "nesting.instancesRefused" => "Komponen di dalam komponen akan melebihi {{limit}} tingkat di sini, jadi tidak ada yang diubah",
+        "nesting.instancesCut" => "Beberapa komponen di file ini bersarang lebih dari {{limit}} tingkat. Isi di bawahnya tidak digambar",
         _ => return None,
     })
 }

@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Запретить",
         "settings.system.confirmAgentActions" => "Спрашивать перед разрушительными действиями агента",
         "settings.system.confirmAgentActionsDesc" => "Агент ждёт разрешения, прежде чем удалять слои, страницы, компоненты или переменные или записывать файлы",
+        "nesting.refused" => "Вложенность слоёв превысила бы {{limit}} уровней, поэтому ничего не изменено",
+        "nesting.instancesRefused" => "Вложенность компонентов здесь превысила бы {{limit}} уровней, поэтому ничего не изменено",
+        "nesting.instancesCut" => "В этом файле есть компоненты с вложенностью более {{limit}} уровней. Содержимое ниже не отображается",
         _ => return None,
     })
 }

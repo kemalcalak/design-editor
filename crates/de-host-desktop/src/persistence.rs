@@ -202,6 +202,7 @@ fn load_into_host(
     let pptx_import = loaded.report.pptx_import.clone();
     let motion_repairs = loaded.report.motion_repairs.clone();
     let duplicate_ids = loaded.report.duplicate_ids.clone();
+    let has_cut_instances = !loaded.report.cut_instances.is_empty();
     let bound_path = (!loaded.report.is_import()).then(|| path.to_path_buf());
     set_file_name_display(&mut state, bound_path.as_deref());
     state.clear_selection();
@@ -238,6 +239,10 @@ fn load_into_host(
     }
     if !duplicate_ids.is_empty() {
         offer_duplicate_id_repair(host, path, &duplicate_ids);
+    }
+    if has_cut_instances {
+        let now_ms = host.now_ms();
+        host.editor_state_mut().say_cut_instances(now_ms);
     }
     Ok(Some(OpenedDocument {
         source: path.to_path_buf(),

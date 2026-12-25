@@ -697,8 +697,13 @@ pub fn paste_clipboard_at_default_offset(state: &mut EditorState, next_node_id: 
     if state.clipboard.is_empty() {
         return false;
     }
-    state.commit_history();
-    !state.paste_clipboard(next_node_id, 10.0).is_empty()
+    let snap = state.snapshot_for_history();
+    // A refused paste changes nothing, so it is no undo step either.
+    let pasted = !state.paste_clipboard(next_node_id, 10.0).is_empty();
+    if pasted {
+        state.history_push_past(snap);
+    }
+    pasted
 }
 
 /// Single-key tool switch tail: drop the canvas hover outline, install

@@ -123,14 +123,14 @@ impl WidgetHostNative {
         if self.input_active() {
             return false;
         }
-        let pasted = shared::paste_clipboard_at_default_offset(
-            &mut self.editor_state,
-            &mut self.next_node_id,
-        );
+        let next_node_id = &mut self.next_node_id;
+        let (pasted, refused) = self.editor_state.say_nesting_refusal(self.now_ms, |state| {
+            shared::paste_clipboard_at_default_offset(state, next_node_id)
+        });
         if pasted {
             self.mark_dirty();
         }
-        pasted
+        pasted || refused
     }
 
     /// Cmd-V with a `nodes/v2` payload on the system clipboard (#445): paste
@@ -150,10 +150,11 @@ impl WidgetHostNative {
         if self.editor_state.prefers_in_process_clipboard(&payload) {
             return None;
         }
-        let outcome = self
-            .editor_state
-            .paste_node_payload(payload, &mut self.next_node_id, 10.0)
-            .ok()?;
+        let next_node_id = &mut self.next_node_id;
+        let (outcome, refused) = self.editor_state.say_nesting_refusal(self.now_ms, |state| {
+            state.paste_node_payload(payload, next_node_id, 10.0)
+        });
+        let outcome = outcome.ok()?;
         for name in &outcome.variable_conflicts {
             eprintln!(
                 "paste kept the local variable `{name}`: the copy used it under another type"
@@ -163,7 +164,7 @@ impl WidgetHostNative {
         if pasted {
             self.mark_dirty();
         }
-        Some(pasted)
+        Some(pasted || refused)
     }
 
     /// Cmd-A — select every top-level node on the active page.
@@ -346,16 +347,16 @@ impl WidgetHostNative {
             return false;
         }
         let snap = self.editor_state.snapshot_for_history();
-        let grouped = self
+        let next_node_id = &mut self.next_node_id;
+        let (grouped, refused) = self
             .editor_state
-            .group_selected(&mut self.next_node_id)
-            .is_some();
-        if grouped {
+            .say_nesting_refusal(self.now_ms, |state| state.group_selected(next_node_id));
+        if grouped.is_some() {
             self.editor_state.history_push_past(snap);
             self.mark_dirty();
             return true;
         }
-        false
+        refused
     }
 
     /// Cmd+Shift+G — unwrap a Group selection (children replace it).

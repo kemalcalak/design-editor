@@ -58,6 +58,7 @@ impl WidgetHostNative {
             node_drag: None,
             canvas_drop_index: None,
             option_drag_source_ids: Vec::new(),
+            node_drag_step: None,
             path_anchor_drag: None,
             arc_handle_drag: None,
             handle_drag: None,

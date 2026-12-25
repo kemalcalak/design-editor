@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Negar",
         "settings.system.confirmAgentActions" => "Perguntar antes de ações destrutivas do agente",
         "settings.system.confirmAgentActionsDesc" => "O agente aguarda sua permissão antes de excluir camadas, páginas, componentes ou variáveis, ou gravar arquivos",
+        "nesting.refused" => "As camadas ficariam aninhadas em mais de {{limit}} níveis, então nada foi alterado",
+        "nesting.instancesRefused" => "Aqui, componentes dentro de componentes passariam de {{limit}} níveis, então nada foi alterado",
+        "nesting.instancesCut" => "Alguns componentes deste arquivo estão aninhados em mais de {{limit}} níveis. O que fica abaixo não é desenhado",
         _ => return None,
     })
 }

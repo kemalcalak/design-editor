@@ -62,6 +62,8 @@ mod chat_design_hover_tests;
 #[cfg(test)]
 mod chat_input_caret_tests;
 mod chat_mentions_keys;
+#[cfg(test)]
+mod nesting_refusal_tests;
 pub use chat_mentions_keys::SCAN_LIMITED_TOAST;
 mod chat_model_picker_caret;
 #[cfg(test)]
@@ -456,6 +458,9 @@ pub struct WidgetHostNative {
     /// Drop hit-testing skips these so a fresh clone does not
     /// immediately reparent back into the source it overlaps.
     pub(in crate::widget_host) option_drag_source_ids: Vec<de_editor_core::NodeId>,
+    /// The undo step the running node drag committed at its press, for a
+    /// drop that is refused.
+    pub(in crate::widget_host) node_drag_step: Option<de_editor_core::HistoryStep>,
     /// Active handle-drag — set when the user pressed on one of
     /// the 8 selection handles. Carries the start screen anchor +
     /// the original bounds so each move computes a fresh

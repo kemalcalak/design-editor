@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 mod refusal;
 #[path = "nesting_depth/shown.rs"]
 mod shown;
-pub use refusal::NestingRefusal;
+pub use refusal::{NestingRefusal, CUT_INSTANCES_TOAST_KEY};
 pub(crate) use shown::component_fits;
 pub use shown::cut_instances;
 
@@ -224,6 +224,16 @@ impl EditorState {
             parent.unwrap_or(&NodeId::NONE),
             nodes,
         )
+    }
+
+    /// Whether `nodes` may be pasted at the page root; a refusal is
+    /// recorded for the canvas message.
+    pub fn admits_pasted(&mut self, nodes: &[PenNode]) -> bool {
+        let checked = self.fits_under(None, nodes);
+        if let Err(refusal) = checked {
+            self.refuse_nesting(refusal);
+        }
+        checked.is_ok()
     }
 
     /// Whether the node `source` of the active page may move below `parent`

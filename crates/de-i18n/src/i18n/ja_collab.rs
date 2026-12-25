@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "拒否",
         "settings.system.confirmAgentActions" => "破壊的な操作の前に確認する",
         "settings.system.confirmAgentActionsDesc" => "レイヤー・ページ・コンポーネント・変数の削除やファイルの書き込みの前に、エージェントは許可を待ちます",
+        "nesting.refused" => "レイヤーの入れ子が {{limit}} 階層を超えるため、変更しませんでした",
+        "nesting.instancesRefused" => "ここではコンポーネントの入れ子が {{limit}} 階層を超えるため、変更しませんでした",
+        "nesting.instancesCut" => "このファイルには {{limit}} 階層を超えて入れ子になったコンポーネントがあります。それより下の内容は描画されません",
         _ => return None,
     })
 }

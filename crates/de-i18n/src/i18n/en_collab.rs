@@ -636,6 +636,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.deny" => "Deny",
         "settings.system.confirmAgentActions" => "Ask before destructive agent actions",
         "settings.system.confirmAgentActionsDesc" => "The agent waits for Allow before deleting layers, pages, components or variables, or writing files",
+        "nesting.refused" => "This would nest layers deeper than {{limit}} levels, so nothing was changed",
+        "nesting.instancesRefused" => "Components inside components would go deeper than {{limit}} levels here, so nothing was changed",
+        "nesting.instancesCut" => "Some components nest deeper than {{limit}} levels in this file. What lies below is not drawn",
         _ => return None,
     })
 }
