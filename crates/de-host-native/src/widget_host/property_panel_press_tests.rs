@@ -120,7 +120,7 @@ fn point_for_focus(host: &WidgetHostNative, want: PropertyFocus) -> Point2D {
 
 fn point_inside_property_panel_without_target(host: &WidgetHostNative) -> Point2D {
     let panel = PropertyPanel::for_selection(host.editor_state()).expect("property panel");
-    let rect = host.property_rect(VIEWPORT_W, VIEWPORT_H);
+    let rect = panel.card_rect(host.property_rect(VIEWPORT_W, VIEWPORT_H));
     let mut y = rect.origin.y + rect.size.y - 12.0;
     while y > rect.origin.y {
         let mut x = rect.origin.x + 12.0;

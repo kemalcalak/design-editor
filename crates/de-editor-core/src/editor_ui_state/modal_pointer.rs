@@ -23,6 +23,26 @@ impl EditorUiState {
             || self.whats_new_visible()
     }
 
+    /// Whether a menu hangs from the property panel. It may reach past the
+    /// panel's card, over the canvas.
+    pub fn property_menu_open(&self) -> bool {
+        self.export_scale_picker_open
+            || self.export_format_picker_open
+            || self.compositing_picker.open
+            || self.effect_add_picker_open
+            || self.interaction_menu_open
+            || self.layout_align_popover_open
+            || self.stroke_mode_popover_open
+            || self.fill_menu_open.is_some()
+            || self.fill_type_picker.open
+            || self.font_weight_picker_open
+            || self.font_picker.open
+            || self.property_color_variable_picker_open.is_some()
+            || self.image_fill_popover_open
+            || self.image_panel.search_open
+            || self.image_panel.generate_open
+    }
+
     /// Drop the hover state of the surfaces that sit behind a modal, so
     /// nothing keeps the highlight it had when the dialog opened. Returns
     /// whether anything changed (the caller's repaint signal).

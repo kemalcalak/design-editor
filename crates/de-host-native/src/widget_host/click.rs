@@ -275,6 +275,9 @@ impl WidgetHostNative {
 mod left_panel_tests;
 
 #[cfg(test)]
+#[path = "inspector_card_tests.rs"]
+mod inspector_card_tests;
+#[cfg(test)]
 #[path = "inspector_tests.rs"]
 mod inspector_tests;
 #[cfg(test)]

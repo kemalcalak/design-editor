@@ -21,8 +21,8 @@ use de_editor_core::EditorState;
 use crate::accessibility::{assemble_tree_update, PlacedWidget};
 use crate::layout_scene::LayoutScene;
 use crate::widgets::host_canvas_geometry::{
-    chrome_layout, layer_panel_rect as left_rail_body_rect, property_panel_rect as right_rail_rect,
-    toolbar_fits, toolbar_rect as tool_rail_rect,
+    chrome_layout, layer_panel_rect as left_rail_body_rect, toolbar_fits,
+    toolbar_rect as tool_rail_rect,
 };
 use crate::widgets::{
     AIChatPlaceholder, CanvasActions, CanvasViewport, FilePill, LayerPanel, PropertyPanel,
@@ -114,7 +114,8 @@ pub fn editor_tree_update(
 
     // 4. PropertyPanel — right rail, only with a selection.
     let property_panel = PropertyPanel::for_selection_at(state, now_ms);
-    let property_rect = right_rail_rect(state, viewport_width, viewport_height);
+    let property_rect =
+        crate::widgets::floating_panels::right_card_surface(state, viewport_width, viewport_height);
 
     // 5. Toolbar — floating vertical column over the canvas.
     let toolbar = Toolbar::for_editor(state);

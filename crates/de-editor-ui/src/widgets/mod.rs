@@ -494,6 +494,7 @@ pub mod missing_fonts_panel;
 mod missing_fonts_row;
 pub mod page_menu;
 pub mod panel_toggle;
+pub mod properties_card;
 pub mod property_panel_color_variables;
 #[cfg(test)]
 mod property_panel_color_variables_tests;

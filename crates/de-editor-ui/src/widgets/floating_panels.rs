@@ -14,6 +14,7 @@ use de_editor_core::EditorState;
 
 use crate::theme::Theme;
 use crate::widgets::host_canvas_geometry::{workspace_docked, CHROME_INSET_TOP, STATUS_INSET};
+pub use crate::widgets::properties_card::{over_right_card, right_card_surface};
 use crate::widgets::{SlidesPanelTabs, STATUS_BAR_HEIGHT};
 use crate::{Point2D, Rect, RenderBackend};
 
@@ -107,9 +108,11 @@ pub fn panel_toggle_rect(state: &EditorState) -> Rect {
     )
 }
 
-/// The properties card. It runs from under the action group down to just
-/// above the zoom pill, so the zoom stays reachable with a selection.
-/// Callers gate on the panel resolving for the selection.
+/// The properties panel's slot: from under the action pill down to just
+/// above the zoom pill, so the zoom stays reachable with a selection. The
+/// panel lays out, scrolls and hangs its menus in it; what is drawn, and
+/// what covers the canvas, is [`right_card_surface`]. Callers gate on the
+/// panel resolving for the selection.
 pub fn right_card_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Rect {
     let width = state.editor_ui.property_panel_width;
     let floor = viewport_h - STATUS_INSET - STATUS_BAR_HEIGHT - ROW_GAP;
@@ -138,8 +141,7 @@ pub fn over_floating_card(
     if !state.editor_ui.preview.mode && panel_toggle_rect(state).contains(point) {
         return true;
     }
-    // Rect first: the visibility test walks the selection.
-    right_card_rect(state, viewport_w, viewport_h).contains(point) && right_card_on_screen(state)
+    over_right_card(state, viewport_w, viewport_h, point)
 }
 
 /// The part of the canvas no settled panel covers: right of the tool

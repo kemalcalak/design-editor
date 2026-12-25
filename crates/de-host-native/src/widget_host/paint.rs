@@ -335,14 +335,12 @@ impl WidgetHostNative {
             !presenting && !workspace_visible && !self.editor_state.editor_ui.preview.mode
         }) {
             let property_rect = self.property_rect(viewport_width, viewport_height);
-            de_editor_ui::widgets::floating_panels::paint_card(
+            de_editor_ui::widgets::properties_card::paint(
                 &mut *frame,
                 &self.theme,
+                &self.editor_state,
+                panel,
                 property_rect,
-                |backend| {
-                    let mut cx = PaintCx { backend };
-                    panel.paint(&mut cx, property_rect);
-                },
             );
         }
 

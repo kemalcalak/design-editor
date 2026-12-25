@@ -294,7 +294,7 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 return Some(true);
             }
-            if (property_rect).contains(point) {
+            if panel.covers(property_rect, point) {
                 self.blur_text_inputs_on_blank_press();
                 return Some(true);
             }

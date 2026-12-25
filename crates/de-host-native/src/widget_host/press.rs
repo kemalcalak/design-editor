@@ -265,10 +265,12 @@ impl WidgetHostNative {
         if self.editor_state.ui.property_focus.is_some() {
             // A press anywhere off the properties card commits (#86: the
             // card floats, so "left of its edge" is no longer the test).
-            let on_card = self.editor_state.property_panel_visible()
-                && self
-                    .property_rect(viewport_width, viewport_height)
-                    .contains(Point2D::new(x, y));
+            let on_card = de_editor_ui::widgets::floating_panels::over_right_card(
+                &self.editor_state,
+                viewport_width,
+                viewport_height,
+                Point2D::new(x, y),
+            );
             if !on_card {
                 self.commit_property_focus_if_any();
             }

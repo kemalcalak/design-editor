@@ -327,6 +327,28 @@ impl PropertyPanel {
                     + crate::widgets::property_panel_inputs::panel_header_height()
     }
 
+    /// The card the panel is drawn on: as tall as its content, down to the
+    /// end of `panel_rect` (#402). `panel_rect` stays the panel's whole slot
+    /// for layout, scrolling and the menus that hang from it.
+    pub fn card_rect(&self, panel_rect: Rect) -> Rect {
+        let height = if matches!(self.tab, de_editor_core::PropertyTab::Code) {
+            panel_rect.size.y
+        } else {
+            self.content_height(panel_rect).min(panel_rect.size.y)
+        };
+        Rect {
+            origin: panel_rect.origin,
+            size: Point2D::new(panel_rect.size.x, height),
+        }
+    }
+
+    /// Whether the pointer at `point` is the panel's: on the card, or on a
+    /// menu that reaches past it. Anything else in the slot is the canvas's.
+    pub fn covers(&self, panel_rect: Rect, point: Point2D) -> bool {
+        panel_rect.contains(point)
+            && (self.card_rect(panel_rect).contains(point) || self.menu_at(panel_rect, point))
+    }
+
     /// Total height (px) of the panel's section content — drives the
     /// scroll clamp so the inspector can't scroll past its end.
     pub fn content_height(&self, panel_rect: Rect) -> f32 {

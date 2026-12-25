@@ -244,7 +244,7 @@ pub fn scroll_property_panel_body_2d(
     delta_y: f32,
 ) -> Option<bool> {
     use crate::widgets::property_panel_code;
-    if !property_rect.contains(point) {
+    if !panel.covers(property_rect, point) {
         return None;
     }
     // The Code view's bands are measured by free helpers here.

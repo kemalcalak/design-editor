@@ -57,9 +57,16 @@ impl WidgetHostNative {
             }
         }
         if self.editor_state.property_panel_visible() {
-            let card =
+            let slot =
                 canvas_geometry::property_panel_rect(&self.editor_state, viewport_w, viewport_h);
-            if spans(card) && (x - card.origin.x).abs() <= PANEL_RESIZE_GUTTER {
+            let near = (x - slot.origin.x).abs() <= PANEL_RESIZE_GUTTER;
+            if near
+                && spans(de_editor_ui::widgets::floating_panels::right_card_surface(
+                    &self.editor_state,
+                    viewport_w,
+                    viewport_h,
+                ))
+            {
                 return Some(PanelResizeKind::PropertyLeft);
             }
         }

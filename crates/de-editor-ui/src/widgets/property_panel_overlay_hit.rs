@@ -71,6 +71,29 @@ impl PropertyPanel {
 
     /// Whether `point` falls inside either open Export scale / format
     /// popup, including the popup chrome around its option rows.
+    /// Whether an open menu of the panel is under `point`.
+    pub(crate) fn menu_at(&self, panel_rect: Rect, point: Point2D) -> bool {
+        self.export_picker_contains(panel_rect, point)
+            || self.font_weight_picker_contains(panel_rect, point)
+            || self.font_picker_contains(panel_rect, point)
+            || self.layout_align_popover_contains(panel_rect, point)
+            || self.fill_menu_contains(panel_rect, point)
+            || !matches!(
+                self.fill_type_picker_hit(panel_rect, point),
+                SelectHit::Outside
+            )
+            || self.stroke_mode_popover_contains(panel_rect, point)
+            || self.color_variable_picker_contains(panel_rect, point)
+            || self.compositing_picker_contains(panel_rect, point)
+            || self.effect_add_menu_contains(panel_rect, point)
+            || !matches!(
+                self.interaction_menu_hit(panel_rect, point),
+                crate::widgets::property_panel_interactions::InteractionMenuHit::Outside
+            )
+            || self.image_fill_popover_contains(panel_rect, point)
+            || self.image_popovers_contain(panel_rect, point)
+    }
+
     pub fn export_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
         let _density = self.density_scope();
         self.export_picker_contains_logical(panel_rect, point)

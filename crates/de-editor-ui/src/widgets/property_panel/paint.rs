@@ -30,11 +30,33 @@ impl Widget for PropertyPanel {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        self.paint_body(cx, rect);
+        self.paint_menus(cx, rect);
+    }
+
+    fn access_node(&self) -> accesskit::Node {
+        let mut node = accesskit::Node::new(accesskit::Role::Group);
+        node.set_label(if self.page_only {
+            self.page_name.clone()
+        } else {
+            self.snapshot.kind.clone()
+        });
+        node
+    }
+}
+
+impl PropertyPanel {
+    /// The header and the sections, clipped to [`Self::card_rect`]. `rect`
+    /// is the panel's whole slot, as in every other method here; a host
+    /// rounds the card's corners around this and paints
+    /// [`Self::paint_menus`] after it, outside the card.
+    pub fn paint_body(&self, cx: &mut PaintCx<'_>, rect: Rect) {
         let _density = self.density_scope();
         cut_labels::begin();
         // The hairline is the floating card's (#86): hosts paint the panel
         // through `floating_panels::paint_card`.
-        cx.backend.fill_rect(rect, self.theme.card);
+        let card = self.card_rect(rect);
+        cx.backend.fill_rect(card, self.theme.card);
 
         let x = rect.origin.x;
         let w = rect.size.x;
@@ -100,7 +122,7 @@ impl Widget for PropertyPanel {
             cx.backend.save();
             cx.backend.clip_rect(Rect {
                 origin: Point2D::new(x, tab_bottom),
-                size: Point2D::new(w, (rect.origin.y + rect.size.y - tab_bottom).max(0.0)),
+                size: Point2D::new(w, (card.origin.y + card.size.y - tab_bottom).max(0.0)),
             });
             crate::widgets::property_panel_page::paint_page_inspector(
                 cx,
@@ -122,7 +144,7 @@ impl Widget for PropertyPanel {
         cx.backend.save();
         cx.backend.clip_rect(Rect {
             origin: Point2D::new(x, tab_bottom),
-            size: Point2D::new(w, (rect.origin.y + rect.size.y - tab_bottom).max(0.0)),
+            size: Point2D::new(w, (card.origin.y + card.size.y - tab_bottom).max(0.0)),
         });
         let scroll = self.effective_scroll(rect);
         let scrolled = Rect {
@@ -386,7 +408,6 @@ impl Widget for PropertyPanel {
         // before every floating menu so a stale hover/press wash can never be
         // composited over popup chrome. The menu-specific hover states below
         // then remain the sole feedback on the top-most surface.
-        let mut explained = false;
         if self.action_hover.is_some() || self.action_pressed.is_some() {
             let rects = sections::action_button_rects_with_fill_picker(
                 self.scrolled_rect(rect),
@@ -413,15 +434,6 @@ impl Widget for PropertyPanel {
                         true,
                         self.action_pressed == Some(i),
                     );
-                    if let Some(label) = self.action_tooltip(action) {
-                        explained = true;
-                        crate::widgets::property_panel_corner::paint_tooltip(
-                            cx,
-                            &self.theme,
-                            *r,
-                            label,
-                        );
-                    }
                 }
             }
             if let Some(i) = self.action_pressed {
@@ -433,7 +445,32 @@ impl Widget for PropertyPanel {
                 }
             }
         }
-        if let (false, Some(index)) = (explained, self.sections_open.cut_label_hover) {
+        cx.backend.restore();
+    }
+
+    /// What hangs from the sections: the tooltip and the open menus. They
+    /// may reach past a short card, down to the end of the panel's slot.
+    pub fn paint_menus(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
+        if self.page_only || matches!(self.tab, de_editor_core::PropertyTab::Code) {
+            return;
+        }
+        let caps = self.capabilities();
+        let (x, w) = (rect.origin.x, rect.size.x);
+        let top = rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
+        cx.backend.save();
+        cx.backend.clip_rect(Rect {
+            origin: Point2D::new(x, top),
+            size: Point2D::new(w, (rect.origin.y + rect.size.y - top).max(0.0)),
+        });
+        let scrolled = self.scrolled_rect(rect);
+        let hovered = self.action_hover.and_then(|i| {
+            let (action, at) = self.popup_action_rects(rect).into_iter().nth(i)?;
+            Some((self.action_tooltip(&action)?, at))
+        });
+        if let Some((label, at)) = hovered {
+            crate::widgets::property_panel_corner::paint_tooltip(cx, &self.theme, at, label);
+        } else if let Some(index) = self.sections_open.cut_label_hover {
             cut_labels::paint_tooltip(cx, &self.theme, rect, index);
         }
         // Effects "+" add-menu overlay.
@@ -556,7 +593,7 @@ impl Widget for PropertyPanel {
                     &self.theme,
                     self.locale,
                     &self.snapshot,
-                    layout_shape,
+                    crate::widgets::property_panel_flex::LayoutShape::of(&self.visible_sections()),
                     self.layout_align_popover_hover,
                     menu,
                 );
@@ -570,7 +607,7 @@ impl Widget for PropertyPanel {
                 self.stroke_edit_mode,
                 self.stroke_mode_popover_hover,
                 x,
-                tops.stroke,
+                self.section_tops(scrolled).stroke,
                 w,
             );
         }
@@ -608,16 +645,6 @@ impl Widget for PropertyPanel {
         }
         self.paint_compositing_picker(cx, rect);
         cx.backend.restore();
-    }
-
-    fn access_node(&self) -> accesskit::Node {
-        let mut node = accesskit::Node::new(accesskit::Role::Group);
-        node.set_label(if self.page_only {
-            self.page_name.clone()
-        } else {
-            self.snapshot.kind.clone()
-        });
-        node
     }
 }
 
