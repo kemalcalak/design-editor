@@ -337,6 +337,11 @@ impl EditorState {
         let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
             return false;
         };
+        if matches!(focus, PropertyFocus::SizeW | PropertyFocus::SizeH)
+            && crate::geometry::is_sized_by_layers(node)
+        {
+            return false;
+        }
         let v = value as f64;
         match focus {
             PropertyFocus::PositionX => node.base_mut().x = Some(v),

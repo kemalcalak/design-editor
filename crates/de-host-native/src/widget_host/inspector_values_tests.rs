@@ -185,6 +185,96 @@ fn passing_through_a_field_writes_nothing() {
     });
 }
 
+/// A field shows a rounded or resolved number. Typing that number is an edit
+/// like any other; only a field nobody typed in writes nothing.
+#[test]
+fn typing_the_number_a_field_shows_writes_it() {
+    let nodes = json!([{"type":"frame","id":"shell","x":500.4,"y":0.4,"width":300,"height":200,
+        "layout":"vertical","children":[
+            {"type":"rectangle","id":"wide","width":"fill_container","height":20}]}]);
+    with_nodes(nodes, |host| {
+        type_into(host, PropertyFocus::PositionX, "500");
+        assert_eq!(node(host, "shell")["x"], json!(500.0));
+        host.editor_state_mut()
+            .set_single_selection(NodeId::new("wide"));
+        type_into(host, PropertyFocus::SizeW, "300");
+        assert_eq!(
+            node(host, "shell")["children"][0]["width"],
+            json!(300.0),
+            "a Fill width is pinned by typing what it measures"
+        );
+        // A letter taken back leaves the text as it was, but it was edited.
+        host.editor_state_mut()
+            .set_single_selection(NodeId::new("shell"));
+        let field = scan(host, |panel, rect, p| {
+            panel.hit_test(rect, p) == Some(PropertyFocus::PositionY)
+                && panel.hit_test_action(rect, p).is_none()
+        });
+        click(host, field);
+        assert!(host.apply_text('7'));
+        assert!(host.apply_backspace());
+        assert!(host.apply_send());
+        assert_eq!(node(host, "shell")["y"], json!(0.0));
+    });
+}
+
+/// Cmd+G makes a group with no size: its layers keep their coordinates.
+#[test]
+fn a_plain_group_has_no_size_to_set() {
+    let nodes = json!([
+        {"type":"group","id":"pair","children":[
+            {"type":"rectangle","id":"a","x":500,"y":900,"width":80,"height":40},
+            {"type":"rectangle","id":"b","x":700,"y":900,"width":80,"height":40}]}]);
+    with_nodes(nodes, |host| {
+        let before = node(host, "pair");
+        assert!(!offers(host, |action| matches!(
+            action,
+            A::ToggleInteractionMenu(InteractionMenuTarget::Sizing { .. })
+        )));
+        for focus in [PropertyFocus::SizeW, PropertyFocus::SizeH] {
+            type_into(host, focus, "300");
+        }
+        assert_eq!(node(host, "pair"), before);
+        let snapshot = &panel(host).0.snapshot;
+        assert_eq!(
+            [snapshot.x, snapshot.y, snapshot.width, snapshot.height],
+            [500, 900, 280, 40]
+        );
+    });
+}
+
+/// Nothing on the canvas to freeze: 0 would only hide the node for good.
+#[test]
+fn fixed_is_not_written_where_the_canvas_has_no_size() {
+    let nodes = json!([{"type":"frame","id":"empty","x":500,"y":0,"height":40,
+        "layout":"vertical","children":[]}]);
+    with_nodes(nodes, |host| {
+        assert_eq!(laid_out(host, "empty").0, 0.0);
+        let (before, steps) = (node(host, "empty"), undos(host));
+        pick_sizing(host, true, SizingMode::Fixed);
+        assert_eq!(node(host, "empty"), before);
+        assert_eq!(undos(host), steps);
+    });
+}
+
+#[test]
+fn a_form_control_names_and_takes_a_sizing_mode() {
+    for kind in ["text_area", "select", "switch", "slider", "progress"] {
+        let nodes = json!([{"type":"frame","id":"form","x":500,"y":0,"width":300,"height":200,
+            "layout":"vertical","children":[
+                {"type":kind,"id":"control","width":"fill_container","height":30}]}]);
+        with_nodes(nodes, |host| {
+            host.editor_state_mut()
+                .set_single_selection(NodeId::new("control"));
+            assert_eq!(modes(host), [SizingMode::Fill, SizingMode::Fixed], "{kind}");
+            pick_sizing(host, true, SizingMode::Fixed);
+            assert_eq!(node(host, "control")["width"], json!(300.0), "{kind}");
+            pick_sizing(host, true, SizingMode::Fill);
+            assert_eq!(node(host, "control")["width"], json!("fill_container"));
+        });
+    }
+}
+
 #[test]
 fn the_chat_pill_takes_the_letters_from_component_search() {
     both("row", |host| {

@@ -96,30 +96,28 @@ pub(crate) fn sizing_mode_of(node: &PenNode, width: bool) -> SizingMode {
     }
 }
 
-/// Whether `width` / `height` accept Fill and Hug on this kind.
+/// Whether `width` / `height` of this node can be set to a mode. Every kind
+/// the layout engine sizes takes the keywords; a group that only wraps its
+/// layers has no side of its own to set.
 pub(crate) fn takes_sizing_modes(node: &PenNode) -> bool {
-    matches!(
-        node,
-        PenNode::Frame(_)
-            | PenNode::Script(_)
-            | PenNode::Group(_)
-            | PenNode::Boolean(_)
-            | PenNode::Rectangle(_)
-            | PenNode::Ellipse(_)
-            | PenNode::Polygon(_)
-            | PenNode::Path(_)
-            | PenNode::Text(_)
-            | PenNode::TextInput(_)
-            | PenNode::Image(_)
-            | PenNode::IconFont(_)
-    )
+    match node {
+        PenNode::Group(_) | PenNode::Boolean(_) => !de_editor_core::is_sized_by_layers(node),
+        PenNode::Line(_)
+        | PenNode::Ref(_)
+        | PenNode::Note(_)
+        | PenNode::Context(_)
+        | PenNode::Prompt(_)
+        | PenNode::Browser(_) => false,
+        _ => true,
+    }
 }
 
 /// Give one side of the selected node `mode`. Fixed freezes the size it has
 /// on the canvas now: `resolved` (`(width, height)`, read off the layout
 /// scene BEFORE any instance-write redirect), or the node's own bounds,
-/// which a keyword can leave much smaller. The mode it already has, or one
-/// its kind does not take, changes nothing and leaves no undo step.
+/// which a keyword can leave much smaller. The mode it already has, one its
+/// kind does not take, or a side with no size on the canvas to freeze
+/// changes nothing and leaves no undo step.
 pub fn set_selected_sizing(
     state: &mut EditorState,
     width: bool,
@@ -139,6 +137,9 @@ pub fn set_selected_sizing(
     }
     let bounds = de_editor_core::aggregate_bounds(node);
     let (w, h) = resolved.unwrap_or((bounds.w, bounds.h));
+    if mode == SizingMode::Fixed && (if width { w } else { h }) <= 0.0 {
+        return;
+    }
     let growth = match node {
         PenNode::Text(text) => Some(text.text_growth.clone()),
         _ => None,

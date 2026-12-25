@@ -582,6 +582,42 @@ fn set_node_width(node: &mut PenNode, sb: SizingBehavior) -> bool {
             n.width = Some(sb);
             true
         }
+        PenNode::TextArea(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Select(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Switch(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Checkbox(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Slider(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::RadioGroup(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::NumberInput(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Progress(n) => {
+            n.width = Some(sb);
+            true
+        }
+        PenNode::Tabs(n) => {
+            n.width = Some(sb);
+            true
+        }
         PenNode::Image(n) => {
             n.width = Some(sb);
             true
@@ -626,6 +662,42 @@ fn set_node_height(node: &mut PenNode, sb: SizingBehavior) -> bool {
             true
         }
         PenNode::TextInput(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::TextArea(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Select(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Switch(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Checkbox(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Slider(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::RadioGroup(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::NumberInput(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Progress(n) => {
+            n.height = Some(sb);
+            true
+        }
+        PenNode::Tabs(n) => {
             n.height = Some(sb);
             true
         }

@@ -70,6 +70,7 @@ impl WidgetHostNative {
             .parse()
             .unwrap_or(0.0);
         let next = current + delta;
+        self.editor_state.ui.property_seed = None;
         // Instance-write redirect (GAP #10) — see property_dispatch
         // for the choke-point note.
         let instance_scope = self.editor_state.begin_instance_write_for_anchor();

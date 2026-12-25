@@ -457,7 +457,9 @@ pub use fills::{
     first_fill_type, first_image_fill_summary, first_solid_fill_hex, first_solid_fill_opacity,
     first_solid_stroke_hex, node_effects, ImageFillSummary,
 };
-pub use geometry::{aggregate_bounds, own_bounds, union_aggregate_bounds, DocRect};
+pub use geometry::{
+    aggregate_bounds, is_sized_by_layers, own_bounds, union_aggregate_bounds, DocRect,
+};
 pub use gesture_step::HistoryStep;
 pub use git_button_state::GitButton;
 pub use history::{EditorSnapshot, History, HISTORY_CAP};

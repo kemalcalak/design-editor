@@ -69,8 +69,6 @@ impl PropertyPanel {
         out
     }
 
-    /// Whether `point` falls inside either open Export scale / format
-    /// popup, including the popup chrome around its option rows.
     /// Whether an open menu of the panel is under `point`.
     pub(crate) fn menu_at(&self, panel_rect: Rect, point: Point2D) -> bool {
         self.export_picker_contains(panel_rect, point)
@@ -94,6 +92,8 @@ impl PropertyPanel {
             || self.image_popovers_contain(panel_rect, point)
     }
 
+    /// Whether `point` falls inside either open Export scale / format
+    /// popup, including the popup chrome around its option rows.
     pub fn export_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
         let _density = self.density_scope();
         self.export_picker_contains_logical(panel_rect, point)

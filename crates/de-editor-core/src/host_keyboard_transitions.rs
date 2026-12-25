@@ -334,6 +334,7 @@ pub fn property_input_text(state: &mut EditorState, c: char, now_ms: u64) -> Opt
         .ui
         .property_input
         .insert_str(c.encode_utf8(&mut buf), now_ms);
+    state.ui.property_seed = None;
     mirror_property_input_legacy(state, false, now_ms);
     Some(true)
 }
@@ -390,6 +391,7 @@ pub fn property_input_backspace(state: &mut EditorState, now_ms: u64) -> bool {
         state.ui.property_input.backspace(now_ms)
     );
     if changed {
+        state.ui.property_seed = None;
         mirror_property_input_legacy(state, false, now_ms);
     }
     changed
@@ -402,6 +404,7 @@ pub fn property_input_delete_forward(state: &mut EditorState, now_ms: u64) -> bo
         state.ui.property_input.delete_forward(now_ms)
     );
     if changed {
+        state.ui.property_seed = None;
         mirror_property_input_legacy(state, false, now_ms);
     }
     changed

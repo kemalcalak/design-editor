@@ -448,9 +448,10 @@ pub struct UiDraftState {
     /// Draft, caret, selection, and blink state for the focused
     /// property-panel input.
     pub property_input: jian_core::text_input::TextInputState,
-    /// The text the focused field was seeded with. A draft that still reads
-    /// the same commits nothing: a Fill width shows its size on the canvas,
-    /// and passing through the field must not pin it.
+    /// The text the focused field was seeded with, until the first edit
+    /// clears it. A field nobody edited commits nothing: a Fill width shows
+    /// its size on the canvas, and passing through must not pin it. Typing
+    /// the number it shows does: 500.4 reads 500, and 500 is what was asked.
     pub property_seed: Option<(PropertyFocus, String)>,
     /// Legacy compatibility mirror for focused property / variables
     /// inputs while older paint and preset-name paths are being
