@@ -96,7 +96,8 @@ fn children_follow_their_binding_even_when_it_is_defined_later() {
 /// parent the same program fills must not be the one that goes.
 #[test]
 fn an_empty_parent_is_filled_not_replaced() {
-    let mut state = state_with(vec![frame("card", "Card", 0.0, 0.0, 300.0, 200.0, vec![])]);
+    // Only an unnamed or "Frame" root counts as a starter to replace.
+    let mut state = state_with(vec![frame("card", "Frame", 0.0, 0.0, 300.0, 200.0, vec![])]);
     let program = format!("b=I(null, {BOX})\na=I(\"card\", {BOX})");
     let (result, command) = call_operations(&state, &program);
     assert!(state.apply(command.expect("command")));
