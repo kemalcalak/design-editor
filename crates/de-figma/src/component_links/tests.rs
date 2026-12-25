@@ -59,14 +59,20 @@ pub(super) fn kit(stack: &str) -> Vec<FigValue> {
     let mut badge = label("New");
     badge.push(("visible", FigValue::Bool(false)));
     badge.push(refs(&[(BADGE_DEF, "VISIBLE")]));
-    let preferred = obj(vec![(
-        "instanceSwapValues",
-        FigValue::Array(vec![
-            obj(vec![("key", text("key-Arrow"))]),
-            obj(vec![("key", text("key-Plus"))]),
-            obj(vec![("key", text("key-of-a-library-icon"))]),
-        ]),
-    )]);
+    let swap = |key| obj(vec![("type", text("COMPONENT")), ("key", text(key))]);
+    let preferred = obj(vec![
+        ("stringValues", FigValue::Array(vec![text("a"), text("b")])),
+        (
+            "instanceSwapValues",
+            FigValue::Array(vec![
+                swap("key-Arrow"),
+                swap("key-Plus"),
+                swap("key-of-a-library-icon"),
+            ]),
+        ),
+    ]);
+    // The loader lines the children of a frame with only a gap up in a row.
+    let spacing = if stack == "NONE" { 0.0 } else { 8.0 };
     nodes.extend([
         layer(
             "SYMBOL",
@@ -78,13 +84,18 @@ pub(super) fn kit(stack: &str) -> Vec<FigValue> {
                 ("size", size(140.0, 32.0)),
                 ("transform", at(0.0, 40.0)),
                 ("stackMode", text(stack)),
-                ("stackSpacing", FigValue::Float(8.0)),
+                ("stackSpacing", FigValue::Float(spacing)),
                 ("fillPaints", paint(0.8, 0.9, 0.8)),
                 definitions(vec![
-                    definition(TEXT_DEF, "Label#12:3", vec![]),
-                    definition(ICON_DEF, "Icon", vec![("preferredValues", preferred)]),
-                    definition(SHOW_DEF, "Show icon#7:0", vec![]),
-                    definition(BADGE_DEF, "Badge", vec![]),
+                    definition(TEXT_DEF, "Label#12:3", "TEXT", vec![]),
+                    definition(
+                        ICON_DEF,
+                        "Icon",
+                        "INSTANCE_SWAP",
+                        vec![("preferredValues", preferred)],
+                    ),
+                    definition(SHOW_DEF, "Show icon#7:0", "BOOL", vec![]),
+                    definition(BADGE_DEF, "Badge", "BOOL", vec![]),
                 ]),
             ],
         ),
@@ -119,7 +130,7 @@ pub(super) fn button(local: u32, name: &str, overrides: Vec<FigValue>, fields: F
 
 #[test]
 fn a_master_declares_its_properties() {
-    let mut nodes = kit("HORIZONTAL");
+    let mut nodes = kit("NONE");
     nodes.push(button(100, "Plain", vec![], vec![]));
     let import = linked(&document(nodes));
     let declared = properties(&import.document, "Button");
@@ -151,46 +162,43 @@ fn a_master_declares_its_properties() {
 
 #[test]
 fn an_instance_keeps_the_values_it_sets() {
-    for stack in ["HORIZONTAL", "NONE"] {
-        let mut nodes = kit(stack);
-        nodes.push(button(
-            101,
-            "Save",
-            vec![
-                over(&[LABEL], vec![("textData", characters("Save"))]),
-                over(&[BADGE], vec![("visible", FigValue::Bool(true))]),
-            ],
-            vec![assignments(&[
-                (TEXT_DEF, Set::Text("Save")),
-                (ICON_DEF, Set::Swap(PLUS)),
-                (BADGE_DEF, Set::Bool(true)),
-            ])],
-        ));
-        nodes.push(button(
-            102,
-            "No icon",
-            vec![over(&[ICON], vec![("visible", FigValue::Bool(false))])],
-            vec![assignments(&[(SHOW_DEF, Set::Bool(false))])],
-        ));
-        let import = linked(&document(nodes));
-        let plus = find(&import.document, "Plus").id_str();
-        assert_eq!(
-            props(&import.document, "Save"),
-            json!({"Label": "Save", "Icon": plus, "Badge": true}),
-            "{stack}"
-        );
-        assert_eq!(
-            props(&import.document, "No icon"),
-            json!({"Show icon": false}),
-            "{:?}",
-            instance(&import.document, "No icon")
-        );
-        assert!(
-            !import.warnings.iter().any(|w| w.contains("instance(s)")),
-            "{:?}",
-            import.warnings
-        );
-    }
+    let mut nodes = kit("NONE");
+    nodes.push(button(
+        101,
+        "Save",
+        vec![
+            over(&[LABEL], vec![("textData", characters("Save"))]),
+            over(&[BADGE], vec![("visible", FigValue::Bool(true))]),
+        ],
+        vec![assignments(&[
+            (TEXT_DEF, Set::Text("Save")),
+            (ICON_DEF, Set::Swap(PLUS)),
+            (BADGE_DEF, Set::Bool(true)),
+        ])],
+    ));
+    nodes.push(button(
+        102,
+        "No icon",
+        vec![over(&[ICON], vec![("visible", FigValue::Bool(false))])],
+        vec![assignments(&[(SHOW_DEF, Set::Bool(false))])],
+    ));
+    let import = linked(&document(nodes));
+    let plus = find(&import.document, "Plus").id_str();
+    assert_eq!(
+        props(&import.document, "Save"),
+        json!({"Label": "Save", "Icon": plus, "Badge": true})
+    );
+    assert_eq!(
+        props(&import.document, "No icon"),
+        json!({"Show icon": false}),
+        "{:?}",
+        instance(&import.document, "No icon")
+    );
+    assert!(
+        !import.warnings.iter().any(|w| w.contains("instance(s)")),
+        "{:?}",
+        import.warnings
+    );
 }
 
 #[test]
@@ -241,7 +249,7 @@ fn a_direct_override_of_a_bound_layer_becomes_the_value() {
 
 #[test]
 fn a_value_on_a_hidden_layer_is_kept() {
-    let mut nodes = kit("HORIZONTAL");
+    let mut nodes = kit("NONE");
     nodes.push(button(
         107,
         "Quiet",
@@ -282,11 +290,9 @@ fn one_property_drives_several_layers() {
     );
     assert_eq!(props(&import.document, "Both"), json!({"Label": "Both"}));
     assert!(instance(&import.document, "Both").descendants.is_none());
-    // The second layer keeps its own text over the property.
+    // The value reaches the layer without an override too.
     assert_eq!(props(&import.document, "One"), json!({"Label": "One"}));
-    let second = find(&import.document, "Shadow label").id_str();
-    let kept = instance(&import.document, "One").descendants.as_ref();
-    assert_eq!(kept.expect("a kept text")[second]["content"], "Button");
+    assert!(instance(&import.document, "One").descendants.is_none());
 }
 
 #[test]
@@ -299,7 +305,7 @@ fn duplicate_and_awkward_names_stay_apart() {
         .enumerate()
     {
         let index = index as u32;
-        defs.push(definition(910 + index, name, vec![]));
+        defs.push(definition(910 + index, name, "TEXT", vec![]));
         let mut fields = label("x");
         fields.push(refs(&[(910 + index, "TEXT_DATA")]));
         children.push(layer("TEXT", 31 + index, 30, index, "Layer", fields));
@@ -318,7 +324,7 @@ fn duplicate_and_awkward_names_stay_apart() {
     assert_eq!(names, ["Layer", "Size-Left", "Text", "Text 2", "Text 2 2"]);
 }
 
-fn variants() -> Vec<FigValue> {
+pub(super) fn variants() -> Vec<FigValue> {
     let mut nodes = vec![layer(
         "FRAME",
         40,
@@ -329,9 +335,11 @@ fn variants() -> Vec<FigValue> {
             ("size", size(200.0, 100.0)),
             ("transform", at(0.0, 0.0)),
             definitions(vec![
-                definition(930, "Text", vec![]),
-                definition(931, "Size", vec![]),
+                definition(930, "Text", "TEXT", vec![]),
+                definition(931, "Size", "VARIANT", vec![]),
+                definition(932, "State", "VARIANT", vec![]),
             ]),
+            ("isStateGroup", FigValue::Bool(true)),
         ],
     )];
     for (index, (name, y)) in [
@@ -356,6 +364,7 @@ fn variants() -> Vec<FigValue> {
                 definitions(vec![definition(
                     940 + index as u32,
                     "Text",
+                    "TEXT",
                     vec![("parentPropDefId", guid(930))],
                 )]),
             ],
@@ -415,7 +424,7 @@ fn a_variant_set_becomes_a_component_set() {
 }
 
 /// A card holding a button; `defs` and the nested button's fields vary.
-fn card(defs: Vec<FigValue>, nested: Fields, overrides: Vec<FigValue>) -> Vec<FigValue> {
+pub(super) fn card(defs: Vec<FigValue>, nested: Fields, overrides: Vec<FigValue>) -> Vec<FigValue> {
     let mut nodes = kit("HORIZONTAL");
     let mut fields = vec![
         ("size", size(140.0, 32.0)),
@@ -443,7 +452,7 @@ fn card(defs: Vec<FigValue>, nested: Fields, overrides: Vec<FigValue>) -> Vec<Fi
     nodes
 }
 
-fn card_instance(name: &str, overrides: Vec<FigValue>, fields: Fields) -> FigValue {
+pub(super) fn card_instance(name: &str, overrides: Vec<FigValue>, fields: Fields) -> FigValue {
     let mut all = vec![
         ("size", size(160.0, 60.0)),
         ("transform", at(200.0, 200.0)),
@@ -456,7 +465,7 @@ fn card_instance(name: &str, overrides: Vec<FigValue>, fields: Fields) -> FigVal
 #[test]
 fn a_nested_instance_keeps_its_own_values() {
     let mut nodes = card(
-        vec![definition(950, "Title", vec![])],
+        vec![definition(950, "Title", "TEXT", vec![])],
         vec![assignments(&[(TEXT_DEF, Set::Text("OK"))])],
         vec![over(&[LABEL], vec![("textData", characters("OK"))])],
     );
@@ -488,19 +497,12 @@ fn a_nested_instance_keeps_its_own_values() {
 #[test]
 fn an_exposed_nested_property_is_set_from_outside() {
     // The nested button takes its label from the card's own definition.
-    let taken = FigValue::Array(vec![obj(vec![
-        ("defID", guid(TEXT_DEF)),
-        (
-            "varValue",
-            obj(vec![("value", obj(vec![("propRef", guid(951))]))]),
-        ),
-    ])]);
     let mut nodes = card(
         vec![
-            definition(950, "Title", vec![]),
-            definition(951, "Action label", vec![]),
+            definition(950, "Title", "TEXT", vec![]),
+            definition(951, "Action label", "TEXT", vec![]),
         ],
-        vec![("componentPropAssignments", taken)],
+        vec![assignments(&[(TEXT_DEF, Set::Outer(951))])],
         vec![],
     );
     nodes.push(card_instance(

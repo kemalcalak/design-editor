@@ -5,27 +5,9 @@ use super::test_support::*;
 use super::tests::*;
 use crate::kiwi::FigValue;
 use jian_ops_schema::node::PenNode;
-use serde_json::json;
 
 fn warned(warnings: &[String], part: &str) -> bool {
     warnings.iter().any(|warning| warning.contains(part))
-}
-
-#[test]
-fn a_value_the_import_does_not_show_is_reported_and_not_set() {
-    let mut nodes = kit("HORIZONTAL");
-    nodes.push(button(
-        110,
-        "Unseen",
-        vec![],
-        vec![assignments(&[(TEXT_DEF, Set::Text("Save"))])],
-    ));
-    let import = linked(&document(nodes));
-    assert_eq!(props(&import.document, "Unseen"), json!(null));
-    assert!(warned(
-        &import.warnings,
-        "1 instance(s) of \"Button\" set property \"Label\" to \"Save\""
-    ));
 }
 
 #[test]
@@ -75,7 +57,7 @@ fn an_instance_of_a_library_component_stays_a_frame() {
 
 #[test]
 fn a_property_without_a_definition_is_named_after_its_layer() {
-    let nodes: Vec<FigValue> = kit("HORIZONTAL")
+    let nodes: Vec<FigValue> = kit("NONE")
         .into_iter()
         .map(|mut node| {
             if node.get("componentPropDefs").is_some() {
@@ -169,19 +151,21 @@ fn malformed_property_records_are_skipped() {
             obj(vec![]),
             obj(vec![("defID", text("x")), ("value", FigValue::Int(3))]),
             obj(vec![("defID", guid(TEXT_DEF))]),
-            obj(vec![("id", guid(990)), ("parent", guid(991))]),
-            obj(vec![("id", guid(991)), ("parent", guid(990))]),
+            obj(vec![("id", guid(990)), ("parentPropDefId", guid(991))]),
+            obj(vec![("id", guid(991)), ("parentPropDefId", guid(990))]),
             FigValue::Array(vec![guid(5)]),
         ])
     };
     let mut nodes = kit("HORIZONTAL");
     nodes.push(button(117, "Junk", vec![], vec![]));
     for node in &mut nodes {
-        for key in ["componentPropAssignments", "componentPropsJunk"] {
-            node.set(key, junk());
-        }
-        if node.get("componentPropRefs").is_none() {
-            node.set("componentPropRefs", junk());
+        node.set("componentPropAssignments", junk());
+        node.set("variantPropSpecs", junk());
+        node.set("stateGroupPropertyValueOrders", junk());
+        for key in ["componentPropRefs", "componentPropDefs"] {
+            if node.get(key).is_none() {
+                node.set(key, junk());
+            }
         }
     }
     let import = linked(&document(nodes));

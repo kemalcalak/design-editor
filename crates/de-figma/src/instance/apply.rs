@@ -5,6 +5,7 @@
 use super::style::is_inherited_style_key;
 use super::{guid_path_key, OVERRIDE_SKIP_KEYS};
 use crate::common::{round2, scale_node_fields};
+use crate::component_values::{drives_other_text, take_outer_values, VALUES_KEY};
 use crate::figma_types::FigVec2;
 use crate::kiwi::FigValue;
 use crate::tree::{guid_to_string, TreeNode};
@@ -149,7 +150,11 @@ fn component_text_assignment(entry: Option<&FigValue>) -> Option<FigValue> {
     found
 }
 
-fn apply_component_text_assignment(entries: &mut [FigValue], text_data: FigValue) {
+fn apply_component_text_assignment(
+    entries: &mut [FigValue],
+    text_data: FigValue,
+    values: &[FigValue],
+) {
     let candidates: Vec<usize> = entries
         .iter()
         .enumerate()
@@ -157,7 +162,8 @@ fn apply_component_text_assignment(entries: &mut [FigValue], text_data: FigValue
             (entry.get("textData").is_some() || entry.get("styleIdForText").is_some()).then_some(i)
         })
         .collect();
-    if candidates.len() == 1 {
+    // `values` knows the layer the assignment drives.
+    if candidates.len() == 1 && !drives_other_text(values, &entries[candidates[0]]) {
         entries[candidates[0]].set("textData", text_data);
     }
 }
@@ -322,19 +328,23 @@ pub(super) fn apply_to_node(
             figma.set(crate::component_links::ASSIGNED_KEY, assigned.clone());
         }
         let component_text = component_text_assignment(ov);
-        if nested_ov.is_some() || component_text.is_some() {
-            let existing: Vec<FigValue> = figma
+        let values = ov.and_then(|entry| entry.get_array(VALUES_KEY));
+        if nested_ov.is_some() || component_text.is_some() || values.is_some() {
+            let mut existing: Vec<FigValue> = figma
                 .get("symbolData")
                 .and_then(|s| s.get_array("symbolOverrides"))
                 .map(|a| a.to_vec())
                 .unwrap_or_default();
+            if let Some(values) = values {
+                take_outer_values(&mut figma, &mut existing, values);
+            }
             let mut merged = merge_entry_lists(
                 existing,
                 nested_ov.map(Vec::as_slice).unwrap_or_default(),
                 true,
             );
             if let Some(text_data) = component_text {
-                apply_component_text_assignment(&mut merged, text_data);
+                apply_component_text_assignment(&mut merged, text_data, values.unwrap_or_default());
             }
             let mut symbol_data = figma
                 .get("symbolData")

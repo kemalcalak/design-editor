@@ -163,7 +163,7 @@ fn random_documents_look_the_same() {
     for seed in 1..=150u64 {
         let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let nodes = random_document(&mut random);
-        let document = assert_same_look(&nodes, &format!("seed {seed}"));
+        let document = assert_same_look(&nodes, &format!("seed {seed}"), false);
         let json = serde_json::to_string(&document).expect("serializes");
         linked += json.matches("\"type\":\"ref\"").count();
     }

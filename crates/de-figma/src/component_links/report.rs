@@ -74,7 +74,13 @@ pub(super) enum Row {
         component: String,
         property: String,
     },
-    NamedAfterLayer {
+    /// Its type (a colour, a number, a slot, …) is not imported.
+    UnsupportedType {
+        component: String,
+        property: String,
+    },
+    /// Named after what refers to it.
+    NoDefinition {
         component: String,
         property: String,
     },
@@ -143,12 +149,18 @@ fn warning(row: &Row, count: usize) -> String {
         } => {
             format!("Property \"{property}\" of \"{component}\" not imported: it drives no layer")
         }
-        Row::NamedAfterLayer {
+        Row::UnsupportedType {
+            component,
+            property,
+        } => {
+            format!("Property \"{property}\" of \"{component}\" not imported: unsupported type")
+        }
+        Row::NoDefinition {
             component,
             property,
         } => format!(
-            "Property \"{property}\" of \"{component}\" named after its layer: \
-             the file has no readable definition for it"
+            "Property \"{property}\" of \"{component}\" named after its layer or reference: \
+             the file has no definition for it"
         ),
         Row::UnknownField { component, layer } => format!(
             "{count} property reference(s) on \"{layer}\" in \"{component}\" not imported: \

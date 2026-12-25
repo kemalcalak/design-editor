@@ -12,6 +12,8 @@ mod color;
 mod common;
 mod component_links;
 mod component_props;
+mod component_schema;
+mod component_values;
 mod container;
 mod converters;
 mod corner_geometry;

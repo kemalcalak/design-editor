@@ -10,6 +10,7 @@
 //!      root, so root-level overrides can be filtered out.
 //!   3. Index-mapping fallback over all derived entries.
 
+use crate::component_values::{add_values, split_values, VALUES_KEY};
 use crate::figma_types::FigVec2;
 use crate::kiwi::FigValue;
 use crate::tree::{guid_to_string, TreeNode};
@@ -62,6 +63,7 @@ const OVERRIDE_SKIP_KEYS: &[&str] = &[
     "styleIdForText",
     "overrideLevel",
     "componentPropAssignments",
+    VALUES_KEY,
     "proportionsConstrained",
     "fontVersion",
 ];
@@ -106,11 +108,13 @@ pub fn apply_instance_overrides_cached(
     instance_size: Option<FigVec2>,
     assignment_cache: &mut HashMap<String, String>,
 ) -> Vec<TreeNode> {
-    let overrides = overrides.unwrap_or(&[]);
+    // Property values name their layers exactly and take no part in the
+    // matching below.
+    let (overrides, values) = split_values(overrides.unwrap_or(&[]));
     let derived = derived.unwrap_or(&[]);
 
     // Fast path — nothing to apply: just rescale to the instance size.
-    if derived.is_empty() && overrides.is_empty() {
+    if derived.is_empty() && overrides.is_empty() && values.is_empty() {
         return rescale_only(symbol_node, instance_size);
     }
 
@@ -694,10 +698,16 @@ pub fn apply_instance_overrides_cached(
         };
         collect_safe(&override_order, &override_map, &mut safe_nested_override);
         collect_safe(&derived_order, &derived_map, &mut safe_nested_derived);
-        let safe_node_override = node_override
+        let mut safe_node_override = node_override
             .into_iter()
             .filter(|(guid, _)| reserved_node_guids.contains(guid))
             .collect::<HashMap<_, _>>();
+        add_values(
+            values,
+            &guid_in_subtree,
+            &HashMap::new(),
+            &mut safe_node_override,
+        );
         let safe_node_derived = node_derived
             .into_iter()
             .filter(|(guid, _)| reserved_node_guids.contains(guid))
@@ -729,6 +739,13 @@ pub fn apply_instance_overrides_cached(
             })
             .collect();
     }
+
+    add_values(
+        values,
+        &guid_in_subtree,
+        &pk_to_node_guid,
+        &mut node_override,
+    );
 
     // ── Nested forwarding ────────────────────────────────────────────
     // Multi-segment guidPaths are forwarded into the resolved INSTANCE

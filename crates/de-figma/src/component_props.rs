@@ -6,9 +6,10 @@
 //! rest of the importer already understands explicit symbol overrides, so this
 //! pass joins those two records before tree construction.
 
+use crate::component_schema::definitions;
 use crate::kiwi::FigValue;
 use crate::tree::guid_to_string;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
     assignment
@@ -25,7 +26,7 @@ pub(crate) fn assignment_target(assignment: &FigValue) -> Option<FigValue> {
         })
 }
 
-pub(crate) fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValue)) {
+fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValue)) {
     match value {
         FigValue::Array(values) => values
             .iter()
@@ -45,6 +46,12 @@ pub(crate) fn visit_references(value: &FigValue, visit: &mut impl FnMut(&FigValu
 
 fn component_swap_routes(nodes: &[FigValue]) -> HashMap<String, FigValue> {
     let mut routes = HashMap::new();
+    let deleted: HashSet<String> = nodes
+        .iter()
+        .flat_map(definitions)
+        .filter(|definition| definition.is_deleted)
+        .map(|definition| definition.id.to_key())
+        .collect();
     for node in nodes {
         let Some(owner_guid) = node.get("guid").cloned() else {
             continue;
@@ -60,7 +67,11 @@ fn component_swap_routes(nodes: &[FigValue]) -> HashMap<String, FigValue> {
                 if !matches!(field, Some("OVERRIDDEN_SYMBOL_ID" | "INSTANCE_SWAP")) {
                     return;
                 }
-                if let Some(def_id) = reference.get("defID").and_then(guid_to_string) {
+                if reference.get_bool("isDeleted") == Some(true) {
+                    return;
+                }
+                let def_id = reference.get("defID").and_then(guid_to_string);
+                if let Some(def_id) = def_id.filter(|id| !deleted.contains(id)) {
                     routes.entry(def_id).or_insert_with(|| owner_guid.clone());
                 }
             });
@@ -91,7 +102,7 @@ fn same_path(entry: &FigValue, path: &[FigValue]) -> bool {
         })
 }
 
-pub(crate) fn assignment_entries(holder: &FigValue) -> Vec<FigValue> {
+fn assignment_entries(holder: &FigValue) -> Vec<FigValue> {
     holder
         .get_array("componentPropAssignments")
         .or_else(|| {

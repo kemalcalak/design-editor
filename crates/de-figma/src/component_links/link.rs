@@ -122,9 +122,11 @@ fn component_set(set: &SetSource, links: &ComponentLinks) -> Option<ComponentSet
     let default = (*variants.first()?).clone();
     let mut axes = Vec::new();
     for axis in &set.axes {
+        let used: Vec<&String> = variants.iter().filter_map(|v| v.get(axis)).collect();
+        let ordered = set.orders.get(axis).into_iter().flatten();
         let mut values: Vec<String> = Vec::new();
-        for value in variants.iter().filter_map(|variant| variant.get(axis)) {
-            if !values.contains(value) {
+        for value in ordered.chain(used.iter().copied()) {
+            if used.contains(&value) && !values.contains(value) {
                 values.push(value.clone());
             }
         }
@@ -268,6 +270,6 @@ impl ComponentLinks {
 
     /// The definition `def` stands for.
     pub(super) fn canonical(&self, def: FigGuid) -> FigGuid {
-        super::source::canonical(&self.aliases, def)
+        crate::component_schema::canonical(&self.aliases, def)
     }
 }

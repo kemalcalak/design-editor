@@ -9,6 +9,7 @@ use crate::common::{
     SKIPPED_TYPES,
 };
 use crate::component_links::{convert_hidden_child, enter_component, leave_component};
+use crate::component_values::{instance_overrides, VALUES_KEY};
 use crate::figma_types::FigVec2;
 use crate::instance::{apply_instance_overrides_memoized, merge_symbol_props};
 use crate::kiwi::FigValue;
@@ -283,7 +284,10 @@ fn convert_instance(
     });
     let inline = component_guid.is_some()
         && !is_cycle
-        && (is_swap || tree.children.is_empty() || has_visual_overrides(figma));
+        && (is_swap
+            || tree.children.is_empty()
+            || has_visual_overrides(figma)
+            || figma.get(VALUES_KEY).is_some());
 
     if inline {
         let key = component_guid.clone().unwrap();
@@ -291,10 +295,7 @@ fn convert_instance(
         // the rest of the conversion context during recursive expansion.
         if let Some(symbol_node) = ctx.symbol_tree.get(&key).copied() {
             if !symbol_node.children.is_empty() {
-                let overrides = figma
-                    .get("symbolData")
-                    .and_then(|s| s.get_array("symbolOverrides"))
-                    .map(|a| a.to_vec());
+                let overrides = instance_overrides(figma);
                 let base_symbol_node = base_guid
                     .as_ref()
                     .and_then(|guid| ctx.symbol_tree.get(guid))

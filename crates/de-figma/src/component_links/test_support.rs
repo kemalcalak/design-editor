@@ -2,10 +2,9 @@
 //! of them runs: the linked import resolves to, and renders as, exactly what
 //! the import without links gives.
 //!
-//! No `.fig` file with component properties is in the repository. The field
-//! names of bindings and values are the ones the importer already reads; the
-//! definition records (`componentPropDefs`) are this fixture's guess at the
-//! shape and are found by shape, not by name.
+//! No `.fig` file with component properties is in the repository. The records
+//! here use the names of Figma's own schema (see `component_schema`); what a
+//! real file puts in them is not covered.
 
 use super::LinkMode;
 use crate::common::FigLayoutMode;
@@ -92,11 +91,19 @@ pub(super) fn layer(
     obj(all)
 }
 
-/// A document with one page (guid 1).
+/// A document with one page (guid 1). A backdrop gives every rendering the
+/// same size: the page's bounds count hidden layers, which is the editor's
+/// rule for all documents.
 pub(super) fn document(layers: Vec<FigValue>) -> Vec<FigValue> {
+    let backdrop = vec![
+        ("size", size(800.0, 560.0)),
+        ("transform", at(-60.0, -60.0)),
+        ("fillPaints", paint(1.0, 1.0, 1.0)),
+    ];
     let mut nodes = vec![
         obj(vec![("guid", guid(0)), ("type", text("DOCUMENT"))]),
         layer("CANVAS", 1, 0, 0, "Page 1", vec![]),
+        layer("RECTANGLE", 3, 1, 0, "Backdrop", backdrop),
     ];
     nodes.extend(layers);
     nodes
@@ -131,9 +138,13 @@ pub(super) fn refs(entries: &[(u32, &str)]) -> (&'static str, FigValue) {
     ("componentPropRefs", FigValue::Array(entries))
 }
 
-/// A definition record.
-pub(super) fn definition(def: u32, name: &str, extra: Fields) -> FigValue {
-    let mut fields = vec![("id", guid(def)), ("name", text(name))];
+/// A `ComponentPropDef` of type `kind`.
+pub(super) fn definition(def: u32, name: &str, kind: &str, extra: Fields) -> FigValue {
+    let mut fields = vec![
+        ("id", guid(def)),
+        ("name", text(name)),
+        ("type", text(kind)),
+    ];
     fields.extend(extra);
     obj(fields)
 }
@@ -144,6 +155,10 @@ pub(super) fn definitions(entries: Vec<FigValue>) -> (&'static str, FigValue) {
 
 pub(super) enum Set<'a> {
     Text(&'a str),
+    /// The text as a variable holds it, a plain string.
+    VarText(&'a str),
+    /// The value of a property of the surrounding component.
+    Outer(u32),
     Bool(bool),
     Swap(u32),
 }
@@ -153,12 +168,16 @@ pub(super) fn assignments(entries: &[(u32, Set<'_>)]) -> (&'static str, FigValue
     let entries = entries
         .iter()
         .map(|(def, value)| {
+            let variable = |value| ("varValue", obj(vec![("value", obj(vec![value]))]));
+            let direct = |value| ("value", obj(vec![value]));
             let value = match value {
-                Set::Text(value) => ("textValue", characters(value)),
-                Set::Bool(value) => ("boolValue", FigValue::Bool(*value)),
-                Set::Swap(component) => ("guidValue", guid(*component)),
+                Set::Text(value) => direct(("textValue", characters(value))),
+                Set::VarText(value) => variable(("textValue", text(value))),
+                Set::Outer(def) => variable(("propRefValue", obj(vec![("defId", guid(*def))]))),
+                Set::Bool(value) => direct(("boolValue", FigValue::Bool(*value))),
+                Set::Swap(component) => direct(("guidValue", guid(*component))),
             };
-            obj(vec![("defID", guid(*def)), ("value", obj(vec![value]))])
+            obj(vec![("defID", guid(*def)), value])
         })
         .collect();
     ("componentPropAssignments", FigValue::Array(entries))
@@ -257,7 +276,7 @@ fn assert_look(after: &PenDocument, before: &PenDocument, what: &str) {
     }
 }
 
-fn render(document: &PenDocument, layout: FigLayoutMode) -> Vec<u8> {
+pub(super) fn render(document: &PenDocument, layout: FigLayoutMode) -> Vec<u8> {
     let mut state = EditorState::from_opened_document(document.clone());
     state.editor_ui.preserve_authored_geometry = layout == FigLayoutMode::Preserve;
     let scene = de_pen_loader::editor_state_to_active_page_layout_scene(&state);
@@ -318,13 +337,18 @@ pub(super) fn linked(nodes: &[FigValue]) -> FigmaImportResult {
     import(nodes, FigLayoutMode::DesignEditor, LinkMode::Linked)
 }
 
-/// The resolved look alone, for tests that build many documents.
-pub(super) fn assert_same_look(nodes: &[FigValue], what: &str) -> PenDocument {
+/// [`linked`] for tests that build many documents: `what` names this one, and
+/// only some are worth the time `pixels` take.
+pub(super) fn assert_same_look(nodes: &[FigValue], what: &str, pixels: bool) -> PenDocument {
     let mut last = None;
     for layout in [FigLayoutMode::Preserve, FigLayoutMode::DesignEditor] {
         let before = import(nodes, layout, LinkMode::Flat).document;
         let after = import(nodes, layout, LinkMode::Linked).document;
         assert_look(&after, &before, &format!("{what} {layout:?}"));
+        assert!(
+            !pixels || render(&after, layout) == render(&before, layout),
+            "{what} {layout:?}: the rendered page changed"
+        );
         assert_no_dangling(&after);
         last = Some(after);
     }
