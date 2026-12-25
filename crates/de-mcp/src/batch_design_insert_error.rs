@@ -27,9 +27,8 @@ pub(crate) enum InsertPayloadError {
     MissingOutline(MissingPathOutline),
     LocalImage(LocalImageError),
     Motion(de_editor_core::motion_guard::MotionWriteError),
-    /// An instance fills `slots` where nothing resolves the names (#376).
-    /// Holds the instance's id or component.
-    Slots(String),
+    /// `slots` that nothing would fill (#376).
+    Slots(crate::batch_program_slots::StraySlots),
 }
 
 impl std::fmt::Display for InsertPayloadError {
@@ -38,11 +37,7 @@ impl std::fmt::Display for InsertPayloadError {
             Self::MissingOutline(e) => e.fmt(f),
             Self::LocalImage(e) => e.fmt(f),
             Self::Motion(e) => e.fmt(f),
-            Self::Slots(instance) => write!(
-                f,
-                "slots on instance {instance} cannot be filled here: write it with batch_design I(parent, {{\"type\":\"ref\",…,\"slots\":{{…}}}}), or update_node data.slots; \
-                 inside descendants, use the outer instance's slots"
-            ),
+            Self::Slots(stray) => stray.fmt(f),
         }
     }
 }

@@ -60,6 +60,8 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
         }
     }
     normalize_node_shape(&mut cloned_value);
+    slots::carry_slots(&mut cloned_value);
+    slots::refuse_stray_slots(&cloned_value)?;
     let mut node: PenNode = serde_json::from_value(cloned_value).map_err(|e| {
         ProgramError::InvalidNode(format!("C() overrides produce an invalid node: {e}"))
     })?;
@@ -78,7 +80,13 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
     // source ids, so they must NOT enter the alias table — `remap`'s
     // first-wins entry never fires because the source ids already
     // resolve directly in the sim tree.
+    let fills = slots::take_slots(&mut nodes);
     let map = ctx.remap(&mut nodes)?;
+    // What its instances own must not share ids with the source either.
+    de_editor_core::instance_ids::remint_forest_owned_ids(&mut nodes, &mut ctx.id_high_water)
+        .map_err(|_| ProgramError::IdSpaceExhausted)?;
+    let parent_id = parent_node_id(parent.as_deref());
+    let fills = slots::fill_page_nodes(&mut nodes, fills, &parent_id, ctx)?;
     let clone_id = map
         .first()
         .map(|(_, new)| new.clone())
@@ -86,7 +94,7 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
     ctx.emit(
         EditorCommand::InsertAuthoredSubtree {
             nodes,
-            parent_id: parent_node_id(parent.as_deref()),
+            parent_id,
             page_id: ctx.page_id.clone(),
         },
         &format!(
@@ -94,6 +102,7 @@ pub(crate) fn execute_copy(binding: &str, args: &str, ctx: &mut ProgramCtx) -> R
             parent.as_deref().unwrap_or("null")
         ),
     )?;
+    slots::fill_inserted(fills, &map, ctx)?;
     ctx.bind(binding, &clone_id);
     Ok(())
 }
@@ -249,6 +258,16 @@ pub(crate) fn execute_replace(binding: &str, args: &str, ctx: &mut ProgramCtx) -
         .first()
         .map(|(_, new)| new.clone())
         .ok_or(ProgramError::ProducedNoNode("Replace"))?;
+    if !fills.is_empty() {
+        // The names resolve against the master a set or alias stands for.
+        super::batch_program_instance::settle_program_instances(
+            std::slice::from_mut(&mut node),
+            &map,
+            ctx,
+        )?;
+    }
+    let in_place = std::slice::from_mut(&mut node);
+    let fills = slots::fill_page_nodes(in_place, fills, &NodeId::new(&old_id), ctx)?;
     ctx.emit(
         EditorCommand::ReplaceSubtree {
             node_id: NodeId::new(&old_id),
@@ -272,7 +291,7 @@ pub(crate) fn execute_replace(binding: &str, args: &str, ctx: &mut ProgramCtx) -
         let n = ctx.commands.len();
         ctx.commands.swap(n - 1, n - 2);
     }
-    slots::fill_taken(fills, &map, ctx)?;
+    slots::fill_inserted(fills, &map, ctx)?;
     ctx.bind(binding, &new_id);
     Ok(())
 }

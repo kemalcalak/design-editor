@@ -356,6 +356,15 @@ fn tools_that_cannot_fill_slots_say_so() {
         panic!("refused");
     };
     assert!(message.contains("batch_design"), "{message}");
+    let copy = r#"{"slots":{"actions":[]}}"#;
+    let ToolOutcome::Err(_, message) = crate::reparent_tools::CopyNode.call(&args(&[
+        ("sourceId", "c1"),
+        ("parent", "screen"),
+        ("overrides", copy),
+    ])) else {
+        panic!("refused");
+    };
+    assert!(message.contains("cannot fill slots"), "{message}");
     let nested = r#"I("screen",{"type":"ref","ref":"dialog","descendants":{"dialog-body":{"children":[{"type":"ref","ref":"card","slots":{"actions":[]}}]}}})"#;
     assert!(refused(&state, nested).contains("inside descendants"));
 }
@@ -395,4 +404,132 @@ fn a_replacement_and_a_kit_instance_fill_slots_too() {
         r#"K("shadcn/btn-primary","screen",{"slots":{"icon":[]}})"#,
     );
     assert!(message.contains("has no slot \"icon\""), "{message}");
+}
+
+#[test]
+fn a_copy_fills_the_slots_it_is_given() {
+    let mut state = state();
+    let out = run(
+        &mut state,
+        r#"c=C("c1","screen",{"slots":{"actions":[{"type":"text","content":"Copied"}]}})"#,
+    );
+    let id = binding_id(&out, "c");
+    assert_eq!(texts(&state, &id), ["Copied"]);
+    assert_eq!(texts(&state, "c1"), ["Button"]);
+    // A copy of a filled instance keeps its own ids, filled again or not.
+    run(
+        &mut state,
+        &format!(
+            r#"C("{id}","screen",{{}})
+C("{id}","screen",{{"slots":{{"actions":null}}}})"#
+        ),
+    );
+    assert!(
+        state.duplicate_ids().is_empty(),
+        "{:?}",
+        state.duplicate_ids()
+    );
+    let unknown = refused(&state, r#"C("c1","screen",{"slots":{"nope":[]}})"#);
+    assert!(unknown.contains("has no slot \"nope\""), "{unknown}");
+}
+
+#[test]
+fn slots_on_a_node_that_is_no_instance_are_refused() {
+    let state = state();
+    for line in [
+        r#"I("screen",{"type":"frame","slots":{"actions":[]}})"#,
+        r#"C("screen",null,{"slots":{"actions":[]}})"#,
+        r#"R("c1",{"type":"frame","children":[{"type":"frame","slots":{"actions":[]}}]})"#,
+    ] {
+        let message = refused(&state, line);
+        assert!(message.contains("only an instance"), "{line}: {message}");
+    }
+}
+
+#[test]
+fn a_slot_named_like_another_node_is_refused_on_the_path() {
+    let mut state = state();
+    // `actions` is the slot of `card-actions`, and now also a node id.
+    let doc = serde_json::to_string(&state.doc)
+        .unwrap()
+        .replace("card-content", "actions");
+    state = EditorState::from_document(jian_ops_schema::load_str(&doc).unwrap().value);
+    let message = refused(&state, r#"I("c1/actions",{"type":"text","content":"x"})"#);
+    assert!(message.contains("card-actions"), "{message}");
+    // The two spellings that say which one they mean work.
+    run(
+        &mut state,
+        r#"U("c1",{"slots":{"actions":[{"type":"text","content":"Slot"}]}})"#,
+    );
+    run(
+        &mut state,
+        r#"I("c1/card-actions",{"type":"text","content":"More"})"#,
+    );
+    assert_eq!(texts(&state, "c1__card-actions"), ["Slot", "More"]);
+}
+
+#[test]
+fn an_instance_and_its_slots_land_in_one_insert() {
+    let mut state = state();
+    let lines = |count: usize| -> String {
+        (0..count)
+            .map(|n| {
+                format!(
+                    r#"c{n}=I("screen",{{"type":"frame","children":[{{"type":"ref","ref":"card","slots":{{"actions":[{{"type":"ref","ref":"btn","props":{{"label":"B{n}"}}}}]}}}}]}})"#
+                ) + "\n"
+            })
+            .collect()
+    };
+    let (_, command) = call_operations(&state, &lines(20));
+    let Some(EditorCommand::Batch { commands }) = command else {
+        panic!("{command:?}");
+    };
+    assert_eq!(commands.len(), 20, "no second write per slot");
+    assert!(state.apply(EditorCommand::Batch { commands }));
+    assert!(texts(&state, "screen").contains(&"B19".to_string()));
+    assert!(state.duplicate_ids().is_empty());
+}
+
+#[test]
+fn a_dropped_line_leaves_what_it_would_have_replaced() {
+    let mut state = state();
+    // The second line redrafts the first, the last updates an instance; both
+    // name an unknown slot and are dropped.
+    let (out, command) = call_operations_best_effort(
+        &state,
+        "x=I(\"screen\",{\"type\":\"ref\",\"ref\":\"card\",\"name\":\"Draft\"})\n\
+         x=I(\"screen\",{\"type\":\"ref\",\"ref\":\"card\",\"name\":\"Draft\",\"slots\":{\"nope\":[]}})\n\
+         U(\"c1\",{\"slots\":{\"actions\":[],\"nope\":[]}})",
+    );
+    assert_eq!(out["errors"].as_array().unwrap().len(), 2, "{out}");
+    assert!(state.apply(command.unwrap()));
+    let screen = &state.active_children()[0];
+    assert_eq!(screen.children().unwrap().len(), 2);
+    assert_eq!(overrides(&state, "c1"), Value::Null);
+}
+
+#[test]
+fn update_node_reports_the_warnings_of_its_content() {
+    let doc = json!({"version":"1.0.0","children":[
+        {"type":"ref","id":"c1","ref":"card"},
+        {"type":"frame","id":"set","name":"Tag","componentSet":{"axes":{"tone":["a","b"],"size":["s","m"]}},
+         "children":[
+            {"type":"frame","id":"ta","reusable":true,"variantValues":{"tone":"a","size":"s"}},
+            {"type":"frame","id":"tb","reusable":true,"variantValues":{"tone":"b","size":"m"}}]},
+        {"type":"frame","id":"card","name":"Card","reusable":true,
+         "componentProperties":{"actions":{"type":"slot",
+            "bind":[{"node":"hole","field":"children"}]}},
+         "children":[{"type":"frame","id":"hole"}]}]});
+    let state =
+        EditorState::from_document(jian_ops_schema::load_str(&doc.to_string()).unwrap().value);
+    let data =
+        r#"{"slots":{"actions":[{"type":"ref","ref":"set","variant":{"tone":"a","size":"m"}}]}}"#;
+    let outcome = update_node_snapshot_for(state).call(&args(&[("nodeId", "c1"), ("data", data)]));
+    let ToolOutcome::OkWithCommand(out, _) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(
+        out.get("warnings").is_some_and(|w| w.contains("nearest")),
+        "{out:?}"
+    );
 }

@@ -77,9 +77,9 @@ use super::batch_program_exec_ops::{
 use super::batch_program_instance::execute_instance_insert;
 use super::batch_program_parse::{parse_json_arg, parse_node_json, regex};
 use super::batch_program_resolve::{
-    count_forest, find_instance_descendant, find_node_by_path, instance_edit_command, line_preview,
-    lookup_id, parent_node_id, resolve_page_index, resolve_parent_ref, resolve_path_expr,
-    resolve_ref, strip_outer_quotes, with_page_id,
+    count_forest, find_instance_descendant, find_node_by_path, find_node_with_parent,
+    instance_edit_command, line_preview, lookup_id, parent_node_id, resolve_page_index,
+    resolve_parent_ref, resolve_path_expr, resolve_ref, strip_outer_quotes, with_page_id,
 };
 
 /// Every fallible step of the executor fails with [`ProgramError`].
@@ -244,6 +244,10 @@ pub(crate) struct ProgramCtx {
     /// Notes for the caller: instances showing the nearest variant,
     /// overrides a variant switch dropped (#368).
     pub(crate) warnings: Vec<String>,
+    /// Where lines that fill slots go back to when they fail (#376).
+    pub(crate) line_start: Option<slots::LineStart>,
+    /// The aliases such a line has added.
+    pub(crate) line_aliases: Option<Vec<String>>,
 }
 
 impl ProgramCtx {
@@ -281,6 +285,8 @@ impl ProgramCtx {
             replaceable_empty_root_ids: Vec::new(),
             id_high_water: 0,
             warnings: Vec::new(),
+            line_start: None,
+            line_aliases: None,
         }
     }
 
@@ -335,8 +341,11 @@ impl ProgramCtx {
             .ok_or(ProgramError::IdSpaceExhausted)?;
         self.id_high_water = next;
         for (old, new) in &map {
-            if !old.starts_with("__op_tmp_") {
-                self.alias.entry(old.clone()).or_insert_with(|| new.clone());
+            if !old.starts_with("__op_tmp_") && !self.alias.contains_key(old) {
+                self.alias.insert(old.clone(), new.clone());
+                if let Some(added) = self.line_aliases.as_mut() {
+                    added.push(old.clone());
+                }
             }
         }
         Ok(map)
@@ -536,6 +545,7 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
             && find_node_by_path(ctx.sim.active_children(), path, &ctx.alias).is_none()
     }) {
         if let Some(hit) = find_instance_descendant(&ctx.sim, path, &ctx.alias) {
+            slots::refuse_ambiguous_path(path, ctx)?;
             return execute_instance_insert(binding, node, &hit, ctx);
         }
         // `instance/slotName` (#376).
@@ -583,6 +593,8 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
     let fills = slots::take_slots(&mut nodes);
     let map = ctx.remap(&mut nodes)?;
     super::batch_program_instance::settle_program_instances(&mut nodes, &map, ctx)?;
+    let parent_id = parent_node_id(parent.as_deref());
+    let fills = slots::fill_page_nodes(&mut nodes, fills, &parent_id, ctx)?;
     let root_id = map
         .first()
         .map(|(_, new)| new.clone())
@@ -601,7 +613,7 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
     ctx.emit(
         EditorCommand::InsertAuthoredSubtreePreservingRoots {
             nodes,
-            parent_id: parent_node_id(parent.as_deref()),
+            parent_id,
             page_id: ctx.page_id.clone(),
         },
         &format!(
@@ -623,7 +635,7 @@ fn execute_insert(binding: &str, args: &str, ctx: &mut ProgramCtx) -> Result<()>
         let n = ctx.commands.len();
         ctx.commands.swap(n - 1, n - 2);
     }
-    slots::fill_taken(fills, &map, ctx)?;
+    slots::fill_inserted(fills, &map, ctx)?;
     ctx.bind(binding, &root_id);
     Ok(())
 }
@@ -660,6 +672,7 @@ fn execute_update(args: &str, ctx: &mut ProgramCtx) -> Result<()> {
     let props_only =
         super::batch_program_instance::emit_props_update(node_id.as_str(), &mut value, ctx)?;
     let slots_only = slots::emit_slots_update(node_id.as_str(), "", &mut value, ctx)?;
+    slots::refuse_stray_slots(&value)?;
     if variant_only || props_only || slots_only {
         return Ok(());
     }
@@ -773,24 +786,4 @@ fn delete_superseded_draft(
     if ctx.sim.apply(del.clone()) {
         ctx.commands.push(del);
     }
-}
-
-/// Locate `id` in the forest and return it together with its parent's id
-/// (`None` = document root).
-fn find_node_with_parent<'a>(
-    nodes: &'a [PenNode],
-    id: &str,
-    parent: Option<&'a str>,
-) -> Option<(&'a PenNode, Option<&'a str>)> {
-    for n in nodes {
-        if n.id_str() == id {
-            return Some((n, parent));
-        }
-        if let Some(children) = n.children() {
-            if let Some(hit) = find_node_with_parent(children, id, Some(n.id_str())) {
-                return Some(hit);
-            }
-        }
-    }
-    None
 }

@@ -37,6 +37,8 @@ pub(crate) fn execute_instance_replace(
     let fills = slots::take_slots(&mut nodes);
     let map = ctx.remap(&mut nodes)?;
     settle_program_instances(&mut nodes, &map, ctx)?;
+    // Checked with all it holds right after.
+    slots::fill_in_hand(&mut nodes, fills, &[], ctx)?;
     check_content(hit, &nodes, ctx)?;
     let new_id = map
         .first()
@@ -48,7 +50,6 @@ pub(crate) fn execute_instance_replace(
     };
     let cmd = instance_edit_command(hit, edit, ctx.page_id.clone());
     ctx.emit(cmd, &format!("Replace failed for: {path}"))?;
-    slots::fill_owned(fills, &map, hit.ref_id.as_str(), &hit.target.path(), ctx)?;
     ctx.bind(binding, &instance_child_path(hit, &new_id));
     Ok(())
 }
@@ -66,6 +67,8 @@ pub(crate) fn execute_instance_insert(
     let fills = slots::take_slots(&mut nodes);
     let map = ctx.remap(&mut nodes)?;
     settle_program_instances(&mut nodes, &map, ctx)?;
+    // Checked with all it holds right after.
+    slots::fill_in_hand(&mut nodes, fills, &[], ctx)?;
     check_content(hit, &nodes, ctx)?;
     let new_id = map
         .first()
@@ -78,7 +81,6 @@ pub(crate) fn execute_instance_insert(
         cmd,
         &format!("Insert parent not found or not a container: {path}"),
     )?;
-    slots::fill_owned(fills, &map, hit.ref_id.as_str(), &hit.target.path(), ctx)?;
     ctx.bind(binding, &instance_child_path(hit, &new_id));
     Ok(())
 }
