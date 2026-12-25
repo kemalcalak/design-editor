@@ -259,3 +259,60 @@ fn a_file_with_cut_instances_opens_and_lint_names_them() {
         assert!(reply.contains("instances-too-deep"), "{reply}");
     });
 }
+
+/// A batch line that replaces the empty starter frame counts for the lines
+/// after it.
+#[test]
+fn a_batch_that_replaces_the_starter_frame_is_judged_to_its_end() {
+    on_mode_stack(|| {
+        let nested = |prefix: &str, depth: usize, content: serde_json::Value| {
+            (1..=depth).rev().fold(content, |content, level| {
+                serde_json::json!([{
+                    "type": "frame", "id": format!("{prefix}{level}"),
+                    "width": 9, "height": 9, "children": content
+                }])
+            })
+        };
+        let mut roots = vec![serde_json::json!({
+            "type": "frame", "id": "root-frame", "name": "Frame", "width": 9, "height": 9,
+            "children": []
+        })];
+        for (prefix, depth) in [("m", 40), ("tall", 50), ("small", 2)] {
+            let mut root = nested(prefix, depth, serde_json::json!([]))[0].take();
+            root["reusable"] = true.into();
+            roots.push(root);
+        }
+        let source = serde_json::json!({"version": "1.0.0", "children": roots}).to_string();
+        let doc = TempDoc::new("starter", &source);
+        let mut state = load_editor_state(&doc.0).expect("opens");
+        let deep = nested(
+            "deep",
+            50,
+            serde_json::json!([{"type": "ref", "ref": "m1"}]),
+        );
+        let lines = [
+            // Not only inserts, which would go in as one.
+            r#"U("small1", {"name":"Small"})"#.to_string(),
+            r#"a=I("m40", {"type":"ref","ref":"small1"})"#.to_string(),
+            format!("b=I(null, {})", deep[0]),
+            r#"c=I("m40", {"type":"ref","ref":"tall1"})"#.to_string(),
+        ];
+        let run = |state: &mut EditorState, lines: &[String]| {
+            let line = serde_json::json!({
+                "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                "params": {"name": "batch_design", "arguments": {"operations": lines.join("\n")}},
+            });
+            process_message(state, &doc.0, &line.to_string())
+                .expect("dispatch")
+                .expect("reply")
+        };
+        let before = state.doc.clone();
+        let reply = run(&mut state, &lines);
+        assert!(reply.contains(INSTANCES_TOO_DEEP), "{reply}");
+        assert_eq!(state.doc, before);
+        // It is the last line that does not fit.
+        let reply = run(&mut state, &lines[..3]);
+        assert!(!reply.contains("deeper than"), "{reply}");
+        assert_eq!(state.doc.children.len(), 4, "the starter was replaced");
+    });
+}

@@ -86,7 +86,10 @@ impl EditorState {
         }
         match replacement {
             // The replaced root's ids leave with it.
-            Some(_) => self.forget_known_ids(),
+            Some(_) => {
+                self.forget_known_ids();
+                self.forget_instance_uses();
+            }
             None => {
                 self.note_known_nodes(&nodes);
                 self.note_placed_uses(parent_path.as_deref().unwrap_or_default(), &nodes);

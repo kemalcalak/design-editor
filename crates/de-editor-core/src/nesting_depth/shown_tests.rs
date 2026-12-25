@@ -317,6 +317,68 @@ fn a_variant_that_does_not_fit_is_refused() {
     });
 }
 
+/// An insert at the page root that takes the place of the empty starter frame
+/// brings instances like any other.
+#[test]
+fn a_replaced_starter_frame_leaves_a_run_nothing_stale() {
+    on_document_stack(|| {
+        let starter =
+            || crate::test_support::frame("root-frame", "Frame", 0.0, 0.0, 9.0, 9.0, vec![]);
+        let deep = || {
+            let mut root = master("deep", 80, vec![instance("im", "m")]);
+            if let PenNode::Frame(frame) = &mut root {
+                frame.reusable = None;
+            }
+            root
+        };
+        let roots = || {
+            vec![
+                starter(),
+                master("m", 30, vec![]),
+                master("tall", 40, vec![]),
+                master("small", 2, vec![]),
+            ]
+        };
+        let commands = || {
+            vec![
+                insert_nodes(vec![instance("a1", "small")], "m-30"),
+                EditorCommand::InsertAuthoredSubtree {
+                    nodes: vec![deep()],
+                    parent_id: NodeId::NONE,
+                    page_id: None,
+                },
+                insert_nodes(vec![instance("a2", "tall")], "m-30"),
+            ]
+        };
+        let mut single = state(roots());
+        let applied: Vec<bool> = commands()
+            .into_iter()
+            .map(|cmd| single.apply(cmd))
+            .collect();
+        assert_eq!(applied, [true, true, false]);
+        assert_eq!(
+            single.doc.children.len(),
+            4,
+            "the starter frame was replaced"
+        );
+
+        let mut run = state(roots());
+        run.begin_write_run();
+        let applied: Vec<bool> = commands().into_iter().map(|cmd| run.apply(cmd)).collect();
+        assert_eq!(applied, [true, true, false]);
+        run.end_write_run();
+        assert_eq!(run.doc, single.doc);
+
+        let mut batch = state(roots());
+        let before = batch.doc.clone();
+        assert!(!batch.apply(EditorCommand::Batch {
+            commands: commands(),
+        }));
+        assert!(batch.nesting_refusal().is_some());
+        assert_eq!(batch.doc, before);
+    });
+}
+
 /// What a run keeps about the instances is what a fresh look finds, whatever
 /// was inserted, moved, patched or refused on the way.
 #[test]
