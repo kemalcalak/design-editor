@@ -229,33 +229,44 @@ impl Differ<'_> {
             } else if origins[next..].contains(&origin) || node.base().mask_type.is_some() {
                 return Ok(false);
             } else {
-                self.missing(node, flow);
+                self.missing(node, flow)?;
             }
         }
         Ok(next == own.len())
     }
 
     /// A layer of the master that the instance does not show.
-    fn missing(&mut self, node: &PenNode, flow: bool) {
+    fn missing(&mut self, node: &PenNode, flow: bool) -> Result<(), Flat> {
         self.see(node, |field| {
             (*field == BindingField::Visible).then_some(Value::Bool(false))
         });
         if is_hidden(node) {
-            return;
+            return Ok(());
+        }
+        let base = node.base();
+        let in_flow = (flow || self.links.is_in_flow(node)) && base.constraints.is_none();
+        let driven = self.master.driven.get(node.id_str());
+        let is_switched = driven
+            .into_iter()
+            .flatten()
+            .any(|(_, field)| *field == BindingField::Visible);
+        if in_flow && is_switched {
+            return Err(Flat::HiddenInFlow);
         }
         let mut patch = Patch::from_iter([("visible".to_string(), Value::Bool(false))]);
-        let base = node.base();
-        if flow && base.constraints.is_none() {
+        // See `leave_flow`.
+        if base.constraints.is_none() {
             if let Ok(value) = serde_json::to_value(Constraints::default()) {
                 patch.insert("constraints".into(), value);
             }
-            for (key, value) in [("x", base.x), ("y", base.y)] {
-                if value.is_none() {
-                    patch.insert(key.into(), Value::from(0.0));
-                }
+        }
+        for (key, value) in [("x", base.x), ("y", base.y)] {
+            if value.is_none() {
+                patch.insert(key.into(), Value::from(0.0));
             }
         }
         self.patches.push((node.id_str().to_string(), patch));
+        Ok(())
     }
 
     fn pair(&mut self, master: &PenNode, own: &mut PenNode) -> Result<(), Flat> {

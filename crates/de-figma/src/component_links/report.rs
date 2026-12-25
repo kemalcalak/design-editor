@@ -17,6 +17,10 @@ pub(super) enum Flat {
     Structure,
     /// It replaces an image, whose bytes instances could not share.
     Image,
+    /// A boolean property hides one of its layers inside an auto layout. The
+    /// editor keeps the space of a hidden layer there and Figma does not, so
+    /// nothing could switch the layer on and off as Figma does.
+    HiddenInFlow,
     /// A field did not survive the document format.
     Format,
 }
@@ -29,6 +33,9 @@ impl fmt::Display for Flat {
             Self::NoLayers => "the component has no layers to take the property values",
             Self::Structure => "the layers differ from the component's",
             Self::Image => "an image differs from the component's",
+            Self::HiddenInFlow => {
+                "a property hides a layer of an auto layout, where the editor keeps its space"
+            }
             Self::Format => "a field cannot be written as an override",
         })
     }
@@ -39,6 +46,9 @@ impl fmt::Display for Flat {
 pub(super) enum Unbound {
     /// The layer was not imported (hidden, merged into a path, …).
     NoLayer,
+    /// The layer is hidden inside an auto layout (see [`Flat::HiddenInFlow`])
+    /// and was left out, as other hidden layers are.
+    HiddenInFlow,
     /// The layer is not a text / an instance, or the instance stayed a frame.
     WrongLayer,
     /// Another binding gave the property a different type.
@@ -49,6 +59,9 @@ impl fmt::Display for Unbound {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NoLayer => "the layer it drives was not imported",
+            Self::HiddenInFlow => {
+                "it is hidden in an auto layout, where the editor would keep its space"
+            }
             Self::WrongLayer => "the layer it drives cannot take the value",
             Self::OtherType => "its layers need different types",
         })

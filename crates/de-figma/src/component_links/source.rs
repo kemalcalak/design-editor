@@ -11,6 +11,7 @@ use crate::component_schema::{
 };
 use crate::figma_types::FigGuid;
 use crate::kiwi::FigValue;
+use crate::layout_positioning::is_in_flow;
 use crate::tree::TreeNode;
 use de_editor_core::component_set::parse_variant_name;
 use jian_ops_schema::component_props::ComponentPropertyType;
@@ -117,6 +118,8 @@ struct Reader<'t> {
     sets: HashMap<FigGuid, SetSource>,
     /// Published key → component id.
     keys: HashMap<&'t str, String>,
+    /// Layers in the flow of an auto-layout parent.
+    in_flow: HashSet<FigGuid>,
     /// Whether any instance sets a property.
     has_values: bool,
     report: Report,
@@ -128,7 +131,7 @@ pub(super) fn read(
 ) -> Option<ComponentLinks> {
     let mut reader = Reader::default();
     for page in pages {
-        reader.walk(page, None, component_map);
+        reader.walk(page, None, None, component_map);
     }
     reader.name_properties();
     let Reader {
@@ -138,6 +141,7 @@ pub(super) fn read(
         sets,
         report,
         has_values,
+        in_flow,
         ..
     } = reader;
     // Values of components that are not here still have to be reported.
@@ -169,6 +173,7 @@ pub(super) fn read(
         aliases,
         swap_layers,
         toggled_layers,
+        in_flow,
         origins: Vec::new(),
         instances: HashMap::new(),
         kept_hidden: HashSet::new(),
@@ -262,7 +267,13 @@ fn unique_name(name: &str, used: &mut HashSet<String>) -> String {
 }
 
 impl<'t> Reader<'t> {
-    fn walk(&mut self, node: &'t TreeNode, owner: Option<usize>, ids: &HashMap<String, String>) {
+    fn walk(
+        &mut self,
+        node: &'t TreeNode,
+        parent: Option<&FigValue>,
+        owner: Option<usize>,
+        ids: &HashMap<String, String>,
+    ) {
         let figma = &node.figma;
         let guid = guid_of(figma);
         self.read_definitions(figma, guid);
@@ -288,9 +299,13 @@ impl<'t> Reader<'t> {
         }
         if let (Some(owner), Some(guid)) = (owner, guid) {
             self.read_bindings(figma, guid, owner);
+            let stack = parent.and_then(|parent| parent.get_str("stackMode"));
+            if is_in_flow(figma, stack) {
+                self.in_flow.insert(guid);
+            }
         }
         for child in &node.children {
-            self.walk(child, owner, ids);
+            self.walk(child, Some(figma), owner, ids);
         }
         if let Some(guid) = guid.filter(|_| owner.is_none()) {
             self.read_set(node, guid);

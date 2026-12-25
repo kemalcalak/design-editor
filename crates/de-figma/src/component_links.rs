@@ -28,6 +28,8 @@ mod tests;
 #[cfg(test)]
 mod tests_fallback;
 #[cfg(test)]
+mod tests_hidden;
+#[cfg(test)]
 mod tests_random;
 #[cfg(test)]
 mod tests_values;
@@ -85,6 +87,8 @@ pub(crate) struct ComponentLinks {
     swap_layers: HashSet<FigGuid>,
     /// Layers whose visibility a property drives.
     toggled_layers: HashSet<FigGuid>,
+    /// Layers in the flow of an auto-layout parent.
+    in_flow: HashSet<FigGuid>,
     /// The Figma layer of node `fig_<index>`.
     origins: Vec<Option<FigGuid>>,
     instances: HashMap<usize, InstanceSource>,
@@ -102,8 +106,11 @@ fn node_index(id: &str) -> Option<usize> {
     id.strip_prefix("fig_")?.parse().ok()
 }
 
-/// Take a hidden layer out of the flow of its auto-layout parent. The layout
-/// engine gives a hidden child its space, and Figma does not.
+/// Give a hidden layer an absolute place. The layout engine gives a hidden
+/// child of an auto layout its space, and the loader's repair grows a parent
+/// around one in any layout; neither happens in Figma. Shown again, the layer
+/// is where it would be without the constraints as long as its parent is no
+/// auto layout.
 fn leave_flow(base: &mut PenNodeBase) {
     if base.constraints.is_none() {
         base.constraints = Some(Constraints::default());
@@ -113,7 +120,8 @@ fn leave_flow(base: &mut PenNodeBase) {
 }
 
 /// A hidden layer is only imported when a boolean component property can show
-/// it, and then as a hidden node (#419).
+/// it, and then as a hidden node (#419). One in the flow of an auto layout is
+/// not: nothing could show it in its place without a gap while it is hidden.
 pub(crate) fn convert_hidden_child(
     parent: &TreeNode,
     child: &TreeNode,
@@ -135,7 +143,7 @@ pub(crate) fn convert_hidden_child(
         ctx.warnings.truncate(warnings);
     }
     let mut node = node?;
-    ctx.links.as_mut()?.hide(&mut node, &parent.figma);
+    ctx.links.as_mut()?.hide(&mut node);
     Some(node)
 }
 
@@ -201,19 +209,25 @@ impl ComponentLinks {
             && child
                 .get("guid")
                 .and_then(FigGuid::from_value)
-                .is_some_and(|guid| self.toggled_layers.contains(&guid))
+                .is_some_and(|guid| {
+                    self.toggled_layers.contains(&guid) && !self.in_flow.contains(&guid)
+                })
     }
 
     /// Mark a converted layer as kept but hidden.
-    fn hide(&mut self, node: &mut PenNode, parent: &FigValue) {
+    fn hide(&mut self, node: &mut PenNode) {
         if let Some(index) = node_index(node.id_str()) {
             self.kept_hidden.insert(index);
         }
         let base = node.base_mut();
         base.visible = Some(false);
-        if parent.get_str("stackMode").is_some_and(|m| m != "NONE") {
-            leave_flow(base);
-        }
+        leave_flow(base);
+    }
+
+    /// Whether the auto layout of its parent places a converted layer.
+    fn is_in_flow(&self, node: &PenNode) -> bool {
+        self.origin(node)
+            .is_some_and(|guid| self.in_flow.contains(&guid))
     }
 
     /// Remember the layer a node was converted from.

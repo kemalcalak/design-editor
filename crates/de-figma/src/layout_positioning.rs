@@ -20,6 +20,12 @@ fn is_absolute_child(figma: &FigValue, parent_stack_mode: Option<&str>) -> bool 
     is_auto_layout(parent_stack_mode) && figma.get_str("stackPositioning") == Some("ABSOLUTE")
 }
 
+/// Whether the auto layout of the parent places the layer.
+pub(crate) fn is_in_flow(figma: &FigValue, parent_stack_mode: Option<&str>) -> bool {
+    parent_stack_mode.is_some_and(|mode| mode != "NONE")
+        && figma.get_str("stackPositioning") != Some("ABSOLUTE")
+}
+
 /// Absolute children do not inherit their auto-layout parent's grow
 /// or stretch sizing. Passing no parent mode preserves their own
 /// Hug/Fit Content sizing while disabling only parent-axis rules.

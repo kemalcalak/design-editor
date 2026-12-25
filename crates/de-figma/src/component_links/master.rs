@@ -246,9 +246,14 @@ fn declare(
         let mut bind: Vec<PropertyBinding> = Vec::new();
         let mut default = None;
         for (layer, field) in &property.bindings {
+            let absent = if *field == SourceField::Visible && links.in_flow.contains(layer) {
+                Unbound::HiddenInFlow
+            } else {
+                Unbound::NoLayer
+            };
             let bound = layers
                 .get(layer)
-                .ok_or(Unbound::NoLayer)
+                .ok_or(absent)
                 .and_then(|node| bind_layer(node, *field, links, masters));
             let why = match bound {
                 Ok((node, field, field_kind)) => {

@@ -55,7 +55,13 @@ fn random_fields(random: &mut Random) -> Fields {
 fn random_values(random: &mut Random) -> (&'static str, FigValue) {
     let mut values = Vec::new();
     if random.chance(50) {
-        values.push((TEXT_DEF, Set::Text("Save")));
+        let value = [Set::Text("Save"), Set::VarText("Go")];
+        values.extend(
+            value
+                .into_iter()
+                .nth(random.next(2) as usize)
+                .map(|v| (TEXT_DEF, v)),
+        );
     }
     if random.chance(50) {
         let target = [ARROW, PLUS, BUTTON, 777][random.next(4) as usize];
@@ -66,6 +72,11 @@ fn random_values(random: &mut Random) -> (&'static str, FigValue) {
     }
     if random.chance(30) {
         values.push((BADGE_DEF, Set::Bool(random.chance(50))));
+    }
+    for (_, def) in TOGGLED {
+        if random.chance(25) {
+            values.push((def, Set::Bool(random.chance(50))));
+        }
     }
     assignments(&values)
 }
@@ -84,6 +95,13 @@ fn random_overrides(random: &mut Random, path: &[u32]) -> Vec<FigValue> {
             out.push(over(&at, fields));
         }
     }
+    for layer in SHAPES {
+        if random.chance(8) {
+            let mut at = path.to_vec();
+            at.push(layer);
+            out.push(over(&at, random_fields(random)));
+        }
+    }
     if random.chance(30) {
         let mut at = path.to_vec();
         at.extend([ICON, ARROW + 1]);
@@ -92,8 +110,94 @@ fn random_overrides(random: &mut Random, path: &[u32]) -> Vec<FigValue> {
     out
 }
 
+/// Layers of [`shapes`] a boolean property drives, with its definition.
+const TOGGLED: [(u32, u32); 4] = [(202, 905), (206, 906), (208, 907), (209, 908)];
+const SHAPES: [u32; 10] = [200, 201, 202, 203, 204, 205, 206, 207, 208, 209];
+
+fn turned(degrees: f32, x: f32, y: f32) -> FigValue {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    obj(vec![
+        ("m00", FigValue::Float(cos)),
+        ("m01", FigValue::Float(-sin)),
+        ("m02", FigValue::Float(x)),
+        ("m10", FigValue::Float(sin)),
+        ("m11", FigValue::Float(cos)),
+        ("m12", FigValue::Float(y)),
+    ])
+}
+
+/// A turned holder in the button with a mask, a boolean operation, a nested
+/// frame and hidden layers in all of them, some far outside.
+fn shapes(random: &mut Random) -> Vec<FigValue> {
+    let degrees = [0.0, 30.0, 200.0][random.next(3) as usize];
+    let place = |random: &mut Random| {
+        let far = if random.chance(30) { 90.0 } else { 0.0 };
+        turned(
+            [0.0, 45.0][random.next(2) as usize],
+            random.next(30) as f32 + far,
+            random.next(12) as f32 + far,
+        )
+    };
+    let stack = |random: &mut Random| text(["NONE", "HORIZONTAL"][random.next(2) as usize]);
+    let mut nodes = Vec::new();
+    for (local, parent, kind) in [
+        (200, BUTTON, ["GROUP", "FRAME"][random.next(2) as usize]),
+        (201, 200, "RECTANGLE"),
+        (202, 200, "TEXT"),
+        (203, 200, "ELLIPSE"),
+        (204, 200, "BOOLEAN_OPERATION"),
+        (205, 204, "RECTANGLE"),
+        (206, 204, "ELLIPSE"),
+        (207, 200, "FRAME"),
+        (208, 207, "TEXT"),
+        (209, BUTTON, "TEXT"),
+    ] {
+        let mut fields = match kind {
+            "TEXT" => {
+                let mut fields = label("Hint");
+                fields.retain(|(key, _)| *key != "transform");
+                fields
+            }
+            _ => vec![
+                ("size", size(20.0 + random.next(20) as f32, 14.0)),
+                ("fillPaints", paint(0.2, local as f32 / 210.0, 0.7)),
+            ],
+        };
+        fields.push(match local {
+            200 => ("transform", turned(degrees, 30.0, 6.0)),
+            _ => ("transform", place(random)),
+        });
+        if kind == "FRAME" || kind == "GROUP" {
+            fields.push(("frameMaskDisabled", FigValue::Bool(random.chance(50))));
+        }
+        if local == 207 {
+            fields.push(("stackMode", stack(random)));
+        }
+        if local == 203 {
+            fields.push(("mask", FigValue::Bool(random.chance(50))));
+        }
+        if local == 204 {
+            fields.push(("booleanOperation", text("UNION")));
+        }
+        if local == 209 {
+            fields.push(("stackPositioning", text("ABSOLUTE")));
+            let side = ["MIN", "CENTER", "MAX", "STRETCH"][random.next(4) as usize];
+            fields.push(("horizontalConstraint", text(side)));
+        }
+        if let Some((_, def)) = TOGGLED.iter().find(|(layer, _)| *layer == local) {
+            fields.push(refs(&[(*def, "VISIBLE")]));
+            fields.push(("visible", FigValue::Bool(random.chance(40))));
+        }
+        nodes.push(layer(kind, local, parent, local, "Shape", fields));
+    }
+    nodes
+}
+
 fn random_document(random: &mut Random) -> Vec<FigValue> {
     let mut nodes = kit(["HORIZONTAL", "VERTICAL", "NONE"][random.next(3) as usize]);
+    if random.chance(70) {
+        nodes.extend(shapes(random));
+    }
     let overrides = random_overrides(random, &[]);
     let values = random_values(random);
     nodes.push(layer(
@@ -163,7 +267,7 @@ fn random_documents_look_the_same() {
     for seed in 1..=150u64 {
         let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let nodes = random_document(&mut random);
-        let document = assert_same_look(&nodes, &format!("seed {seed}"), false);
+        let document = assert_same_look(&nodes, &format!("seed {seed}"), seed % 3 == 0);
         let json = serde_json::to_string(&document).expect("serializes");
         linked += json.matches("\"type\":\"ref\"").count();
     }
@@ -198,5 +302,35 @@ fn large_file_timing() {
                 import.warnings.len()
             );
         }
+    }
+}
+
+/// Time to build the page of a file with many linked instances, from the
+/// document on; run like [`large_file_timing`].
+#[test]
+#[ignore = "manual timing"]
+fn page_scene_timing() {
+    use super::LinkMode;
+    use crate::common::FigLayoutMode;
+
+    let mut nodes = kit("NONE");
+    for local in 1000..6000 {
+        let values = assignments(&[(TEXT_DEF, Set::Text("Save"))]);
+        nodes.push(button(local, "Use", vec![], vec![values]));
+    }
+    let nodes = document(nodes);
+    for mode in [LinkMode::Flat, LinkMode::Linked] {
+        let document = import(&nodes, FigLayoutMode::Preserve, mode).document;
+        let mut state = de_editor_core::EditorState::from_opened_document(document);
+        state.editor_ui.preserve_authored_geometry = true;
+        let best = (0..10)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                let scene = de_pen_loader::editor_state_to_active_page_layout_scene(&state);
+                assert!(scene.active_page().is_some());
+                started.elapsed()
+            })
+            .min();
+        eprintln!("{mode:?}: {best:?}");
     }
 }
