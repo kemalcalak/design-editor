@@ -11,7 +11,8 @@
 //! - [`paint_tooltip`] adds the placement rule the floating chrome wants:
 //!   horizontally centred on the anchor, above or below it, clamped
 //!   into the viewport so a button at either window edge still paints
-//!   its whole tooltip.
+//!   its whole tooltip. The tool rail's hang to the right of their button,
+//!   where they cover no neighbour (#402).
 
 use crate::theme::Theme;
 use crate::widgets::text_metrics;
@@ -30,6 +31,8 @@ pub const TOOLTIP_PAD_X: f32 = 7.0;
 pub const TOOLTIP_SHORTCUT_GAP: f32 = 8.0;
 /// Distance between the anchor's edge and the tooltip's near edge.
 pub const TOOLTIP_ANCHOR_GAP: f32 = 4.0;
+/// The same beside the tool rail: past the rail's own padding.
+pub const TOOLTIP_SIDE_GAP: f32 = 10.0;
 /// Minimum distance the clamped tooltip keeps from the viewport edge.
 pub const TOOLTIP_VIEWPORT_INSET: f32 = 4.0;
 
@@ -40,6 +43,8 @@ pub enum TooltipPlacement {
     Above,
     /// Below the anchor — what the floating chrome uses.
     Below,
+    /// Right of the anchor, centred on its height — for the tool rail.
+    Right,
 }
 
 /// Painted width of `label` plus an optional trailing shortcut hint.
@@ -71,8 +76,12 @@ pub fn tooltip_rect(
     let y = match placement {
         TooltipPlacement::Above => anchor.origin.y - TOOLTIP_ANCHOR_GAP - TOOLTIP_HEIGHT,
         TooltipPlacement::Below => anchor.origin.y + anchor.size.y + TOOLTIP_ANCHOR_GAP,
+        TooltipPlacement::Right => anchor.origin.y + (anchor.size.y - TOOLTIP_HEIGHT) / 2.0,
     };
-    let mut x = anchor.origin.x + (anchor.size.x - width) / 2.0;
+    let mut x = match placement {
+        TooltipPlacement::Right => anchor.origin.x + anchor.size.x + TOOLTIP_SIDE_GAP,
+        _ => anchor.origin.x + (anchor.size.x - width) / 2.0,
+    };
     if let Some((min_x, max_x)) = clamp_x {
         // `max` guards the degenerate case where the tooltip is wider
         // than the band: the left edge wins so the label's start stays

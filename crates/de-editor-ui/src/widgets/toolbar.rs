@@ -199,6 +199,25 @@ impl Toolbar {
             .map(|(_, r)| r)
     }
 
+    /// The item `hover` names, with its on-screen rect.
+    pub fn hovered_item(
+        &self,
+        rail: Rect,
+        hover: de_editor_core::ToolbarHover,
+    ) -> Option<(ToolbarItem, Rect)> {
+        use de_editor_core::ToolbarHover as H;
+        self.item_rects(rail.origin)
+            .find(|(item, _)| match (item, hover) {
+                (ToolbarItem::Action(action, _), H::Action(a)) => {
+                    a == crate::widgets::editor_state_ext::toolbar_action(*action)
+                }
+                (ToolbarItem::Slot(slot), H::Slot(s)) => *slot == s,
+                (_, H::Tool(t)) => self.item_tool(item) == Some(t),
+                _ => false,
+            })
+            .map(|(item, rect)| (*item, rect))
+    }
+
     /// Resolve a left press at `point` to a tool / action. `None` for a
     /// press outside any button (the rail's padding and gaps).
     pub fn hit_test(&self, rect: Rect, point: Point2D) -> Option<ToolbarHit> {

@@ -186,6 +186,11 @@ impl WidgetHostNative {
             self.now_ms,
         )
         .is_some()
+            || de_editor_ui::widgets::tool_rail_tooltip::visible_item(
+                &self.editor_state.editor_ui,
+                self.now_ms,
+            )
+            .is_some()
     }
 
     /// Next millisecond at which the host should wake to repaint

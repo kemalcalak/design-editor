@@ -76,6 +76,7 @@ impl Default for EditorUiState {
             settings_input: jian_core::text_input::TextInputState::default(),
             shape_picker: jian_widgets::components::select::SelectState::default(),
             toolbar_hover: None,
+            toolbar_hover_since_ms: None,
             tool_slots: Default::default(),
             page_menu: Default::default(),
             icon_picker: jian_widgets::components::select::SelectState::default(),

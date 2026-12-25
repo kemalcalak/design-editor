@@ -243,6 +243,8 @@ pub struct EditorUiState {
     pub shape_picker: jian_widgets::components::select::SelectState,
     /// Rail button under the pointer.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
+    /// The rail tooltip's dwell clock (#402); a press clears it.
+    pub toolbar_hover_since_ms: Option<u64>,
     pub tool_slots: crate::toolbar_state::ToolSlots,
     /// Toolbar/property icon picker interaction state.
     pub icon_picker: jian_widgets::components::select::SelectState,

@@ -511,6 +511,7 @@ pub mod slides_panel_flow;
 pub mod slideshow_toolbar;
 pub mod status_bar;
 mod text_input_measured;
+pub mod tool_rail_tooltip;
 pub mod tooltip;
 pub mod update_modal;
 pub mod variables_panel;

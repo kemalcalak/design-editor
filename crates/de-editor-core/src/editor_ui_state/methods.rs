@@ -64,6 +64,24 @@ impl EditorUiState {
         true
     }
 
+    /// Record which rail item the cursor rests on, with the tooltip clock of
+    /// [`set_chrome_button_hover`](Self::set_chrome_button_hover). Returns
+    /// whether anything changed.
+    pub fn set_toolbar_hover(
+        &mut self,
+        next: Option<crate::toolbar_state::ToolbarHover>,
+        now_ms: u64,
+    ) -> bool {
+        if self.toolbar_hover == next {
+            return false;
+        }
+        if self.toolbar_hover.is_none() {
+            self.toolbar_hover_since_ms = Some(now_ms);
+        }
+        self.toolbar_hover = next;
+        true
+    }
+
     /// Record which chat button the cursor rests on, with the tooltip clock
     /// of [`set_chrome_button_hover`](Self::set_chrome_button_hover): it
     /// starts on entry and keeps running from one button to the next.

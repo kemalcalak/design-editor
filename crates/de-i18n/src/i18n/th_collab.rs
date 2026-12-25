@@ -665,6 +665,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.askAgent" => "“{{query}}”",
         "palette.askAgentWith" => "“{{query}}” โดยเลือก {{name}} อยู่",
         "home.heading" => "คุณกำลังออกแบบอะไร",
+        "tooltip.rail.moreTools" => "คลิกขวาเพื่อดูเครื่องมือเพิ่มเติม",
+        "tooltip.rail.commands" => "คำสั่ง",
         _ => return None,
     })
 }

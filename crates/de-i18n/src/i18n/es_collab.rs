@@ -665,6 +665,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.askAgent" => "«{{query}}»",
         "palette.askAgentWith" => "«{{query}}» con {{name}} en la selección",
         "home.heading" => "¿Qué vas a diseñar?",
+        "tooltip.rail.moreTools" => "clic derecho para más herramientas",
+        "tooltip.rail.commands" => "Comandos",
         _ => return None,
     })
 }

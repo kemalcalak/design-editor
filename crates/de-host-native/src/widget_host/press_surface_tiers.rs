@@ -130,6 +130,8 @@ impl WidgetHostNative {
         let toolbar_rect = self.toolbar_rect(viewport_width, viewport_height);
         let toolbar = Toolbar::for_editor(&self.editor_state);
         if (toolbar_rect).contains(Point2D::new(x, y)) {
+            // Whatever the press does, the rail's tooltip has done its job.
+            self.editor_state.editor_ui.toolbar_hover_since_ms = None;
             if let Some(hit) = toolbar.hit_test(toolbar_rect, Point2D::new(x, y)) {
                 match hit {
                     de_editor_ui::widgets::ToolbarHit::Tool(tool) => {

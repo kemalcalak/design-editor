@@ -667,6 +667,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "palette.askAgent" => "“{{query}}”",
         "palette.askAgentWith" => "“{{query}}” ({{name}} 선택됨)",
         "home.heading" => "무엇을 디자인하시나요?",
+        "tooltip.rail.moreTools" => "마우스 오른쪽 버튼으로 도구 더 보기",
+        "tooltip.rail.commands" => "명령",
         _ => return None,
     })
 }

@@ -380,6 +380,7 @@ impl EditorUiState {
         self.inspector_sections.cut_label_hover = None;
         self.property_close_hover = false;
         self.toolbar_hover = None;
+        self.toolbar_hover_since_ms = None;
         self.align_toolbar_hover = None;
         self.window_control_hover = false;
         self.chrome_button_hover = None;

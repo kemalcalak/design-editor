@@ -46,8 +46,12 @@ impl WidgetHostNative {
                 .hit_test(toolbar_rect, Point2D::new(x, y))
                 .map(de_editor_ui::widgets::editor_state_ext::toolbar_hover)
         };
-        if new_hover != self.editor_state.editor_ui.toolbar_hover {
-            self.editor_state.editor_ui.toolbar_hover = new_hover;
+        let now_ms = self.now_ms;
+        if self
+            .editor_state
+            .editor_ui
+            .set_toolbar_hover(new_hover, now_ms)
+        {
             self.mark_dirty();
             true
         } else {
