@@ -184,6 +184,9 @@ impl WidgetHostNative {
         };
         if preview.mutated {
             self.canvas_drop_index = None;
+            if let Some(step) = self.node_drag_step.as_mut() {
+                step.placed(&self.editor_state);
+            }
             // Drag history advances the document revision when the gesture
             // starts, before this live reorder mutates the tree. Recheck the
             // revision-keyed scene cache so sibling reflow observes the new

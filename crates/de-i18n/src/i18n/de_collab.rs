@@ -638,6 +638,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.system.confirmAgentActionsDesc" => "Der Agent wartet auf deine Erlaubnis, bevor er Ebenen, Seiten, Komponenten oder Variablen löscht oder Dateien schreibt",
         "nesting.refused" => "Damit wären Ebenen tiefer als {{limit}} Stufen verschachtelt, daher wurde nichts geändert",
         "nesting.instancesRefused" => "Komponenten in Komponenten gingen hier tiefer als {{limit}} Stufen, daher wurde nichts geändert",
+        "nesting.notAllBack" => "Die Ebenen wären dort tiefer als {{limit}} Stufen verschachtelt, und nicht alle konnten an ihren alten Platz zurück",
         "nesting.instancesCut" => "Einige Komponenten sind in dieser Datei tiefer als {{limit}} Stufen verschachtelt. Was darunter liegt, wird nicht gezeichnet",
         _ => return None,
     })

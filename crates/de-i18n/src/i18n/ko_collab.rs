@@ -640,6 +640,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.system.confirmAgentActionsDesc" => "레이어, 페이지, 컴포넌트, 변수를 삭제하거나 파일을 쓰기 전에 에이전트가 허용을 기다립니다",
         "nesting.refused" => "레이어가 {{limit}}단계보다 깊게 중첩되므로 아무것도 변경하지 않았습니다",
         "nesting.instancesRefused" => "여기서는 컴포넌트 중첩이 {{limit}}단계를 넘으므로 아무것도 변경하지 않았습니다",
+        "nesting.notAllBack" => "그 위치에서는 레이어가 {{limit}}단계보다 깊게 중첩되며, 일부 레이어는 원래 위치로 되돌리지 못했습니다",
         "nesting.instancesCut" => "이 파일에는 {{limit}}단계보다 깊게 중첩된 컴포넌트가 있습니다. 그 아래 내용은 그려지지 않습니다",
         _ => return None,
     })

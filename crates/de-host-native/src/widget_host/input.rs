@@ -206,11 +206,26 @@ impl WidgetHostNative {
         snap
     }
 
+    /// One cursor move of a node drag. Its writes are the gesture's own;
+    /// whatever else changed the document since the last one is not (see
+    /// `de_editor_core::HistoryStep`).
     pub(in crate::widget_host) fn apply_node_drag_cursor_move(
         &mut self,
         x: f32,
         y: f32,
     ) -> Option<bool> {
+        self.node_drag?;
+        if let Some(step) = self.node_drag_step.as_mut() {
+            step.notice_writes(&self.editor_state);
+        }
+        let moved = self.move_dragged_nodes(x, y);
+        if let Some(step) = self.node_drag_step.as_mut() {
+            step.wrote(&self.editor_state, (0.0, 0.0));
+        }
+        moved
+    }
+
+    fn move_dragged_nodes(&mut self, x: f32, y: f32) -> Option<bool> {
         let drag = self.node_drag?;
         if !drag.moved
             && (x - drag.press_screen_x).abs() <= NODE_DRAG_THRESHOLD_PX
@@ -235,6 +250,9 @@ impl WidgetHostNative {
             );
             if activation.duplicated {
                 self.option_drag_source_ids = activation.option_drag_source_ids;
+                if let Some(step) = self.node_drag_step.as_mut() {
+                    step.copied(&self.editor_state);
+                }
                 // The drag snapshot already advanced the revision before the
                 // clone and any flex reorder were authored.
                 self.scene_cache.recheck();
@@ -278,6 +296,9 @@ impl WidgetHostNative {
             };
             let scene_dx = dx as f64 + snap_dx + pixel_dx;
             let scene_dy = dy as f64 + snap_dy + pixel_dy;
+            if let Some(step) = self.node_drag_step.as_mut().filter(|_| translated) {
+                step.wrote(&self.editor_state, (scene_dx, scene_dy));
+            }
             if translated && !self.editor_state_dirty {
                 let ids =
                     de_editor_ui::widgets::drag_flow::drag_scene_translate_ids(&self.editor_state);

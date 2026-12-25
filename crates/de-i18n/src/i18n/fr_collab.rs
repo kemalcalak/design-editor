@@ -638,6 +638,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.system.confirmAgentActionsDesc" => "L'agent attend votre accord avant de supprimer des calques, pages, composants ou variables, ou d'écrire des fichiers",
         "nesting.refused" => "Les calques seraient imbriqués sur plus de {{limit}} niveaux, rien n’a donc été modifié",
         "nesting.instancesRefused" => "Ici, les composants imbriqués dépasseraient {{limit}} niveaux, rien n’a donc été modifié",
+        "nesting.notAllBack" => "Les calques y seraient imbriqués sur plus de {{limit}} niveaux et n’ont pas tous pu retrouver leur place",
         "nesting.instancesCut" => "Certains composants de ce fichier sont imbriqués sur plus de {{limit}} niveaux. Ce qui se trouve en dessous n’est pas dessiné",
         _ => return None,
     })

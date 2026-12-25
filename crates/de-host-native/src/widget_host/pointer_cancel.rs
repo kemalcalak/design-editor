@@ -129,6 +129,7 @@ impl WidgetHostNative {
         cancelled |= self.panel_resize.take().is_some();
         cancelled |= self.variables_resize.take().is_some();
         cancelled |= self.node_drag.take().is_some();
+        self.node_drag_step = None;
         cancelled |= self.handle_drag.take().is_some();
         if let Some(drag) = self.scale_drag.take() {
             drag.cancel(&mut self.editor_state);

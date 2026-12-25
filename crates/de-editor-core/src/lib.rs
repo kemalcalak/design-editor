@@ -109,6 +109,7 @@ pub mod fills;
 pub mod find_layers;
 pub mod font_catalog;
 pub mod geometry;
+mod gesture_step;
 pub mod git_button_state;
 pub mod grouping;
 pub mod history;
@@ -456,8 +457,9 @@ pub use fills::{
     first_solid_stroke_hex, node_effects, ImageFillSummary,
 };
 pub use geometry::{aggregate_bounds, own_bounds, union_aggregate_bounds, DocRect};
+pub use gesture_step::HistoryStep;
 pub use git_button_state::GitButton;
-pub use history::{EditorSnapshot, History, HistoryStep, HISTORY_CAP};
+pub use history::{EditorSnapshot, History, HISTORY_CAP};
 pub use history_snapshot::{share_nodes, SharedComponents, SharedDoc};
 pub use hoist_app_state::{hoist_app_state, UNPLANNED_APP_STATE_IDX};
 pub use icon_picker_state::{IconPickerRemoteIcon, IconPickerRemoteState, IconifyLoadMoreRequest};

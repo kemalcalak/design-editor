@@ -155,6 +155,64 @@ fn a_refused_drop_takes_the_whole_gesture_back() {
     });
 }
 
+/// An agent writes while the user holds the mouse button: its write was
+/// reported as done, so a refused drop must not take it along.
+#[test]
+fn a_refused_drop_keeps_what_was_written_during_the_drag() {
+    type Write = fn(&mut EditorState);
+    let command: Write = |state| {
+        assert!(state.apply(de_editor_core::EditorCommand::PatchNodeData {
+            node_id: NodeId::new("other"),
+            patch_json: r#"{"name":"agent"}"#.into(),
+            page_id: None,
+        }));
+    };
+    let direct: Write = |state| {
+        let other = de_editor_core::walkers::find_node_mut(
+            state.active_children_mut(),
+            &NodeId::new("other"),
+        );
+        other.expect("other").base_mut().name = Some("agent".into());
+        state.mark_document_changed();
+    };
+    for write in [command, direct] {
+        for copying in [false, true] {
+            on_document_stack(move || {
+                let mut host = host();
+                let mut expected = host.editor_state().doc.clone();
+                expected.children[0].children_mut().expect("source")[1]
+                    .base_mut()
+                    .name = Some("agent".into());
+                let at = scene_x(&mut host, "pair");
+                press(&mut host, 435.0, 95.0);
+                host.set_modifier_alt(copying);
+                move_to(&mut host, 600.0, 130.0);
+                write(host.editor_state_mut());
+                drop_at(&mut host, 800.0, 130.0);
+                host.set_modifier_alt(false);
+                assert_eq!(toast_key(&host), Some("nesting.refused"));
+                assert_eq!(host.editor_state().doc, expected);
+                assert_eq!(host.editor_state().selection.anchor, NodeId::new("pair"));
+                assert_eq!(scene_x(&mut host, "pair"), at, "drawn back in its place");
+            });
+        }
+    }
+}
+
+#[test]
+fn a_refused_drop_leaves_redo_alone() {
+    on_document_stack(|| {
+        let mut host = host();
+        host.editor_state_mut().commit_history();
+        assert!(host.editor_state_mut().undo());
+        assert_refused(&mut host, |host| {
+            press(host, 435.0, 95.0);
+            drop_at(host, 800.0, 130.0);
+        });
+        assert!(host.editor_state().history.can_redo());
+    });
+}
+
 #[test]
 fn a_refused_paste_and_group_say_so() {
     on_document_stack(|| {

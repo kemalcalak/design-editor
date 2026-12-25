@@ -2,7 +2,7 @@
 
 use super::{NestingDepthError, MAX_NODE_DEPTH};
 use crate::editor_toast::EditorToastLevel;
-use crate::history::HistoryStep;
+use crate::gesture_step::HistoryStep;
 use crate::state::EditorState;
 
 /// The two ways an edit nests too deep.
@@ -48,6 +48,10 @@ impl NestingRefusal {
 /// Locale key of the message for an opened document that has cut instances
 /// (`{{limit}}`).
 pub const CUT_INSTANCES_TOAST_KEY: &str = "nesting.instancesCut";
+
+/// Locale key of the message for a refused drag whose nodes could not all go
+/// back to where they came from (`{{limit}}`).
+pub const NOT_ALL_BACK_TOAST_KEY: &str = "nesting.notAllBack";
 
 impl EditorState {
     /// Record why the edit under way is refused, for
@@ -103,21 +107,44 @@ impl EditorState {
 
     /// [`Self::say_nesting_refusal`] for the edit that ends a gesture whose
     /// undo step is `step`. A drag has already moved nodes on the way, so a
-    /// refused end puts everything back where the gesture found it and
-    /// leaves no undo step. True when the document changed.
+    /// refused end puts them back where the gesture found them and leaves no
+    /// undo step. What another writer changed meanwhile stays (see
+    /// [`crate::gesture_step`]); if a node cannot go back because of it, the
+    /// message says so. True when the document changed.
     pub fn finish_gesture(
         &mut self,
         step: Option<HistoryStep>,
         now_ms: u64,
         edit: impl FnOnce(&mut Self) -> bool,
     ) -> bool {
+        let mut step = step;
+        if let Some(step) = step.as_mut() {
+            step.notice_writes(self);
+        }
+        // A drop of several nodes places some before it refuses one.
+        let shared = step.as_ref().is_some_and(HistoryStep::others_wrote);
+        let before_edit = shared.then(|| self.snapshot_for_history());
         let (changed, refusal) = self.with_nesting_refusal(edit);
         let Some(refusal) = refusal else {
             return changed;
         };
-        let dropped = step.is_some_and(|step| self.drop_history_step(step));
-        self.show_nesting_toast(refusal.i18n_key(), now_ms);
-        changed || dropped
+        let undone = match (step, before_edit) {
+            (Some(step), Some(before_edit)) => {
+                self.restore(before_edit);
+                self.take_gesture_back(&step)
+            }
+            (Some(step), None) => {
+                self.drop_history_step(step);
+                true
+            }
+            (None, _) => !changed,
+        };
+        let key = match undone {
+            true => refusal.i18n_key(),
+            false => NOT_ALL_BACK_TOAST_KEY,
+        };
+        self.show_nesting_toast(key, now_ms);
+        true
     }
 
     /// Run `edit` and return the refusal it recorded, if any.

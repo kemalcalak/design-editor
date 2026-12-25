@@ -42,7 +42,7 @@ mod refusal;
 mod shown;
 #[path = "nesting_depth/uses.rs"]
 mod uses;
-pub use refusal::{NestingRefusal, CUT_INSTANCES_TOAST_KEY};
+pub use refusal::{NestingRefusal, CUT_INSTANCES_TOAST_KEY, NOT_ALL_BACK_TOAST_KEY};
 pub use shown::cut_instances;
 pub(crate) use shown::{component_fits, cuts_more};
 pub(crate) use uses::KeptUses;

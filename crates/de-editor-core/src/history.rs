@@ -88,13 +88,6 @@ pub struct History {
     pub(crate) sharing_hint: Option<SharedDoc>,
 }
 
-/// The undo step a running gesture committed when it began.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HistoryStep {
-    pushes: u64,
-    depth: usize,
-}
-
 impl History {
     /// An empty history — no undo, no redo.
     pub fn new() -> Self {
@@ -186,31 +179,6 @@ impl EditorState {
     pub fn commit_history(&mut self) {
         let snapshot = self.snapshot_for_history();
         self.history_push_past(snapshot);
-    }
-
-    /// [`Self::commit_history`] at the start of a gesture that may turn out
-    /// to be refused when it ends ([`Self::drop_history_step`]).
-    pub fn commit_history_step(&mut self) -> HistoryStep {
-        self.commit_history();
-        HistoryStep {
-            pushes: self.history_push_count,
-            depth: self.history.past.len(),
-        }
-    }
-
-    /// Put everything back as it was when `step` began and forget the step,
-    /// as if the gesture had not happened. False, changing nothing, when
-    /// another write came in between: that one must not be lost.
-    pub fn drop_history_step(&mut self, step: HistoryStep) -> bool {
-        if step.pushes != self.history_push_count || step.depth != self.history.past.len() {
-            return false;
-        }
-        let Some(before) = self.history.past.pop_back() else {
-            return false;
-        };
-        self.restore(before);
-        self.reconcile_library_masters();
-        true
     }
 
     /// Materialize and restore all undoable editor state from a snapshot.

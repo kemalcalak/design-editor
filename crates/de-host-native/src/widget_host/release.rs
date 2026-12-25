@@ -141,6 +141,7 @@ impl WidgetHostNative {
             if should_commit_drop {
                 let _ = self.commit_node_drag(&drag);
             }
+            self.node_drag_step = None;
             self.option_drag_source_ids.clear();
             self.mark_dirty();
             if should_commit_drop {
@@ -322,6 +323,7 @@ impl WidgetHostNative {
             if should_commit_drop {
                 let _ = self.commit_node_drag(&drag);
             }
+            self.node_drag_step = None;
             self.option_drag_source_ids.clear();
             self.mark_dirty();
             if should_commit_drop {

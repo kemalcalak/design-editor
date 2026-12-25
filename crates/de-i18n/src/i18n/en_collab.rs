@@ -638,6 +638,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.system.confirmAgentActionsDesc" => "The agent waits for Allow before deleting layers, pages, components or variables, or writing files",
         "nesting.refused" => "This would nest layers deeper than {{limit}} levels, so nothing was changed",
         "nesting.instancesRefused" => "Components inside components would go deeper than {{limit}} levels here, so nothing was changed",
+        "nesting.notAllBack" => "The layers would nest deeper than {{limit}} levels there, and not all of them could go back to where they were",
         "nesting.instancesCut" => "Some components nest deeper than {{limit}} levels in this file. What lies below is not drawn",
         _ => return None,
     })

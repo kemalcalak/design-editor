@@ -16,6 +16,7 @@ impl WidgetHostNative {
             return false;
         };
         self.node_drag = None;
+        self.node_drag_step = None;
         if changed {
             self.mark_dirty();
         }
@@ -54,6 +55,7 @@ impl WidgetHostNative {
         };
         self.image_crop_drag = Some(drag);
         self.node_drag = None;
+        self.node_drag_step = None;
         true
     }
 

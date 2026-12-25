@@ -638,6 +638,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.system.confirmAgentActionsDesc" => "Agen menunggu izin Anda sebelum menghapus layer, halaman, komponen, atau variabel, atau menulis file",
         "nesting.refused" => "Ini akan membuat layer bersarang lebih dari {{limit}} tingkat, jadi tidak ada yang diubah",
         "nesting.instancesRefused" => "Komponen di dalam komponen akan melebihi {{limit}} tingkat di sini, jadi tidak ada yang diubah",
+        "nesting.notAllBack" => "Layer akan bersarang lebih dari {{limit}} tingkat di sana, dan tidak semuanya dapat kembali ke tempat semula",
         "nesting.instancesCut" => "Beberapa komponen di file ini bersarang lebih dari {{limit}} tingkat. Isi di bawahnya tidak digambar",
         _ => return None,
     })
