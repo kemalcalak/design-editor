@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "เรียวปลาย",
         "stroke.profileTaperBoth" => "เรียวสองด้าน",
         "stroke.profileCustom" => "กำหนดเอง",
+        "chat.mention.insert" => "กล่าวถึงเลเยอร์หรือคอมโพเนนต์",
         "chat.mention.page" => "หน้า",
         "chat.mention.layer" => "เลเยอร์",
         "chat.mention.component" => "คอมโพเนนต์",

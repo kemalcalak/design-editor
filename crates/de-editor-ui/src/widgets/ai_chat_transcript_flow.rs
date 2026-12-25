@@ -15,8 +15,8 @@ use de_editor_core::ChatActivity;
 use crate::Rect;
 
 use super::ai_chat_transcript::{
-    action_step_height, streaming_caret_visible, ActionStep, TextBubble, TranscriptItem,
-    ACTION_STEP_GAP, LINE_H,
+    action_step_height, step_row_h, streaming_caret_visible, ActionStep, TextBubble,
+    TranscriptItem, ACTION_STEP_GAP, LINE_H,
 };
 use super::ai_chat_transcript_richtext::{layout_rich, paint_rich, rich_height, rich_line_width};
 use super::ai_chat_transcript_steps::{activity_step, step_state, strip_tool_call_xml};
@@ -115,6 +115,7 @@ pub(crate) fn build_activity_flow(
                 parsed.status == Some(super::ai_chat_transcript_steps::ParsedStepStatus::Stopped);
             steps.push(ActionStep {
                 rect: Rect::xywh(x, y, width, height),
+                header: Rect::xywh(x, y, width, step_row_h()),
                 source_index,
                 label: parsed.title,
                 details,

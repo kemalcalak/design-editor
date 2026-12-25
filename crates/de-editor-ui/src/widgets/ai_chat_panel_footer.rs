@@ -1,5 +1,5 @@
-//! The composer card's bottom row (#26): "+" on the left, the
-//! "model · provider" chip and the round send / stop button on the right.
+//! The composer card's bottom row (#26): "+" and "@" on the left, the
+//! model and the round send / stop button on the right.
 //!
 //! The four controls that used to share this row (library, thinking,
 //! parallel agents, attach) moved into the "+" menu
@@ -9,10 +9,9 @@
 //! The `stop` rect shares the `send` slot — the circle toggles send ↑ ↔
 //! stop ◼ in place while a turn streams.
 
-use super::ai_chat_panel::{
-    AIChatPlaceholder, FooterLayout, COMPOSER_TEXT_INSET, INPUT_TOOLBAR_HEIGHT,
-};
-use crate::widgets::ai_chat_chrome::{chat_label, label_baseline};
+use super::ai_chat_panel::{AIChatPlaceholder, FooterLayout};
+use crate::widgets::ai_chat_chrome::{chat_label, icon_button, label_baseline};
+use crate::widgets::ai_chat_input_text::INPUT_TEXT_X_PAD;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
@@ -38,12 +37,13 @@ const MODEL_FONT: f32 = 12.0;
 /// Widest the model chip grows before its label is ellipsized.
 const MODEL_CHIP_MAX_W: f32 = 200.0;
 const FOOTER_GAP: f32 = 6.0;
+const PLUS_GAP: f32 = 2.0;
 /// Weight of the model chip's label, and of the add-provider link that
 /// stands in for it.
-const MODEL_LABEL_WEIGHT: u16 = 400;
-const ADD_PROVIDER_WEIGHT: u16 = 500;
-/// Inset of the row's ends from the card's edges.
-const ROW_INSET: f32 = 12.0 - COMPOSER_TEXT_INSET;
+const MODEL_LABEL_WEIGHT: u16 = 600;
+const ADD_PROVIDER_WEIGHT: u16 = 600;
+const PLUS_ICON: f32 = 15.0;
+const MENTION_ICON: f32 = 14.0;
 
 impl<'a> AIChatPlaceholder<'a> {
     /// The row's rects for the panel laid out at `rect`; the model chip is
@@ -63,12 +63,15 @@ impl<'a> AIChatPlaceholder<'a> {
             return self.composer_footer(&self.composer_layout_with(rect, widths));
         }
         let card = self.composer_card(rect);
-        let cy = self.toolbar_top(rect) + INPUT_TOOLBAR_HEIGHT / 2.0 - 2.0;
-        let left = card.origin.x + COMPOSER_TEXT_INSET + ROW_INSET;
-        let right = card.origin.x + card.size.x - COMPOSER_TEXT_INSET - ROW_INSET;
+        let m = self.density.metrics();
+        let cy = self.toolbar_top(rect) + m.chat_control_row
+            - m.chat_control_bottom
+            - FOOTER_CIRCLE_D / 2.0;
+        let left = card.origin.x + m.chat_dock_text_inset + INPUT_TEXT_X_PAD;
+        let right = card.origin.x + card.size.x - m.chat_dock_end;
         let plus = Rect::xywh(left, cy - FOOTER_PLUS_D / 2.0, FOOTER_PLUS_D, FOOTER_PLUS_D);
-        let context = Rect::xywh(
-            plus.origin.x + plus.size.x + FOOTER_GAP,
+        let mention = Rect::xywh(
+            plus.origin.x + plus.size.x + PLUS_GAP,
             plus.origin.y,
             FOOTER_PLUS_D,
             FOOTER_PLUS_D,
@@ -80,7 +83,7 @@ impl<'a> AIChatPlaceholder<'a> {
             FOOTER_CIRCLE_D,
         );
         let (label, weight) = self.model_chip_text();
-        let room = (send.origin.x - FOOTER_GAP - (context.origin.x + context.size.x + FOOTER_GAP))
+        let room = (send.origin.x - FOOTER_GAP - (mention.origin.x + mention.size.x + FOOTER_GAP))
             .max(0.0);
         let want = widths.chrome_weighted(label, MODEL_FONT, weight) + 8.0 + 8.0 + 18.0;
         let model_w = want.min(MODEL_CHIP_MAX_W).min(room);
@@ -92,7 +95,7 @@ impl<'a> AIChatPlaceholder<'a> {
         );
         FooterLayout {
             plus,
-            context,
+            mention: Some(mention),
             model,
             stop: send,
             send,
@@ -105,7 +108,12 @@ impl AIChatPlaceholder<'_> {
     /// link to add a provider when none can answer.
     fn model_chip_text(&self) -> (&str, u16) {
         if self.usable_agent {
-            (self.model_chip_label.as_str(), MODEL_LABEL_WEIGHT)
+            let name = if self.model_name.is_empty() {
+                &self.model_chip_label
+            } else {
+                &self.model_name
+            };
+            (name, MODEL_LABEL_WEIGHT)
         } else {
             (self.label_no_models.as_str(), ADD_PROVIDER_WEIGHT)
         }
@@ -229,44 +237,27 @@ pub(crate) fn paint_bottom_toolbar(
     let active =
         |button| widget.footer_hover == Some(button) || widget.footer_pressed == Some(button);
 
-    // "+" — opens the menu.
-    if widget.plus_menu_open || active(ChatFooterButton::PlusMenu) {
-        cx.backend.fill_round_rect(footer.plus, 6.0, p.subtle);
-    }
-    draw_icon(
-        cx.backend,
+    // "+" opens the menu; its dot marks staged mentions or attachments.
+    icon_button(
+        cx,
+        p,
+        footer.plus,
         Icon::Plus,
-        Point2D::new(
-            footer.plus.origin.x + (FOOTER_PLUS_D - 16.0) / 2.0,
-            footer.plus.origin.y + (FOOTER_PLUS_D - 16.0) / 2.0,
-        ),
-        16.0,
-        p.text_2,
-        1.6,
+        PLUS_ICON,
+        widget.plus_menu_open
+            || widget.context_rows.is_some()
+            || active(ChatFooterButton::PlusMenu),
     );
-
-    // The context button (#398): what the turn carries. A dot marks staged
-    // mentions or attachments.
-    if widget.context_rows.is_some() || active(ChatFooterButton::Context) {
-        cx.backend.fill_round_rect(footer.context, 6.0, p.subtle);
+    if let Some(mention) = footer.mention {
+        let active = active(ChatFooterButton::Mention);
+        icon_button(cx, p, mention, Icon::AtSign, MENTION_ICON, active);
     }
-    draw_icon(
-        cx.backend,
-        Icon::LayersStack,
-        Point2D::new(
-            footer.context.origin.x + (FOOTER_PLUS_D - 15.0) / 2.0,
-            footer.context.origin.y + (FOOTER_PLUS_D - 15.0) / 2.0,
-        ),
-        15.0,
-        p.text_2,
-        1.5,
-    );
     if widget.staged_context > 0 {
         let d = 6.0;
         cx.backend.fill_round_rect(
             Rect::xywh(
-                footer.context.origin.x + footer.context.size.x - d - 2.0,
-                footer.context.origin.y + 2.0,
+                footer.plus.origin.x + footer.plus.size.x - d - 2.0,
+                footer.plus.origin.y + 2.0,
                 d,
                 d,
             ),
@@ -275,7 +266,7 @@ pub(crate) fn paint_bottom_toolbar(
         );
     }
 
-    // "model · provider", or the link to add a provider when none can answer.
+    // The model, or the link to add a provider when none can answer.
     let chip = footer.model;
     if chip.size.x > 0.0 {
         let baseline = label_baseline(chip, MODEL_FONT);
@@ -285,7 +276,7 @@ pub(crate) fn paint_bottom_toolbar(
                 cx.backend.fill_round_rect(chip, 6.0, p.subtle);
             }
             let label = LabelWidths::measuring(&mut *cx.backend).fit(
-                &widget.model_chip_label,
+                widget.model_chip_text().0,
                 (chip.size.x - 8.0 - 22.0).max(0.0),
                 MODEL_FONT,
                 CHROME_FONT_FAMILY,

@@ -3,7 +3,7 @@
 //! emitted draw ops. Sibling of `tests.rs`, split to keep both files
 //! under the 800-line cap.
 
-use super::tests::{has_fill_rect, seed_available_model};
+use super::tests::seed_available_model;
 use super::*;
 
 pub(in super::super) fn assert_close(actual: f32, expected: f32) {
@@ -215,7 +215,7 @@ fn paint_footer_hovers_use_the_subtle_wash() {
 }
 
 #[test]
-fn paint_session_row_shows_the_chat_title_and_new() {
+fn paint_session_row_shows_the_chat_title_and_its_buttons() {
     let mut s = EditorState::new();
     // The expanded panel only exists where the conversation lives:
     // the rail's Agent tab. Elsewhere the chat is composer-only.
@@ -232,14 +232,14 @@ fn paint_session_row_shows_the_chat_title_and_new() {
         .texts
         .iter()
         .any(|(t, _, _, at)| t == &s.chat.title && in_header(at.y)));
-    assert!(backend
-        .texts
-        .iter()
-        .any(|(t, _, _, at)| t == &panel.label_new && in_header(at.y)));
+    for icon in [Icon::History, Icon::Plus] {
+        let path = icon.paths()[0];
+        assert!(backend.svg_paths.iter().any(|p| p == path), "{icon:?}");
+    }
 }
 
 #[test]
-fn model_chip_shows_model_and_provider_or_the_provider_link() {
+fn model_button_shows_the_model_or_the_provider_link() {
     let mut s = EditorState::new();
     // The expanded panel only exists where the conversation lives:
     // the rail's Agent tab. Elsewhere the chat is composer-only.
@@ -259,7 +259,7 @@ fn model_chip_shows_model_and_provider_or_the_provider_link() {
     assert!(paint(&panel)
         .iter()
         .any(|(t, ..)| t == &panel.label_no_models));
-    // With one, it reads "model · provider", inside the chip.
+    // With one, it reads the model's name, inside the button.
     let mut panel = AIChatPlaceholder::from_editor(&s);
     panel.usable_agent = true;
     panel.model_chip_label = "GPT-5 · Codex CLI".to_string();
@@ -338,24 +338,13 @@ fn paint_draws_the_session_row_rule_and_the_composer_card() {
 
     panel.paint(&mut cx, rect);
 
-    // Pinned into the rail, the panel is the page background with one rule
-    // under the session row (#26), and the composer is a card, not a rule.
-    assert!(has_fill_rect(&backend.fills, rect), "rail background");
-    assert!(
-        has_fill_rect(
-            &backend.fills,
-            Rect::xywh(
-                rect.origin.x,
-                rect.origin.y + HEADER_HEIGHT - 1.0,
-                rect.size.x,
-                1.0
-            )
-        ),
-        "the session row's hairline"
-    );
+    // Pinned into the panel, the chat is its surface with no rule on it, and
+    // the composer is a card set into it.
+    assert_eq!(backend.fills[0].0, rect);
+    assert!(color_close(backend.fills[0].1, panel.palette.surface));
     let card = panel.composer_card(rect);
     assert!(backend
         .round_rects
         .iter()
-        .any(|(r, _, c)| rect_close(*r, card) && color_close(*c, panel.palette.surface)));
+        .any(|(r, _, c)| rect_close(*r, card) && color_close(*c, panel.palette.bg)));
 }

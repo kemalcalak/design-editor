@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "終点を細く",
         "stroke.profileTaperBoth" => "両端を細く",
         "stroke.profileCustom" => "カスタム",
+        "chat.mention.insert" => "レイヤーやコンポーネントをメンション",
         "chat.mention.page" => "ページ",
         "chat.mention.layer" => "レイヤー",
         "chat.mention.component" => "コンポーネント",

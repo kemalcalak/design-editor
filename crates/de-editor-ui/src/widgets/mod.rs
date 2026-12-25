@@ -409,7 +409,6 @@ pub(crate) mod ai_chat_session_menu;
 pub mod ai_chat_style_card;
 pub(crate) mod ai_chat_style_receipt;
 pub(crate) mod ai_chat_thinking_toggle;
-pub(crate) mod ai_chat_tool_icons;
 pub(crate) mod ai_chat_tool_verbs;
 pub mod ai_chat_transcript;
 pub(crate) mod ai_chat_transcript_activity;

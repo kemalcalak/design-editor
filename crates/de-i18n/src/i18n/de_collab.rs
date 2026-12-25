@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Ende verjüngt",
         "stroke.profileTaperBoth" => "Beide verjüngt",
         "stroke.profileCustom" => "Individuell",
+        "chat.mention.insert" => "Ebene oder Komponente erwähnen",
         "chat.mention.page" => "Seite",
         "chat.mention.layer" => "Ebene",
         "chat.mention.component" => "Komponente",

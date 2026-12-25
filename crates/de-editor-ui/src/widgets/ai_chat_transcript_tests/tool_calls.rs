@@ -159,7 +159,7 @@ fn streaming_tool_card_falls_back_to_running_status() {
 }
 
 #[test]
-fn paint_expanded_tool_calls_as_rows_in_one_list() {
+fn tool_calls_paint_as_plain_rows() {
     let mut m = ChatMessage::assistant("done");
     m.tools_collapsed = false;
     m.tool_calls = vec![
@@ -189,13 +189,12 @@ fn paint_expanded_tool_calls_as_rows_in_one_list() {
         de_editor_core::Locale::EnUs,
     );
 
-    // The rows share one bordered list (#26); only the destructive call
-    // paints a surface of its own.
-    assert_eq!(
-        backend.round_rects.len(),
-        1,
-        "the delete row stands out with its own surface"
-    );
+    // Plain rows: the destructive call stands out by its colour.
+    assert!(backend.round_rects.is_empty());
+    let red = crate::Theme::dark().destructive.to_jian();
+    let label = crate::widgets::ai_chat_tool_verbs::verb_for_tool("delete_node");
+    let run = backend.text_colors.iter().find(|run| run.0 == label);
+    assert_eq!(run.expect("the delete row").1, red);
 }
 
 #[test]

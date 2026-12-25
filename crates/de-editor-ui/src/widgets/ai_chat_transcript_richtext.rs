@@ -215,13 +215,13 @@ pub(crate) fn paint_rich(cx: &mut PaintCx<'_>, theme: &Theme, lines: &[RichLine]
             let r = 1.6;
             cx.backend.fill_oval(
                 Rect::xywh(origin.x + 3.0, baseline - 4.5 - r, r * 2.0, r * 2.0),
-                theme.muted_foreground,
+                theme.foreground,
             );
         }
         let mut x = origin.x + line.inset;
         for span in &line.spans {
             let (color, weight) = match span.style {
-                SpanStyle::Body => (theme.muted_foreground, 400),
+                SpanStyle::Body => (theme.foreground, 400),
                 SpanStyle::Strong => (theme.foreground, 700),
                 SpanStyle::Code => (theme.foreground, 400),
             };

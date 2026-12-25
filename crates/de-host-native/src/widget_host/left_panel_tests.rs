@@ -9,7 +9,7 @@ use de_editor_core::{EditorState, LeftPanelTab, NodeId, PenNodeExt};
 use de_editor_ui::widgets::floating_panels::panel_toggle_rect;
 use de_editor_ui::widgets::host_canvas_geometry::{layer_panel_rect, toolbar_rect};
 use de_editor_ui::widgets::slides_panel_flow::tab_row;
-use de_editor_ui::widgets::LayerPanelHit;
+use de_editor_ui::widgets::{AIChatHit, AIChatPlaceholder, LayerPanelHit};
 use de_editor_ui::{Point2D, Rect};
 
 const VW: f32 = 1440.0;
@@ -214,5 +214,74 @@ fn the_smallest_window_keeps_the_rail_and_the_close_button() {
         assert!(rail.origin.x + rail.size.x <= 640.0);
         let close = panel_toggle_rect(state);
         assert!(close.origin.x + close.size.x <= card.origin.x + card.size.x);
+    }
+}
+
+/// Where the docked chat answers `want`.
+fn chat_point(host: &WidgetHostNative, want: &AIChatHit) -> Point2D {
+    let rect = host.ai_chat_rect(VW, VH).expect("the panel shows the chat");
+    let panel = AIChatPlaceholder::from_editor(host.editor_state()).owned_by(host.chat_panel_owner);
+    let steps = |len: f32| (0..(len / 3.0) as usize).map(|i| i as f32 * 3.0 + 1.0);
+    let mut hits = Vec::new();
+    for y in steps(rect.size.y) {
+        for x in steps(rect.size.x) {
+            let p = rect.origin + Point2D::new(x, y);
+            if panel.hit_test(rect, p).as_ref() == Some(want) {
+                hits.push(p);
+            }
+        }
+    }
+    assert!(!hits.is_empty(), "{want:?} is on show");
+    hits[hits.len() / 2]
+}
+
+#[test]
+fn the_agent_tab_holds_the_chat_and_its_composer() {
+    for density in ChromeDensity::ALL {
+        let mut host = host(density, true);
+        host.editor_state_mut().editor_ui.slides_panel.tab = LeftPanelTab::Chat;
+        let card = layer_panel_rect(host.editor_state(), VH);
+        let chat = host.ai_chat_rect(VW, VH).expect("docked chat");
+        assert_eq!(chat.origin.x, card.origin.x);
+        assert_eq!(chat.origin.y + chat.size.y, card.origin.y + card.size.y);
+
+        // Typing goes to the draft, and "@" opens the mention popup on it.
+        let field = chat_point(&host, &AIChatHit::FocusInput);
+        click(&mut host, field);
+        assert!(host.editor_state().chat.focused);
+        "Use".chars().for_each(|c| assert!(host.apply_text(c)));
+        let caret = host.ime_anchor_rect(VW, VH).expect("a caret");
+        assert!(card.contains(caret.origin), "{density:?}: {caret:?}");
+        let mention = chat_point(&host, &AIChatHit::InsertMention);
+        click(&mut host, mention);
+        assert_eq!(host.editor_state().chat.input.text(), "Use @");
+        assert!(host.editor_state().chat.mention_popup.is_some());
+        host.editor_state_mut().chat.input.set_text("");
+        host.editor_state_mut().sync_chat_mentions();
+
+        // "+" holds what the context button used to open.
+        let plus = chat_point(&host, &AIChatHit::TogglePlusMenu);
+        click(&mut host, plus);
+        assert!(host.editor_state().editor_ui.chat_plus_menu_open);
+        let context = chat_point(&host, &AIChatHit::ToggleContextPanel);
+        click(&mut host, context);
+        assert!(host.editor_state().editor_ui.chat_context_panel_open);
+        // A press outside it closes it.
+        click(&mut host, chat.origin + Point2D::new(120.0, 70.0));
+        assert!(!host.editor_state().editor_ui.chat_context_panel_open);
+
+        // The title row: a new chat, then the list of earlier ones.
+        let chats = host.editor_state().chat.tabs().len();
+        let answer = de_editor_core::ChatMessage::assistant("Done.");
+        host.editor_state_mut().chat.messages.push(answer);
+        let history = chat_point(&host, &AIChatHit::ToggleSessionMenu);
+        click(&mut host, history);
+        assert!(host.editor_state().editor_ui.chat_session_menu_open);
+        click(&mut host, history);
+        assert!(!host.editor_state().editor_ui.chat_session_menu_open);
+        let new_chat = chat_point(&host, &AIChatHit::NewChat);
+        click(&mut host, new_chat);
+        assert_eq!(host.editor_state().chat.tabs().len(), chats + 1);
+        assert!(host.editor_state().chat.messages.is_empty());
     }
 }

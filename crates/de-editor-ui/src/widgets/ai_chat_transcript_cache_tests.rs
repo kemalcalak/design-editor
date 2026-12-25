@@ -518,13 +518,7 @@ fn stale_build_with_more_items_than_live_messages_is_no_hit_not_a_panic() {
             design_pt = Some((it.msg_index, center(block.header)));
         }
         if let Some(step) = it.steps.first() {
-            let header = Rect::xywh(
-                step.rect.origin.x,
-                step.rect.origin.y,
-                step.rect.size.x,
-                ACTION_STEP_H,
-            );
-            action_pt = Some((it.msg_index, center(header)));
+            action_pt = Some((it.msg_index, center(step.header)));
         }
         if it.role == de_editor_core::chat::ChatRole::User {
             if let Some(bub) = &it.bubble {

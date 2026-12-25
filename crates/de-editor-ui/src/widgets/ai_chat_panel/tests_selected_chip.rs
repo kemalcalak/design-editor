@@ -1,7 +1,7 @@
 //! Selected-count chip layout, paint, and hit-test tests.
 
 use super::*;
-use crate::widgets::ai_chat_chip_row::{CHIP_FONT, CHIP_ROW_HEIGHT};
+use crate::widgets::ai_chat_chip_row::chip_font;
 use crate::widgets::ai_chat_hit::AIChatHit;
 
 #[derive(Default)]
@@ -102,14 +102,22 @@ fn selected_count_three_paints_chip_text() {
     let (state, rect) = panel_with_selection(3);
     let panel = AIChatPlaceholder::from_editor(&state);
 
-    assert_eq!(panel.chip_row_h(), CHIP_ROW_HEIGHT);
-    assert_eq!(panel.input_height(), INPUT_BASE_HEIGHT + CHIP_ROW_HEIGHT);
+    assert!(panel.chip_row_h() > 0.0);
+    assert_eq!(panel.input_height(), INPUT_BASE_HEIGHT + panel.chip_row_h());
+    let chip = panel.selection_chip_rect(panel.input_rows_rect(rect));
+    let chip = chip.expect("a chip");
+    assert!(
+        panel.composer_card(rect).contains(chip.origin),
+        "inside the dock"
+    );
+    let bottom = chip.origin.y + chip.size.y;
+    assert!(bottom <= panel.input_text_rect(rect).origin.y);
 
     let backend = paint_panel(&panel, rect);
     assert!(backend
         .texts
         .iter()
-        .any(|(text, size, _, _)| text.contains('3') && (*size - CHIP_FONT).abs() < 1e-4));
+        .any(|(text, size, _, _)| text.contains('3') && (*size - chip_font()).abs() < 1e-4));
 }
 
 #[test]
@@ -121,7 +129,7 @@ fn single_selection_chip_paints_node_name_instead_of_count() {
     assert!(backend
         .texts
         .iter()
-        .any(|(text, size, _, _)| text == "Album Art" && (*size - CHIP_FONT).abs() < 1e-4));
+        .any(|(text, size, _, _)| text == "Album Art" && (*size - chip_font()).abs() < 1e-4));
     assert!(!backend
         .texts
         .iter()

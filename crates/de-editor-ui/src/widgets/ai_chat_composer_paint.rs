@@ -217,7 +217,7 @@ impl AIChatPlaceholder<'_> {
         }
     }
 
-    fn paint_selection(&self, cx: &mut PaintCx<'_>, chip: SelectionChip) {
+    pub(crate) fn paint_selection(&self, cx: &mut PaintCx<'_>, chip: SelectionChip) {
         let p = &self.palette;
         let (ink, fill, icon) = if self.selected_component {
             (p.component, p.component_wash, Icon::Component)

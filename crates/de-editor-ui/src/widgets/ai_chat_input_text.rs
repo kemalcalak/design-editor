@@ -8,9 +8,7 @@
 //! not drift against each other by half a line.
 
 use crate::theme::Theme;
-// `INPUT_AREA_HEIGHT` — the single-line height of the text area, before any
-// growth. Owned by the panel so its layout constants stay in one table.
-use crate::widgets::ai_chat_panel::INPUT_AREA_HEIGHT;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::text_input_backend::BaselineAdjustingBackend;
 use crate::widgets::{text_metrics, PaintCx};
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
@@ -26,10 +24,16 @@ const INPUT_FONT_FAMILY: &str = "Inter";
 /// otherwise a scrolled block lands a fraction of a line off per row.
 const INPUT_LINE_HEIGHT_MULT: f32 = 1.35;
 
-pub(crate) const INPUT_FONT: f32 = 14.0;
-pub(crate) const INPUT_LINE_H: f32 = INPUT_FONT * INPUT_LINE_HEIGHT_MULT;
+/// Text size in the density in effect.
+pub(crate) fn input_font() -> f32 {
+    metrics().chat_input_size
+}
+
+pub(crate) fn input_line_h() -> f32 {
+    input_font() * INPUT_LINE_HEIGHT_MULT
+}
+
 pub(crate) const INPUT_TEXT_X_PAD: f32 = 8.0;
-pub(crate) const INPUT_BASELINE_ASCENT: f32 = 14.0;
 /// Hard ceiling on how tall the input grows before it starts scrolling.
 pub(crate) const INPUT_MAX_LINES: usize = 6;
 /// Share of the panel the grown input may claim. A user who drags the panel
@@ -42,8 +46,8 @@ const TEXT_AREA_PAD_Y: f32 = 4.0;
 
 /// Rows the input is allowed to grow to inside a panel `panel_h` tall.
 pub(crate) fn max_input_lines(panel_h: f32) -> usize {
-    let budget = panel_h * INPUT_HEIGHT_BUDGET_RATIO - INPUT_AREA_HEIGHT;
-    let extra = (budget / INPUT_LINE_H).floor().max(0.0) as usize;
+    let budget = panel_h * INPUT_HEIGHT_BUDGET_RATIO - metrics().chat_input_height;
+    let extra = (budget / input_line_h()).floor().max(0.0) as usize;
     (1 + extra).clamp(1, INPUT_MAX_LINES)
 }
 
@@ -56,19 +60,19 @@ pub(crate) fn visible_input_line_count(text: &str, input_rect_width: f32, panel_
     }
     let mut backend = MeasureOnlyBackend;
     let text_width = (input_rect_width - INPUT_TEXT_X_PAD * 2.0).max(0.0);
-    TextArea::layout_lines(&mut backend, text, INPUT_FONT, text_width)
+    TextArea::layout_lines(&mut backend, text, input_font(), text_width)
         .len()
         .clamp(1, cap)
 }
 
 /// Height of the text area showing `rows` rows.
 pub(crate) fn input_area_height(rows: usize) -> f32 {
-    INPUT_AREA_HEIGHT + (rows.saturating_sub(1) as f32) * INPUT_LINE_H
+    metrics().chat_input_height + (rows.saturating_sub(1) as f32) * input_line_h()
 }
 
 /// Inverse of [`input_area_height`] — how many rows a laid-out area shows.
 fn rows_in_area(input_area_h: f32) -> usize {
-    let extra = ((input_area_h - INPUT_AREA_HEIGHT) / INPUT_LINE_H).round();
+    let extra = ((input_area_h - metrics().chat_input_height) / input_line_h()).round();
     1 + extra.max(0.0) as usize
 }
 
@@ -109,11 +113,11 @@ pub(crate) fn input_text_view(
     input_area_h: f32,
 ) -> InputTextView {
     let content_w = (input_rect.size.x - INPUT_TEXT_X_PAD * 2.0).max(0.0);
-    let lines = TextArea::layout_lines(backend, chat.input.text(), INPUT_FONT, content_w);
+    let lines = TextArea::layout_lines(backend, chat.input.text(), input_font(), content_w);
     let visible_rows = rows_in_area(input_area_h).clamp(1, lines.len().max(1));
-    let band_h = visible_rows as f32 * INPUT_LINE_H;
-    let max_scroll = (lines.len().saturating_sub(visible_rows) as f32) * INPUT_LINE_H;
-    let scroll = resolved_scroll(chat, &lines, visible_rows, max_scroll, INPUT_LINE_H);
+    let band_h = visible_rows as f32 * input_line_h();
+    let max_scroll = (lines.len().saturating_sub(visible_rows) as f32) * input_line_h();
+    let scroll = resolved_scroll(chat, &lines, visible_rows, max_scroll, input_line_h());
 
     let band_top = input_rect.origin.y + ((input_area_h - band_h) / 2.0).max(0.0);
     let text_rect = Rect {
@@ -196,7 +200,7 @@ pub(crate) fn input_text_offset_at(
         state: &chat.input,
         placeholder: "",
         focused: true,
-        font_size: INPUT_FONT,
+        font_size: input_font(),
         now_ms: 0,
         pad_x: INPUT_TEXT_X_PAD,
         // The view already windowed the block; let `TextArea` address every
@@ -246,7 +250,7 @@ pub(crate) fn vertical_caret_offset(
     let caret_x = text_metrics::measure_in_family(
         &mut backend,
         &line.text[..rel],
-        INPUT_FONT,
+        input_font(),
         INPUT_FONT_FAMILY,
     );
     Some(offset_at_x(&mut backend, target_line, caret_x))
@@ -261,7 +265,8 @@ fn offset_at_x(backend: &mut dyn RenderBackend, line: &TextLine, x: f32) -> usiz
     for (byte, ch) in line.text.char_indices() {
         let mut buf = [0; 4];
         let glyph = ch.encode_utf8(&mut buf);
-        let width = text_metrics::measure_in_family(backend, glyph, INPUT_FONT, INPUT_FONT_FAMILY);
+        let width =
+            text_metrics::measure_in_family(backend, glyph, input_font(), INPUT_FONT_FAMILY);
         if x < cursor_x + width / 2.0 {
             return line.start + byte;
         }
@@ -280,22 +285,22 @@ pub(crate) fn input_caret_rect(chat: &ChatState, input_rect: Rect, input_area_h:
     let x = text_metrics::measure_in_family(
         &mut backend,
         &line.text[..rel],
-        INPUT_FONT,
+        input_font(),
         INPUT_FONT_FAMILY,
     );
     // Clamped into the on-screen band: the platform anchors the IME
     // candidate window here, and a window placed against a scrolled-away
     // line would float outside the panel.
     let band_top = view.text_rect.origin.y + TEXT_AREA_PAD_Y + view.scroll;
-    let y = (view.text_rect.origin.y + TEXT_AREA_PAD_Y + line_i as f32 * INPUT_LINE_H).clamp(
+    let y = (view.text_rect.origin.y + TEXT_AREA_PAD_Y + line_i as f32 * input_line_h()).clamp(
         band_top,
-        band_top + view.visible_rows.saturating_sub(1) as f32 * INPUT_LINE_H,
+        band_top + view.visible_rows.saturating_sub(1) as f32 * input_line_h(),
     );
     Rect::xywh(
         view.text_rect.origin.x + INPUT_TEXT_X_PAD + x,
         y,
         1.5,
-        INPUT_FONT + 3.0,
+        input_font() + 3.0,
     )
 }
 
@@ -324,7 +329,7 @@ pub(crate) fn paint_input_text_area(
 ) {
     let mut backend = BaselineAdjustingBackend {
         inner: cx.backend,
-        baseline_delta_y: INPUT_BASELINE_ASCENT,
+        baseline_delta_y: input_font(),
         font_family: None,
     };
     let view = input_text_view(&mut backend, state, input_rect, input_area_h);
@@ -332,7 +337,7 @@ pub(crate) fn paint_input_text_area(
         state: &state.input,
         placeholder,
         focused: state.focused,
-        font_size: INPUT_FONT,
+        font_size: input_font(),
         now_ms,
         pad_x: INPUT_TEXT_X_PAD,
         // The view owns the window; `TextArea` paints the whole block into

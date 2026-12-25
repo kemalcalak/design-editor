@@ -24,6 +24,7 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
         // The rail shows another tab: the conversation has one home and this
         // is not it, so only the composer paints. It outranks a stale
         // `minimized` flag from an earlier session.
@@ -48,28 +49,22 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
             return;
         }
 
-        // Pinned, the chat IS the rail's Agent tab: the page background,
-        // no card around it. Floating, it is a card over the canvas.
+        // Pinned, the chat IS the panel's Agent tab: the panel's surface, no
+        // card around it. Floating, it is a card over the canvas.
         if self.column_pinned {
-            cx.backend.fill_rect(rect, self.palette.bg);
+            cx.backend.fill_rect(rect, self.palette.surface);
         } else {
             paint_panel_surface(cx, &self.theme, rect);
         }
         let can_use_model = !self.state.available_models.is_empty();
 
-        // Measured here, so the hit-test's backend-less header is this.
-        let header = self.header_with(
-            rect,
-            &mut crate::widgets::label_widths::LabelWidths::measuring(&mut *cx.backend),
-        );
         crate::widgets::ai_chat_panel_header::paint_session_header(
             cx,
             &self.palette,
             rect,
-            &header,
+            &self.header(rect),
             &crate::widgets::ai_chat_panel_header::SessionHeader {
                 title: &self.state.title,
-                new_label: &self.label_new,
                 menu_open: self.session_menu_open,
                 running: self.state.agents_running.0 > 0,
                 maximize_icon: self.maximize_icon(),
@@ -158,19 +153,10 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
         {
             crate::widgets::ai_chat_mcp_notice::paint_mcp_notice(cx, row, self.theme, label);
         }
-        // The chips describe the next turn and what it is aimed at; they sit
-        // above the composer card, not inside it.
-        crate::widgets::ai_chat_chip_row::paint_chip_row(
-            cx,
-            &self.theme,
-            self,
-            self.input_rows_rect(rect),
-        );
-
         // The composer card.
         let card = self.composer_card(rect);
         cx.backend
-            .fill_round_rect(card, COMPOSER_RADIUS, self.palette.surface);
+            .fill_round_rect(card, COMPOSER_RADIUS, self.palette.bg);
         cx.backend.stroke_round_rect(
             card,
             COMPOSER_RADIUS,
@@ -180,6 +166,13 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
                 self.palette.border
             },
             1.0,
+        );
+        // The chips describe the next turn and what it is aimed at.
+        crate::widgets::ai_chat_chip_row::paint_chip_row(
+            cx,
+            &self.theme,
+            self,
+            self.input_rows_rect(rect),
         );
         let input_rect = self.input_text_rect(rect);
         let input_area_h = input_rect.size.y;
@@ -215,6 +208,7 @@ impl<'a> Widget for AIChatPlaceholder<'a> {
                 || !self.state.pending_attachments.is_empty());
         paint_bottom_toolbar(cx, self, &footer, streaming, send_active);
         self.paint_dropdowns(cx, rect, &footer);
+        self.paint_panel_tooltip(cx, rect);
     }
 
     fn access_node(&self) -> accesskit::Node {
@@ -261,7 +255,7 @@ impl AIChatPlaceholder<'_> {
                     thinking: self.state.thinking_mode,
                     agent_team_size: self.state.agent_team_size,
                     streaming: self.is_streaming(),
-                    rows: self.plus_menu_rows(),
+                    rows: crate::widgets::ai_chat_plus_menu::PLUS_MENU_ROWS,
                     staged: self.staged_context,
                     hover: self.plus_menu_hover,
                     locale: self.locale,

@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Afinar fim",
         "stroke.profileTaperBoth" => "Afinar ambos",
         "stroke.profileCustom" => "Personalizado",
+        "chat.mention.insert" => "Mencionar uma camada ou um componente",
         "chat.mention.page" => "Página",
         "chat.mention.layer" => "Camada",
         "chat.mention.component" => "Componente",

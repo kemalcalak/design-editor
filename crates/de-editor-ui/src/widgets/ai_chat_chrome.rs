@@ -1,7 +1,8 @@
 //! Small paint helpers the chat panel's #26 chrome shares: Home's sans
-//! labels and the outlined control every row of the redesign uses.
+//! labels, the icon button and the outlined control.
 
 use crate::widgets::home_surface::{HomePalette, SANS};
+use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{text_metrics, PaintCx};
 use crate::{Color, Point2D, Rect, TextLayout};
 
@@ -30,6 +31,26 @@ pub(crate) fn fit_label(cx: &mut PaintCx<'_>, text: &str, size: f32, max_w: f32)
 /// Baseline that centres a `size` label vertically in `rect`.
 pub(crate) fn label_baseline(rect: Rect, size: f32) -> f32 {
     jian_widgets::centered_text_baseline_y(rect, size)
+}
+
+/// A square icon button: `subtle` wash when hovered, pressed or open.
+pub(crate) fn icon_button(
+    cx: &mut PaintCx<'_>,
+    palette: &HomePalette,
+    rect: Rect,
+    icon: Icon,
+    size: f32,
+    active: bool,
+) {
+    if active {
+        cx.backend.fill_round_rect(rect, 7.0, palette.subtle);
+    }
+    let at = Point2D::new(
+        rect.origin.x + (rect.size.x - size) / 2.0,
+        rect.origin.y + (rect.size.y - size) / 2.0,
+    );
+    let ink = if active { palette.text } else { palette.text_2 };
+    draw_icon(cx.backend, icon, at, size, ink, 1.5);
 }
 
 /// An outlined control: hairline border, `subtle` wash when hovered or

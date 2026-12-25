@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Thon cuối",
         "stroke.profileTaperBoth" => "Thon hai đầu",
         "stroke.profileCustom" => "Tùy chỉnh",
+        "chat.mention.insert" => "Nhắc đến một lớp hoặc thành phần",
         "chat.mention.page" => "Trang",
         "chat.mention.layer" => "Lớp",
         "chat.mention.component" => "Thành phần",

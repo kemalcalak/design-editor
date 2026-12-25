@@ -2,10 +2,10 @@ use de_editor_core::chat::ChatToolCall;
 use serde_json::Value;
 
 use super::ai_chat_tool_verbs::verb_for_tool;
-use super::ai_chat_transcript::wrap_units;
+use super::ai_chat_transcript::{step_row_h, wrap_units};
 use crate::theme::Theme;
 use crate::widgets::ai_chat_transcript_activity::{
-    paint_activity_chrome, TranscriptActivityChrome, TranscriptActivityStatus,
+    paint_activity_chrome, TranscriptActivityChrome, TranscriptActivityStatus, LABEL_X,
 };
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
@@ -13,10 +13,11 @@ use crate::{Point2D, Rect, TextLayout};
 
 const GROUP_HEADER_H: f32 = 22.0;
 /// Compact activity-card header shared with CLI progress rows.
-const CARD_HEADER_H: f32 = 30.0;
 pub(crate) const CARD_GAP: f32 = 0.0;
 const CARD_PAD_Y: f32 = 6.0;
 const CARD_LINE_H: f32 = 16.0;
+/// The expander and the gap before it.
+const SOURCE_RIGHT: f32 = 20.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ToolLevel {
     Read,
@@ -294,9 +295,10 @@ fn layout_tool_card(
     } else {
         body_lines as f32 * CARD_LINE_H + 2.0 * CARD_PAD_Y
     };
-    let rect = Rect::xywh(x, y, width, CARD_HEADER_H + body_h);
-    let header = Rect::xywh(x, y, width, CARD_HEADER_H);
-    let body = Rect::xywh(x, y + CARD_HEADER_H, width, body_h);
+    let header_h = step_row_h();
+    let rect = Rect::xywh(x, y, width, header_h + body_h);
+    let header = Rect::xywh(x, y, width, header_h);
+    let body = Rect::xywh(x, y + header_h, width, body_h);
     (
         ToolCallCard {
             rect,
@@ -440,26 +442,6 @@ pub(crate) fn paint_tool_panel(
     if panel.header.size.y > 0.0 {
         paint_tool_panel_header(cx, theme, panel);
     }
-    // Back-to-back cards share one bordered list (#26).
-    let mut list: Option<Rect> = None;
-    for card in &panel.cards {
-        list = Some(match list {
-            Some(l) if (l.origin.y + l.size.y - card.rect.origin.y).abs() < 0.5 => Rect::xywh(
-                l.origin.x,
-                l.origin.y,
-                l.size.x,
-                card.rect.origin.y + card.rect.size.y - l.origin.y,
-            ),
-            Some(l) => {
-                cx.backend.stroke_round_rect(l, 8.0, theme.border, 1.0);
-                card.rect
-            }
-            None => card.rect,
-        });
-    }
-    if let Some(l) = list {
-        cx.backend.stroke_round_rect(l, 8.0, theme.border, 1.0);
-    }
     for card in &panel.cards {
         paint_tool_card(cx, theme, card, now_ms);
     }
@@ -495,14 +477,7 @@ fn paint_tool_panel_header(cx: &mut PaintCx<'_>, theme: &Theme, panel: &ToolPane
 }
 
 fn paint_tool_card(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, now_ms: u64) {
-    // A destructive call stands out from the list it sits in.
-    let surface = (card.level == ToolLevel::Delete).then(|| {
-        let mut border = theme.destructive;
-        border.a *= 0.35;
-        let mut bg = theme.destructive;
-        bg.a *= 0.08;
-        (bg, border)
-    });
+    // A destructive call stands out by its colour.
     let text_color = if card.level == ToolLevel::Delete {
         theme.destructive
     } else {
@@ -521,19 +496,16 @@ fn paint_tool_card(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, now
     let source_reserve = card
         .source
         .as_deref()
-        .map(|source| source_badge_width(source) + 60.0)
-        .unwrap_or(52.0);
+        .map(|source| source_badge_width(source) + SOURCE_RIGHT + 8.0)
+        .unwrap_or(SOURCE_RIGHT);
     paint_activity_chrome(
         cx,
         theme,
         TranscriptActivityChrome {
-            rect: card.rect,
             header: card.header,
             label: verb_for_tool(&card.name),
             label_color: text_color,
             detail: (!card.expanded).then_some(card.detail.as_deref()).flatten(),
-            icon: Some(super::ai_chat_tool_icons::icon_for_tool(&card.name)),
-            surface,
             status,
             expanded: Some(card.expanded),
             right_reserve: source_reserve,
@@ -541,7 +513,7 @@ fn paint_tool_card(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, now
         now_ms,
     );
 
-    // Source badge occupies the reserved band between status and expander.
+    // The source badge sits left of the expander.
     if let Some(source) = card.source.as_deref() {
         paint_source_badge(cx, theme, card, source);
     }
@@ -551,8 +523,7 @@ fn paint_tool_card(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, now
         cx.backend.clip_rect(card.body);
         let mut baseline = card.body.origin.y + CARD_PAD_Y + 10.0;
         // Indented to the label, under the row's glyph.
-        let text_x =
-            card.body.origin.x + 12.0 + super::ai_chat_transcript_activity::ICON_GLYPH + 8.0;
+        let text_x = card.body.origin.x + LABEL_X;
         for line in card.arg_lines.iter().chain(card.result_lines.iter()) {
             let color = if card.result_failed && line.starts_with("Result:") {
                 theme.destructive
@@ -569,8 +540,8 @@ fn paint_tool_card(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, now
 fn paint_source_badge(cx: &mut PaintCx<'_>, theme: &Theme, card: &ToolCallCard, source: &str) {
     let badge_w = source_badge_width(source);
     let badge = Rect::xywh(
-        card.header.origin.x + card.header.size.x - badge_w - 52.0,
-        card.header.origin.y + (CARD_HEADER_H - 12.0) / 2.0,
+        card.header.origin.x + card.header.size.x - badge_w - SOURCE_RIGHT,
+        card.header.origin.y + (card.header.size.y - 12.0) / 2.0,
         badge_w,
         12.0,
     );

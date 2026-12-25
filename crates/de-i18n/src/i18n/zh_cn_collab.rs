@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "终点渐细",
         "stroke.profileTaperBoth" => "两端渐细",
         "stroke.profileCustom" => "自定义",
+        "chat.mention.insert" => "提及图层或组件",
         "chat.mention.page" => "页面",
         "chat.mention.layer" => "图层",
         "chat.mention.component" => "组件",

@@ -88,6 +88,7 @@ pub enum Icon {
     GitBranch,
     /// History — git empty-state clock glyph.
     History,
+    AtSign,
     /// FilePlus — git empty-state "Init / create local history" card.
     FilePlus,
     /// GitFork — git empty-state "Clone from a remote" card.
@@ -331,6 +332,7 @@ impl Icon {
             Icon::FolderOpen => FOLDER_OPEN,
             Icon::GitBranch => GIT_BRANCH,
             Icon::History => HISTORY,
+            Icon::AtSign => AT_SIGN,
             Icon::FilePlus => FILE_PLUS,
             Icon::GitFork => GIT_FORK,
             Icon::Sparkles => SPARKLES,
@@ -513,6 +515,7 @@ impl Icon {
             "folder-open" | "folder" => Icon::FolderOpen,
             "git-branch" | "git" => Icon::GitBranch,
             "history" | "clock-history" => Icon::History,
+            "at-sign" => Icon::AtSign,
             "file-plus" => Icon::FilePlus,
             "git-fork" => Icon::GitFork,
             "sparkles" => Icon::Sparkles,

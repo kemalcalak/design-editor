@@ -9,6 +9,8 @@ use super::ai_chat_panel_controls::attachment_row_hit;
 use super::chrome_density::metrics;
 use super::chrome_tooltip::TOOLTIP_DWELL_MS;
 use super::label_widths::LabelWidths;
+use super::tooltip::{paint_tooltip, TooltipPlacement};
+use super::PaintCx;
 use crate::{Point2D, Rect};
 use de_editor_core::{ChatFooterButton, ChatHeaderButton, EditorUiState};
 
@@ -43,7 +45,7 @@ impl AIChatPlaceholder<'_> {
         );
         FooterLayout {
             plus,
-            context: plus,
+            mention: None,
             model: layout.model,
             stop: match layout.bar {
                 Some(ComposerBar::Run { stop, .. }) => stop,
@@ -194,15 +196,61 @@ impl AIChatPlaceholder<'_> {
         }
     }
 
+    fn tooltip_shows(&self) -> bool {
+        let menu_open = self.plus_menu_open
+            || self.session_menu_open
+            || self.model_picker.open
+            || self.parallel_agents_picker_open
+            || self.context_rows.is_some();
+        self.button_tooltip_due && !menu_open
+    }
+
+    /// Name the docked chat's button under a resting pointer: its glyph
+    /// buttons, and the model with the provider its button leaves out.
+    pub(crate) fn paint_panel_tooltip(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let Some(control) = hovered(self.header_hover, self.footer_hover) else {
+            return;
+        };
+        if !self.tooltip_shows() {
+            return;
+        }
+        let (anchor, label) = match control {
+            ComposerControl::Tab(ChatHeaderButton::SessionMenu) => {
+                (self.header(rect).history, self.t("composer.earlier"))
+            }
+            ComposerControl::Tab(ChatHeaderButton::NewChat) => {
+                (self.header(rect).new_chat, self.t("ai.newChat"))
+            }
+            ComposerControl::Tab(_) => return,
+            ComposerControl::Footer(button) => {
+                let footer = self.footer_layout(rect);
+                match button {
+                    ChatFooterButton::PlusMenu => (footer.plus, self.t("chat.plus.attach")),
+                    ChatFooterButton::Mention => match footer.mention {
+                        Some(mention) => (mention, self.t("chat.mention.insert")),
+                        None => return,
+                    },
+                    ChatFooterButton::Send => (footer.send, self.t("ai.sendMessage")),
+                    ChatFooterButton::ModelPicker if self.usable_agent => {
+                        (footer.model, self.model_chip_label.as_str())
+                    }
+                    _ => return,
+                }
+            }
+        };
+        let placement = match control {
+            ComposerControl::Tab(_) => TooltipPlacement::Below,
+            ComposerControl::Footer(_) => TooltipPlacement::Above,
+        };
+        let clamp = (rect.origin.x, rect.origin.x + rect.size.x);
+        paint_tooltip(cx, &self.theme, anchor, label, None, placement, Some(clamp));
+    }
+
     /// The control whose tooltip is due and its label: only controls that
     /// do not read their name on the pill, and the model, whose provider
     /// the pill leaves out.
     pub(crate) fn composer_tooltip(&self, layout: &ComposerLayout) -> Option<(Rect, &str)> {
-        let menu_open = self.plus_menu_open
-            || self.model_picker.open
-            || self.parallel_agents_picker_open
-            || self.context_rows.is_some();
-        if menu_open || !self.button_tooltip_due {
+        if !self.tooltip_shows() {
             return None;
         }
         match hovered(self.header_hover, self.footer_hover)? {
@@ -252,10 +300,10 @@ fn hovered(
 }
 
 /// When the resting pointer earns a tooltip, or `None` when it rests on no
-/// composer control.
+/// button of the composer or the docked chat.
 fn due_ms(ui: &EditorUiState) -> Option<u64> {
     hovered(ui.chat_header_hover, ui.chat_footer_hover)?;
-    if !ui.chat_composer_only() {
+    if !ui.chat_composer_only() && !ui.chat_pinned() {
         return None;
     }
     Some(

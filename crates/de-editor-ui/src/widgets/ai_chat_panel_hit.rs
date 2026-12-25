@@ -74,6 +74,7 @@ impl<'a> AIChatPlaceholder<'a> {
         point: Point2D,
         canonical: Option<&CanonicalTranscript>,
     ) -> Option<AIChatHit> {
+        let _density = self.density_scope();
         if let Some(hit) = self.open_model_picker_hit(rect, point) {
             return Some(hit);
         }
@@ -202,15 +203,23 @@ impl<'a> AIChatPlaceholder<'a> {
                 }
                 return Some(AIChatHit::FocusInput);
             }
-            // The card's bottom row: "+" | model chip | send / stop.
+            // The card's bottom row: "+" | "@" | model | send / stop.
             if point.y >= toolbar_top {
                 let footer = self.footer_layout(rect);
                 let streaming = self.is_streaming();
                 if footer.plus.contains(point) {
                     return Some(AIChatHit::TogglePlusMenu);
                 }
-                if footer.context.contains(point) {
-                    return Some(AIChatHit::ToggleContextPanel);
+                if footer
+                    .mention
+                    .is_some_and(|mention| mention.contains(point))
+                {
+                    // The draft waits while a turn runs.
+                    return Some(if streaming {
+                        AIChatHit::Inside
+                    } else {
+                        AIChatHit::InsertMention
+                    });
                 }
                 if footer.model.size.x > 0.0 && footer.model.contains(point) {
                     return Some(if !self.usable_agent {
@@ -391,6 +400,7 @@ impl<'a> AIChatPlaceholder<'a> {
         point: Point2D,
         canonical: Option<&CanonicalTranscript>,
     ) -> Option<(usize, usize)> {
+        let _density = self.density_scope();
         if self.state.messages.is_empty() {
             return None;
         }
@@ -438,6 +448,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// `design_block_hover` to the design-hover update. Value-hashing stays the
     /// correctness anchor — there are no pointer / length shortcuts.
     pub fn cursor_probe(&self, rect: Rect, point: Point2D) -> ChatCursorProbe {
+        let _density = self.density_scope();
         if self.composer_only || self.state.messages.is_empty() {
             // No transcript to resolve — the hit-test still handles the header,
             // input and overlays, and there is no design block to hover.
@@ -519,8 +530,11 @@ impl<'a> AIChatPlaceholder<'a> {
         if footer.plus.contains(point) {
             return Some(de_editor_core::ChatFooterButton::PlusMenu);
         }
-        if footer.context.contains(point) {
-            return Some(de_editor_core::ChatFooterButton::Context);
+        if footer
+            .mention
+            .is_some_and(|mention| mention.contains(point))
+        {
+            return Some(de_editor_core::ChatFooterButton::Mention);
         }
         if footer.model.size.x > 0.0 && footer.model.contains(point) {
             return Some(de_editor_core::ChatFooterButton::ModelPicker);
@@ -535,6 +549,7 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 
     pub fn example_hover_at(&self, rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         // Examples are hoverable/clickable regardless of model connection (#43);
         // gate only on messages-empty / not-streaming / not-collapsed.
         let covered = self.composer_only || self.state.is_minimized();

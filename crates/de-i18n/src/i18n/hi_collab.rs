@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "अंत में पतला",
         "stroke.profileTaperBoth" => "दोनों सिरे पतले",
         "stroke.profileCustom" => "कस्टम",
+        "chat.mention.insert" => "किसी लेयर या कंपोनेंट का उल्लेख करें",
         "chat.mention.page" => "पेज",
         "chat.mention.layer" => "लेयर",
         "chat.mention.component" => "कंपोनेंट",

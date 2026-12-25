@@ -115,6 +115,32 @@ pub struct ChromeMetrics {
     pub layer_indent: f32,
     /// From a row's edge to a top-level row's chevron.
     pub layer_row_pad: f32,
+    /// The Agent tab: the title row over the conversation.
+    pub chat_header_height: f32,
+    pub chat_title_size: f32,
+    pub chat_header_button: f32,
+    /// From the panel's side to the title.
+    pub chat_title_pad: f32,
+    /// From the title row to the first message.
+    pub chat_body_gap: f32,
+    /// From the docked composer to the panel's sides and bottom.
+    pub chat_dock_margin: f32,
+    /// Inside the dock, above the text box.
+    pub chat_dock_pad_top: f32,
+    /// From the dock's side to the text box, which adds 8 px of its own.
+    pub chat_dock_text_inset: f32,
+    /// From the send button to the dock's right side.
+    pub chat_dock_end: f32,
+    /// From the dock's top to its chips.
+    pub chat_chip_inset: f32,
+    pub chat_input_size: f32,
+    /// The text box with one line in it.
+    pub chat_input_height: f32,
+    /// The row with "+", "@", the model and send, and the space under it.
+    pub chat_control_row: f32,
+    pub chat_control_bottom: f32,
+    /// One step or tool call of a turn.
+    pub chat_step_height: f32,
 
     // The surfaces below still read the Comfortable value as a constant in
     // both densities; each starts following the density when it is redesigned.
@@ -177,6 +203,21 @@ impl ChromeMetrics {
         layer_chevron_size: 11.0,
         layer_indent: 14.0,
         layer_row_pad: 8.0,
+        chat_header_height: 38.0,
+        chat_title_size: 12.5,
+        chat_header_button: 26.0,
+        chat_title_pad: 14.0,
+        chat_body_gap: 6.0,
+        chat_dock_margin: 8.0,
+        chat_dock_pad_top: 1.0,
+        chat_dock_text_inset: 2.0,
+        chat_dock_end: 7.0,
+        chat_chip_inset: 9.0,
+        chat_input_size: 13.0,
+        chat_input_height: 34.0,
+        chat_control_row: 35.0,
+        chat_control_bottom: 7.0,
+        chat_step_height: 22.0,
         file_pill_height: 36.0,
         action_pill_height: 36.0,
         tool_rail_width: 36.0,
@@ -235,6 +276,21 @@ impl ChromeMetrics {
         layer_chevron_size: 14.0,
         layer_indent: 12.0,
         layer_row_pad: 12.0,
+        chat_header_height: 48.0,
+        chat_title_size: 13.0,
+        chat_header_button: 28.0,
+        chat_title_pad: 16.0,
+        chat_body_gap: 14.0,
+        chat_dock_margin: 12.0,
+        chat_dock_pad_top: 6.0,
+        chat_dock_text_inset: 4.0,
+        chat_dock_end: 12.0,
+        chat_chip_inset: 10.0,
+        chat_input_size: 14.0,
+        chat_input_height: 56.0,
+        chat_control_row: 40.0,
+        chat_control_bottom: 8.0,
+        chat_step_height: 30.0,
         file_pill_height: 34.0,
         action_pill_height: 38.0,
         tool_rail_width: 42.0,

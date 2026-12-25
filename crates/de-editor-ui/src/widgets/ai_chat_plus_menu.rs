@@ -13,9 +13,8 @@ use crate::{Point2D, Rect};
 use de_editor_core::chat::ThinkingMode;
 use de_editor_core::Locale;
 
-/// Rows in the open chat's menu. The composer adds one more, for the
-/// context panel (`AIChatPlaceholder::plus_menu_rows`).
-pub(crate) const PLUS_MENU_ROWS: u8 = 4;
+/// Attach, style library, thinking, parallel agents, context panel.
+pub(crate) const PLUS_MENU_ROWS: u8 = 5;
 const ROW_H: f32 = 34.0;
 const MENU_W: f32 = 236.0;
 const MENU_PAD: f32 = 4.0;
@@ -198,9 +197,8 @@ mod tests {
             AIChatHit::ToggleParallelAgentsPicker
         );
         assert_eq!(plus_menu_row_hit(3, true), AIChatHit::Inside);
-        // The composer's extra row, live while a turn runs too.
+        // The context panel, live while a turn runs too.
         assert_eq!(plus_menu_row_at(menu, 5, row(4)), Some(4));
-        assert_eq!(plus_menu_row_at(menu, PLUS_MENU_ROWS, row(4)), None);
         assert_eq!(plus_menu_row_hit(4, true), AIChatHit::ToggleContextPanel);
     }
 }

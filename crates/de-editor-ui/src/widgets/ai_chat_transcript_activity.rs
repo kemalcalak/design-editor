@@ -11,16 +11,13 @@ use crate::widgets::icons::{draw_icon, draw_spinning_loader, Icon};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 
-const CARD_RADIUS: f32 = 6.0;
-const LABEL_X: f32 = 12.0;
 const LABEL_FONT: f32 = 12.0;
-const STATUS_GLYPH: f32 = 14.0;
-/// The leading glyph of a tool-call row.
-pub(crate) const ICON_GLYPH: f32 = 14.0;
+const LABEL_WEIGHT: u16 = 500;
+/// How the row went, at its left end.
+const STATUS_GLYPH: f32 = 13.0;
+/// Where a row's label starts, and the detail lines under it.
+pub(crate) const LABEL_X: f32 = STATUS_GLYPH + 8.0;
 const EXPANDER_GLYPH: f32 = 12.0;
-/// Inset of the status glyph from the row's right edge.
-const STATUS_RIGHT: f32 = 10.0;
-const EXPANDER_GAP: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TranscriptActivityStatus {
@@ -33,33 +30,25 @@ pub(crate) enum TranscriptActivityStatus {
 
 /// Shared visual chrome for CLI activities and built-in tool calls. Their
 /// payload bodies remain backend-specific, while label, lifecycle and
-/// disclosure affordance are painted once here. Rows are framed by the
-/// list they sit in (#26); a row only paints its own surface when it has
-/// one to call out (a destructive tool call).
+/// disclosure affordance are painted once here. A row has no frame: the
+/// status glyphs line the list up.
 pub(crate) struct TranscriptActivityChrome<'a> {
-    pub rect: Rect,
     pub header: Rect,
     pub label: &'a str,
     pub label_color: Color,
     /// Quiet text after the label: the first detail of a collapsed row.
     pub detail: Option<&'a str>,
-    /// Glyph leading the row (tool calls); progress steps have none.
-    pub icon: Option<Icon>,
-    /// `(fill, border)` for a row that stands out from its list.
-    pub surface: Option<(Color, Color)>,
     pub status: TranscriptActivityStatus,
     /// `None` means this row has no disclosure body.
     pub expanded: Option<bool>,
-    /// Space kept clear at the right for the status, expander and an
-    /// optional source badge.
+    /// Space kept clear at the right for the expander and a row's own
+    /// controls.
     pub right_reserve: f32,
 }
 
-/// Right edge of the label area for a row: what is left after the status
-/// glyph and, when the row discloses a body, its chevron.
 pub(crate) fn activity_status_rect(header: Rect) -> Rect {
     Rect::xywh(
-        header.origin.x + header.size.x - STATUS_RIGHT - STATUS_GLYPH,
+        header.origin.x,
         header.origin.y + (header.size.y - STATUS_GLYPH) / 2.0,
         STATUS_GLYPH,
         STATUS_GLYPH,
@@ -72,30 +61,8 @@ pub(crate) fn paint_activity_chrome(
     chrome: TranscriptActivityChrome<'_>,
     now_ms: u64,
 ) {
-    if let Some((fill, border)) = chrome.surface {
-        cx.backend.fill_round_rect(chrome.rect, CARD_RADIUS, fill);
-        cx.backend
-            .stroke_round_rect(chrome.rect, CARD_RADIUS, border, 1.0);
-    }
-
-    let icon_w = if let Some(icon) = chrome.icon {
-        draw_icon(
-            cx.backend,
-            icon,
-            Point2D::new(
-                chrome.header.origin.x + LABEL_X,
-                chrome.header.origin.y + (chrome.header.size.y - ICON_GLYPH) / 2.0,
-            ),
-            ICON_GLYPH,
-            theme.muted_subtle,
-            1.5,
-        );
-        ICON_GLYPH + 8.0
-    } else {
-        0.0
-    };
-    let label_x = chrome.header.origin.x + LABEL_X + icon_w;
-    let label_w = (chrome.header.size.x - LABEL_X - icon_w - chrome.right_reserve).max(1.0);
+    let label_x = chrome.header.origin.x + LABEL_X;
+    let label_w = (chrome.header.size.x - LABEL_X - chrome.right_reserve).max(1.0);
     let baseline = chrome.header.origin.y + chrome.header.size.y / 2.0 + LABEL_FONT * 0.35;
     cx.backend.save();
     cx.backend.clip_rect(Rect::xywh(
@@ -104,8 +71,13 @@ pub(crate) fn paint_activity_chrome(
         label_w,
         chrome.header.size.y,
     ));
-    let label =
-        crate::widgets::text_metrics::fit_chrome(cx.backend, chrome.label, label_w, LABEL_FONT);
+    let label = crate::widgets::text_metrics::fit_chrome_weighted(
+        cx.backend,
+        chrome.label,
+        label_w,
+        LABEL_FONT,
+        LABEL_WEIGHT,
+    );
     let label_layout = TextLayout::single_run(
         &label,
         crate::widgets::home_surface::SANS,
@@ -113,12 +85,15 @@ pub(crate) fn paint_activity_chrome(
         chrome.label_color.to_jian(),
         Point2D::ZERO,
     )
-    .with_font_weight(600);
+    .with_font_weight(LABEL_WEIGHT);
     cx.backend
         .draw_text(&label_layout, Point2D::new(label_x, baseline));
     if let Some(detail) = chrome.detail.filter(|d| !d.trim().is_empty()) {
         let used = crate::widgets::text_metrics::measure_chrome_weighted(
-            cx.backend, &label, LABEL_FONT, 600,
+            cx.backend,
+            &label,
+            LABEL_FONT,
+            LABEL_WEIGHT,
         );
         let detail_x = label_x + used + 8.0;
         let room = label_x + label_w - detail_x;
@@ -158,7 +133,7 @@ pub(crate) fn paint_activity_chrome(
             Icon::ChevronRight
         },
         Point2D::new(
-            status_rect.origin.x - EXPANDER_GAP - EXPANDER_GLYPH,
+            chrome.header.origin.x + chrome.header.size.x - EXPANDER_GLYPH,
             chrome.header.origin.y + (chrome.header.size.y - EXPANDER_GLYPH) / 2.0,
         ),
         EXPANDER_GLYPH,
@@ -219,7 +194,7 @@ pub(crate) fn paint_activity_status(
             top_left,
             size,
             theme.status_success,
-            1.8,
+            1.6,
         ),
     }
 }

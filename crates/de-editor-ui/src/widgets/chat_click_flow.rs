@@ -66,7 +66,7 @@ pub fn chat_button_press_target(hit: &AIChatHit) -> Option<ButtonPressTarget> {
     }
     let footer = match hit {
         AIChatHit::TogglePlusMenu => ChatFooterButton::PlusMenu,
-        AIChatHit::ToggleContextPanel => ChatFooterButton::Context,
+        AIChatHit::InsertMention => ChatFooterButton::Mention,
         AIChatHit::ToggleModelPicker => ChatFooterButton::ModelPicker,
         AIChatHit::Send => ChatFooterButton::Send,
         AIChatHit::Stop => ChatFooterButton::Stop,
@@ -336,6 +336,10 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
         }
         AIChatHit::ToggleContextPanel => {
             state.editor_ui.toggle_chat_context_panel();
+            ChatClickStep::Dirty
+        }
+        AIChatHit::InsertMention => {
+            state.begin_chat_mention(now_ms);
             ChatClickStep::Dirty
         }
         AIChatHit::ClearSelection => {

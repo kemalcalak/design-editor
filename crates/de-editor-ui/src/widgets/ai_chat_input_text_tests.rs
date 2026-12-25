@@ -34,7 +34,7 @@ fn line_height_matches_the_component_that_paints_it() {
     // The growth step and the scroll step are the same advance jian's
     // `TextArea` lays lines out on; a mismatch drifts a fraction of a line
     // per row and shears the last one.
-    assert_eq!(INPUT_LINE_H, INPUT_FONT * 1.35);
+    assert_eq!(input_line_h(), input_font() * 1.35);
 }
 
 #[test]
@@ -201,8 +201,7 @@ fn focused_input_text_preserves_original_first_baseline() {
     };
     paint_input_text_area(&mut cx, &Theme::light(), &chat, rect, rect.size.y, 0, "");
 
-    let expected_baseline_y =
-        rect.origin.y + (rect.size.y - INPUT_LINE_H) / 2.0 + INPUT_BASELINE_ASCENT;
+    let expected_baseline_y = rect.origin.y + (rect.size.y - input_line_h()) / 2.0 + input_font();
     let (_, first_origin) = backend.texts.first().expect("input text should paint");
     assert!(
         (first_origin.y - expected_baseline_y).abs() < 0.01,
@@ -231,7 +230,7 @@ fn input_hit_testing_matches_painted_wrapping_for_chinese_text() {
     let second_painted_origin = backend.texts[1].1;
     let click_near_start_of_second_line = Point2D::new(
         second_painted_origin.x + 1.0,
-        second_painted_origin.y - INPUT_BASELINE_ASCENT + 1.0,
+        second_painted_origin.y - input_font() + 1.0,
     );
     let view = measured_input_text_view(&chat, rect, rect.size.y);
     assert_eq!(
@@ -261,7 +260,7 @@ fn scrolled_paint_puts_the_caret_row_inside_the_band() {
             .texts
             .iter()
             .find(|(content, _)| content.contains(needle))
-            .map(|(_, origin)| origin.y - INPUT_BASELINE_ASCENT)
+            .map(|(_, origin)| origin.y - input_font())
             .unwrap_or_else(|| panic!("row {needle:?} never painted: {:?}", backend.texts))
     };
     let band_bottom = band.origin.y + band.size.y;

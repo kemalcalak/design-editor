@@ -145,6 +145,11 @@ pub(crate) const HISTORY: &[&str] = &[
     "M12 7v5l4 2",
 ];
 
+pub(crate) const AT_SIGN: &[&str] = &[
+    "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8",
+    "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8",
+];
+
 pub(crate) const FILE_PLUS: &[&str] = &[
     "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
     "M14 2v4a2 2 0 0 0 2 2h4",

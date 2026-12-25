@@ -12,6 +12,7 @@
 //! hit-test compute identical rects without sharing a backend.
 
 use crate::theme::Theme;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -61,15 +62,18 @@ pub(crate) const HEADER_H: f32 = 22.0;
 pub(crate) const MSG_GAP: f32 = 16.0;
 /// Vertical gap between sub-blocks within one message.
 const SUB_GAP: f32 = 8.0;
-/// Height of one design activity row. Matches the compact built-in tool
-/// rows so CLI and in-process design turns share one reading rhythm.
-pub(crate) const ACTION_STEP_H: f32 = 30.0;
+/// Height of one design activity row, which built-in tool rows share so CLI
+/// and in-process design turns keep one reading rhythm. Layout reads the
+/// density in effect; paint and hit-test read the rect it laid out.
+pub(crate) fn step_row_h() -> f32 {
+    metrics().chat_step_height
+}
 /// Height of one detail line under a progress step.
 pub(crate) const ACTION_DETAIL_LINE_H: f32 = 16.0;
 /// Gap between the progress title row and detail lines.
 pub(crate) const ACTION_DETAIL_GAP: f32 = 4.0;
-/// Vertical gap between design-progress rows: none — consecutive rows
-/// share one bordered list (#26).
+/// Vertical gap between design-progress rows: consecutive rows read as one
+/// list.
 pub(crate) const ACTION_STEP_GAP: f32 = 0.0;
 /// Side length of an image thumbnail box.
 const IMG_THUMB: f32 = 60.0;
@@ -80,6 +84,8 @@ const IMG_GAP: f32 = 4.0;
 pub(crate) const CHAR_UNIT_PX: f32 = 6.3;
 /// Maximum user bubble width as a fraction of the transcript body width.
 const USER_BUBBLE_MAX_FRAC: f32 = 0.78;
+const USER_BUBBLE_STEP: f32 = 28.0;
+const USER_BUBBLE_NARROW_W: f32 = 260.0;
 /// Minimum user bubble width so very short prompts still read as a chip.
 const USER_BUBBLE_MIN_W: f32 = 56.0;
 
@@ -102,6 +108,8 @@ pub(crate) struct Collapsible {
 /// step treatment rather than dumping progress into reasoning text.
 pub(crate) struct ActionStep {
     pub rect: Rect,
+    /// The row itself, above any detail lines.
+    pub header: Rect,
     /// Stable slot in the message's combined legacy/activity override list.
     pub source_index: usize,
     pub label: String,
@@ -238,7 +246,10 @@ pub(crate) fn build_item(
     // "Pencil it out" checklist already shows live progress, so this
     // duplicate card was removed (user directive 2026-06-22).
     let mut user_bubble_lines = if is_user && !visible_content.is_empty() {
-        let max_w = body.size.x * USER_BUBBLE_MAX_FRAC;
+        // A narrow panel keeps a fixed step at the left instead: a share of
+        // it would break lines there is room for.
+        let max_w = (body.size.x * USER_BUBBLE_MAX_FRAC)
+            .max((body.size.x - USER_BUBBLE_STEP).min(USER_BUBBLE_NARROW_W));
         let max_budget = unit_budget(max_w - 2.0 * USER_BUBBLE_PAD);
         let lines = wrap_units(&visible_content, max_budget);
         let content_w = lines
@@ -329,6 +340,7 @@ pub(crate) fn build_item(
                 .is_some_and(|a| msg.failed_subtasks.iter().any(|p| p.subtask_id == a.id));
         steps.push(ActionStep {
             rect: Rect::xywh(x, y, bubble_w, step_h),
+            header: Rect::xywh(x, y, bubble_w, step_row_h()),
             source_index: i,
             label: step.title.clone(),
             details,
@@ -341,6 +353,9 @@ pub(crate) fn build_item(
             retryable,
         });
         y += step_h + ACTION_STEP_GAP;
+    }
+    if !steps.is_empty() {
+        y += SUB_GAP;
     }
 
     let thinking = build_collapsible(
@@ -506,9 +521,9 @@ pub(crate) fn build_item(
 
 pub(crate) fn action_step_height(expanded: bool, detail_count: usize) -> f32 {
     if !expanded || detail_count == 0 {
-        ACTION_STEP_H
+        step_row_h()
     } else {
-        ACTION_STEP_H + ACTION_DETAIL_GAP + detail_count as f32 * ACTION_DETAIL_LINE_H
+        step_row_h() + ACTION_DETAIL_GAP + detail_count as f32 * ACTION_DETAIL_LINE_H
     }
 }
 
@@ -595,7 +610,6 @@ pub(crate) fn paint_transcript_with_selection(
         if let Some(identity) = &item.agent_identity {
             paint_agent_identity(cx, theme, identity);
         }
-        super::ai_chat_transcript_status::paint_step_lists(cx, theme, &item.steps);
         for step in &item.steps {
             paint_action_step(cx, theme, step, now_ms);
         }
@@ -618,7 +632,7 @@ pub(crate) fn paint_transcript_with_selection(
             // assistant text = plain (no bubble background).
             let (bg, fg) = match item.role {
                 ChatRole::User => (theme.user_bubble, theme.user_bubble_foreground),
-                ChatRole::Assistant => (theme.muted, theme.muted_foreground),
+                ChatRole::Assistant => (theme.muted, theme.foreground),
             };
             {
                 // Clip to the bubble — over-long tokens stay inside.

@@ -24,7 +24,7 @@ use de_util::hex_color;
 
 use crate::theme::Theme;
 use crate::widgets::ai_chat_chip_row::{
-    chip_clear_rect, draw_chip_clear, draw_chip_text, fill_chip, CHIP_CLEAR_W, CHIP_FONT,
+    chip_clear_rect, chip_font, draw_chip_clear, draw_chip_text, fill_chip, CHIP_CLEAR_W,
     CHIP_PAD_X,
 };
 use crate::widgets::label_widths::LabelWidths;
@@ -115,14 +115,17 @@ fn trailing_width(clearable: bool) -> f32 {
 }
 
 /// Width the chip needs for `label` plus its band and clear button, the
-/// label as painted (chrome face, [`CHIP_FONT`]) read through `widths`.
+/// label as painted (chrome face, [`chip_font`]) read through `widths`.
 pub(crate) fn chip_width(
     widths: &mut LabelWidths<'_>,
     label: &str,
     swatches: usize,
     clearable: bool,
 ) -> f32 {
-    CHIP_PAD_X + widths.chrome(label, CHIP_FONT) + band_width(swatches) + trailing_width(clearable)
+    CHIP_PAD_X
+        + widths.chrome(label, chip_font())
+        + band_width(swatches)
+        + trailing_width(clearable)
 }
 
 /// The ✕ target inside `chip`, or `None` when this receipt has nothing to
@@ -149,8 +152,8 @@ pub(crate) fn paint_style_chip(
     let band = band_width(receipt.swatches.len()).min(free * 0.5);
     let (fitted, fitted_w) = {
         let mut widths = LabelWidths::measuring(&mut *cx.backend);
-        let fitted = widths.fit_chrome(label, free - band, CHIP_FONT);
-        let fitted_w = widths.chrome(&fitted, CHIP_FONT);
+        let fitted = widths.fit_chrome(label, free - band, chip_font());
+        let fitted_w = widths.chrome(&fitted, chip_font());
         (fitted, fitted_w)
     };
     let label_x = chip.origin.x + CHIP_PAD_X;

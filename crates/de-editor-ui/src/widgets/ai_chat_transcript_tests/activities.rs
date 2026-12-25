@@ -57,7 +57,7 @@ fn structured_activities_render_as_compact_rows_without_thinking_text() {
     assert_eq!(items[0].steps.len(), 2);
     assert_eq!(items[0].steps[0].label, "Greeting header");
     assert!(items[0].steps[0].active);
-    assert_eq!(items[0].steps[0].rect.size.y, ACTION_STEP_H);
+    assert_eq!(items[0].steps[0].rect.size.y, step_row_h());
     assert_eq!(items[0].steps[1].label, "Recently played");
     assert!(items[0].steps[1].done);
     assert!(items[0].thinking.is_none());
@@ -280,7 +280,7 @@ render: captured frame
     assert!(items[0].steps[0].done);
     assert!(!items[0].steps[0].active);
     assert!(
-        (items[0].steps[0].rect.size.y - ACTION_STEP_H).abs() < 1e-4,
+        (items[0].steps[0].rect.size.y - step_row_h()).abs() < 1e-4,
         "TS ActionStepItem defaults completed accordions closed"
     );
 }

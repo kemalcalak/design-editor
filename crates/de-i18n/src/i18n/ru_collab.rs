@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Сужение в конце",
         "stroke.profileTaperBoth" => "Сужение по краям",
         "stroke.profileCustom" => "Своя",
+        "chat.mention.insert" => "Упомянуть слой или компонент",
         "chat.mention.page" => "Страница",
         "chat.mention.layer" => "Слой",
         "chat.mention.component" => "Компонент",

@@ -86,7 +86,7 @@ impl<'a> AIChatPlaceholder<'a> {
             return None;
         }
         Some(context_panel_rect(
-            self.footer_layout(rect).context,
+            self.footer_layout(rect).plus,
             rect,
             rows.len(),
         ))

@@ -601,6 +601,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "끝 가늘게",
         "stroke.profileTaperBoth" => "양끝 가늘게",
         "stroke.profileCustom" => "사용자 지정",
+        "chat.mention.insert" => "레이어나 컴포넌트 멘션",
         "chat.mention.page" => "페이지",
         "chat.mention.layer" => "레이어",
         "chat.mention.component" => "컴포넌트",

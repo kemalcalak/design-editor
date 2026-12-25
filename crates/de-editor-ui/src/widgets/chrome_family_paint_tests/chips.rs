@@ -135,8 +135,9 @@ fn asset_center_chips_hold_their_labels() {
 }
 
 #[test]
-fn chat_chips_footer_and_header_hold_their_labels() {
+fn chat_chips_and_footer_hold_their_labels() {
     use crate::widgets::ai_chat_chip_row::{CHIP_CLEAR_W, CHIP_PAD_X};
+    use crate::widgets::ai_chat_composer::chip_clear;
     use crate::widgets::asset_center_style_cards::style_test_support::exclusive_user_styles;
     use crate::widgets::{AIChatPlaceholder, AI_CHAT_HEIGHT, AI_CHAT_WIDTH};
 
@@ -162,7 +163,7 @@ fn chat_chips_footer_and_header_hold_their_labels() {
 
         let row = panel.chip_row(panel.input_rows_rect(rect));
         let selection = row.selection.expect("three nodes are selected");
-        let label_box = inner(selection, CHIP_PAD_X, CHIP_CLEAR_W);
+        let label_box = inner(selection, CHIP_PAD_X, chip_clear(selection).size.x);
         // Two chips share the row, so either may be squeezed and ellipsized;
         // whole or cut, the label stays inside the chip the hit-test sees.
         let run = run_starting_in(&backend, label_box, &["×"], &what);
@@ -177,12 +178,6 @@ fn chat_chips_footer_and_header_hold_their_labels() {
         let footer = panel.footer_layout(rect);
         let label_box = inner(footer.model, 8.0, 22.0);
         let run = run_starting_in(&backend, label_box, &[], &what);
-        assert_inside(run, label_box, 0.0, &what);
-
-        let header = panel.header(rect);
-        let label_box = inner(header.new_chat, 30.0, 12.0);
-        let run = run_starting_in(&backend, label_box, &[], &what);
-        assert_eq!(run.text, panel.label_new, "{what}");
         assert_inside(run, label_box, 0.0, &what);
     }
 }

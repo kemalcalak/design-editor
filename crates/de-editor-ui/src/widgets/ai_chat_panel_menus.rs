@@ -1,5 +1,5 @@
 //! Geometry, hit-testing and hover for the chat's dropdowns (#26): the
-//! session list under the session select, the composer's "+" menu and the
+//! session list under the title row, the composer's "+" menu and the
 //! parallel-agents picker it opens. Each is modal while open: a press on
 //! a row acts, any other press closes it. Split off `ai_chat_panel_hit.rs`
 //! to keep that file under the 800-line cap.
@@ -14,20 +14,13 @@ use crate::widgets::ai_chat_plus_menu::{
     plus_menu_rect, plus_menu_row_at, plus_menu_row_hit, PLUS_MENU_ROWS,
 };
 use crate::widgets::ai_chat_session_menu::{session_menu_hit, session_menu_rect};
-use crate::widgets::label_widths::LabelWidths;
 use crate::{Point2D, Rect};
 
 impl<'a> AIChatPlaceholder<'a> {
-    /// The session row's controls for the panel laid out at `rect`, sized
-    /// from the labels paint measured.
+    /// The title row's controls for the panel laid out at `rect`.
     pub(crate) fn header(&self, rect: Rect) -> HeaderLayout {
-        self.header_with(rect, &mut LabelWidths::cached())
-    }
-
-    /// [`header`](Self::header) through `widths`: paint passes a measuring
-    /// pass, every hit-test the cached one.
-    pub(crate) fn header_with(&self, rect: Rect, widths: &mut LabelWidths<'_>) -> HeaderLayout {
-        header_layout(rect, self.column_pinned, &self.label_new, widths)
+        let _density = self.density_scope();
+        header_layout(rect, self.column_pinned)
     }
 
     /// The open session list, or `None` when it is closed.
@@ -39,19 +32,13 @@ impl<'a> AIChatPlaceholder<'a> {
     /// The open "+" menu, or `None` when it is closed.
     pub(crate) fn plus_menu_bounds(&self, rect: Rect) -> Option<Rect> {
         (self.plus_menu_open && (self.composer_only || !self.state.is_minimized()))
-            .then(|| plus_menu_rect(self.footer_layout(rect).plus, rect, self.plus_menu_rows()))
+            .then(|| plus_menu_rect(self.footer_layout(rect).plus, rect, PLUS_MENU_ROWS))
     }
 
     /// The open parallel-agents picker, or `None` when it is closed.
     pub(crate) fn parallel_picker_bounds(&self, rect: Rect) -> Option<Rect> {
         self.parallel_agents_picker_open
             .then(|| parallel_agents_picker_rect(&self.footer_layout(rect)))
-    }
-
-    /// Rows of the "+" menu: the composer has no context button of its own
-    /// (#402), so its menu ends with one.
-    pub(crate) fn plus_menu_rows(&self) -> u8 {
-        PLUS_MENU_ROWS + u8::from(self.composer_only)
     }
 
     fn parallel_row_at(picker: Rect, point: Point2D) -> Option<u32> {
@@ -126,7 +113,7 @@ impl<'a> AIChatPlaceholder<'a> {
         }
         if let Some(menu) = self.plus_menu_bounds(rect) {
             if menu.contains(point) {
-                return Some(match plus_menu_row_at(menu, self.plus_menu_rows(), point) {
+                return Some(match plus_menu_row_at(menu, PLUS_MENU_ROWS, point) {
                     Some(row) => plus_menu_row_hit(row, self.is_streaming()),
                     None => AIChatHit::Inside,
                 });
@@ -154,7 +141,7 @@ impl<'a> AIChatPlaceholder<'a> {
 
     /// The "+" menu row under the cursor.
     pub fn plus_menu_hover_at(&self, rect: Rect, point: Point2D) -> Option<u8> {
-        plus_menu_row_at(self.plus_menu_bounds(rect)?, self.plus_menu_rows(), point)
+        plus_menu_row_at(self.plus_menu_bounds(rect)?, PLUS_MENU_ROWS, point)
     }
 
     /// Which row (1–6) of the open Parallel Agents picker the cursor is

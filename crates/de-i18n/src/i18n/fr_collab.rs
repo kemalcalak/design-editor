@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Effilé à la fin",
         "stroke.profileTaperBoth" => "Effilé aux deux",
         "stroke.profileCustom" => "Personnalisé",
+        "chat.mention.insert" => "Mentionner un calque ou un composant",
         "chat.mention.page" => "Page",
         "chat.mention.layer" => "Calque",
         "chat.mention.component" => "Composant",

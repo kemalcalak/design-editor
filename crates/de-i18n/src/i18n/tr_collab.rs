@@ -599,6 +599,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileTaperEnd" => "Sonda ince",
         "stroke.profileTaperBoth" => "İki uçta ince",
         "stroke.profileCustom" => "Özel",
+        "chat.mention.insert" => "Bir katmandan veya bileşenden bahset",
         "chat.mention.page" => "Sayfa",
         "chat.mention.layer" => "Katman",
         "chat.mention.component" => "Bileşen",
