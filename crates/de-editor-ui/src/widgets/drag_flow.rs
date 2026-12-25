@@ -15,9 +15,7 @@ use de_editor_core::{EditorState, NodeId};
 use crate::layout_scene::LayoutScene;
 use crate::Rect;
 
-pub use super::drag_flow_index::{
-    build_canvas_drop_index, plan_drag_commit_indexed, CanvasDropIndex,
-};
+pub use super::drag_flow_index::CanvasDropCache;
 
 /// Read-phase summary of one dragged node — collected before any
 /// mutation so no document / scene borrow survives into the mutators.
@@ -40,23 +38,6 @@ pub struct LiveDragPreview {
     /// Scene snapshot captured only when the preview is about to mutate
     /// the document. Hosts use it to animate sibling reflow.
     pub before_scene: Option<LayoutScene>,
-}
-
-/// Read phase — gather everything the commit needs as owned data.
-///
-/// `total_dx` / `total_dy` are the gesture's net doc-space travel since
-/// the press; flex children never doc-translate during a drag, so that
-/// delta is the only record of where the user dropped them.
-pub fn plan_drag_commit(
-    state: &EditorState,
-    scene: &LayoutScene,
-    id: &NodeId,
-    total_dx: f64,
-    total_dy: f64,
-    excluded_ids: &[NodeId],
-) -> Option<DragCommitPlan> {
-    let index = build_canvas_drop_index(state, scene, id, excluded_ids)?;
-    plan_drag_commit_indexed(scene, &index, total_dx, total_dy)
 }
 
 /// Mutation phase — apply the planned reparent / reorder.
@@ -87,6 +68,7 @@ pub fn apply_drag_commit(state: &mut EditorState, id: &NodeId, plan: DragCommitP
 pub fn commit_node_drag(
     state: &mut EditorState,
     scene: &LayoutScene,
+    cache: &mut CanvasDropCache,
     total_dx: f64,
     total_dy: f64,
     excluded_ids: &[NodeId],
@@ -94,11 +76,17 @@ pub fn commit_node_drag(
     let ids = state.selection.set.clone();
     let mut mutated = false;
     for id in &ids {
-        let Some(plan) = plan_drag_commit(state, scene, id, total_dx, total_dy, excluded_ids)
-        else {
+        let plan = cache
+            .index(state, scene, id, excluded_ids)
+            .and_then(|index| index.plan(state, scene, total_dx, total_dy));
+        let Some(plan) = plan else {
             continue;
         };
-        mutated |= apply_drag_commit(state, id, plan);
+        if apply_drag_commit(state, id, plan) {
+            // The next node must see the tree this one left.
+            cache.clear();
+            mutated = true;
+        }
     }
     mutated
 }
@@ -108,13 +96,16 @@ pub fn commit_node_drag(
 pub fn refresh_drop_indicator(
     state: &mut EditorState,
     scene: &LayoutScene,
+    cache: &mut CanvasDropCache,
     total_dx: f64,
     total_dy: f64,
     excluded_ids: &[NodeId],
 ) {
     let id = state.selection.anchor.clone();
     let next = if id.is_real() {
-        plan_drag_commit(state, scene, &id, total_dx, total_dy, excluded_ids)
+        cache
+            .index(state, scene, &id, excluded_ids)
+            .and_then(|index| index.plan(state, scene, total_dx, total_dy))
             .and_then(|plan| plan.indicator)
     } else {
         None
@@ -133,48 +124,28 @@ pub fn refresh_drop_indicator(
 pub fn apply_live_drag_preview(
     state: &mut EditorState,
     scene: &LayoutScene,
+    cache: &mut CanvasDropCache,
     id: &NodeId,
     total_dx: f64,
     total_dy: f64,
     excluded_ids: &[NodeId],
 ) -> Option<LiveDragPreview> {
-    let Some(plan) = plan_drag_commit(state, scene, id, total_dx, total_dy, excluded_ids) else {
+    let planned = cache
+        .index(state, scene, id, excluded_ids)
+        .and_then(|index| {
+            let plan = index.plan(state, scene, total_dx, total_dy)?;
+            Some((index.current_parent().cloned(), index.current_index(), plan))
+        });
+    let Some((current_parent, current_index, plan)) = planned else {
         state.editor_ui.canvas_drop_indicator = None;
         return None;
     };
-    let (current_parent, current_index) =
-        de_editor_core::walkers::find_parent_and_index(state.active_children(), id)?;
-    Some(apply_live_drag_preview_plan(
-        state,
-        scene,
-        id,
-        current_parent,
-        current_index,
-        plan,
-    ))
-}
-
-/// Single-selection live preview backed by a gesture-scoped drop index.
-pub fn apply_live_drag_preview_indexed(
-    state: &mut EditorState,
-    scene: &LayoutScene,
-    index: &CanvasDropIndex,
-    id: &NodeId,
-    total_dx: f64,
-    total_dy: f64,
-) -> Option<LiveDragPreview> {
-    let Some(plan) = plan_drag_commit_indexed(scene, index, total_dx, total_dy) else {
-        state.editor_ui.canvas_drop_indicator = None;
-        return None;
-    };
-    Some(apply_live_drag_preview_plan(
-        state,
-        scene,
-        id,
-        index.current_parent().cloned(),
-        index.current_index(),
-        plan,
-    ))
+    let preview =
+        apply_live_drag_preview_plan(state, scene, id, current_parent, current_index, plan);
+    if preview.mutated {
+        cache.clear();
+    }
+    Some(preview)
 }
 
 fn apply_live_drag_preview_plan(

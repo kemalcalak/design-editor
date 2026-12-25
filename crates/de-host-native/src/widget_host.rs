@@ -16,7 +16,7 @@
 use de_editor_core::PreviewDeviceKind;
 use de_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use de_editor_ui::widgets::host_frame_bookkeeping as bookkeeping;
-use de_editor_ui::widgets::{drag_flow::CanvasDropIndex, SelectionHandle};
+use de_editor_ui::widgets::{drag_flow::CanvasDropCache, SelectionHandle};
 use de_editor_ui::{Rect, Theme};
 
 mod a11y;
@@ -452,8 +452,9 @@ pub struct WidgetHostNative {
     /// cursor anchor so each `apply_cursor_move` translates the
     /// selected node by the delta.
     pub(in crate::widget_host) node_drag: Option<NodeDragState>,
-    /// Gesture-scoped drop-target index reused across pointer frames.
-    pub(in crate::widget_host) canvas_drop_index: Option<CanvasDropIndex>,
+    /// Drop targets of the running node drag, kept across pointer frames.
+    /// Cleared when the scene is rebuilt.
+    pub(in crate::widget_host) canvas_drop: CanvasDropCache,
     /// Original selected ids for an active Option-drag clone move.
     /// Drop hit-testing skips these so a fresh clone does not
     /// immediately reparent back into the source it overlaps.

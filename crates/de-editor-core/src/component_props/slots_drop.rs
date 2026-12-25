@@ -1,9 +1,13 @@
 //! Dropping an instance on a slot on the canvas (#376): the slot frames an
 //! instance shows, and the move of the dropped node into one.
 
+use std::collections::HashSet;
+
 use jian_ops_schema::node::PenNode;
 use serde_json::Value;
 
+use super::check::properties_of;
+use super::slots::is_slot;
 use super::slots_write::{SlotEdit, SlotWrite};
 use crate::drag_mutators::{auto_layout_direction, FlexDirection};
 use crate::instance_anchor::locate_path;
@@ -22,6 +26,8 @@ pub struct SlotDropFrame {
     /// The canvas ids of the content the instance set, in order. Empty
     /// while it shows the default, which the first drop replaces.
     pub content: Vec<NodeId>,
+    /// The components of the nested instances the frame lies in.
+    pub components: Vec<String>,
 }
 
 /// A slot drop, positions relative to the slot frame.
@@ -36,55 +42,64 @@ pub struct SlotDrop {
 }
 
 impl EditorState {
-    /// The slots of `instance` that `dropped` may go into: `dropped` is an
-    /// instance itself, and its component does not hold the slot.
-    pub fn slot_drop_frames(&self, instance: &PenNode, dropped: &PenNode) -> Vec<SlotDropFrame> {
-        let (PenNode::Ref(reference), PenNode::Ref(_)) = (instance, dropped) else {
+    /// Whether the component `id` has slots.
+    pub fn component_has_slots(&self, id: &str) -> bool {
+        let master = self.props_context().master(id);
+        master
+            .ok()
+            .and_then(properties_of)
+            .is_some_and(|all| all.values().any(|property| is_slot(&property.kind)))
+    }
+
+    /// The components that come along when the instance `node` is dropped:
+    /// no slot in one of them may take it. `None` for any other node, which
+    /// no slot takes by a drop.
+    pub fn components_dropped_with(&self, node: &PenNode) -> Option<HashSet<String>> {
+        matches!(node, PenNode::Ref(_))
+            .then(|| self.props_context().shown_by(std::slice::from_ref(node)))
+    }
+
+    /// The slots `instance` shows. Only instances of the page tree have
+    /// them, not one that is itself slot content.
+    pub fn slot_drop_frames(&self, instance: &PenNode) -> Vec<SlotDropFrame> {
+        let PenNode::Ref(reference) = instance else {
             return Vec::new();
         };
         let context = self.props_context();
         let Ok(master) = context.master(&reference.target) else {
             return Vec::new();
         };
-        if !self.is_subtree_unlocked(&NodeId::new(instance.id_str())) {
+        if !crate::mutators::subtree_unlocked(instance) {
             return Vec::new();
         }
         context
             .slots(master)
             .into_iter()
-            .filter(|slot| {
-                context
-                    .check_slot_content(instance, &slot.key, std::slice::from_ref(dropped))
-                    .is_ok()
-            })
+            .filter(|slot| context.shows_key(instance, &slot.key))
             .filter_map(|slot| {
                 let frame = locate_path(&self.doc, instance, &slot.key)?;
-                let prefix = slot
-                    .key
-                    .rsplit_once(PATH_SEPARATOR)
-                    .map_or(String::new(), |(prefix, _)| {
-                        format!("{prefix}{PATH_SEPARATOR}")
-                    });
                 let own = reference
                     .descendants
                     .as_ref()
                     .and_then(|descendants| descendants.get(&slot.key))
                     .and_then(|entry| entry.get("children"))
                     .and_then(Value::as_array);
+                // Content stands beside the frame in the same instance, so
+                // its canvas id differs in the last part only.
+                let frame_id = slot.key.rsplit(PATH_SEPARATOR).next()?;
+                let scope = frame.anchor.as_str().strip_suffix(frame_id);
                 let content = own
                     .into_iter()
                     .flatten()
                     .filter_map(|node| node.get("id")?.as_str())
-                    .filter_map(|id| {
-                        locate_path(&self.doc, instance, &format!("{prefix}{id}"))
-                            .map(|hit| hit.anchor)
-                    })
+                    .filter_map(|id| NodeId::new_opt(format!("{}{id}", scope?)))
                     .collect();
                 Some(SlotDropFrame {
                     slot: slot.name,
                     anchor: frame.anchor,
                     direction: auto_layout_direction(&frame.display),
                     content,
+                    components: context.nested_components(instance, &slot.key),
                 })
             })
             .collect()
