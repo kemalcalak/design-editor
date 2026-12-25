@@ -34,6 +34,8 @@ fn state_with_both_chips() -> EditorState {
     let imported =
         de_ai_skills::style_guide::import_design_md(STYLE_MD, "d.md").expect("guide imports");
     let mut state = EditorState::new();
+    // The panel's own rows, which the composer over the canvas does without.
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = Some(imported.id.clone());
     state.selection.set = (0..4)
         .map(|idx| de_editor_core::NodeId::new(format!("n{idx}")))
@@ -97,7 +99,8 @@ fn the_row_is_no_taller_than_one_chip_plus_its_padding() {
 
 #[test]
 fn no_chip_means_the_row_takes_no_height_and_no_rects() {
-    let state = EditorState::new();
+    let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     let panel = AIChatPlaceholder::from_editor(&state);
     let input_rect = panel.input_rect(PANEL);
 

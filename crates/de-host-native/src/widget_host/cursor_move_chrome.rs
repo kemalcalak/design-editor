@@ -116,17 +116,14 @@ impl WidgetHostNative {
             .as_ref()
             .and_then(|probe| probe.hit.as_ref())
             .and_then(de_editor_ui::widgets::editor_state_ext::chat_header_hover);
-        if new_header_hover != self.editor_state.editor_ui.chat_header_hover {
-            self.editor_state.editor_ui.chat_header_hover = new_header_hover;
-            chat_hover_changed = true;
-        }
+        chat_hover_changed |= self.editor_state.editor_ui.set_chat_button_hover(
+            new_header_hover,
+            chat_footer_hover,
+            self.now_ms,
+        );
         // AI chat tab row hover — drives the close-× visibility on each tab.
         if chat_tab_hover != self.editor_state.editor_ui.chat_tab_hover {
             self.editor_state.editor_ui.chat_tab_hover = chat_tab_hover;
-            chat_hover_changed = true;
-        }
-        if chat_footer_hover != self.editor_state.editor_ui.chat_footer_hover {
-            self.editor_state.editor_ui.chat_footer_hover = chat_footer_hover;
             chat_hover_changed = true;
         }
         // Pinned-style chip — a dwell clock rather than a wash, so it goes

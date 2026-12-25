@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fondu",
         "fill.presetGlow" => "Lueur",
         "settings.system.density" => "Densité",
-        "settings.system.densityDesc" => "Taille des lignes et champs du panneau des propriétés.",
+        "settings.system.densityDesc" => "Taille de la barre de saisie sur le canevas et du panneau des propriétés.",
         "settings.system.densityCompact" => "Compacte",
         "settings.system.densityComfortable" => "Confortable",
         "settings.system.pencilSmoothing" => "Lissage du crayon",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Ici, les composants imbriqués dépasseraient {{limit}} niveaux, rien n’a donc été modifié",
         "nesting.notAllBack" => "Les calques y seraient imbriqués sur plus de {{limit}} niveaux et n’ont pas tous pu retrouver leur place",
         "nesting.instancesCut" => "Certains composants de ce fichier sont imbriqués sur plus de {{limit}} niveaux. Ce qui se trouve en dessous n’est pas dessiné",
+        "composer.placeholder.describe" => "Décrivez un changement ou un écran",
+        "composer.placeholder.selection" => "Modifier ceci…",
+        "composer.placeholder.short" => "Décrivez…",
+        "composer.openChat" => "Ouvrir le chat",
+        "composer.earlier" => "Précédents",
+        "composer.step" => "Étape {{step}} sur {{total}}",
         _ => return None,
     })
 }

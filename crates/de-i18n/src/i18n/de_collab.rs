@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Verblassen",
         "fill.presetGlow" => "Leuchten",
         "settings.system.density" => "Dichte",
-        "settings.system.densityDesc" => "Größe der Zeilen und Felder im Eigenschaften-Panel.",
+        "settings.system.densityDesc" => "Größe der Eingabeleiste auf der Leinwand und des Eigenschaften-Panels.",
         "settings.system.densityCompact" => "Kompakt",
         "settings.system.densityComfortable" => "Komfortabel",
         "settings.system.pencilSmoothing" => "Bleistift-Glättung",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Komponenten in Komponenten gingen hier tiefer als {{limit}} Stufen, daher wurde nichts geändert",
         "nesting.notAllBack" => "Die Ebenen wären dort tiefer als {{limit}} Stufen verschachtelt, und nicht alle konnten an ihren alten Platz zurück",
         "nesting.instancesCut" => "Einige Komponenten sind in dieser Datei tiefer als {{limit}} Stufen verschachtelt. Was darunter liegt, wird nicht gezeichnet",
+        "composer.placeholder.describe" => "Änderung oder neue Seite beschreiben",
+        "composer.placeholder.selection" => "Das hier ändern…",
+        "composer.placeholder.short" => "Beschreiben…",
+        "composer.openChat" => "Chat öffnen",
+        "composer.earlier" => "Frühere",
+        "composer.step" => "Schritt {{step}} von {{total}}",
         _ => return None,
     })
 }

@@ -246,7 +246,9 @@ fn chat_input_text_uses_text_cursor() {
 }
 
 #[test]
-fn ai_chat_east_edge_shows_resize_cursor() {
+fn the_composer_edge_offers_no_resize() {
+    // Its size follows the draft (#402), so a resize cursor there would
+    // promise something a drag does not do.
     let host = WidgetHostNative::new();
     let rect = host
         .ai_chat_rect(1200.0, 800.0)
@@ -254,7 +256,7 @@ fn ai_chat_east_edge_shows_resize_cursor() {
     let x = rect.origin.x + rect.size.x - 2.0;
     let y = rect.origin.y + rect.size.y / 2.0;
 
-    assert_eq!(host.cursor_hint(x, y, 1200.0, 800.0), CursorHint::ResizeEw);
+    assert_eq!(host.cursor_hint(x, y, 1200.0, 800.0), CursorHint::Default);
 }
 
 #[test]

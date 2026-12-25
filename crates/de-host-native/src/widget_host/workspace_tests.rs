@@ -113,7 +113,12 @@ fn the_chat_tab_pins_the_chat_into_the_left_rail() {
     let card = host
         .ai_chat_rect(W, H)
         .expect("composer card, never a floating panel");
-    let width = de_editor_ui::widgets::host_canvas_geometry::COMPOSER_CARD_W;
+    let width = host
+        .editor_state()
+        .editor_ui
+        .chrome_density
+        .metrics()
+        .composer_width;
     let height = de_editor_ui::widgets::AIChatPlaceholder::from_editor(host.editor_state())
         .composer_only_height(width);
     assert!(

@@ -40,6 +40,7 @@ A dark reference system built around one violet accent.
 fn state_hovering(hover_since_ms: Option<u64>) -> EditorState {
     let imported = de_ai_skills::style_guide::import_design_md(IMPORTED, "d.md").expect("imports");
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = Some(imported.id.clone());
     state.editor_ui.chat_style_chip_hover_since_ms = hover_since_ms;
     state
@@ -133,6 +134,7 @@ fn no_pinned_style_means_no_card_however_long_the_cursor_rests() {
 fn a_stale_pin_shows_no_card() {
     let _guard = exclusive_registry_for_tests();
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = Some("user:deleted-last-week".into());
     state.editor_ui.chat_style_chip_hover_since_ms = Some(1_000);
 
@@ -154,6 +156,7 @@ fn an_import_and_a_corpus_guide_are_labelled_differently() {
         .name
         .clone();
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = Some(corpus_name.clone());
     state.editor_ui.chat_style_chip_hover_since_ms = Some(0);
     let builtin = card_at(&state, STYLE_CARD_DWELL_MS).expect("a card");

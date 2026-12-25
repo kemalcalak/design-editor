@@ -150,9 +150,9 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             if state.editor_ui.chat_pinned() {
                 return ChatClickStep::Dirty;
             }
-            // Composer-only: both glyphs on the card's header mean "open
-            // the conversation", and the conversation's one home is the
-            // rail's Agent tab. There is no floating panel to maximize.
+            // Composer-only: "Open chat" and the running step. The
+            // conversation's one home is the rail's Agent tab; there is no
+            // floating panel to maximize.
             if state.editor_ui.chat_composer_only() {
                 state.editor_ui.enter_chat_tab();
                 state.editor_ui.close_chat_model_picker();
@@ -175,12 +175,23 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             state.chat.pending_new_chat = true;
             state.editor_ui.close_chat_model_picker();
             state.editor_ui.close_chat_menus();
+            // From the composer over the canvas the next thing is to type,
+            // and the new tab starts without focus.
+            if state.editor_ui.chat_composer_only() {
+                state.chat.focus_input_at_end(now_ms);
+            }
             // Session set mutated: the host rotates the transcript-cache
             // owner NOW so a pre-paint pointer move can't cross-pair the
             // old tab's geometry with the new tab's messages.
             ChatClickStep::RotateChatOwner
         }
         AIChatHit::ToggleSessionMenu => {
+            // The composer's Earlier: the list hangs under the Agent tab's
+            // session row, so go there and open it.
+            if state.editor_ui.chat_composer_only() {
+                state.editor_ui.enter_chat_tab();
+                state.editor_ui.close_chat_menus();
+            }
             state.editor_ui.toggle_chat_session_menu();
             ChatClickStep::Dirty
         }

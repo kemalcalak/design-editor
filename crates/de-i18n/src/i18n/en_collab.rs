@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fade",
         "fill.presetGlow" => "Glow",
         "settings.system.density" => "Density",
-        "settings.system.densityDesc" => "Size of rows and fields in the properties panel.",
+        "settings.system.densityDesc" => "Size of the prompt bar over the canvas and of the properties panel.",
         "settings.system.densityCompact" => "Compact",
         "settings.system.densityComfortable" => "Comfortable",
         "settings.system.pencilSmoothing" => "Pencil smoothing",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Components inside components would go deeper than {{limit}} levels here, so nothing was changed",
         "nesting.notAllBack" => "The layers would nest deeper than {{limit}} levels there, and not all of them could go back to where they were",
         "nesting.instancesCut" => "Some components nest deeper than {{limit}} levels in this file. What lies below is not drawn",
+        "composer.placeholder.describe" => "Describe a change or a new screen",
+        "composer.placeholder.selection" => "Change this…",
+        "composer.placeholder.short" => "Describe…",
+        "composer.openChat" => "Open chat",
+        "composer.earlier" => "Earlier",
+        "composer.step" => "Step {{step}} of {{total}}",
         _ => return None,
     })
 }

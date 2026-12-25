@@ -6,9 +6,7 @@
 
 use super::WidgetHostNative;
 use de_editor_core::LeftPanelTab;
-use de_editor_ui::widgets::host_canvas_geometry::{
-    AICHAT_INSET_BOTTOM, AICHAT_INSET_LEFT, COMPOSER_CARD_W,
-};
+use de_editor_ui::widgets::host_canvas_geometry::{AICHAT_INSET_BOTTOM, AICHAT_INSET_LEFT};
 use de_editor_ui::widgets::{AIChatHit, AIChatPlaceholder, AI_CHAT_MINIMIZED_HEIGHT};
 use de_editor_ui::Point2D;
 
@@ -17,9 +15,12 @@ const VIEWPORT: (f32, f32) = (1200.0, 800.0);
 /// The card's width at this viewport, derived the way
 /// `pinned_chat` derives it — not a second copy of the constant.
 fn composer_card_width(host: &WidgetHostNative) -> f32 {
-    // The pill keeps its nominal width wherever the window has room for it.
-    let _ = host;
-    COMPOSER_CARD_W
+    // The pill keeps its density's width wherever the window has room for it.
+    host.editor_state()
+        .editor_ui
+        .chrome_density
+        .metrics()
+        .composer_width
 }
 
 /// RETIRED BEHAVIOUR (minimizing to a bar): the chat used to collapse
@@ -155,28 +156,27 @@ fn clicking_the_composer_cards_input_hands_over_the_caret() {
         LeftPanelTab::Layers,
         "focusing the composer must not enter the chat tab"
     );
-    // The focused card grows its header; the unfocused one does not.
-    // Focused, the header's two glyphs both route to the Agent tab
-    // (the old maximize glyph's spot is one of them).
+    // Focused, the pill widens and a bar above it leads to the chat; the
+    // pill itself keeps its height (#402).
     let focused = host
         .ai_chat_rect(VIEWPORT.0, VIEWPORT.1)
         .expect("focused card placed");
-    assert_eq!(focused.size.y - card.size.y, 30.0);
-    let header_point = Point2D::new(
-        focused.origin.x + focused.size.x / 2.0,
-        focused.origin.y + 15.0,
-    );
+    let sizes = host.editor_state().editor_ui.chrome_density.metrics();
+    assert_eq!(card.size.y, sizes.composer_bar_height);
+    assert_eq!(focused.size.x, sizes.composer_focus_width);
     assert_eq!(
-        AIChatPlaceholder::from_editor(host.editor_state()).hit_test(focused, header_point),
-        Some(AIChatHit::ToggleMaximize),
-        "the focused card's header glyphs are the launcher, not a window control"
+        focused.size.y,
+        sizes.composer_bar_height + sizes.composer_tabs_height + 6.0
     );
-    // The same absolute point is ABOVE the unfocused card: no header,
-    // no launcher — the glyph only exists once the card is focused.
-    assert_ne!(
-        AIChatPlaceholder::from_editor(host.editor_state()).hit_test(card, header_point),
-        Some(AIChatHit::ToggleMaximize)
-    );
+    let panel = AIChatPlaceholder::from_editor(host.editor_state());
+    let bar_y = focused.origin.y + sizes.composer_tabs_height / 2.0;
+    let opens_chat = (0..focused.size.x as usize).any(|dx| {
+        let point = Point2D::new(focused.origin.x + dx as f32, bar_y);
+        panel.hit_test(focused, point) == Some(AIChatHit::ToggleMaximize)
+    });
+    assert!(opens_chat, "the bar offers Open chat");
+    // Beside the bar there is only canvas.
+    assert!(!host.chat_panel_contains(focused.origin.x + 4.0, bar_y));
 }
 
 /// RETIRED BEHAVIOUR (the vacated footprint): the minimized form had to

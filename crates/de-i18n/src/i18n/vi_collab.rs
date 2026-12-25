@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Mờ dần",
         "fill.presetGlow" => "Phát sáng",
         "settings.system.density" => "Mật độ",
-        "settings.system.densityDesc" => "Kích thước hàng và ô nhập trong bảng thuộc tính.",
+        "settings.system.densityDesc" => "Kích thước thanh nhập trên canvas và bảng thuộc tính.",
         "settings.system.densityCompact" => "Gọn",
         "settings.system.densityComfortable" => "Thoáng",
         "settings.system.pencilSmoothing" => "Làm mượt bút chì",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Ở đây các thành phần lồng nhau sẽ vượt quá {{limit}} cấp nên không có gì thay đổi",
         "nesting.notAllBack" => "Các lớp sẽ lồng sâu hơn {{limit}} cấp ở đó và không phải lớp nào cũng trở lại được vị trí cũ",
         "nesting.instancesCut" => "Một số thành phần trong tệp này lồng sâu hơn {{limit}} cấp. Nội dung bên dưới không được vẽ",
+        "composer.placeholder.describe" => "Mô tả thay đổi hoặc màn hình mới",
+        "composer.placeholder.selection" => "Thay đổi mục này…",
+        "composer.placeholder.short" => "Mô tả…",
+        "composer.openChat" => "Mở trò chuyện",
+        "composer.earlier" => "Trước đó",
+        "composer.step" => "Bước {{step}} / {{total}}",
         _ => return None,
     })
 }

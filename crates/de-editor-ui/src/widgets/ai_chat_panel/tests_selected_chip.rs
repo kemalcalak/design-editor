@@ -39,6 +39,7 @@ impl crate::RenderBackend for SelectedChipPaintBackend {
 
 fn panel_with_selection(count: usize) -> (EditorState, Rect) {
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.selection.set = (0..count)
         .map(|idx| de_editor_core::NodeId::new(format!("n{idx}")))
         .collect();
@@ -48,6 +49,7 @@ fn panel_with_selection(count: usize) -> (EditorState, Rect) {
 
 fn panel_with_named_selection() -> (EditorState, Rect) {
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.doc.children = vec![jian_ops_schema::node::PenNode::Rectangle(
         jian_ops_schema::node::RectangleNode {
             base: jian_ops_schema::node::PenNodeBase {

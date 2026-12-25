@@ -280,6 +280,9 @@ pub struct EditorUiState {
     pub chat_header_hover: Option<crate::chat_button_state::ChatHeaderButton>,
     /// Which bottom-toolbar chat control the cursor is over.
     pub chat_footer_hover: Option<crate::chat_button_state::ChatFooterButton>,
+    /// When the cursor entered the chat's buttons: the tooltips' dwell clock
+    /// ([`EditorUiState::set_chat_button_hover`]).
+    pub chat_button_hover_since_ms: Option<u64>,
     /// Index of the session-menu row the cursor is over — drives the row
     /// wash and its × close glyph. `None` when not hovering any row.
     pub chat_tab_hover: Option<usize>,
@@ -291,13 +294,9 @@ pub struct EditorUiState {
     pub chat_plus_menu_hover: Option<u8>,
     /// Whether the composer's context panel (#398) is open.
     pub chat_context_panel_open: bool,
-    /// When the cursor came to rest on the pinned-style chip — the dwell clock
-    /// its detail card waits out.
-    ///
-    /// `None` means the cursor is not on the chip, which is why this doubles as
-    /// the hover flag: the card is a read-out of a hover, so "not hovering" and
-    /// "no clock running" are the same state and splitting them into two fields
-    /// would only create a way for them to disagree.
+    /// When the cursor came to rest on the pinned-style chip, the dwell clock
+    /// its detail card waits out. `None` means it is not on the chip, so this
+    /// is the hover flag too and the two cannot disagree.
     pub chat_style_chip_hover_since_ms: Option<u64>,
     /// Index into `AgentProvider::ALL` of the agent driving the chat.
     pub chat_selected_agent: usize,

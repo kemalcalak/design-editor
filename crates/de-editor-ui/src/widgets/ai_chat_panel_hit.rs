@@ -17,7 +17,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// containment check so every painted part of the overlay stays
     /// interactive and wins over controls painted underneath it.
     fn open_model_picker_hit(&self, rect: Rect, point: Point2D) -> Option<AIChatHit> {
-        if self.state.is_minimized() || !self.model_picker.open {
+        if !self.model_picker.open {
             return None;
         }
         let picker = self.model_picker_bounds(rect)?;
@@ -80,6 +80,9 @@ impl<'a> AIChatPlaceholder<'a> {
         if let Some(hit) = self.open_menu_hit(rect, point) {
             return Some(hit);
         }
+        if self.composer_only {
+            return self.composer_hit(rect, point);
+        }
         if let Some(edge) = self.resize_edge_at(rect, point) {
             return Some(AIChatHit::Resize(edge));
         }
@@ -90,36 +93,20 @@ impl<'a> AIChatPlaceholder<'a> {
         // carries no interactive sub-controls and cannot be dragged — a
         // single unambiguous target beats splitting a 64 px-tall strip
         // between drag intent, model switching and expand intent.
-        if self.state.is_minimized() && !self.composer_only {
+        if self.state.is_minimized() {
             return Some(AIChatHit::ToggleCollapse);
         }
         let can_use_model = !self.state.available_models.is_empty();
-        // Composer-only: nothing above the composer exists except the
-        // focused card's slim header, whose two glyphs both mean "take
-        // me to the Agent tab".
-        if self.composer_only {
-            if self.state.focused {
-                use crate::widgets::ai_chat_panel::COMPOSER_HEADER_HEIGHT;
-                let header = Rect {
-                    origin: rect.origin,
-                    size: Point2D::new(rect.size.x, COMPOSER_HEADER_HEIGHT),
-                };
-                if header.contains(point) {
-                    return Some(AIChatHit::ToggleMaximize);
-                }
-            }
-        } else {
-            // Hit rects come from the same `header_layout` paint reads.
-            let header = self.header(rect);
-            if header.new_chat.contains(point) {
-                return Some(AIChatHit::NewChat);
-            }
-            if header.maximize.is_some_and(|m| m.contains(point)) {
-                return Some(AIChatHit::ToggleMaximize);
-            }
-            if header.select.contains(point) {
-                return Some(AIChatHit::ToggleSessionMenu);
-            }
+        // Hit rects come from the same `header_layout` paint reads.
+        let header = self.header(rect);
+        if header.new_chat.contains(point) {
+            return Some(AIChatHit::NewChat);
+        }
+        if header.maximize.is_some_and(|m| m.contains(point)) {
+            return Some(AIChatHit::ToggleMaximize);
+        }
+        if header.select.contains(point) {
+            return Some(AIChatHit::ToggleSessionMenu);
         }
         // Must match `paint` exactly: paint draws the separator at
         // `bottom - input_h` and the input block one pixel below it
@@ -339,7 +326,8 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 
     pub fn resize_edge_at(&self, rect: Rect, point: Point2D) -> Option<ChatResizeEdge> {
-        if self.state.is_minimized() || self.state.maximized {
+        // The composer's size follows its content.
+        if self.composer_only || self.state.is_minimized() || self.state.maximized {
             return None;
         }
         let left = rect.origin.x;
@@ -450,7 +438,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// `design_block_hover` to the design-hover update. Value-hashing stays the
     /// correctness anchor — there are no pointer / length shortcuts.
     pub fn cursor_probe(&self, rect: Rect, point: Point2D) -> ChatCursorProbe {
-        if self.state.messages.is_empty() {
+        if self.composer_only || self.state.messages.is_empty() {
             // No transcript to resolve — the hit-test still handles the header,
             // input and overlays, and there is no design block to hover.
             return ChatCursorProbe {
@@ -492,7 +480,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// acceptable because the very next paint stores a build. Net on this path:
     /// zero transcript fingerprints.
     pub fn hit_test_current_build(&self, rect: Rect, point: Point2D) -> Option<AIChatHit> {
-        if self.state.messages.is_empty() {
+        if self.composer_only || self.state.messages.is_empty() {
             // No transcript region — the non-transcript hits (header / input /
             // overlays) don't consult a canonical build, so this stays hash-free.
             return self.hit_test_with_canonical(rect, point, None);
@@ -513,7 +501,14 @@ impl<'a> AIChatPlaceholder<'a> {
         rect: Rect,
         point: Point2D,
     ) -> Option<de_editor_core::ChatFooterButton> {
-        if (self.state.is_minimized() && !self.composer_only) || self.model_picker.open {
+        if self.composer_only {
+            // An open dropdown is painted over the pill and takes the press.
+            if self.model_picker.open || self.open_menu_hit(rect, point).is_some() {
+                return None;
+            }
+            return self.composer_footer_hover(rect, point);
+        }
+        if self.state.is_minimized() || self.model_picker.open {
             return None;
         }
         if point.y < self.toolbar_top(rect) || !self.composer_card(rect).contains(point) {
@@ -542,7 +537,8 @@ impl<'a> AIChatPlaceholder<'a> {
     pub fn example_hover_at(&self, rect: Rect, point: Point2D) -> Option<usize> {
         // Examples are hoverable/clickable regardless of model connection (#43);
         // gate only on messages-empty / not-streaming / not-collapsed.
-        if !self.state.messages.is_empty() || self.is_streaming() || self.state.is_minimized() {
+        let covered = self.composer_only || self.state.is_minimized();
+        if !self.state.messages.is_empty() || self.is_streaming() || covered {
             return None;
         }
         // Same visibility predicate as paint: a pill dropped because it

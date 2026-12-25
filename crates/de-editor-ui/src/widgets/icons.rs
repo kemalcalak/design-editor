@@ -128,6 +128,8 @@ pub enum Icon {
     FlipVertical,
     /// Diamond — "create component" button glyph.
     Diamond,
+    /// SquareDashedMousePointer — the canvas selection.
+    SelectionPointer,
     /// Component — component instance indicator.
     Component,
     /// Unlink — detach component instance.
@@ -347,6 +349,7 @@ impl Icon {
             Icon::FlipHorizontal => FLIP_HORIZONTAL,
             Icon::FlipVertical => FLIP_VERTICAL,
             Icon::Diamond => DIAMOND,
+            Icon::SelectionPointer => SELECTION_POINTER,
             Icon::Component => COMPONENT,
             Icon::Unlink => UNLINK,
             Icon::Link => LINK,

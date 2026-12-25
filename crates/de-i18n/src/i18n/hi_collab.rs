@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "फ़ेड",
         "fill.presetGlow" => "चमक",
         "settings.system.density" => "घनत्व",
-        "settings.system.densityDesc" => "गुण पैनल में पंक्तियों और फ़ील्ड का आकार।",
+        "settings.system.densityDesc" => "कैनवास पर इनपुट बार और गुण पैनल का आकार।",
         "settings.system.densityCompact" => "सघन",
         "settings.system.densityComfortable" => "आरामदायक",
         "settings.system.pencilSmoothing" => "पेंसिल स्मूदिंग",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "यहाँ कंपोनेंट के अंदर कंपोनेंट {{limit}} स्तरों से गहरे हो जाते, इसलिए कुछ नहीं बदला गया",
         "nesting.notAllBack" => "वहाँ लेयर {{limit}} स्तरों से गहरी हो जातीं और सभी अपनी पुरानी जगह पर वापस नहीं जा सकीं",
         "nesting.instancesCut" => "इस फ़ाइल में कुछ कंपोनेंट {{limit}} स्तरों से गहरे हैं। उससे नीचे की सामग्री नहीं दिखाई जाती",
+        "composer.placeholder.describe" => "कोई बदलाव या नई स्क्रीन बताएँ",
+        "composer.placeholder.selection" => "इसे बदलें…",
+        "composer.placeholder.short" => "बताएँ…",
+        "composer.openChat" => "चैट खोलें",
+        "composer.earlier" => "पिछली",
+        "composer.step" => "चरण {{step}} / {{total}}",
         _ => return None,
     })
 }

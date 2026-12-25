@@ -33,6 +33,7 @@ name: Dimension
 
 fn state_with_pin(pin: Option<&str>) -> EditorState {
     let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = pin.map(str::to_string);
     state
 }

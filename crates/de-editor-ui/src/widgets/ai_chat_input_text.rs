@@ -113,7 +113,7 @@ pub(crate) fn input_text_view(
     let visible_rows = rows_in_area(input_area_h).clamp(1, lines.len().max(1));
     let band_h = visible_rows as f32 * INPUT_LINE_H;
     let max_scroll = (lines.len().saturating_sub(visible_rows) as f32) * INPUT_LINE_H;
-    let scroll = resolved_scroll(chat, &lines, visible_rows, max_scroll);
+    let scroll = resolved_scroll(chat, &lines, visible_rows, max_scroll, INPUT_LINE_H);
 
     let band_top = input_rect.origin.y + ((input_area_h - band_h) / 2.0).max(0.0);
     let text_rect = Rect {
@@ -145,11 +145,12 @@ pub(crate) fn input_text_view(
 
 /// The stored wheel offset, overridden by the caret line whenever the caret
 /// has moved since that offset was taken.
-fn resolved_scroll(
+pub(crate) fn resolved_scroll(
     chat: &ChatState,
     lines: &[TextLine],
     visible_rows: usize,
     max_scroll: f32,
+    line_h: f32,
 ) -> f32 {
     let stored = chat.input_scroll.clamp(0.0, max_scroll);
     if max_scroll <= 0.0 || !chat.input_scroll_follows_caret() {
@@ -157,11 +158,11 @@ fn resolved_scroll(
     }
     let caret = prev_char_boundary(chat.input.text(), chat.input.caret());
     let line = caret_line_index(lines, caret).unwrap_or(lines.len().saturating_sub(1));
-    let line_top = line as f32 * INPUT_LINE_H;
-    let line_bottom = line_top + INPUT_LINE_H;
+    let line_top = line as f32 * line_h;
+    let line_bottom = line_top + line_h;
     stored
         .min(line_top)
-        .max(line_bottom - visible_rows as f32 * INPUT_LINE_H)
+        .max(line_bottom - visible_rows as f32 * line_h)
         .clamp(0.0, max_scroll)
 }
 
@@ -298,7 +299,7 @@ pub(crate) fn input_caret_rect(chat: &ChatState, input_rect: Rect, input_area_h:
     )
 }
 
-fn caret_line_index(lines: &[TextLine], caret: usize) -> Option<usize> {
+pub(crate) fn caret_line_index(lines: &[TextLine], caret: usize) -> Option<usize> {
     lines.iter().enumerate().position(|(i, line)| {
         if line.start == line.end {
             return caret == line.start;

@@ -101,12 +101,8 @@ impl WidgetHostNative {
             return false;
         };
         let point = Point2D::new(x, y);
-        if rect.contains(point) {
-            return true;
-        }
-        AIChatPlaceholder::from_editor(&self.editor_state)
-            .resize_edge_at(rect, point)
-            .is_some()
+        let panel = AIChatPlaceholder::from_editor(&self.editor_state);
+        panel.surface_contains(rect, point) || panel.resize_edge_at(rect, point).is_some()
     }
 
     /// Clear every lower-overlay hover highlight — file menu, locale

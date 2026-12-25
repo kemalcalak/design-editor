@@ -695,7 +695,7 @@ impl WidgetHostNative {
                 &mut *frame,
                 &self.theme,
                 self.editor_state.editor_ui.effective_locale(),
-                chat_rect,
+                AIChatPlaceholder::from_editor(&self.editor_state).drop_target(chat_rect),
             );
         } else if self.editor_state.editor_ui.file_drop_active {
             let drop_rect =

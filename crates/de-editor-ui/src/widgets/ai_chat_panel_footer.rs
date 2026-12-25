@@ -59,6 +59,9 @@ impl<'a> AIChatPlaceholder<'a> {
         rect: Rect,
         widths: &mut LabelWidths<'_>,
     ) -> FooterLayout {
+        if self.composer_only {
+            return self.composer_footer(&self.composer_layout_with(rect, widths));
+        }
         let card = self.composer_card(rect);
         let cy = self.toolbar_top(rect) + INPUT_TOOLBAR_HEIGHT / 2.0 - 2.0;
         let left = card.origin.x + COMPOSER_TEXT_INSET + ROW_INSET;

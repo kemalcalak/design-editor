@@ -176,6 +176,12 @@ pub fn base_animation_deadline_ms(
     {
         next = earliest(next, deadline);
     }
+    // And for the composer's tooltips.
+    if let Some(deadline) =
+        crate::widgets::ai_chat_composer_hit::next_deadline_ms(&state.editor_ui, now_ms)
+    {
+        next = earliest(next, deadline);
+    }
     // Same reason for the workspace entrance motion (fade + rise): it
     // settles without any input event behind it, so the scheduler must
     // keep frames coming until the window has played out.

@@ -409,9 +409,7 @@ impl WidgetHostNative {
             || self
                 .status_bar_rect(viewport_w, viewport_h)
                 .is_some_and(|r| (r).contains(p))
-            || self
-                .ai_chat_rect(viewport_w, viewport_h)
-                .is_some_and(|r| (r).contains(p))
+            || self.chat_covers(p, viewport_w, viewport_h)
             || self
                 .chat_model_picker_rect(viewport_w, viewport_h)
                 .is_some_and(|r| (r).contains(p))

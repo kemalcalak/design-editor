@@ -379,6 +379,13 @@ mod agent_settings_system_memory;
 mod agent_settings_system_segments;
 pub(crate) mod ai_chat_chip_row;
 pub(crate) mod ai_chat_chrome;
+pub(crate) mod ai_chat_composer;
+pub(crate) mod ai_chat_composer_hit;
+mod ai_chat_composer_paint;
+mod ai_chat_composer_run;
+#[cfg(test)]
+mod ai_chat_composer_tests;
+mod ai_chat_composer_text;
 pub(crate) mod ai_chat_context_panel;
 mod ai_chat_hit;
 pub(crate) mod ai_chat_input_text;
@@ -547,6 +554,7 @@ pub use slideshow_toolbar::SlideshowToolbar;
 
 pub use icons::{draw_icon, draw_icon_catalog_entry, draw_icon_data, Icon, IconPathData};
 
+pub use ai_chat_composer_hit::ComposerCursor;
 pub use ai_chat_hit::{AIChatHit, ChatCursorProbe, ChatResizeEdge};
 pub use ai_chat_panel::{
     AIChatPlaceholder, AI_CHAT_HEIGHT, AI_CHAT_MAX_RATIO, AI_CHAT_MIN_HEIGHT, AI_CHAT_MIN_WIDTH,

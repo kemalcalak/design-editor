@@ -2,8 +2,8 @@
 //! its spacing, row heights, type sizes, radii and panel widths from.
 //!
 //! [`ChromeDensity`] is the user's choice (Settings > System); each surface
-//! moves onto [`ChromeMetrics`] in its own phase of the redesign. The
-//! property panel's rows are the first. A size only one density will ever
+//! moves onto [`ChromeMetrics`] in its own phase of the redesign: so far the
+//! property panel's rows and the composer. A size only one density will ever
 //! have (a 16 px glyph, a popover's own width) stays with its widget.
 
 /// How tightly the editor chrome is packed.
@@ -68,6 +68,24 @@ pub struct ChromeMetrics {
     /// Full-width button rows (Go to component, property and slot rows).
     pub button_row_height: f32,
 
+    // The composer over the canvas.
+    pub composer_width: f32,
+    /// The composer while it is one line, not focused.
+    pub composer_bar_height: f32,
+    /// The composer while it has focus.
+    pub composer_focus_width: f32,
+    /// The draft, and the labels on its chips and buttons.
+    pub composer_text_size: f32,
+    pub composer_label_size: f32,
+    /// The round add and send buttons.
+    pub composer_control_size: f32,
+    pub composer_chip_height: f32,
+    /// The bar above a focused composer.
+    pub composer_tabs_height: f32,
+    /// The bar above it while an agent works.
+    pub composer_run_width: f32,
+    pub composer_run_height: f32,
+
     // The surfaces below still read the Comfortable value as a constant in
     // both densities; each starts following the density when it is redesigned.
 
@@ -82,11 +100,6 @@ pub struct ChromeMetrics {
     pub action_pill_height: f32,
     pub tool_rail_width: f32,
     pub tool_button_size: f32,
-
-    // Composer.
-    pub composer_width: f32,
-    /// The composer while it is one line, not focused.
-    pub composer_bar_height: f32,
 
     // Command palette.
     pub palette_width: f32,
@@ -131,6 +144,14 @@ impl ChromeMetrics {
         tool_button_size: 28.0,
         composer_width: 420.0,
         composer_bar_height: 42.0,
+        composer_focus_width: 560.0,
+        composer_text_size: 13.0,
+        composer_label_size: 12.0,
+        composer_control_size: 28.0,
+        composer_chip_height: 24.0,
+        composer_tabs_height: 30.0,
+        composer_run_width: 390.0,
+        composer_run_height: 36.0,
         palette_width: 560.0,
         palette_input_height: 46.0,
         home_sidebar_width: 212.0,
@@ -166,6 +187,14 @@ impl ChromeMetrics {
         tool_button_size: 32.0,
         composer_width: 520.0,
         composer_bar_height: 48.0,
+        composer_focus_width: 640.0,
+        composer_text_size: 14.0,
+        composer_label_size: 13.0,
+        composer_control_size: 32.0,
+        composer_chip_height: 28.0,
+        composer_tabs_height: 34.0,
+        composer_run_width: 440.0,
+        composer_run_height: 40.0,
         palette_width: 640.0,
         palette_input_height: 52.0,
         home_sidebar_width: 240.0,

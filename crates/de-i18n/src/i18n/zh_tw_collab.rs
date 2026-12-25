@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "漸隱",
         "fill.presetGlow" => "光暈",
         "settings.system.density" => "介面密度",
-        "settings.system.densityDesc" => "屬性面板中列與輸入框的大小。",
+        "settings.system.densityDesc" => "畫布上的輸入列與屬性面板的大小。",
         "settings.system.densityCompact" => "緊湊",
         "settings.system.densityComfortable" => "寬鬆",
         "settings.system.pencilSmoothing" => "鉛筆平滑",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "此處元件相互巢狀會超過 {{limit}} 層，因此未做任何變更",
         "nesting.notAllBack" => "圖層在該處的巢狀會超過 {{limit}} 層，且部分圖層無法回到原位",
         "nesting.instancesCut" => "此檔案中有些元件的巢狀超過 {{limit}} 層，更深的內容不會繪製",
+        "composer.placeholder.describe" => "描述一處修改或一個新畫面",
+        "composer.placeholder.selection" => "修改此處…",
+        "composer.placeholder.short" => "描述…",
+        "composer.openChat" => "開啟對話",
+        "composer.earlier" => "先前",
+        "composer.step" => "第 {{step}} / {{total}} 步",
         _ => return None,
     })
 }

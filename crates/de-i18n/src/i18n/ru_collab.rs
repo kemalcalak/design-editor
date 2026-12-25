@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Затухание",
         "fill.presetGlow" => "Свечение",
         "settings.system.density" => "Плотность",
-        "settings.system.densityDesc" => "Размер строк и полей на панели свойств.",
+        "settings.system.densityDesc" => "Размер строки запроса на холсте и панели свойств.",
         "settings.system.densityCompact" => "Компактная",
         "settings.system.densityComfortable" => "Просторная",
         "settings.system.pencilSmoothing" => "Сглаживание карандаша",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Вложенность компонентов здесь превысила бы {{limit}} уровней, поэтому ничего не изменено",
         "nesting.notAllBack" => "Вложенность слоёв там превысила бы {{limit}} уровней, и не все слои удалось вернуть на прежнее место",
         "nesting.instancesCut" => "В этом файле есть компоненты с вложенностью более {{limit}} уровней. Содержимое ниже не отображается",
+        "composer.placeholder.describe" => "Опишите правку или новый экран",
+        "composer.placeholder.selection" => "Изменить это…",
+        "composer.placeholder.short" => "Опишите…",
+        "composer.openChat" => "Открыть чат",
+        "composer.earlier" => "Прежние",
+        "composer.step" => "Шаг {{step}} из {{total}}",
         _ => return None,
     })
 }

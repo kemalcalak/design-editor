@@ -5,14 +5,13 @@
 //!
 //! [`header_layout`] is the single rect source paint and hit-test read.
 
-use super::ai_chat_panel::{HEADER_HEIGHT, PAD};
-use crate::theme::Theme;
+use super::ai_chat_panel::HEADER_HEIGHT;
 use crate::widgets::ai_chat_chrome::{chat_label, fit_label, label_baseline, outline_control};
 use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect, TextLayout};
+use crate::{Point2D, Rect};
 use de_editor_core::ChatHeaderButton;
 
 /// Inset of the session row's controls from the panel edges.
@@ -25,8 +24,6 @@ const MAXIMIZE_ICON: f32 = 16.0;
 const CONTROL_GAP: f32 = 8.0;
 const CONTROL_RADIUS: f32 = 7.0;
 const LABEL_FONT: f32 = 13.0;
-/// Title font of the composer-only card's slim header.
-pub(crate) const TAB_FONT_SIZE: f32 = 12.0;
 const SPINNER_D: f32 = 10.0;
 
 /// Where the session row's controls sit.
@@ -222,68 +219,6 @@ pub(crate) fn paint_spinner(
         palette.accent,
         1.5,
     );
-}
-
-/// Paint the composer-only card's slim header: the session name, a
-/// minimize glyph and an expand glyph. Both actions take the user to the
-/// rail's Agent tab, which is where the conversation lives; the header
-/// exists so that destination is visible before you commit to it.
-pub(crate) fn paint_composer_header(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    rect: Rect,
-    title: &str,
-    hover: Option<de_editor_core::ChatHeaderButton>,
-    pressed: Option<de_editor_core::ChatHeaderButton>,
-) {
-    use crate::widgets::ai_chat_panel::COMPOSER_HEADER_HEIGHT;
-    let row = Rect {
-        origin: rect.origin,
-        size: Point2D::new(rect.size.x, COMPOSER_HEADER_HEIGHT),
-    };
-    let label_x = rect.origin.x + PAD;
-    let baseline = row.origin.y + row.size.y / 2.0 + TAB_FONT_SIZE / 2.0 - 1.5;
-    cx.backend.draw_text(
-        &TextLayout::single_run(
-            title,
-            crate::widgets::text_metrics::CHROME_FONT_FAMILY,
-            TAB_FONT_SIZE,
-            theme.muted_foreground.to_jian(),
-            Point2D::ZERO,
-        )
-        .with_font_weight(500),
-        Point2D::new(label_x, baseline),
-    );
-    let glyph = 14.0_f32;
-    let right = rect.origin.x + rect.size.x - PAD;
-    for (index, (icon, button)) in [
-        (
-            Icon::Minimize,
-            de_editor_core::ChatHeaderButton::ToggleCollapse,
-        ),
-        (
-            Icon::Maximize,
-            de_editor_core::ChatHeaderButton::ToggleMaximize,
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let x = right - glyph - (1 - index) as f32 * (glyph + 10.0);
-        let color = if hover == Some(button) || pressed == Some(button) {
-            theme.foreground
-        } else {
-            theme.muted_foreground
-        };
-        draw_icon(
-            cx.backend,
-            icon,
-            Point2D::new(x, row.origin.y + (row.size.y - glyph) / 2.0),
-            glyph,
-            color,
-            1.4,
-        );
-    }
 }
 
 #[cfg(test)]

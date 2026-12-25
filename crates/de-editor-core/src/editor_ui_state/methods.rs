@@ -64,6 +64,27 @@ impl EditorUiState {
         true
     }
 
+    /// Record which chat button the cursor rests on, with the tooltip clock
+    /// of [`set_chrome_button_hover`](Self::set_chrome_button_hover): it
+    /// starts on entry and keeps running from one button to the next.
+    /// Returns whether anything changed.
+    pub fn set_chat_button_hover(
+        &mut self,
+        header: Option<crate::chat_button_state::ChatHeaderButton>,
+        footer: Option<crate::chat_button_state::ChatFooterButton>,
+        now_ms: u64,
+    ) -> bool {
+        if (self.chat_header_hover, self.chat_footer_hover) == (header, footer) {
+            return false;
+        }
+        if self.chat_header_hover.is_none() && self.chat_footer_hover.is_none() {
+            self.chat_button_hover_since_ms = Some(now_ms);
+        }
+        self.chat_header_hover = header;
+        self.chat_footer_hover = footer;
+        true
+    }
+
     /// Record whether the cursor rests on the pinned-style chip, starting or
     /// stopping its detail card's dwell clock. Returns whether anything
     /// changed — hosts use that as their repaint signal.

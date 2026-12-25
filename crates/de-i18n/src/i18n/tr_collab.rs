@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Solma",
         "fill.presetGlow" => "Parıltı",
         "settings.system.density" => "Yoğunluk",
-        "settings.system.densityDesc" => "Özellikler panelindeki satır ve alanların boyutu.",
+        "settings.system.densityDesc" => "Tuval üstündeki yazma çubuğunun ve özellikler panelinin boyutu.",
         "settings.system.densityCompact" => "Sıkışık",
         "settings.system.densityComfortable" => "Rahat",
         "settings.system.pencilSmoothing" => "Kurşun kalem yumuşatma",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Burada iç içe bileşenler {{limit}} düzeyi aşacaktı, bu yüzden hiçbir şey değiştirilmedi",
         "nesting.notAllBack" => "Katmanlar orada {{limit}} düzeyden derine inecekti ve hepsi eski yerine geri dönemedi",
         "nesting.instancesCut" => "Bu dosyadaki bazı bileşenler {{limit}} düzeyden derine iniyor. Daha alttaki içerik çizilmiyor",
+        "composer.placeholder.describe" => "Bir değişiklik ya da yeni ekran anlat",
+        "composer.placeholder.selection" => "Bunu değiştir…",
+        "composer.placeholder.short" => "Anlat…",
+        "composer.openChat" => "Sohbeti aç",
+        "composer.earlier" => "Öncekiler",
+        "composer.step" => "Adım {{step}} / {{total}}",
         _ => return None,
     })
 }

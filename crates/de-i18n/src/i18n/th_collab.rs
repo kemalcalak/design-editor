@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "จางหาย",
         "fill.presetGlow" => "เรืองแสง",
         "settings.system.density" => "ความหนาแน่น",
-        "settings.system.densityDesc" => "ขนาดของแถวและช่องกรอกในแผงคุณสมบัติ",
+        "settings.system.densityDesc" => "ขนาดของแถบพิมพ์บนแคนวาสและแผงคุณสมบัติ",
         "settings.system.densityCompact" => "กระชับ",
         "settings.system.densityComfortable" => "โปร่งสบาย",
         "settings.system.pencilSmoothing" => "ความเรียบของดินสอ",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "คอมโพเนนต์ที่ซ้อนกันจะลึกเกิน {{limit}} ระดับตรงนี้ จึงไม่มีการเปลี่ยนแปลง",
         "nesting.notAllBack" => "เลเยอร์จะซ้อนกันลึกเกิน {{limit}} ระดับที่ตำแหน่งนั้น และบางเลเยอร์กลับไปยังตำแหน่งเดิมไม่ได้",
         "nesting.instancesCut" => "บางคอมโพเนนต์ในไฟล์นี้ซ้อนกันลึกเกิน {{limit}} ระดับ เนื้อหาที่ลึกกว่านั้นจะไม่แสดง",
+        "composer.placeholder.describe" => "บอกสิ่งที่อยากเปลี่ยนหรือหน้าจอใหม่",
+        "composer.placeholder.selection" => "เปลี่ยนส่วนนี้…",
+        "composer.placeholder.short" => "อธิบาย…",
+        "composer.openChat" => "เปิดแชท",
+        "composer.earlier" => "ก่อนหน้า",
+        "composer.step" => "ขั้นที่ {{step}} จาก {{total}}",
         _ => return None,
     })
 }

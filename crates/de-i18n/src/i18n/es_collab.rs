@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Fundido",
         "fill.presetGlow" => "Resplandor",
         "settings.system.density" => "Densidad",
-        "settings.system.densityDesc" => "Tamaño de filas y campos en el panel de propiedades.",
+        "settings.system.densityDesc" => "Tamaño de la barra de texto sobre el lienzo y del panel de propiedades.",
         "settings.system.densityCompact" => "Compacta",
         "settings.system.densityComfortable" => "Amplia",
         "settings.system.pencilSmoothing" => "Suavizado del lápiz",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Aquí los componentes dentro de componentes superarían los {{limit}} niveles, así que no se cambió nada",
         "nesting.notAllBack" => "Las capas quedarían anidadas ahí a más de {{limit}} niveles y no todas pudieron volver a su lugar",
         "nesting.instancesCut" => "Algunos componentes de este archivo se anidan a más de {{limit}} niveles. Lo que queda por debajo no se dibuja",
+        "composer.placeholder.describe" => "Describe un cambio o una pantalla",
+        "composer.placeholder.selection" => "Cambia esto…",
+        "composer.placeholder.short" => "Describe…",
+        "composer.openChat" => "Abrir chat",
+        "composer.earlier" => "Anteriores",
+        "composer.step" => "Paso {{step}} de {{total}}",
         _ => return None,
     })
 }

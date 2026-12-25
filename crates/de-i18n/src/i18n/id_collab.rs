@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "Pudar",
         "fill.presetGlow" => "Pendar",
         "settings.system.density" => "Kepadatan",
-        "settings.system.densityDesc" => "Ukuran baris dan kolom isian di panel properti.",
+        "settings.system.densityDesc" => "Ukuran bilah prompt di atas kanvas dan panel properti.",
         "settings.system.densityCompact" => "Ringkas",
         "settings.system.densityComfortable" => "Lapang",
         "settings.system.pencilSmoothing" => "Penghalusan pensil",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "Komponen di dalam komponen akan melebihi {{limit}} tingkat di sini, jadi tidak ada yang diubah",
         "nesting.notAllBack" => "Layer akan bersarang lebih dari {{limit}} tingkat di sana, dan tidak semuanya dapat kembali ke tempat semula",
         "nesting.instancesCut" => "Beberapa komponen di file ini bersarang lebih dari {{limit}} tingkat. Isi di bawahnya tidak digambar",
+        "composer.placeholder.describe" => "Jelaskan perubahan atau layar baru",
+        "composer.placeholder.selection" => "Ubah ini…",
+        "composer.placeholder.short" => "Jelaskan…",
+        "composer.openChat" => "Buka chat",
+        "composer.earlier" => "Sebelumnya",
+        "composer.step" => "Langkah {{step}} dari {{total}}",
         _ => return None,
     })
 }

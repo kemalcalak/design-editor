@@ -11,7 +11,6 @@
 //! host keeps a thin forwarding method.
 
 use crate::widgets::label_widths::LabelWidths;
-use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::host_drag_state::{AnchorDragTarget, MarqueeDragState};
 use de_editor_core::EditorState;
 
@@ -44,10 +43,6 @@ pub const CHROME_INSET_X: f32 = 16.0;
 /// pill gives way on a narrow canvas.
 const CHROME_MIN_GAP: f32 = 8.0;
 pub const STATUS_INSET: f32 = 16.0;
-/// Width of the composer pill docked at the bottom centre (#86). Wide
-/// enough for a sentence and the control row, narrow enough that it
-/// never reads as a panel covering the design.
-pub const COMPOSER_CARD_W: f32 = ChromeMetrics::COMFORTABLE.composer_width;
 /// Below this the canvas cannot hold the card at all.
 const AI_CHAT_MINIMIZED_MIN_WIDTH_REF: f32 = 240.0;
 
@@ -199,7 +194,13 @@ fn composer_pill(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Optio
         let card = floating_panels::right_card_rect(state, viewport_w, viewport_h);
         right_edge = right_edge.min(card.origin.x - AICHAT_INSET_LEFT);
     }
-    let width = COMPOSER_CARD_W.min((right_edge - left_edge).max(0.0));
+    let sizes = state.editor_ui.chrome_density.metrics();
+    let wanted = if state.chat.focused {
+        sizes.composer_focus_width
+    } else {
+        sizes.composer_width
+    };
+    let width = wanted.min((right_edge - left_edge).max(0.0));
     if width < AI_CHAT_MINIMIZED_MIN_WIDTH_REF {
         return Some(PinnedChat::Closed);
     }

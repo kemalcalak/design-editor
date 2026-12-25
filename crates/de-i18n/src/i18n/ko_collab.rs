@@ -296,7 +296,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "페이드",
         "fill.presetGlow" => "글로우",
         "settings.system.density" => "밀도",
-        "settings.system.densityDesc" => "속성 패널의 행과 입력란 크기입니다.",
+        "settings.system.densityDesc" => "캔버스 위 입력 막대와 속성 패널의 크기입니다.",
         "settings.system.densityCompact" => "좁게",
         "settings.system.densityComfortable" => "넓게",
         "settings.system.pencilSmoothing" => "연필 스무딩",
@@ -652,6 +652,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "여기서는 컴포넌트 중첩이 {{limit}}단계를 넘으므로 아무것도 변경하지 않았습니다",
         "nesting.notAllBack" => "그 위치에서는 레이어가 {{limit}}단계보다 깊게 중첩되며, 일부 레이어는 원래 위치로 되돌리지 못했습니다",
         "nesting.instancesCut" => "이 파일에는 {{limit}}단계보다 깊게 중첩된 컴포넌트가 있습니다. 그 아래 내용은 그려지지 않습니다",
+        "composer.placeholder.describe" => "변경이나 새 화면을 설명하세요",
+        "composer.placeholder.selection" => "이 항목 변경…",
+        "composer.placeholder.short" => "설명…",
+        "composer.openChat" => "대화 열기",
+        "composer.earlier" => "이전 대화",
+        "composer.step" => "{{total}}단계 중 {{step}}단계",
         _ => return None,
     })
 }

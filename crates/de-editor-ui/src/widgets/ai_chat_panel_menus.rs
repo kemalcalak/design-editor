@@ -10,7 +10,9 @@ use crate::widgets::ai_chat_panel_footer::{
     parallel_agents_picker_rect, PARALLEL_AGENTS_COUNT, PARALLEL_AGENTS_ROW_H_PUB,
 };
 use crate::widgets::ai_chat_panel_header::{header_layout, HeaderLayout};
-use crate::widgets::ai_chat_plus_menu::{plus_menu_rect, plus_menu_row_at, plus_menu_row_hit};
+use crate::widgets::ai_chat_plus_menu::{
+    plus_menu_rect, plus_menu_row_at, plus_menu_row_hit, PLUS_MENU_ROWS,
+};
 use crate::widgets::ai_chat_session_menu::{session_menu_hit, session_menu_rect};
 use crate::widgets::label_widths::LabelWidths;
 use crate::{Point2D, Rect};
@@ -37,13 +39,19 @@ impl<'a> AIChatPlaceholder<'a> {
     /// The open "+" menu, or `None` when it is closed.
     pub(crate) fn plus_menu_bounds(&self, rect: Rect) -> Option<Rect> {
         (self.plus_menu_open && (self.composer_only || !self.state.is_minimized()))
-            .then(|| plus_menu_rect(self.footer_layout(rect).plus, rect))
+            .then(|| plus_menu_rect(self.footer_layout(rect).plus, rect, self.plus_menu_rows()))
     }
 
     /// The open parallel-agents picker, or `None` when it is closed.
     pub(crate) fn parallel_picker_bounds(&self, rect: Rect) -> Option<Rect> {
         self.parallel_agents_picker_open
             .then(|| parallel_agents_picker_rect(&self.footer_layout(rect)))
+    }
+
+    /// Rows of the "+" menu: the composer has no context button of its own
+    /// (#402), so its menu ends with one.
+    pub(crate) fn plus_menu_rows(&self) -> u8 {
+        PLUS_MENU_ROWS + u8::from(self.composer_only)
     }
 
     fn parallel_row_at(picker: Rect, point: Point2D) -> Option<u32> {
@@ -101,7 +109,7 @@ impl<'a> AIChatPlaceholder<'a> {
         }
         if let Some(menu) = self.plus_menu_bounds(rect) {
             if menu.contains(point) {
-                return Some(match plus_menu_row_at(menu, point) {
+                return Some(match plus_menu_row_at(menu, self.plus_menu_rows(), point) {
                     Some(row) => plus_menu_row_hit(row, self.is_streaming()),
                     None => AIChatHit::Inside,
                 });
@@ -129,7 +137,7 @@ impl<'a> AIChatPlaceholder<'a> {
 
     /// The "+" menu row under the cursor.
     pub fn plus_menu_hover_at(&self, rect: Rect, point: Point2D) -> Option<u8> {
-        plus_menu_row_at(self.plus_menu_bounds(rect)?, point)
+        plus_menu_row_at(self.plus_menu_bounds(rect)?, self.plus_menu_rows(), point)
     }
 
     /// Which row (1–6) of the open Parallel Agents picker the cursor is

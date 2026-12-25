@@ -29,6 +29,12 @@ pub struct HomePalette {
     pub text_3: Color,
     pub accent: Color,
     pub on_accent: Color,
+    /// The canvas selection, named as a chip (#402): ink and ground.
+    pub selection: Color,
+    pub selection_wash: Color,
+    /// The same chip for a component or an instance.
+    pub component: Color,
+    pub component_wash: Color,
     /// MCP running dot.
     pub ok: Color,
     /// Popover drop shadow.
@@ -48,6 +54,10 @@ impl HomePalette {
             text_3: hex(0x6E, 0x71, 0x7B),
             accent: hex(0x3E, 0x6D, 0xF5),
             on_accent: hex(0xF5, 0xF7, 0xFF),
+            selection: hex(0xA9, 0xBE, 0xFF),
+            selection_wash: hex(0x22, 0x2B, 0x47),
+            component: hex(0xB3, 0xA2, 0xFF),
+            component_wash: hex(0x2A, 0x26, 0x40),
             ok: hex(0x3D, 0xBE, 0x84),
             shadow: Color {
                 r: 0.0,
@@ -70,6 +80,10 @@ impl HomePalette {
             text_3: hex(0x88, 0x8B, 0x95),
             accent: hex(0x2F, 0x5B, 0xE0),
             on_accent: hex(0xF7, 0xF8, 0xFF),
+            selection: hex(0x23, 0x48, 0xB8),
+            selection_wash: hex(0xE6, 0xEC, 0xFD),
+            component: hex(0x5B, 0x3F, 0xC4),
+            component_wash: hex(0xEF, 0xEB, 0xFC),
             ok: hex(0x1E, 0x8A, 0x5A),
             shadow: Color {
                 r: 0.09,

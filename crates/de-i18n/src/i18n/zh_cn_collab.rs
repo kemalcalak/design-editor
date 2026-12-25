@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "渐隐",
         "fill.presetGlow" => "光晕",
         "settings.system.density" => "界面密度",
-        "settings.system.densityDesc" => "属性面板中行和输入框的大小。",
+        "settings.system.densityDesc" => "画布上的输入栏和属性面板的大小。",
         "settings.system.densityCompact" => "紧凑",
         "settings.system.densityComfortable" => "宽松",
         "settings.system.pencilSmoothing" => "铅笔平滑",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "此处组件相互嵌套会超过 {{limit}} 层，因此未做任何更改",
         "nesting.notAllBack" => "图层在该处的嵌套会超过 {{limit}} 层，且部分图层无法回到原位",
         "nesting.instancesCut" => "此文件中有些组件的嵌套超过 {{limit}} 层，更深的内容不会绘制",
+        "composer.placeholder.describe" => "描述一处修改或一个新页面",
+        "composer.placeholder.selection" => "修改此处…",
+        "composer.placeholder.short" => "描述…",
+        "composer.openChat" => "打开对话",
+        "composer.earlier" => "历史",
+        "composer.step" => "第 {{step}} / {{total}} 步",
         _ => return None,
     })
 }

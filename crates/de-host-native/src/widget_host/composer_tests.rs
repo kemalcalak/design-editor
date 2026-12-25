@@ -1,0 +1,223 @@
+//! The composer over the canvas (#402) as the host places and drives it:
+//! clear of the cards and the zoom pill at every window size, wider while
+//! focused, and its bar wired to the chat's own actions.
+
+use super::{CursorHint, WidgetHostNative};
+use de_editor_core::agent_settings::ProviderConnectPhase;
+use de_editor_core::chat::{AgentProvider, ModelEntry};
+use de_editor_core::chrome_metrics::ChromeDensity;
+use de_editor_core::{ChatMessage, LeftPanelTab, NodeId};
+use de_editor_ui::widgets::host_canvas_geometry::{layer_panel_rect, property_panel_rect};
+use de_editor_ui::widgets::{AIChatHit, AIChatPlaceholder};
+use de_editor_ui::{Point2D, Rect};
+
+const DOC: &str = r#"{"version":"1.0.0","children":[
+    {"type":"rectangle","id":"box","name":"Box","x":40,"y":40,"width":80,"height":40}
+]}"#;
+/// The desktop's smallest window, one where both cards leave little room,
+/// and a wide one.
+const WINDOWS: [(f32, f32); 3] = [(640.0, 400.0), (1100.0, 700.0), (1600.0, 1000.0)];
+
+fn host(density: ChromeDensity) -> WidgetHostNative {
+    let mut host = WidgetHostNative::new();
+    let document = jian_ops_schema::load_str(DOC).expect("fixture").value;
+    *host.editor_state_mut() = de_editor_core::EditorState::from_document(document);
+    let ui = &mut host.editor_state_mut().editor_ui;
+    ui.chrome_density = density;
+    ui.sidebar_open = false;
+    host
+}
+
+fn overlap(a: Rect, b: Rect) -> bool {
+    a.origin.x < b.origin.x + b.size.x
+        && b.origin.x < a.origin.x + a.size.x
+        && a.origin.y < b.origin.y + b.size.y
+        && b.origin.y < a.origin.y + a.size.y
+}
+
+#[test]
+fn it_never_sits_under_a_card_or_the_zoom_pill() {
+    for density in ChromeDensity::ALL {
+        for (w, h) in WINDOWS {
+            for cards in [false, true] {
+                for focused in [false, true] {
+                    let mut host = host(density);
+                    let state = host.editor_state_mut();
+                    state.editor_ui.sidebar_open = cards;
+                    state.chat.focused = focused;
+                    if cards {
+                        state.set_single_selection(NodeId::new("box"));
+                    }
+                    let what = format!("{density:?} {w}x{h} cards {cards} focused {focused}");
+                    let Some(rect) = host.ai_chat_rect(w, h) else {
+                        // Two open cards fill the smallest window.
+                        assert!(cards && w < 1000.0, "{what}: the composer is gone");
+                        continue;
+                    };
+                    assert!(
+                        rect.origin.x >= 0.0 && rect.origin.y >= 0.0,
+                        "{what}: {rect:?}"
+                    );
+                    assert!(rect.origin.x + rect.size.x <= w, "{what}: {rect:?}");
+                    let zoom = host.status_bar_rect(w, h).expect("zoom pill");
+                    assert!(!overlap(rect, zoom), "{what}: over the zoom pill");
+                    if cards {
+                        let state = host.editor_state();
+                        let left = layer_panel_rect(state, h);
+                        let right = property_panel_rect(state, w, h);
+                        assert!(!overlap(rect, left), "{what}: over the left card");
+                        assert!(!overlap(rect, right), "{what}: over the inspector");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_canvas_keeps_the_pointer_beside_the_bar() {
+    let window = (1600.0, 1000.0);
+    let mut host = host(ChromeDensity::Compact);
+    host.editor_state_mut().chat.focused = true;
+    let rect = host.ai_chat_rect(window.0, window.1).expect("placed");
+    let beside = (rect.origin.x + 4.0, rect.origin.y + 4.0);
+    assert!(!host.chat_panel_surface_contains(beside.0, beside.1, window.0, window.1));
+    assert!(host.over_canvas(beside.0, beside.1, window.0, window.1));
+}
+
+#[test]
+fn a_press_on_the_text_focuses_and_a_press_on_the_canvas_blurs() {
+    let window = (1600.0, 1000.0);
+    let mut host = host(ChromeDensity::Compact);
+    let text = point_in_window(&host, window, &AIChatHit::FocusInput).expect("on screen");
+    assert!(host.apply_click(text.x, text.y, window.0, window.1));
+    assert!(host.editor_state().chat.focused);
+    host.apply_press(800.0, 300.0, window.0, window.1);
+    assert!(!host.editor_state().chat.focused);
+}
+
+#[test]
+fn new_chat_keeps_the_composer_ready_and_earlier_opens_the_list() {
+    let window = (1600.0, 1000.0);
+    let mut host = host(ChromeDensity::Comfortable);
+    let chat = &mut host.editor_state_mut().chat;
+    chat.messages.push(ChatMessage::user("Make a landing page"));
+    chat.focused = true;
+    let new_chat = point_in_window(&host, window, &AIChatHit::NewChat).expect("on screen");
+    assert!(host.apply_click(new_chat.x, new_chat.y, window.0, window.1));
+    let state = host.editor_state();
+    assert!(state.chat.messages.is_empty() && state.chat.focused);
+    assert_eq!(state.editor_ui.slides_panel.tab, LeftPanelTab::Layers);
+
+    let earlier = point_in_window(&host, window, &AIChatHit::ToggleSessionMenu).expect("on screen");
+    assert!(host.apply_click(earlier.x, earlier.y, window.0, window.1));
+    let ui = &host.editor_state().editor_ui;
+    assert_eq!(ui.slides_panel.tab, LeftPanelTab::Chat);
+    assert!(ui.sidebar_open && ui.chat_session_menu_open);
+}
+
+#[test]
+fn stop_ends_the_turn_and_stays_on_the_canvas() {
+    let window = (1600.0, 1000.0);
+    let mut host = host(ChromeDensity::Compact);
+    host.editor_state_mut()
+        .chat
+        .messages
+        .push(ChatMessage::assistant_streaming());
+    let stop = point_in_window(&host, window, &AIChatHit::Stop).expect("on screen");
+    assert_eq!(
+        host.cursor_hint(stop.x, stop.y, window.0, window.1),
+        CursorHint::Pointer
+    );
+    assert!(host.apply_click(stop.x, stop.y, window.0, window.1));
+    let state = host.editor_state();
+    assert!(
+        state.chat.pending_stop_chat,
+        "the running agent is told to stop"
+    );
+    assert_eq!(state.editor_ui.slides_panel.tab, LeftPanelTab::Layers);
+}
+
+#[test]
+fn an_idle_composer_asks_for_no_frame() {
+    let mut host = host(ChromeDensity::Compact);
+    host.set_now_ms(10_000);
+    assert_eq!(host.next_animation_deadline_ms(), None);
+}
+
+/// Its menus are far taller than the pill, so most of their rows lie
+/// outside the chat's own rect: the press and the pointer must still find
+/// them there, over the canvas.
+#[test]
+fn the_menus_above_the_pill_take_their_presses() {
+    let window = (1600.0, 1000.0);
+    for (name, rows) in [
+        (
+            "parallel agents",
+            vec![
+                AIChatHit::TogglePlusMenu,
+                AIChatHit::ToggleParallelAgentsPicker,
+                AIChatHit::SetParallelAgents(2),
+            ],
+        ),
+        (
+            "thinking",
+            vec![AIChatHit::TogglePlusMenu, AIChatHit::CycleThinking],
+        ),
+        (
+            "context",
+            vec![AIChatHit::TogglePlusMenu, AIChatHit::ToggleContextPanel],
+        ),
+        (
+            "model",
+            vec![AIChatHit::ToggleModelPicker, AIChatHit::SelectModel(1)],
+        ),
+    ] {
+        let mut host = host(ChromeDensity::Compact);
+        host.last_viewport_w = window.0;
+        host.last_viewport_h = window.1;
+        let state = host.editor_state_mut();
+        state.set_single_selection(NodeId::new("box"));
+        let settings = &mut state.editor_ui.agent_settings;
+        let claude = AgentProvider::ClaudeCode.index();
+        settings.connected[claude] = true;
+        settings.provider_connection[claude].phase = ProviderConnectPhase::Connected;
+        state.chat.discovered_models = ["one", "two"]
+            .map(|id| ModelEntry::new(AgentProvider::ClaudeCode, id, id))
+            .into();
+        state.rebuild_chat_models();
+        let thinking = state.chat.thinking_mode;
+        for row in rows {
+            let point = point_in_window(&host, window, &row)
+                .unwrap_or_else(|| panic!("{name}: {row:?} is not on screen"));
+            assert_ne!(
+                host.cursor_hint(point.x, point.y, window.0, window.1),
+                CursorHint::Text,
+                "{name}: the canvas or the draft must not answer for {row:?}"
+            );
+            assert!(host.apply_click(point.x, point.y, window.0, window.1));
+        }
+        let state = host.editor_state();
+        assert_eq!(state.selection_count(), 1, "{name}: no press fell through");
+        match name {
+            "parallel agents" => assert_eq!(state.chat.agent_team_size, 2),
+            "thinking" => assert_ne!(state.chat.thinking_mode, thinking),
+            "context" => assert!(state.editor_ui.chat_context_panel_open),
+            _ => assert_eq!(state.chat.selected_model, 1),
+        }
+    }
+}
+
+fn point_in_window(
+    host: &WidgetHostNative,
+    window: (f32, f32),
+    wanted: &AIChatHit,
+) -> Option<Point2D> {
+    let rect = host.ai_chat_rect(window.0, window.1)?;
+    let panel = AIChatPlaceholder::from_editor(host.editor_state());
+    let columns = (0..(window.0 / 4.0) as usize).map(|x| x as f32 * 4.0);
+    columns
+        .flat_map(|x| (0..(window.1 / 4.0) as usize).map(move |y| Point2D::new(x, y as f32 * 4.0)))
+        .find(|point| panel.hit_test(rect, *point).as_ref() == Some(wanted))
+        .map(|point| Point2D::new(point.x + 2.0, point.y + 2.0))
+}

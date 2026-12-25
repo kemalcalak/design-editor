@@ -13,6 +13,8 @@ use crate::{Point2D, Rect};
 use de_editor_core::chat::ThinkingMode;
 use de_editor_core::Locale;
 
+/// Rows in the open chat's menu. The composer adds one more, for the
+/// context panel (`AIChatPlaceholder::plus_menu_rows`).
 pub(crate) const PLUS_MENU_ROWS: u8 = 4;
 const ROW_H: f32 = 34.0;
 const MENU_W: f32 = 236.0;
@@ -22,8 +24,8 @@ const GLYPH: f32 = 15.0;
 const LABEL_FONT: f32 = 13.0;
 
 /// The menu, opening upward from the "+" button and kept inside `panel`.
-pub(crate) fn plus_menu_rect(plus: Rect, panel: Rect) -> Rect {
-    let h = PLUS_MENU_ROWS as f32 * ROW_H + MENU_PAD * 2.0;
+pub(crate) fn plus_menu_rect(plus: Rect, panel: Rect, rows: u8) -> Rect {
+    let h = rows as f32 * ROW_H + MENU_PAD * 2.0;
     let max_x = (panel.origin.x + panel.size.x - 8.0 - MENU_W).max(panel.origin.x + 8.0);
     let x = plus.origin.x.min(max_x);
     Rect::xywh(x, plus.origin.y - MENU_GAP - h, MENU_W, h)
@@ -39,8 +41,8 @@ fn row_rect(menu: Rect, row: u8) -> Rect {
 }
 
 /// The row under `point`, or `None` off the rows.
-pub(crate) fn plus_menu_row_at(menu: Rect, point: Point2D) -> Option<u8> {
-    (0..PLUS_MENU_ROWS).find(|row| row_rect(menu, *row).contains(point))
+pub(crate) fn plus_menu_row_at(menu: Rect, rows: u8, point: Point2D) -> Option<u8> {
+    (0..rows).find(|row| row_rect(menu, *row).contains(point))
 }
 
 /// Rows that wait while a turn streams: attaching (as the old paperclip
@@ -58,6 +60,7 @@ pub(crate) fn plus_menu_row_hit(row: u8, streaming: bool) -> AIChatHit {
         0 => AIChatHit::AddAttachment,
         1 => AIChatHit::OpenPromptCenter,
         2 => AIChatHit::CycleThinking,
+        4 => AIChatHit::ToggleContextPanel,
         _ => AIChatHit::ToggleParallelAgentsPicker,
     }
 }
@@ -67,6 +70,9 @@ pub(crate) struct PlusMenu {
     pub(crate) thinking: ThinkingMode,
     pub(crate) agent_team_size: u32,
     pub(crate) streaming: bool,
+    /// Rows shown (see [`PLUS_MENU_ROWS`]) and what the last one counts.
+    pub(crate) rows: u8,
+    pub(crate) staged: usize,
     pub(crate) hover: Option<u8>,
     pub(crate) locale: Locale,
 }
@@ -80,7 +86,8 @@ pub(crate) fn paint_plus_menu(
     dropdown_card(cx, palette, menu);
     let t = |key| de_i18n::translate(state.locale, key);
     let team = format!("{}x", state.agent_team_size);
-    let rows: [(Icon, &str, Option<&str>); 4] = [
+    let staged = (state.staged > 0).then(|| state.staged.to_string());
+    let rows: [(Icon, &str, Option<&str>); 5] = [
         (Icon::Paperclip, t("chat.plus.attach"), None),
         (Icon::Library, t("chat.plus.library"), None),
         (
@@ -89,8 +96,13 @@ pub(crate) fn paint_plus_menu(
             None,
         ),
         (Icon::Zap, t("chat.plus.parallel"), Some(team.as_str())),
+        (
+            Icon::LayersStack,
+            t("chat.context.title"),
+            staged.as_deref(),
+        ),
     ];
-    for (index, (icon, label, value)) in rows.into_iter().enumerate() {
+    for (index, (icon, label, value)) in rows.into_iter().take(state.rows as usize).enumerate() {
         let row = row_rect(menu, index as u8);
         let disabled = state.streaming && row_waits_for_turn(index as u8);
         if state.hover == Some(index as u8) && !disabled {
@@ -155,12 +167,12 @@ mod tests {
     fn menu_opens_upward_from_the_plus_and_stays_in_the_panel() {
         let panel = Rect::xywh(0.0, 0.0, 320.0, 800.0);
         let plus = Rect::xywh(24.0, 740.0, 26.0, 26.0);
-        let menu = plus_menu_rect(plus, panel);
+        let menu = plus_menu_rect(plus, panel, PLUS_MENU_ROWS);
         assert_eq!(menu.origin.x, 24.0);
         assert!(menu.origin.y + menu.size.y <= plus.origin.y);
         assert!(menu.origin.x + menu.size.x <= panel.size.x);
         // A narrow floating panel still keeps the card on its left edge.
-        let narrow = plus_menu_rect(plus, Rect::xywh(0.0, 0.0, 200.0, 800.0));
+        let narrow = plus_menu_rect(plus, Rect::xywh(0.0, 0.0, 200.0, 800.0), PLUS_MENU_ROWS);
         assert_eq!(narrow.origin.x, 8.0);
     }
 
@@ -169,13 +181,14 @@ mod tests {
         let menu = plus_menu_rect(
             Rect::xywh(24.0, 740.0, 26.0, 26.0),
             Rect::xywh(0.0, 0.0, 320.0, 800.0),
+            PLUS_MENU_ROWS + 1,
         );
         let row = |i: u8| {
             let r = row_rect(menu, i);
             Point2D::new(r.origin.x + 20.0, r.origin.y + 10.0)
         };
-        assert_eq!(plus_menu_row_at(menu, row(2)), Some(2));
-        assert_eq!(plus_menu_row_at(menu, Point2D::new(0.0, 0.0)), None);
+        assert_eq!(plus_menu_row_at(menu, 5, row(2)), Some(2));
+        assert_eq!(plus_menu_row_at(menu, 5, Point2D::new(0.0, 0.0)), None);
         assert_eq!(plus_menu_row_hit(0, false), AIChatHit::AddAttachment);
         assert_eq!(plus_menu_row_hit(0, true), AIChatHit::Inside);
         assert_eq!(plus_menu_row_hit(1, false), AIChatHit::OpenPromptCenter);
@@ -185,5 +198,9 @@ mod tests {
             AIChatHit::ToggleParallelAgentsPicker
         );
         assert_eq!(plus_menu_row_hit(3, true), AIChatHit::Inside);
+        // The composer's extra row, live while a turn runs too.
+        assert_eq!(plus_menu_row_at(menu, 5, row(4)), Some(4));
+        assert_eq!(plus_menu_row_at(menu, PLUS_MENU_ROWS, row(4)), None);
+        assert_eq!(plus_menu_row_hit(4, true), AIChatHit::ToggleContextPanel);
     }
 }

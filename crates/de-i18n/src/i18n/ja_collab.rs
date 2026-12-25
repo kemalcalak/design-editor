@@ -294,7 +294,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fill.presetFade" => "フェード",
         "fill.presetGlow" => "グロー",
         "settings.system.density" => "表示密度",
-        "settings.system.densityDesc" => "プロパティパネルの行と入力欄の大きさ。",
+        "settings.system.densityDesc" => "キャンバス上の入力バーとプロパティパネルの大きさ。",
         "settings.system.densityCompact" => "コンパクト",
         "settings.system.densityComfortable" => "ゆったり",
         "settings.system.pencilSmoothing" => "鉛筆のスムージング",
@@ -650,6 +650,12 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "nesting.instancesRefused" => "ここではコンポーネントの入れ子が {{limit}} 階層を超えるため、変更しませんでした",
         "nesting.notAllBack" => "そこではレイヤーの入れ子が {{limit}} 階層を超えます。一部のレイヤーは元の場所に戻せませんでした",
         "nesting.instancesCut" => "このファイルには {{limit}} 階層を超えて入れ子になったコンポーネントがあります。それより下の内容は描画されません",
+        "composer.placeholder.describe" => "変更や新しい画面を説明",
+        "composer.placeholder.selection" => "ここを変更…",
+        "composer.placeholder.short" => "説明…",
+        "composer.openChat" => "チャットを開く",
+        "composer.earlier" => "履歴",
+        "composer.step" => "ステップ {{step}} / {{total}}",
         _ => return None,
     })
 }
