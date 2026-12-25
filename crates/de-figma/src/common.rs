@@ -114,8 +114,7 @@ pub struct ConversionContext<'tree> {
     pub instance_assignments: HashMap<String, String>,
     /// Exact, bounded memoization of resolved instance child trees.
     pub instance_expansions: InstanceExpansionCache,
-    /// The components being expanded, outermost first.
-    pub expanding: Vec<String>,
+    pub expanding: crate::expansion::Expansion,
     /// Component properties and variants, when the pages have any (#419).
     pub links: Option<ComponentLinks>,
 }

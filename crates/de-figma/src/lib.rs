@@ -17,6 +17,7 @@ mod component_values;
 mod container;
 mod converters;
 mod corner_geometry;
+mod expansion;
 mod figma_types;
 mod grid_layout;
 mod image_resolver;

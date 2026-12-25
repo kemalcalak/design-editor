@@ -235,11 +235,6 @@ fn convert_group(
     )
 }
 
-/// How often a component may sit inside instances of itself. An instance can
-/// hold others of its own component through swaps; only a broken file nests
-/// one endlessly.
-const MAX_SELF_NESTING: usize = 8;
-
 /// Whether a symbol instance carries visual (non-layout) overrides.
 fn has_visual_overrides(figma: &FigValue) -> bool {
     figma
@@ -279,9 +274,9 @@ fn convert_instance(
         .as_ref()
         .is_some_and(|target| base_guid.as_ref() != Some(target));
     // A component that contains itself would expand forever.
-    let is_cycle = component_guid.as_ref().is_some_and(|guid| {
-        ctx.expanding.iter().filter(|open| *open == guid).count() >= MAX_SELF_NESTING
-    });
+    let is_cycle = component_guid
+        .as_ref()
+        .is_some_and(|guid| ctx.expanding.is_endless(guid));
     let inline = component_guid.is_some()
         && !is_cycle
         && (is_swap
@@ -331,11 +326,11 @@ fn convert_instance(
                     figma: merged,
                     children,
                 };
-                ctx.expanding.push(key);
+                ctx.expanding.enter(key);
                 enter_component(ctx, &symbol_node.figma, true);
                 let node = convert_frame(&synthetic, parent_stack_mode, ctx);
                 leave_component(ctx, true);
-                ctx.expanding.pop();
+                ctx.expanding.leave();
                 if let Some(links) = &mut ctx.links {
                     links.record_instance(&node, figma, &symbol_node.figma);
                 }

@@ -152,7 +152,7 @@ pub(crate) fn convert_tree_all_pages(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
-        expanding: Vec::new(),
+        expanding: crate::expansion::Expansion::default(),
         links,
     };
 
@@ -234,7 +234,7 @@ pub(crate) fn convert_tree_page(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
-        expanding: Vec::new(),
+        expanding: crate::expansion::Expansion::default(),
         links,
     };
     let children = convert_children(page, &mut ctx);
@@ -360,7 +360,7 @@ pub fn figma_node_changes_to_pen_nodes(
         layout_mode,
         instance_assignments,
         instance_expansions: Default::default(),
-        expanding: Vec::new(),
+        expanding: crate::expansion::Expansion::default(),
         links: None,
     };
     let mut nodes = Vec::new();

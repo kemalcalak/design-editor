@@ -125,14 +125,11 @@ fn an_image_override_keeps_the_instance_flat() {
 #[test]
 fn a_component_inside_itself_does_not_recurse() {
     let mut nodes = kit("HORIZONTAL");
-    nodes.push(layer(
-        "INSTANCE",
-        27,
-        BUTTON,
-        9,
-        "Loop",
-        vec![("size", size(10.0, 10.0)), instance_of(BUTTON, vec![])],
-    ));
+    // Several, so that every level holds more of them than the one before.
+    for local in 200..205 {
+        let fields = vec![("size", size(10.0, 10.0)), instance_of(BUTTON, vec![])];
+        nodes.push(layer("INSTANCE", local, BUTTON, local, "Loop", fields));
+    }
     nodes.push(button(116, "Outer", vec![], vec![]));
     let import = import(
         &document(nodes),
@@ -140,6 +137,9 @@ fn a_component_inside_itself_does_not_recurse() {
         super::LinkMode::Linked,
     );
     find(&import.document, "Outer");
+    let json = serde_json::to_string(&import.document).expect("serializes");
+    let layers = json.matches("\"id\":").count();
+    assert!(layers < 50_000, "{layers} layers");
 }
 
 #[test]
