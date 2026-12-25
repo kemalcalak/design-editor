@@ -8,6 +8,7 @@ use jian_ops_schema::node::PenNode;
 use serde_json::{Map, Value};
 
 use super::check::{properties_of, PropsContext};
+use super::slots::{is_slot, is_slot_field, slot_field, slot_type};
 use super::{property_summaries, ComponentPropertyCommand, PropertyUpsert};
 use crate::pen_node_ext::PenNodeExt;
 use crate::EditorState;
@@ -81,7 +82,7 @@ impl PanelPropRow {
 }
 
 impl EditorState {
-    fn props_context(&self) -> PropsContext<'_> {
+    pub(crate) fn props_context(&self) -> PropsContext<'_> {
         PropsContext {
             doc: &self.doc,
             components: &self.components,
@@ -103,7 +104,9 @@ impl EditorState {
                     return PanelProperties::None;
                 };
                 let own = reference.props.as_ref();
-                let rows = self.rows_for(master, |name| own.and_then(|props| props.get(name)));
+                let mut rows = self.rows_for(master, |name| own.and_then(|props| props.get(name)));
+                // Slots have rows of their own (`panel_slots`).
+                rows.retain(|row| !is_slot(&row.kind));
                 if rows.is_empty() {
                     PanelProperties::None
                 } else {
@@ -309,6 +312,7 @@ impl EditorState {
             BindingField::Visible => ComponentPropertyType::Boolean,
             BindingField::Ref => ComponentPropertyType::Instance,
             BindingField::Fill => ComponentPropertyType::Color,
+            ref field if is_slot_field(field) => slot_type(),
             _ => return false,
         };
         let base = node
@@ -365,6 +369,9 @@ fn bindable_fields(master: &PenNode, node: &PenNode) -> Vec<BindingField> {
     let mut fields = Vec::new();
     if matches!(node, PenNode::Text(_)) {
         fields.push(BindingField::Content);
+    }
+    if matches!(node, PenNode::Frame(frame) if frame.reusable != Some(true)) {
+        fields.push(slot_field());
     }
     if matches!(node, PenNode::Ref(_)) {
         fields.push(BindingField::Ref);

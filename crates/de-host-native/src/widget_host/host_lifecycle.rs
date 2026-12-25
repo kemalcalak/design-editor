@@ -56,7 +56,7 @@ impl WidgetHostNative {
             panel_resize: None,
             variables_resize: None,
             node_drag: None,
-            canvas_drop_index: None,
+            canvas_drop: Default::default(),
             option_drag_source_ids: Vec::new(),
             node_drag_step: None,
             path_anchor_drag: None,

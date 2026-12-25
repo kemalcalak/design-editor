@@ -22,8 +22,9 @@ use jian_ops_schema::PenDocument;
 use serde_json::Value;
 
 use super::uses::{each_instance, fits_where_shown, KeptUses};
-use super::{for_each_owned, MAX_NODE_DEPTH};
+use super::{locate, MAX_NODE_DEPTH};
 use crate::components::ComponentLibrary;
+use crate::instance_descendants::PATH_SEPARATOR;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::ref_resolve::first_nodes;
@@ -87,7 +88,14 @@ struct Shown<'a> {
     /// The masters met so far, by their own id.
     masters: HashMap<&'a str, &'a PenNode>,
     heights: LongestPaths<'a>,
+    /// Where `descendants` keys lead, by master and key.
+    places: HashMap<(&'a str, &'a str), Option<KeyPlace<'a>>>,
 }
+
+/// Where a `descendants` key leads: the level below the instance's own place
+/// (1 is the instance itself), and the master shown there if that node is an
+/// instance.
+type KeyPlace<'a> = (usize, Option<&'a str>);
 
 impl<'a> Shown<'a> {
     fn new(doc: &'a PenDocument, components: Option<&'a ComponentLibrary>) -> Self {
@@ -97,6 +105,7 @@ impl<'a> Shown<'a> {
             targets: HashMap::new(),
             masters: HashMap::new(),
             heights: LongestPaths::default(),
+            places: HashMap::new(),
         }
     }
 
@@ -130,19 +139,114 @@ impl<'a> Shown<'a> {
             if let PenNode::Ref(reference) = node {
                 let shown = self.master(&reference.target, Some(node));
                 out.next.extend(shown.map(|id| (id, level - 1)));
-                for_each_owned(node, |owned, depth| {
-                    out.own = out.own.max(level + depth);
-                    if owned.get("type").and_then(Value::as_str) == Some("ref") {
-                        let target = owned.get("ref").and_then(Value::as_str);
-                        let shown = target.and_then(|target| self.master(target, None));
-                        out.next.extend(shown.map(|id| (id, level + depth - 1)));
-                    }
-                });
+                let entries = reference.descendants.iter().flatten();
+                let entries = entries.map(|(key, entry)| (key.as_str(), entry));
+                self.owned(entries.collect(), shown, level - 1, &mut out);
             }
             let children = node.children().into_iter().flatten();
             open.extend(children.map(|child| (child, level + 1)));
         }
         out
+    }
+
+    /// Count what an instance of `master`, `above` levels below the start,
+    /// owns in its `descendants`. It is drawn where its key leads, which may
+    /// be far down the master (a slot's frame, #376).
+    fn owned(
+        &mut self,
+        entries: Vec<(&'a str, &'a Value)>,
+        master: Option<&'a str>,
+        above: usize,
+        out: &mut Step<'a>,
+    ) {
+        let mut open = vec![(entries, master, above)];
+        while let Some((entries, master, above)) = open.pop() {
+            for (key, entry) in entries.iter().filter(|(_, entry)| brings_nodes(entry)) {
+                let (key, entry) = (*key, *entry);
+                // A key that leads nowhere counts as a child of the master.
+                let place = master.and_then(|master| self.key_place(master, &entries, key));
+                let (at, inside) = place.unwrap_or((2, None));
+                let mut nodes = vec![(entry, above + at, inside)];
+                while let Some((node, level, mut shown)) = nodes.pop() {
+                    out.own = out.own.max(level);
+                    if let Some(target) = owned_target(node) {
+                        shown = self.master(target, None);
+                        out.next.extend(shown.map(|id| (id, level - 1)));
+                    }
+                    if let Some(own) = node.get("descendants").and_then(Value::as_object) {
+                        let own = own.iter().map(|(key, entry)| (key.as_str(), entry));
+                        open.push((own.collect(), shown, level - 1));
+                    }
+                    let children = node.get("children").and_then(Value::as_array);
+                    nodes.extend(children.into_iter().flatten().map(|n| (n, level + 1, None)));
+                }
+            }
+        }
+    }
+
+    /// Where `key`, one of `entries` on an instance of `master`, leads.
+    fn key_place(
+        &mut self,
+        master: &'a str,
+        entries: &[(&'a str, &'a Value)],
+        key: &'a str,
+    ) -> Option<KeyPlace<'a>> {
+        if let Some(place) = self.places.get(&(master, key)) {
+            return *place;
+        }
+        let place = self.find_key(master, key);
+        self.places.insert((master, key), place);
+        // Else the key goes through content the instance itself brought.
+        place.or_else(|| self.key_in_content(master, entries, key))
+    }
+
+    /// [`Self::key_place`] through the masters alone.
+    fn find_key(&mut self, master: &'a str, key: &'a str) -> Option<KeyPlace<'a>> {
+        let mut place = (1, Some(master));
+        for segment in key.split(PATH_SEPARATOR) {
+            // An instance is drawn as its master, on the same level.
+            let (above, root) = (place.0 - 1, self.masters.get(place.1?).copied()?);
+            let id = NodeId::new_opt(segment)?;
+            let (node, level) = locate(std::slice::from_ref(root), &id)?;
+            let shown = match node {
+                PenNode::Ref(reference) => self.master(&reference.target, Some(node)),
+                _ => None,
+            };
+            place = (above + level, shown);
+        }
+        Some(place)
+    }
+
+    /// [`Self::key_place`] for `…/content/…/node`, where another entry of
+    /// the instance holds `content`.
+    fn key_in_content(
+        &mut self,
+        master: &'a str,
+        entries: &[(&'a str, &'a Value)],
+        key: &'a str,
+    ) -> Option<KeyPlace<'a>> {
+        // Content stands beside its frame, so the paths differ in the last
+        // part; the longest path with an owner is the innermost content.
+        let ends = key.match_indices(PATH_SEPARATOR).map(|(at, _)| at);
+        for end in ends.collect::<Vec<_>>().into_iter().rev() {
+            let (path, rest) = (&key[..end], &key[end + 1..]);
+            let (prefix, id) = path.rsplit_once(PATH_SEPARATOR).unwrap_or(("", path));
+            let owner = entries.iter().find_map(|(frame, entry)| {
+                let beside = frame.rsplit_once(PATH_SEPARATOR).map_or("", |(at, _)| at);
+                if beside != prefix || frame.len() >= key.len() {
+                    return None;
+                }
+                Some((*frame, find_owned(entry, id)?))
+            });
+            if let Some((frame, (content, below))) = owner {
+                // Shorter than `key`, so this ends.
+                let (at, _) = self.key_place(master, entries, frame)?;
+                let shown = self.master(owned_target(content)?, None)?;
+                let (level, shown) = self.key_place(shown, entries, rest)?;
+                return Some((at + below + level - 1, shown));
+            }
+        }
+        None
     }
 
     /// Levels the master `id` takes with its instances expanded.
@@ -167,6 +271,32 @@ impl<'a> Shown<'a> {
             .map(|(id, above)| above + self.height(id))
             .fold(own, usize::max)
     }
+}
+
+/// Whether a `descendants` entry is or holds nodes, and is no bare override.
+fn brings_nodes(entry: &Value) -> bool {
+    ["children", "descendants", "type"]
+        .iter()
+        .any(|key| entry.get(key).is_some_and(|value| !value.is_null()))
+}
+
+/// What an owned node names, when it is an instance.
+fn owned_target(node: &Value) -> Option<&str> {
+    (node.get("type")?.as_str()? == "ref").then_some(())?;
+    node.get("ref")?.as_str()
+}
+
+/// The owned node `id` below `entry` and how many levels below.
+fn find_owned<'v>(entry: &'v Value, id: &str) -> Option<(&'v Value, usize)> {
+    let mut open = vec![(entry, 0)];
+    while let Some((node, below)) = open.pop() {
+        if below > 0 && node.get("id").and_then(Value::as_str) == Some(id) {
+            return Some((node, below));
+        }
+        let children = node.get("children").and_then(Value::as_array);
+        open.extend(children.into_iter().flatten().map(|n| (n, below + 1)));
+    }
+    None
 }
 
 /// An authored instance: what it names, its level, and the components

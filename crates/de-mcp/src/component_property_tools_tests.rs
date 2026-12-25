@@ -124,7 +124,7 @@ fn upsert_refusals_explain_themselves() {
     let bad_type = error(tool.call(&args(&[
         ("component_id", "btn"),
         ("name", "x"),
-        ("type", "slot"),
+        ("type", "number"),
     ])));
     assert!(
         bad_type.contains("allowed: text, boolean, instance, color"),

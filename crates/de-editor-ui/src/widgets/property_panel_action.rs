@@ -230,6 +230,8 @@ pub enum PropertyPanelAction {
     BindComponentProperty(crate::widgets::property_panel_component_props::BindOffer),
     /// A variant row's action (#368).
     Variant(crate::widgets::property_panel_variants::VariantAction),
+    /// A slot row's action (#376).
+    Slot(crate::widgets::property_panel_slots::SlotAction),
     /// User clicked fill `index`'s `⋯` button — toggles its menu
     /// (`editor_ui.fill_menu_open`).
     ToggleFillMenu(usize),

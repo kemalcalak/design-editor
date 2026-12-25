@@ -117,7 +117,7 @@ impl WidgetHostNative {
             return true;
         }
         if let Some(drag) = self.node_drag.take() {
-            self.canvas_drop_index = None;
+            self.canvas_drop.clear();
             // Drag ended — drop the transient smart-guide lines, then
             // run the drop policy (auto-layout reorder / reparent).
             self.refresh_layout_scene();
@@ -299,7 +299,7 @@ impl WidgetHostNative {
             return true;
         }
         if let Some(drag) = self.node_drag.take() {
-            self.canvas_drop_index = None;
+            self.canvas_drop.clear();
             // Drag ended — drop the transient smart-guide lines, then
             // run the drop policy (auto-layout reorder / reparent).
             self.refresh_layout_scene();

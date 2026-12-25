@@ -103,6 +103,8 @@ impl BatchDesign {
         if super::batch_program_instance::single_line_targets_instance(&self.state, operations)
             || operations.contains("\"props\"")
             || operations.contains("\"variant\"")
+            // Slot names (#376) resolve against the component too.
+            || super::batch_program_slots::mentions_slots(operations)
             // An instance may name a component set (#368): the simulator
             // points it at its variant master and checks the variant.
             || (operations.contains("\"ref\"")

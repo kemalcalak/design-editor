@@ -316,3 +316,73 @@ fn a_batch_that_replaces_the_starter_frame_is_judged_to_its_end() {
         assert_eq!(state.doc.children.len(), 4, "the starter was replaced");
     });
 }
+
+/// Every way MCP puts content into a slot (#376): 40 levels down in the
+/// component, `tall` does not fit there and `small` does.
+#[test]
+fn slot_content_counts_from_where_the_slot_is() {
+    on_mode_stack(|| {
+        let nested = |prefix: &str, depth: usize| {
+            let none = serde_json::json!([]);
+            let mut root = (1..=depth).rev().fold(none, |content, level| {
+                serde_json::json!([{
+                    "type": "frame", "id": format!("{prefix}{level}"),
+                    "width": 9, "height": 9, "children": content
+                }])
+            })[0]
+                .take();
+            root["reusable"] = true.into();
+            root
+        };
+        let mut card = nested("card", 40);
+        card["componentProperties"] = serde_json::json!({"body": {"type": "slot",
+            "bind": [{"node": "card40", "field": "children"}]}});
+        let source = serde_json::json!({"version": "1.0.0", "children": [
+            {"type": "ref", "id": "c", "ref": "card1", "x": 50},
+            card, nested("tall", 100), nested("small", 2),
+        ]});
+        let batch = |line: &str| ("batch_design", serde_json::json!({"operations": line}));
+        let calls = |of: &str| {
+            let node = format!(r#"{{"type":"ref","ref":"{of}1"}}"#);
+            let value: serde_json::Value = serde_json::from_str(&node).expect("node");
+            [
+                batch(&format!(
+                    r#"i=I(null, {{"type":"ref","ref":"card1","x":900,"slots":{{"body":[{node}]}}}})"#
+                )),
+                batch(&format!(r#"U("c", {{"slots":{{"body":[{node}]}}}})"#)),
+                batch(&format!(r#"i=I("c/body", {node})"#)),
+                batch(&format!(
+                    r#"i=C("c", null, {{"x":900,"slots":{{"body":[{node}]}}}})"#
+                )),
+                (
+                    "update_node",
+                    serde_json::json!({"nodeId": "c", "data": {"slots": {"body": [value]}}}),
+                ),
+                (
+                    "upsert_component_property",
+                    serde_json::json!({"componentId": "card1", "name": "body",
+                        "default": serde_json::json!([value]).to_string()}),
+                ),
+            ]
+        };
+        for (of, fits) in [("tall", false), ("small", true)] {
+            for (name, arguments) in calls(of) {
+                let what = format!("{name} {arguments}");
+                let doc = TempDoc::new("slots", &source.to_string());
+                let mut state = load_editor_state(&doc.0).expect("opens");
+                let (before, undo) = (state.doc.clone(), state.history.past.len());
+                let line = serde_json::json!({
+                    "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments},
+                });
+                let reply = process_message(&mut state, &doc.0, &line.to_string())
+                    .expect("dispatch")
+                    .expect("reply");
+                assert_eq!(!reply.contains(INSTANCES_TOO_DEEP), fits, "{what}: {reply}");
+                assert_eq!(state.doc != before, fits, "{what}: {reply}");
+                let steps = state.history.past.len() - undo;
+                assert_eq!(steps, usize::from(fits), "{what}");
+            }
+        }
+    });
+}

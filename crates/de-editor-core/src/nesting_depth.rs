@@ -27,6 +27,7 @@ pub use de_util::nesting_depth::{
     check_node_depth, json_depth, NestingDepthError, DOCUMENT_STACK_BYTES, MAX_NODE_DEPTH,
 };
 
+use crate::components::ComponentLibrary;
 use crate::document_copy::PARALLEL_ROOTS;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
@@ -171,32 +172,110 @@ pub(crate) fn fits_at(level: usize, node: &PenNode) -> Result<(), NestingDepthEr
     check_node_depth(level - 1 + forest_depth(std::slice::from_ref(node)))
 }
 
-impl EditorState {
+/// What the checks read. A run of writes also shares where instances stand
+/// ([`uses`]).
+#[derive(Clone, Copy)]
+pub(crate) struct NestingCheck<'a> {
+    pub(crate) doc: &'a PenDocument,
+    pub(crate) components: &'a ComponentLibrary,
+    pub(crate) uses: Option<&'a KeptUses>,
+}
+
+impl<'a> NestingCheck<'a> {
+    /// The path to the node `id`, on any page.
+    pub(crate) fn path_of(&self, id: &NodeId) -> Option<Vec<&'a PenNode>> {
+        let pages = self.doc.pages.iter().flatten().map(|page| &page.children);
+        pages
+            .chain([&self.doc.children])
+            .find_map(|roots| path_to(roots, id))
+    }
+
     /// Whether `nodes` may become children of the last node of `around` (a
     /// path from a page root; empty = the page root), as authored and with
     /// their instances expanded.
-    fn check_placed(&self, around: &[&PenNode], nodes: &[PenNode]) -> Result<(), NestingRefusal> {
+    fn placed(&self, around: &[&PenNode], nodes: &[PenNode]) -> Result<(), NestingRefusal> {
         check_node_depth(around.len() + forest_depth(nodes))?;
-        self.check_expanded(around, nodes)
+        self.expanded(around, nodes)
     }
 
-    /// The expanded half of [`Self::check_placed`].
+    /// The expanded half of [`Self::placed`].
+    pub(crate) fn expanded(
+        &self,
+        around: &[&PenNode],
+        nodes: &[PenNode],
+    ) -> Result<(), NestingRefusal> {
+        if shown::fits_expanded(self.doc, self.components, self.uses, around, nodes) {
+            Ok(())
+        } else {
+            Err(NestingRefusal::Instances)
+        }
+    }
+
+    /// Whether `node` may replace the last node of `path`. Where the current
+    /// one is already cut, its replacement may be too: such a document stays
+    /// editable.
+    pub(crate) fn replacing(
+        &self,
+        path: &[&PenNode],
+        node: &PenNode,
+    ) -> Result<(), NestingRefusal> {
+        let node = std::slice::from_ref(node);
+        let Some((current, around)) = path.split_last() else {
+            return self.placed(&[], node);
+        };
+        check_node_depth(around.len() + forest_depth(node))?;
+        // Instances of a component show its new content too, so that is
+        // checked as content of the component.
+        let is_master = matches!(current, PenNode::Frame(frame) if frame.reusable == Some(true));
+        let check = |of: &PenNode| match is_master {
+            true => self.expanded(path, of.children().map_or(&[][..], Vec::as_slice)),
+            false => self.expanded(around, std::slice::from_ref(of)),
+        };
+        check(&node[0]).or_else(|refusal| match check(current) {
+            Err(_) => Ok(()),
+            Ok(()) => Err(refusal),
+        })
+    }
+
+    /// Whether `nodes` may take the place of the children of the last node
+    /// of `path`; content that is already cut may be replaced by more.
+    pub(crate) fn as_children(
+        &self,
+        path: &[&PenNode],
+        nodes: &[PenNode],
+    ) -> Result<(), NestingRefusal> {
+        self.placed(path, nodes).or_else(|refusal| {
+            let current = path.last().and_then(|frame| frame.children());
+            let was_cut = current.is_some_and(|nodes| self.expanded(path, nodes).is_err());
+            match refusal {
+                NestingRefusal::Instances if was_cut => Ok(()),
+                refusal => Err(refusal),
+            }
+        })
+    }
+}
+
+impl EditorState {
+    fn nesting(&self) -> NestingCheck<'_> {
+        NestingCheck {
+            doc: &self.doc,
+            components: &self.components,
+            uses: self.instance_uses.as_ref(),
+        }
+    }
+
+    /// [`NestingCheck::placed`].
+    fn check_placed(&self, around: &[&PenNode], nodes: &[PenNode]) -> Result<(), NestingRefusal> {
+        self.nesting().placed(around, nodes)
+    }
+
+    /// [`NestingCheck::expanded`].
     pub(crate) fn check_expanded(
         &self,
         around: &[&PenNode],
         nodes: &[PenNode],
     ) -> Result<(), NestingRefusal> {
-        if shown::fits_expanded(
-            &self.doc,
-            &self.components,
-            self.instance_uses.as_ref(),
-            around,
-            nodes,
-        ) {
-            Ok(())
-        } else {
-            Err(NestingRefusal::Instances)
-        }
+        self.nesting().expanded(around, nodes)
     }
 
     /// [`Self::check_placed`] in the forest `roots`; a parent that is not
@@ -354,11 +433,8 @@ impl EditorState {
         id: &NodeId,
         node: &PenNode,
     ) -> Result<(), NestingRefusal> {
-        let pages = self.doc.pages.iter().flatten().map(|page| &page.children);
-        let path = pages
-            .chain([&self.doc.children])
-            .find_map(|roots| path_to(roots, id));
-        self.check_replacing(path.as_deref().unwrap_or_default(), node)
+        let check = self.nesting();
+        check.replacing(&check.path_of(id).unwrap_or_default(), node)
     }
 
     /// [`Self::fits_in_place_of`] for a node that shows what the one there
@@ -375,28 +451,6 @@ impl EditorState {
             .map_or(1, |(_, level)| level);
         let height = forest_depth(std::slice::from_ref(node));
         Ok(check_node_depth(level - 1 + height)?)
-    }
-
-    /// Whether `node` may replace the last node of `path`. Where the current
-    /// one is already cut, its replacement may be too: such a document stays
-    /// editable.
-    fn check_replacing(&self, path: &[&PenNode], node: &PenNode) -> Result<(), NestingRefusal> {
-        let node = std::slice::from_ref(node);
-        let Some((current, around)) = path.split_last() else {
-            return self.check_placed(&[], node);
-        };
-        check_node_depth(around.len() + forest_depth(node))?;
-        // Instances of a component show its new content too, so that is
-        // checked as content of the component.
-        let is_master = matches!(current, PenNode::Frame(frame) if frame.reusable == Some(true));
-        let check = |of: &PenNode| match is_master {
-            true => self.check_expanded(path, of.children().map_or(&[][..], Vec::as_slice)),
-            false => self.check_expanded(around, std::slice::from_ref(of)),
-        };
-        check(&node[0]).or_else(|refusal| match check(current) {
-            Err(_) => Ok(()),
-            Ok(()) => Err(refusal),
-        })
     }
 }
 

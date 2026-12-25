@@ -280,6 +280,7 @@ impl WidgetHostNative {
                 drag.last_screen_x = x;
                 drag.last_screen_y = y;
             }
+            let drop_targets_hold = self.canvas_drop.is_current(&self.editor_state);
             let translated = self.editor_state.translate_selected(dx as f64, dy as f64);
             let (snap_dx, snap_dy) = if translated {
                 self.apply_smart_guides()
@@ -294,6 +295,9 @@ impl WidgetHostNative {
             } else {
                 (0.0, 0.0)
             };
+            if drop_targets_hold {
+                self.canvas_drop.follow(&self.editor_state);
+            }
             let scene_dx = dx as f64 + snap_dx + pixel_dx;
             let scene_dy = dy as f64 + snap_dy + pixel_dy;
             if let Some(step) = self.node_drag_step.as_mut().filter(|_| translated) {

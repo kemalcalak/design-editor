@@ -18,21 +18,6 @@ use de_editor_core::NodeId;
 use de_editor_ui::widgets::drag_flow;
 use de_editor_ui::widgets::CanvasNodeDragOverlay;
 
-#[cfg(test)]
-thread_local! {
-    static DROP_INDEX_BUILD_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-pub(in crate::widget_host) fn reset_drop_index_build_count() {
-    DROP_INDEX_BUILD_COUNT.with(|count| count.set(0));
-}
-
-#[cfg(test)]
-pub(in crate::widget_host) fn drop_index_build_count() -> usize {
-    DROP_INDEX_BUILD_COUNT.with(std::cell::Cell::get)
-}
-
 impl WidgetHostNative {
     /// Select-tool press over a resolved root-to-deepest hit path.
     /// A plain click selects the current level's primary node; a
@@ -133,7 +118,7 @@ impl WidgetHostNative {
     /// drag undoes as one step.
     pub(in crate::widget_host) fn start_node_drag(&mut self, x: f32, y: f32) {
         self.node_drag_step = Some(self.editor_state.commit_history_step());
-        self.canvas_drop_index = None;
+        self.canvas_drop.clear();
         self.option_drag_source_ids.clear();
         self.node_drag_pixel_residual = (0.0, 0.0);
         self.node_drag = Some(NodeDragState {
@@ -152,6 +137,7 @@ impl WidgetHostNative {
         drag_flow::refresh_drop_indicator(
             &mut self.editor_state,
             &self.layout_scene,
+            &mut self.canvas_drop,
             drag.total_dx,
             drag.total_dy,
             &self.option_drag_source_ids,
@@ -165,25 +151,18 @@ impl WidgetHostNative {
         }
         self.refresh_layout_scene();
         let id = self.editor_state.selection.anchor.clone();
-        if self.ensure_canvas_drop_index(&id).is_none() {
-            self.editor_state.editor_ui.canvas_drop_indicator = None;
-            return;
-        }
-        let Some(index) = self.canvas_drop_index.as_ref() else {
-            return;
-        };
-        let Some(preview) = drag_flow::apply_live_drag_preview_indexed(
+        let Some(preview) = drag_flow::apply_live_drag_preview(
             &mut self.editor_state,
             &self.layout_scene,
-            index,
+            &mut self.canvas_drop,
             &id,
             drag.total_dx,
             drag.total_dy,
+            &self.option_drag_source_ids,
         ) else {
             return;
         };
         if preview.mutated {
-            self.canvas_drop_index = None;
             if let Some(step) = self.node_drag_step.as_mut() {
                 step.placed(&self.editor_state);
             }
@@ -229,13 +208,19 @@ impl WidgetHostNative {
         // re-derive the scene so the policy reads dropped positions.
         self.refresh_layout_scene();
         let (scene, sources) = (&self.layout_scene, &self.option_drag_source_ids);
+        let cache = &mut self.canvas_drop;
         let mutated = self
             .editor_state
             .finish_gesture(step, self.now_ms, |state| {
-                drag_flow::commit_node_drag(state, scene, drag.total_dx, drag.total_dy, sources)
+                let (dx, dy) = (drag.total_dx, drag.total_dy);
+                drag_flow::commit_node_drag(state, scene, cache, dx, dy, sources)
             });
         if mutated {
-            self.canvas_drop_index = None;
+            // A drop taken back moves nodes the index knows nothing of, and
+            // may bring a revision back.
+            self.canvas_drop.clear();
+        }
+        if mutated {
             // The drag snapshot already consumed this gesture's document
             // revision, so the final tree mutation must recheck the scene
             // cache explicitly.
@@ -243,28 +228,5 @@ impl WidgetHostNative {
             self.mark_dirty();
         }
         mutated
-    }
-
-    fn ensure_canvas_drop_index(&mut self, dragged_id: &NodeId) -> Option<()> {
-        let matches = self.canvas_drop_index.as_ref().is_some_and(|index| {
-            index.matches(
-                &self.editor_state,
-                &self.layout_scene,
-                dragged_id,
-                &self.option_drag_source_ids,
-            )
-        });
-        if matches {
-            return Some(());
-        }
-        #[cfg(test)]
-        DROP_INDEX_BUILD_COUNT.with(|count| count.set(count.get() + 1));
-        self.canvas_drop_index = drag_flow::build_canvas_drop_index(
-            &self.editor_state,
-            &self.layout_scene,
-            dragged_id,
-            &self.option_drag_source_ids,
-        );
-        self.canvas_drop_index.as_ref().map(|_| ())
     }
 }

@@ -156,3 +156,53 @@ fn lint_document_reports_repeated_copies_as_info_with_the_conversion() {
     assert_eq!(issue["suggestedValue"]["tool"], "convert_to_instances");
     assert_eq!(issue["reason"], "2 similar layers could share a component");
 }
+
+#[test]
+fn lint_document_reports_non_preferred_slot_content_as_info() {
+    let state = crate::test_fixtures::state_with(vec![
+        node(
+            json!({"type": "frame", "id": "btn", "name": "Buy", "reusable": true, "width": 40, "height": 20}),
+        ),
+        node(
+            json!({"type": "frame", "id": "tag", "name": "Tag", "reusable": true, "width": 30, "height": 10}),
+        ),
+        node(
+            json!({"type": "frame", "id": "card", "name": "Card", "reusable": true, "width": 200, "height": 100,
+            "componentProperties": {"actions": {"type": "slot",
+                "bind": [{"node": "hole", "field": "children"}]}},
+            "children": [{"type": "frame", "id": "hole", "name": "Actions", "slot": ["btn"]}]}),
+        ),
+        node(
+            json!({"type": "ref", "id": "good", "ref": "card", "descendants": {"hole": {"children": [
+            {"type": "ref", "id": "g1", "ref": "btn"}]}}}),
+        ),
+        node(
+            json!({"type": "ref", "id": "bad", "ref": "card", "descendants": {"hole": {"children": [
+            {"type": "ref", "id": "b1", "ref": "tag"}]}}}),
+        ),
+    ]);
+    let lint = |args: &BTreeMap<String, String>| -> Vec<serde_json::Value> {
+        let ToolOutcome::OkJson(json) = lint_document_snapshot(&state).call(args) else {
+            panic!("lint returns JSON");
+        };
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|issue| issue["category"] == "slot-content")
+            .cloned()
+            .collect()
+    };
+    let issues = lint(&BTreeMap::new());
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0]["severity"], "info");
+    assert_eq!(issues[0]["nodeId"], "bad");
+    assert_eq!(
+        issues[0]["currentValue"],
+        json!({"slot": "actions", "contentId": "b1", "componentId": "tag"})
+    );
+    assert_eq!(issues[0]["suggestedValue"], json!({"preferred": ["btn"]}));
+    let good = BTreeMap::from([("nodeId".to_string(), "good".to_string())]);
+    assert!(lint(&good).is_empty());
+}

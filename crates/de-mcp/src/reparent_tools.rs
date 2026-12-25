@@ -106,6 +106,13 @@ fn copy_overrides_with_motion(raw: &str) -> Result<String, ToolOutcome> {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(raw) else {
         return Ok(raw.to_string());
     };
+    if crate::batch_program_slots::stray_slots(&value).is_some() {
+        return Err(ToolOutcome::Err(
+            ToolErrorCode::InvalidArgument,
+            "overrides: copy_node cannot fill slots; copy with batch_design C(source, parent, {\"slots\":{…}}), or fill the copy with update_node data.slots"
+                .into(),
+        ));
+    }
     match de_editor_core::motion_guard::prepare_motion_json(&mut value) {
         Ok(true) => Ok(value.to_string()),
         Ok(false) => Ok(raw.to_string()),

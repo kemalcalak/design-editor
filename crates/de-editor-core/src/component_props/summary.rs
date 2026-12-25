@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 
 use super::check::{find_in_subtree, properties_of, PropsContext};
 use super::resolve::bound_value;
+use super::slots::{is_slot, is_slot_field};
+use crate::pen_node_ext::PenNodeExt;
 
 /// One declared property with its live default and any broken bindings.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +73,7 @@ pub fn property_summaries(context: PropsContext<'_>, master: &PenNode) -> Vec<Pr
                         .ok()
                         .and_then(properties_of)
                         .is_some_and(|nested| nested.contains_key(inner)),
+                    (Some(PenNode::Frame(_)), field) if is_slot_field(field) => true,
                     (Some(_), BindingField::Other(_)) | (None, _) => false,
                     (Some(_), _) => true,
                 };
@@ -82,11 +85,20 @@ pub fn property_summaries(context: PropsContext<'_>, master: &PenNode) -> Vec<Pr
                     live = node.and_then(|node| bound_value(node, &binding.field));
                 }
             }
+            let slot = is_slot(&property.kind)
+                .then(|| context.slot(master.id_str(), name).ok())
+                .flatten();
+            if let Some(slot) = &slot {
+                live = Some(content_summary(slot.default_content()));
+            }
             PropertySummary {
                 name: name.clone(),
                 kind: property.kind.clone(),
                 default: live.or_else(|| property.default.clone()),
-                preferred: property.preferred.clone().unwrap_or_default(),
+                preferred: match slot {
+                    Some(slot) => slot.preferred,
+                    None => property.preferred.clone().unwrap_or_default(),
+                },
                 bind: property
                     .bind
                     .iter()
@@ -98,8 +110,66 @@ pub fn property_summaries(context: PropsContext<'_>, master: &PenNode) -> Vec<Pr
         .collect()
 }
 
-/// How many instances of `master_id` (any page) set a value for `name`.
+/// The top nodes of slot content: `[{"id","type","name"}]`.
+fn content_summary(nodes: &[PenNode]) -> Value {
+    nodes
+        .iter()
+        .map(|node| {
+            let mut out = json!({ "id": node.id_str(), "type": node.type_tag() });
+            if let Some(name) = &node.base().name {
+                out["name"] = json!(name);
+            }
+            if let PenNode::Ref(reference) = node {
+                out["ref"] = json!(reference.target);
+            }
+            out
+        })
+        .collect()
+}
+
+/// The slots of `master` (#376) as `get_component` lists them: the name to
+/// fill, the frame behind it, the preferred components with their names,
+/// and the default content.
+pub fn slot_summaries(context: PropsContext<'_>, master: &PenNode) -> Vec<Value> {
+    let Ok(master) = context.master(master.id_str()) else {
+        return Vec::new();
+    };
+    context
+        .slots(master)
+        .into_iter()
+        .map(|slot| {
+            let preferred: Vec<Value> = slot
+                .preferred
+                .iter()
+                .map(|id| {
+                    let name = crate::component_backing::find_node_in_document(context.doc, id)
+                        .and_then(|node| node.base().name.clone());
+                    match name {
+                        Some(name) => json!({ "id": id, "name": name }),
+                        None => json!({ "id": id }),
+                    }
+                })
+                .collect();
+            json!({
+                "name": slot.name,
+                "node": slot.key,
+                "preferred": preferred,
+                "default": content_summary(slot.default_content()),
+            })
+        })
+        .collect()
+}
+
+/// How many instances of `master_id` (any page) set a value for `name`, or
+/// fill it when it is a slot.
 pub fn instances_setting(doc: &jian_ops_schema::PenDocument, master_id: &str, name: &str) -> usize {
+    let slot = crate::component_backing::find_node_in_document(doc, master_id)
+        .and_then(properties_of)
+        .and_then(|properties| properties.get(name))
+        .filter(|property| is_slot(&property.kind));
+    if slot.is_some() {
+        return super::slots_write::fills_of(doc, master_id, name);
+    }
     let mut count = 0;
     super::edit::for_each_instance(doc, master_id, |reference| {
         if reference

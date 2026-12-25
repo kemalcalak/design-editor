@@ -140,6 +140,20 @@ impl EditorState {
         outcome
     }
 
+    /// The components around the children of `parent` on the active page:
+    /// what an instance inserted there must not show.
+    pub fn components_holding(&mut self, parent: &NodeId) -> Vec<String> {
+        let Some(path) = self.parent_path(parent) else {
+            return Vec::new();
+        };
+        let context = self.props_context();
+        (1..=path.len())
+            .filter_map(|depth| walkers::node_at(self.active_children(), &path[..depth]))
+            .filter(|node| context.is_master(node))
+            .map(|node| node.id_str().to_string())
+            .collect()
+    }
+
     /// The path of the first node named `id` on the active page, remembered
     /// while the run only appends new nodes: those carry fresh ids, so none
     /// can become an earlier match.
@@ -266,8 +280,9 @@ fn only_appends(cmd: &EditorCommand) -> bool {
 }
 
 /// Whether applying `cmd` leaves the known ids right: it changes no id, or
-/// (an authored insert) records the ones it adds. A short list on purpose;
-/// anything else costs one more collection, never a wrong id.
+/// (an authored insert, an insert into a slot) records the ones it adds. A
+/// short list on purpose; anything else costs one more collection, never a
+/// wrong id.
 pub(crate) fn keeps_known_ids(cmd: &EditorCommand) -> bool {
     use EditorCommand as C;
     // An `instance/child` path writes into the instance's own content.
@@ -283,6 +298,14 @@ pub(crate) fn keeps_known_ids(cmd: &EditorCommand) -> bool {
         | C::SetNodeName { node_id, .. }
         | C::SetNodeText { node_id, .. }
         | C::SetNodeFillHex { node_id, .. } => plain(node_id),
+        // Adds nodes to an instance's content and takes none away.
+        C::ComponentProperty(command) => matches!(
+            command.as_ref(),
+            crate::ComponentPropertyCommand::Slot(crate::component_props::SlotWrite {
+                edit: crate::component_props::SlotEdit::Insert { .. },
+                ..
+            })
+        ),
         C::PatchNodeData {
             node_id,
             patch_json,
