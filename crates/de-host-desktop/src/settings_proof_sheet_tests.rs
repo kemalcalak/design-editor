@@ -228,3 +228,6 @@ mod density_proof_sheet_tests;
 
 #[path = "composer_proof_sheet_tests.rs"]
 mod composer_proof_sheet_tests;
+
+#[path = "panel_proof_sheet_tests.rs"]
+mod panel_proof_sheet_tests;
