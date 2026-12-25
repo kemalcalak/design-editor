@@ -79,11 +79,13 @@ is that place: it binds one frame inside the master (`field: "children"`).
 The frame's children are the default content; its `slot` list names the
 preferred components.
 
-- Fill by name when inserting: `"slots":{"actions":[{"type":"ref",
+- Fill by name when inserting or copying (`I`, `R`, `C`): `"slots":{"actions":[{"type":"ref",
   "ref":<button>,"props":{"label":"Buy"}}]}` (example 7). `[]` leaves the
   slot empty. Content may be any nodes, and may fill slots of its own.
 - Add one more node: `I("<instanceId>/actions", {...})`. The first one
-  replaces the default content, later ones follow it.
+  replaces the default content, later ones follow it. When a node inside
+  the master has the slot's name as its id, this is refused: use the slot
+  frame's id in the path, or `slots`.
 - Set or reset later: `U("<instanceId>", {"slots":{"actions":[…]}})` (`null`:
   the default again), or `update_node {data:{slots:{…}}}`.
 - Look before filling: `get_component` returns `slots` with each name, its
