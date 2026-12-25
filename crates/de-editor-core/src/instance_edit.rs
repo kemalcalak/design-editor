@@ -121,6 +121,23 @@ impl EditorState {
             return false;
         }
         let hit = locate_path(&self.doc, ref_node, path);
+        // Content that shows a component inside itself would not render.
+        let brought = match &edit {
+            InstanceEdit::Replace { node } => std::slice::from_ref(node.as_ref()),
+            InstanceEdit::InsertChildren { nodes, .. } => nodes.as_slice(),
+            _ => &[],
+        };
+        let context = crate::PropsContext {
+            doc: &self.doc,
+            components: &self.components,
+        };
+        let key = hit.as_ref().map(|hit| hit.target.path());
+        if context
+            .check_slot_content(ref_node, key.as_deref().unwrap_or(path), brought)
+            .is_err()
+        {
+            return false;
+        }
         let Ok(Value::Object(mut ref_map)) = serde_json::to_value(ref_node) else {
             return false;
         };

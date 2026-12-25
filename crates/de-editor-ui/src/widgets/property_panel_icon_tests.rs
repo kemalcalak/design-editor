@@ -25,6 +25,7 @@ fn visible_for(panel: &PropertyPanel) -> sections::VisibleSections {
         variant_rows: crate::widgets::property_panel_variants::VariantRowsLayout::of(
             &panel.variants,
         ),
+        slot_rows: crate::widgets::property_panel_slots::SlotRowsLayout::of(&panel.slots),
         flex_layout: caps.flex_layout,
         flex_layout_mode: panel.snapshot.flex_layout,
         layout_justify: panel.snapshot.layout_justify,

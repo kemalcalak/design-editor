@@ -13,6 +13,8 @@ use serde_json::{Map, Value};
 
 use super::check::{properties_of, PropsContext};
 use super::resolve::{bound_value, field_patch, props_patches, PROPS_KEY};
+use super::slots::{is_slot, SLOT_TYPE};
+use super::slots_write::{self, PlannedSlot, SlotWrite};
 use super::PropsError;
 use crate::pen_node_ext::PenNodeExt;
 use crate::EditorState;
@@ -31,6 +33,8 @@ pub enum ComponentPropertyCommand {
         node_id: String,
         props: Map<String, Value>,
     },
+    /// Fill, add to or reset one slot of an instance (#376).
+    Slot(SlotWrite),
 }
 
 /// Declare or change one property of a master. Fields left `None` keep
@@ -58,6 +62,8 @@ pub struct PlannedUpsert {
     pub property: ComponentProperty,
     /// The default to write into the bound nodes, when the call gave one.
     pub write_default: Option<Value>,
+    /// What declaring a slot (#376) writes into its frame.
+    pub slot: Option<PlannedSlot>,
 }
 
 impl PropertyUpsert {
@@ -88,7 +94,7 @@ impl PropertyUpsert {
             }
         }
         let kind = match (&self.kind, existing) {
-            (Some(ComponentPropertyType::Other(kind)), _) => {
+            (Some(ComponentPropertyType::Other(kind)), _) if kind != SLOT_TYPE => {
                 return Err(PropsError::UnknownType(kind.clone()))
             }
             (Some(kind), _) => kind.clone(),
@@ -103,6 +109,9 @@ impl PropertyUpsert {
                     instances,
                 });
             }
+        }
+        if is_slot(&kind) {
+            return self.plan_slot(context, master, name, existing);
         }
         let bind = match (&self.bind, existing) {
             (Some(bind), _) => bind.clone(),
@@ -151,11 +160,20 @@ impl PropertyUpsert {
                 preferred,
             },
             write_default: self.default.clone(),
+            slot: None,
         })
     }
 }
 
 impl ComponentPropertyCommand {
+    /// The nodes the command brings, for the motion guard.
+    pub(crate) fn nodes_mut(&mut self) -> &mut [PenNode] {
+        match self {
+            Self::Slot(write) => write.nodes_mut(),
+            _ => &mut [],
+        }
+    }
+
     /// Check the command against the document without changing it.
     pub fn check(&self, context: PropsContext<'_>) -> Result<(), PropsError> {
         match self {
@@ -178,6 +196,7 @@ impl ComponentPropertyCommand {
                 let instance = context.instance(node_id)?;
                 context.check_props(&instance.target, props)
             }
+            Self::Slot(write) => write.plan(context).map(|_| ()),
         }
     }
 }
@@ -188,18 +207,39 @@ impl EditorState {
         &mut self,
         command: &ComponentPropertyCommand,
     ) -> Result<(), PropsError> {
+        let free = match command {
+            // Asked of a run's known ids where there are any.
+            ComponentPropertyCommand::Slot(write) => {
+                let ids = write.claimed_ids();
+                self.ids_are_free(&ids.iter().map(String::as_str).collect(), None)
+            }
+            _ => true,
+        };
         let context = PropsContext {
             doc: &self.doc,
             components: &self.components,
         };
+        let mut filled = None;
         let planned = match command {
-            ComponentPropertyCommand::Upsert(upsert) => Some(upsert.plan(context)?),
+            ComponentPropertyCommand::Upsert(upsert) => {
+                let mut planned = upsert.plan(context)?;
+                if let Some(default) = planned.slot.as_mut().and_then(|s| s.default.as_mut()) {
+                    *default = slots_write::mint_ids(&self.doc, default)
+                        .ok_or(PropsError::IdsExhausted)?;
+                }
+                Some(planned)
+            }
+            ComponentPropertyCommand::Slot(write) => {
+                filled = Some(write.plan_with(context, |_| !free)?);
+                None
+            }
             other => {
                 other.check(context)?;
                 None
             }
         };
-        let snapshot = self.snapshot_for_history();
+        // Inside a run the batch around it is the undo step.
+        let snapshot = (!self.in_write_run()).then(|| self.snapshot_for_history());
         match (command, planned) {
             (ComponentPropertyCommand::Upsert(upsert), Some(planned)) => {
                 apply_upsert(&mut self.doc, upsert, planned);
@@ -212,9 +252,20 @@ impl EditorState {
                     merge_props(reference, props);
                 }
             }
+            (ComponentPropertyCommand::Slot(write), _) => {
+                if let (Some(node), Some(filled)) =
+                    (find_node_mut(&mut self.doc, &write.node_id), filled)
+                {
+                    *node = filled;
+                }
+                self.note_known_nodes(write.nodes());
+            }
             _ => return Ok(()),
         }
-        self.history_push_past(snapshot);
+        match snapshot {
+            Some(snapshot) => self.history_push_past(snapshot),
+            None => self.mark_document_changed(),
+        }
         Ok(())
     }
 }
@@ -232,6 +283,16 @@ fn apply_upsert(doc: &mut PenDocument, upsert: &PropertyUpsert, planned: Planned
             }
         });
         rename_exposures(doc, master_id, old, &name);
+    }
+    // The frame a slot was bound to so far.
+    let old_slot = find_node_in(doc, master_id)
+        .and_then(properties_of)
+        .and_then(|properties| properties.get(upsert.rename_from.as_ref().unwrap_or(&name)))
+        .and_then(slots_write::bound_frame);
+    if let Some(planned) = planned.slot {
+        slots_write::apply_slot_declaration(doc, old_slot.as_deref(), planned);
+    } else if let Some(old) = old_slot {
+        slots_write::clear_preferred(doc, &old);
     }
     let Some(PenNode::Frame(master)) = find_node_mut(doc, master_id) else {
         return;
@@ -297,6 +358,11 @@ fn apply_remove(doc: &mut PenDocument, master_id: &str, name: &str) {
     else {
         return;
     };
+    // Slot content already lives in `descendants`; only the frame's list
+    // of preferred components belongs to the slot.
+    if let Some(frame) = slots_write::bound_frame(&property) {
+        slots_write::clear_preferred(doc, &frame);
+    }
     let single = ComponentProperties::from([(name.to_string(), property)]);
     for_each_instance_mut(doc, master_id, |reference| {
         let Some(value) = reference
@@ -424,22 +490,29 @@ pub(crate) fn for_each_instance(
     master_id: &str,
     mut visit: impl FnMut(&RefNode),
 ) {
-    fn walk(nodes: &[PenNode], master_id: &str, visit: &mut dyn FnMut(&RefNode)) {
-        for node in nodes {
-            if let PenNode::Ref(reference) = node {
-                if reference.target == master_id {
-                    visit(reference);
-                }
+    for_each_node(doc, &mut |node| {
+        if let PenNode::Ref(reference) = node {
+            if reference.target == master_id {
+                visit(reference);
             }
+        }
+    });
+}
+
+/// Visit every page-tree node, on every page.
+pub(crate) fn for_each_node<'a>(doc: &'a PenDocument, visit: &mut dyn FnMut(&'a PenNode)) {
+    fn walk<'a>(nodes: &'a [PenNode], visit: &mut dyn FnMut(&'a PenNode)) {
+        for node in nodes {
+            visit(node);
             if let Some(children) = node.children() {
-                walk(children, master_id, visit);
+                walk(children, visit);
             }
         }
     }
     for page in doc.pages.iter().flatten() {
-        walk(&page.children, master_id, &mut visit);
+        walk(&page.children, visit);
     }
-    walk(&doc.children, master_id, &mut visit);
+    walk(&doc.children, visit);
 }
 
 fn for_each_instance_mut(

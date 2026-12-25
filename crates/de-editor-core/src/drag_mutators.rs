@@ -62,6 +62,8 @@ pub enum DragDropTarget {
         parent_abs_y: f64,
         index: usize,
     },
+    /// Fill a slot of a component instance (#376).
+    Slot(crate::component_props::SlotDrop),
 }
 
 /// The container's explicit auto-layout direction, or `None` for
@@ -354,6 +356,9 @@ impl EditorState {
         if !id.is_real() || !self.is_subtree_unlocked(id) {
             return false;
         }
+        if let DragDropTarget::Slot(drop) = &target {
+            return self.move_node_to_slot(id, drop);
+        }
 
         let source_parent = parent_of(self.active_children(), id);
         let (target_parent, target_index, target_flex, target_abs) = {
@@ -362,6 +367,7 @@ impl EditorState {
                 return false;
             };
             match &target {
+                DragDropTarget::Slot(_) => return false,
                 DragDropTarget::PageRoot { index } => (None, *index, false, (0.0, 0.0)),
                 DragDropTarget::Container {
                     parent_id,

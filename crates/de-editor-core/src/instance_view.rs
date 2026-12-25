@@ -121,6 +121,10 @@ impl<'a> InstanceView<'a> {
                 parent.as_str().to_string(),
             ));
         }
+        let components = crate::PropsContext {
+            doc: self.doc,
+            components: self.components,
+        };
         for ancestor in &path {
             // An instance stands for its master: going inside one means
             // going inside that master.
@@ -129,9 +133,7 @@ impl<'a> InstanceView<'a> {
                 other if self.is_component_master(other) => other.id_str(),
                 _ => continue,
             };
-            if shown == component_id.as_str()
-                || master_uses(self.doc, component_id.as_str(), shown, &mut HashSet::new())
-            {
+            if components.shows_any(component_id.as_str(), &[shown.to_string()]) {
                 return Err(InstanceError::Cycle {
                     component: component_id.as_str().to_string(),
                     parent: parent.as_str().to_string(),
@@ -236,7 +238,7 @@ impl<'a> InstanceView<'a> {
 }
 
 /// The nodes from a page root down to `target`, both included.
-fn ancestor_path<'a>(nodes: &'a [PenNode], target: &str) -> Option<Vec<&'a PenNode>> {
+pub(crate) fn ancestor_path<'a>(nodes: &'a [PenNode], target: &str) -> Option<Vec<&'a PenNode>> {
     for node in nodes {
         if node.id_str() == target {
             return Some(vec![node]);
@@ -250,28 +252,6 @@ fn ancestor_path<'a>(nodes: &'a [PenNode], target: &str) -> Option<Vec<&'a PenNo
         }
     }
     None
-}
-
-/// Whether the master `from` shows `target`, directly or through the
-/// masters its instances show.
-fn master_uses(doc: &PenDocument, from: &str, target: &str, seen: &mut HashSet<String>) -> bool {
-    fn walk(node: &PenNode, doc: &PenDocument, target: &str, seen: &mut HashSet<String>) -> bool {
-        if let PenNode::Ref(reference) = node {
-            if reference.target == target {
-                return true;
-            }
-            if seen.insert(reference.target.clone())
-                && master_uses(doc, &reference.target, target, seen)
-            {
-                return true;
-            }
-        }
-        node.children()
-            .into_iter()
-            .flatten()
-            .any(|child| walk(child, doc, target, seen))
-    }
-    find_component_node(doc, from).is_some_and(|master| walk(&master, doc, target, seen))
 }
 
 fn collect_instances(

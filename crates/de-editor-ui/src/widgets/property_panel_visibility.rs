@@ -263,6 +263,8 @@ pub struct VisibleSections {
     pub component_props: crate::widgets::property_panel_component_props::PropRowsLayout,
     /// Variant rows above them (#368).
     pub variant_rows: crate::widgets::property_panel_variants::VariantRowsLayout,
+    /// Slot rows below them, on an instance (#376).
+    pub slot_rows: crate::widgets::property_panel_slots::SlotRowsLayout,
     pub flex_layout: bool,
     pub flex_layout_mode: de_editor_core::FlexLayout,
     pub layout_justify: LayoutJustifyValue,
@@ -377,6 +379,7 @@ impl VisibleSections {
                 self.component_button,
             ) + self.component_props.height()
                 + self.variant_rows.height()
+                + self.slot_rows.height()
         } else {
             0.0
         }
@@ -449,6 +452,7 @@ impl VisibleSections {
         component_button: ComponentButtonState::Create,
         component_props: crate::widgets::property_panel_component_props::PropRowsLayout::None,
         variant_rows: crate::widgets::property_panel_variants::VariantRowsLayout::None,
+        slot_rows: crate::widgets::property_panel_slots::SlotRowsLayout::EMPTY,
         flex_layout: true,
         flex_layout_mode: de_editor_core::FlexLayout::Free,
         layout_justify: LayoutJustifyValue::Start,

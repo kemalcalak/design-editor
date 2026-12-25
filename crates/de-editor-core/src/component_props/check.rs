@@ -38,6 +38,14 @@ impl<'a> PropsContext<'a> {
         self.master(id).is_ok()
     }
 
+    /// The instance `id` names, on any page, as a node.
+    pub fn instance_node(&self, id: &str) -> Result<&'a PenNode, PropsError> {
+        match find_node_in_document(self.doc, id) {
+            Some(node @ PenNode::Ref(_)) => Ok(node),
+            _ => Err(PropsError::InstanceNotFound(id.to_string())),
+        }
+    }
+
     /// The instance `id` names, on any page.
     pub fn instance(&self, id: &str) -> Result<&'a jian_ops_schema::node::RefNode, PropsError> {
         match find_node_in_document(self.doc, id) {
@@ -64,6 +72,9 @@ impl<'a> PropsContext<'a> {
                     allowed: describe(properties),
                 });
             };
+            if super::slots::is_slot(&property.kind) {
+                return Err(PropsError::SlotValue(name.clone()));
+            }
             if !value.is_null() {
                 self.check_value(name, property, value, properties)?;
             }
@@ -176,6 +187,13 @@ impl<'a> PropsContext<'a> {
                     .map(|property| property.kind.clone())
                     .ok_or_else(|| mismatch("the nested component has no such property"))?;
                 inner_kind
+            }
+            // A slot (#376) takes a frame's children.
+            field if super::slots::is_slot_field(field) => {
+                if !matches!(target, PenNode::Frame(_)) || node == master.id_str() {
+                    return Err(mismatch("a slot binds a frame inside the component"));
+                }
+                super::slots::slot_type()
             }
             BindingField::Other(_) => return Err(mismatch("unknown field")),
         };

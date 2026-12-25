@@ -133,6 +133,11 @@ pub struct PropertyPanel {
     pub instance_component_target: Option<String>,
     /// Component-property rows for the selection (#367).
     pub component_props: de_editor_core::component_props::PanelProperties,
+    /// Slot rows of the selected instance (#376).
+    pub slots: Vec<de_editor_core::component_props::PanelSlotRow>,
+    /// What the open add list of a slot offers, as `(id, name)`; empty
+    /// while no such list is open.
+    pub slot_choices: Vec<(String, String)>,
     /// Variant rows of the selection (#368).
     pub variants: de_editor_core::component_set::PanelVariants,
     /// Whether the inline component list is expanded for this anchor.
@@ -380,6 +385,7 @@ impl PropertyPanel {
         );
         let variant_rows =
             crate::widgets::property_panel_variants::VariantRowsLayout::of(&self.variants);
+        let slot_rows = crate::widgets::property_panel_slots::SlotRowsLayout::of(&self.slots);
         sections::VisibleSections {
             scale: self.snapshot.scale.is_some(),
             create_component: self.snapshot.is_instance
@@ -390,6 +396,7 @@ impl PropertyPanel {
             component_button,
             component_props,
             variant_rows,
+            slot_rows,
             flex_layout: caps.flex_layout,
             flex_layout_mode: self.snapshot.flex_layout,
             layout_justify: self.snapshot.layout_justify,

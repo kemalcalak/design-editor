@@ -95,6 +95,8 @@ pub struct InstanceDescendant {
     /// True when the node is a nested instance (its children come from its
     /// own component, so it holds no children of its own).
     pub is_instance: bool,
+    /// The component a nested instance shows, overrides applied.
+    pub component: Option<String>,
 }
 
 /// How the walk recognises the node it looks for.
@@ -110,6 +112,7 @@ struct Hit {
     anchor: String,
     display: Option<PenNode>,
     is_instance: bool,
+    component: Option<String>,
 }
 
 /// Walk state for one instance scope (the outer instance or a nested one).
@@ -211,6 +214,13 @@ pub fn locate_document_path(
     doc: &PenDocument,
     path: &str,
 ) -> Option<InstanceDescendant> {
+    let (instance, rest) = split_instance_path(roots, path)?;
+    locate_path(doc, instance, &rest)
+}
+
+/// The authored instance a document path walks into, and the path left
+/// inside it.
+pub fn split_instance_path<'a>(roots: &'a [PenNode], path: &str) -> Option<(&'a PenNode, String)> {
     let mut parts = path.split(PATH_SEPARATOR);
     let first = parts.next()?;
     let mut current = crate::walkers::find_node(roots, &NodeId::new_opt(first)?)?;
@@ -218,7 +228,7 @@ pub fn locate_document_path(
     for (index, part) in rest.iter().enumerate() {
         if matches!(current, PenNode::Ref(_)) {
             let separator = PATH_SEPARATOR.to_string();
-            return locate_path(doc, current, &rest[index..].join(&separator));
+            return Some((current, rest[index..].join(&separator)));
         }
         current = current.children()?.iter().find(|c| c.id_str() == *part)?;
     }
@@ -259,6 +269,7 @@ fn locate_in(
         anchor: NodeId::new_opt(&hit.anchor)?,
         display: hit.display.unwrap_or_else(|| ref_node.clone()),
         is_instance: hit.is_instance,
+        component: hit.component,
     })
 }
 
@@ -350,6 +361,10 @@ fn walk_node(
             anchor: virtual_id,
             display,
             is_instance,
+            component: is_instance
+                .then(|| effective.get("ref").and_then(Value::as_str))
+                .flatten()
+                .map(str::to_string),
         });
     }
     if is_instance {

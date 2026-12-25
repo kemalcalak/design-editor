@@ -208,7 +208,8 @@ pub fn apply_property_action(
         | A::CycleInstanceProp(_)
         | A::RemoveComponentProperty(_)
         | A::BindComponentProperty(_)
-        | A::Variant(_) => Handled,
+        | A::Variant(_)
+        | A::Slot(_) => Handled,
         A::SetPropertyTab(tab) => {
             state.editor_ui.set_property_tab(*tab);
             Handled

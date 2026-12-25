@@ -296,6 +296,13 @@ pub fn action_button_rects_with_fill_picker(
             variants::props_top(&visible, tops.component),
             w,
         ));
+        use crate::widgets::property_panel_slots as slots;
+        out.extend(slots::action_rects(
+            visible.slot_rows,
+            x0,
+            slots::rows_top(&visible, tops.component),
+            w,
+        ));
     }
     // Position section: the header's flip buttons, X Y, then W H (#30),
     // then rotation / radius.

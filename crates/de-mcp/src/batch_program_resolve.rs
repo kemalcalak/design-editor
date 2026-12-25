@@ -266,3 +266,23 @@ pub(crate) fn count_forest(nodes: &[PenNode]) -> usize {
         })
         .sum()
 }
+
+/// Locate `id` in the forest and return it together with its parent's id
+/// (`None` = document root).
+pub(crate) fn find_node_with_parent<'a>(
+    nodes: &'a [PenNode],
+    id: &str,
+    parent: Option<&'a str>,
+) -> Option<(&'a PenNode, Option<&'a str>)> {
+    for n in nodes {
+        if n.id_str() == id {
+            return Some((n, parent));
+        }
+        if let Some(children) = n.children() {
+            if let Some(hit) = find_node_with_parent(children, id, Some(n.id_str())) {
+                return Some(hit);
+            }
+        }
+    }
+    None
+}

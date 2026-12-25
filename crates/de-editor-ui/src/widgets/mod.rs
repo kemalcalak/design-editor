@@ -156,6 +156,9 @@ pub mod property_panel_section_tops;
 pub mod property_panel_sections;
 pub(crate) mod property_panel_segments;
 pub mod property_panel_shader_body;
+pub mod property_panel_slots;
+#[cfg(test)]
+mod property_panel_slots_tests;
 pub mod property_panel_snapshot;
 pub mod property_panel_stroke;
 pub mod property_panel_stroke_ends;

@@ -190,6 +190,15 @@ impl Widget for PropertyPanel {
                 crate::widgets::property_panel_variants::props_top(&visible, block_top),
                 w,
             );
+            crate::widgets::property_panel_slots::paint(
+                cx,
+                &self.theme,
+                &self.labels,
+                &self.slots,
+                x,
+                crate::widgets::property_panel_slots::rows_top(&visible, block_top),
+                w,
+            );
         }
         y = section_start(y, tops.position, "component block");
         y = sections::paint_position_section(

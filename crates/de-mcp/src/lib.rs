@@ -56,6 +56,7 @@ mod batch_program_parse;
 #[cfg(test)]
 mod batch_program_repair_tests;
 mod batch_program_resolve;
+mod batch_program_slots;
 #[cfg(test)]
 mod batch_program_test_support;
 #[cfg(test)]

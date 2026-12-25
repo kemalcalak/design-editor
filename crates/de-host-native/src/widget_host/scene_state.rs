@@ -49,6 +49,7 @@ impl WidgetHostNative {
                 // (covers the font-generation path, which bypasses
                 // `mark_dirty`).
                 self.drop_pan_cache();
+                self.canvas_drop.clear();
             }
             self.editor_state_dirty = false;
             self.layout_scene_font_generation = font_generation;
