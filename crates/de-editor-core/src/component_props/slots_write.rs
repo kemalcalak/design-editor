@@ -62,33 +62,121 @@ impl SlotWrite {
         }
     }
 
+    /// The ids the write brings, its content's own included.
+    pub(super) fn claimed_ids(&self) -> Vec<String> {
+        fn walk(nodes: &[PenNode], out: &mut Vec<String>) {
+            for node in nodes {
+                out.push(node.id_str().to_string());
+                crate::instance_ids::for_each_owned_id(node, &mut |id| out.push(id.to_string()));
+                walk(node.children().map_or(&[], Vec::as_slice), out);
+            }
+        }
+        let mut out = Vec::new();
+        walk(self.nodes(), &mut out);
+        out
+    }
+
     /// The instance as the write leaves it.
     pub fn plan(&self, context: PropsContext<'_>) -> Result<PenNode, PropsError> {
+        self.plan_with(context, |claimed| {
+            crate::walkers::document_uses_any_id(context.doc, claimed)
+        })
+    }
+
+    /// [`Self::plan`] for a caller that knows which ids are in use.
+    pub(super) fn plan_with(
+        &self,
+        context: PropsContext<'_>,
+        in_use: impl FnOnce(&HashSet<&str>) -> bool,
+    ) -> Result<PenNode, PropsError> {
         let instance = context.instance_node(&self.node_id)?;
         let slot = context.instance_slot(instance, &self.slot)?;
+        let level = level_of(context.doc, &self.node_id);
+        let too_deep = || PropsError::InvalidSlotContent {
+            name: slot.name.clone(),
+            reason: crate::nesting_depth::NestingDepthError.to_string(),
+        };
+        // Before anything below recurses into the nodes.
+        let height = crate::nesting_depth::forest_depth(self.nodes());
+        if crate::nesting_depth::check_node_depth(level + height).is_err() {
+            return Err(too_deep());
+        }
+        self.check_ids(context.doc, in_use)?;
+        let updated = context.fill_slot(instance, &self.slot, &self.edit, || {
+            context.components_around(&self.node_id)
+        })?;
+        if !crate::nesting_depth::fits_at(level, &updated) {
+            return Err(too_deep());
+        }
+        Ok(updated)
+    }
+
+    /// Every id the content brings must be new, and used once.
+    fn check_ids(
+        &self,
+        doc: &PenDocument,
+        in_use: impl FnOnce(&HashSet<&str>) -> bool,
+    ) -> Result<(), PropsError> {
+        let ids = self.claimed_ids();
+        let mut claimed = HashSet::new();
+        let twice = ids
+            .iter()
+            .find(|id| id.is_empty() || !claimed.insert(id.as_str()));
+        if let Some(id) = twice {
+            return Err(PropsError::SlotIdTaken(id.clone()));
+        }
+        if claimed.is_empty() || !in_use(&claimed) {
+            return Ok(());
+        }
+        let taken = ids
+            .iter()
+            .find(|id| crate::walkers::document_uses_any_id(doc, &HashSet::from([id.as_str()])));
+        match taken {
+            Some(id) => Err(PropsError::SlotIdTaken(id.clone())),
+            None => Ok(()),
+        }
+    }
+}
+
+impl PropsContext<'_> {
+    /// `instance` with `edit` applied to its slot `path` (as
+    /// [`Self::instance_slot`] takes it). The instance need not be in the
+    /// document yet; `around` gives the components it stands in or will
+    /// stand in. Ids and the nesting limit are the caller's to check.
+    pub fn fill_slot(
+        &self,
+        instance: &PenNode,
+        path: &str,
+        edit: &SlotEdit,
+        around: impl FnOnce() -> Vec<String>,
+    ) -> Result<PenNode, PropsError> {
+        let slot = self.instance_slot(instance, path)?;
         let invalid = |reason: String| PropsError::InvalidSlotContent {
             name: slot.name.clone(),
             reason,
         };
-        // Before anything below recurses into the nodes.
-        let too_deep = || invalid(crate::nesting_depth::NestingDepthError.to_string());
-        if !fits_below(context.doc, &self.node_id, self.nodes()) {
-            return Err(too_deep());
+        let nodes = match edit {
+            SlotEdit::Fill(nodes) | SlotEdit::Insert { nodes, .. } => nodes.as_slice(),
+            SlotEdit::Reset => &[],
+        };
+        if !matches!(edit, SlotEdit::Reset) && !self.shows_key(instance, &slot.key) {
+            return Err(PropsError::SlotHidden {
+                name: slot.name.clone(),
+                instance: instance.id_str().to_string(),
+            });
         }
-        context.check_slot_content(instance, &slot.key, self.nodes())?;
-        check_ids(context.doc, self.nodes())?;
-        let values = self
-            .nodes()
+        self.check_content_around(instance, &slot.key, nodes, around)?;
+        let values = nodes
             .iter()
             .map(serde_json::to_value)
             .collect::<Result<Vec<Value>, _>>()
             .map_err(|error| invalid(error.to_string()))?;
         let Ok(Value::Object(mut map)) = serde_json::to_value(instance) else {
-            return Err(PropsError::InstanceNotFound(self.node_id.clone()));
+            return Err(PropsError::InstanceNotFound(instance.id_str().to_string()));
         };
-        let owner = owner_of(context.doc, instance, &slot.key);
+        let owner = owner_of(self.doc, instance, &slot.key);
         let overrides = desc::descendants_mut(&mut map);
-        let content = match &self.edit {
+        let content = match edit {
             SlotEdit::Reset => None,
             SlotEdit::Fill(_) => Some(values),
             SlotEdit::Insert { index, .. } => {
@@ -100,18 +188,12 @@ impl SlotWrite {
                 Some(content)
             }
         };
-        let replaces = !matches!(self.edit, SlotEdit::Insert { .. });
+        let replaces = !matches!(edit, SlotEdit::Insert { .. });
         write_content(overrides, owner.as_ref(), &slot.key, content, replaces);
         if overrides.is_empty() {
             map.remove("descendants");
         }
-        let updated: PenNode = serde_json::from_value(Value::Object(map))
-            .map_err(|error| invalid(error.to_string()))?;
-        let level = level_of(context.doc, &self.node_id);
-        if !crate::nesting_depth::fits_at(level, &updated) {
-            return Err(too_deep());
-        }
-        Ok(updated)
+        serde_json::from_value(Value::Object(map)).map_err(|error| invalid(error.to_string()))
     }
 }
 
@@ -129,34 +211,6 @@ fn level_of(doc: &PenDocument, id: &str) -> usize {
 fn fits_below(doc: &PenDocument, parent: &str, nodes: &[PenNode]) -> bool {
     let height = crate::nesting_depth::forest_depth(nodes);
     crate::nesting_depth::check_node_depth(level_of(doc, parent) + height).is_ok()
-}
-
-/// Every id the content brings must be new, and used once.
-fn check_ids(doc: &PenDocument, nodes: &[PenNode]) -> Result<(), PropsError> {
-    fn walk(nodes: &[PenNode], taken: &mut HashSet<NodeId>, clash: &mut Option<String>) {
-        for node in nodes {
-            let mut claim = |id: &str| {
-                if NodeId::new_opt(id).is_none_or(|id| !taken.insert(id)) {
-                    clash.get_or_insert_with(|| id.to_string());
-                }
-            };
-            claim(node.id_str());
-            crate::instance_ids::for_each_owned_id(node, &mut claim);
-            if let Some(children) = node.children() {
-                walk(children, taken, clash);
-            }
-        }
-    }
-    if nodes.is_empty() {
-        return Ok(());
-    }
-    let mut taken = crate::id_allocator::collect_document_ids(doc);
-    let mut clash = None;
-    walk(nodes, &mut taken, &mut clash);
-    match clash {
-        Some(id) => Err(PropsError::SlotIdTaken(id)),
-        None => Ok(()),
-    }
 }
 
 /// An instance that itself sits in owned content: its own `descendants`
@@ -364,7 +418,7 @@ impl PropertyUpsert {
             .clone()
             .map(|list| (!list.is_empty()).then_some(list));
         let direct = is_slot_field(&binding.field);
-        let default = self.default_nodes(context, master, name, direct)?;
+        let default = self.default_nodes(context, master, name, binding)?;
         let old_frame = was_slot
             .and_then(|property| super::check::find_in_subtree(master, &property.bind[0].node));
         let kept = || match (
@@ -408,7 +462,7 @@ impl PropertyUpsert {
         context: PropsContext<'_>,
         master: &PenNode,
         name: &str,
-        direct: bool,
+        binding: &PropertyBinding,
     ) -> Result<Option<Vec<PenNode>>, PropsError> {
         let Some(default) = &self.default else {
             return Ok(None);
@@ -417,20 +471,14 @@ impl PropertyUpsert {
             name: name.to_string(),
             reason,
         };
-        if !direct {
+        if !is_slot_field(&binding.field) {
             return Err(invalid(
                 "the nested component owns this slot's default; change it there".into(),
             ));
         }
         let nodes: Vec<PenNode> = serde_json::from_value(default.clone())
             .map_err(|error| invalid(format!("the default is an array of nodes: {error}")))?;
-        let frame = self
-            .bind
-            .as_ref()
-            .and_then(|bind| bind.first())
-            .map(|binding| binding.node.as_str())
-            .unwrap_or(master.id_str());
-        if !fits_below(context.doc, frame, &nodes) {
+        if !fits_below(context.doc, &binding.node, &nodes) {
             return Err(invalid(crate::nesting_depth::NestingDepthError.to_string()));
         }
         let mut targets = Vec::new();

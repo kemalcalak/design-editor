@@ -13,17 +13,18 @@
 //! This module resolves names to that key and answers what may go in; the
 //! writes are in `slots_write.rs`.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use jian_ops_schema::component_props::{BindingField, ComponentProperty, ComponentPropertyType};
-use jian_ops_schema::node::{FrameNode, PenNode};
+use jian_ops_schema::node::{FrameNode, PenNode, RefNode};
 use serde_json::{Map, Value};
 
 use super::check::{find_in_subtree, properties_of, PropsContext};
 use super::PropsError;
 use crate::component_backing::find_node_in_document;
 use crate::instance_anchor::locate_path;
-use crate::instance_descendants::PATH_SEPARATOR;
+use crate::instance_descendants::{is_replacement, owns_children, PATH_SEPARATOR};
 use crate::pen_node_ext::PenNodeExt;
 use crate::NodeId;
 
@@ -61,17 +62,19 @@ pub struct SlotTarget<'a> {
     pub name: String,
     /// The `descendants` key of the frame, relative to the instance.
     pub key: String,
-    /// The frame in the master that declares it; its children are the
-    /// default content.
+    /// The frame in the master that declares it.
     pub frame: &'a FrameNode,
+    /// What shows while an instance sets nothing: the frame's children, or
+    /// what a nested instance of the master puts in their place.
+    pub default: Cow<'a, [PenNode]>,
     /// Component (or component set) ids offered first.
     pub preferred: Vec<String>,
 }
 
 impl SlotTarget<'_> {
-    /// The master's own content, shown while an instance sets none.
+    /// The content shown while an instance sets none.
     pub fn default_content(&self) -> &[PenNode] {
-        self.frame.children.as_deref().unwrap_or_default()
+        &self.default
     }
 }
 
@@ -141,6 +144,7 @@ impl<'a> PropsContext<'a> {
                 name: name.to_string(),
                 key: binding.node.clone(),
                 frame,
+                default: Cow::Borrowed(frame.children.as_deref().unwrap_or_default()),
                 preferred: frame
                     .slot
                     .clone()
@@ -153,6 +157,7 @@ impl<'a> PropsContext<'a> {
                     .ok()?;
                 Some(SlotTarget {
                     name: name.to_string(),
+                    default: own_content(nested, &inner.key).unwrap_or(inner.default),
                     key: format!("{}{PATH_SEPARATOR}{}", binding.node, inner.key),
                     frame: inner.frame,
                     preferred: property.preferred.clone().unwrap_or(inner.preferred),
@@ -197,12 +202,30 @@ impl<'a> PropsContext<'a> {
         key: &str,
         nodes: &[PenNode],
     ) -> Result<(), PropsError> {
+        self.check_content_around(instance, key, nodes, || {
+            self.components_around(instance.id_str())
+        })
+    }
+
+    /// [`Self::check_slot_content`] for an instance whose surrounding
+    /// components (`around`) the caller knows.
+    pub(super) fn check_content_around(
+        &self,
+        instance: &PenNode,
+        key: &str,
+        nodes: &[PenNode],
+        around: impl FnOnce() -> Vec<String>,
+    ) -> Result<(), PropsError> {
         let mut targets = Vec::new();
         collect_targets(nodes, &mut targets);
         if targets.is_empty() {
             return Ok(());
         }
-        let outer = self.enclosing_components(instance, key);
+        let mut outer = around();
+        if let PenNode::Ref(reference) = instance {
+            outer.push(reference.target.clone());
+        }
+        outer.extend(self.nested_components(instance, key));
         match targets
             .into_iter()
             .find(|target| self.shows_any(target, &outer))
@@ -218,11 +241,28 @@ impl<'a> PropsContext<'a> {
     /// Whether the component `from` is one of `wanted` or shows one:
     /// through its nested instances, or in the content those own.
     pub(crate) fn shows_any(&self, from: &str, wanted: &[String]) -> bool {
+        self.visit_shown(vec![from.to_string()], &mut |shown| wanted.contains(shown))
+            .is_none()
+    }
+
+    /// Every component `nodes` show, however deep.
+    pub(super) fn shown_by(&self, nodes: &[PenNode]) -> HashSet<String> {
+        let mut open = Vec::new();
+        collect_targets(nodes, &mut open);
+        self.visit_shown(open, &mut |_| false).unwrap_or_default()
+    }
+
+    /// Follow the components in `open` through what their masters show.
+    /// `None` as soon as `stop` says so, else all of them.
+    fn visit_shown(
+        &self,
+        mut open: Vec<String>,
+        stop: &mut dyn FnMut(&String) -> bool,
+    ) -> Option<HashSet<String>> {
         let mut seen = HashSet::new();
-        let mut open = vec![from.to_string()];
         while let Some(component) = open.pop() {
-            if wanted.contains(&component) {
-                return true;
+            if stop(&component) {
+                return None;
             }
             if !seen.insert(component.clone()) {
                 continue;
@@ -236,7 +276,40 @@ impl<'a> PropsContext<'a> {
                 collect_targets(std::slice::from_ref(root), &mut open);
             }
         }
-        false
+        Some(seen)
+    }
+
+    /// Whether the frame at `key` is part of what `instance` renders: an
+    /// override may have replaced a node around it or swapped the nested
+    /// instance it lies in. `key` is one a slot of the instance resolved to.
+    pub(super) fn shows_key(&self, instance: &PenNode, key: &str) -> bool {
+        let PenNode::Ref(reference) = instance else {
+            return false;
+        };
+        let hides = |(path, entry): (&String, &Value)| {
+            path != key && (is_replacement(entry) || owns_children(entry))
+        };
+        let overrides = reference.descendants.iter().flatten();
+        if !key.contains(PATH_SEPARATOR) && !overrides.into_iter().any(hides) {
+            return true;
+        }
+        let folded = self.with_folded_props(instance);
+        locate_path(self.doc, folded.as_ref().unwrap_or(instance), key).is_some()
+    }
+
+    /// The instance with its `props` as the overrides they stand for;
+    /// `None` when it sets none.
+    fn with_folded_props(&self, instance: &PenNode) -> Option<PenNode> {
+        let PenNode::Ref(reference) = instance else {
+            return None;
+        };
+        reference.props.as_ref().filter(|props| !props.is_empty())?;
+        let master = serde_json::to_value(self.master(&reference.target).ok()?).ok()?;
+        let Value::Object(mut map) = serde_json::to_value(instance).ok()? else {
+            return None;
+        };
+        super::fold_props_into_descendants(master.as_object()?, &mut map);
+        serde_json::from_value(Value::Object(map)).ok()
     }
 
     /// The components whose content holds `key` of `instance`: the ones
@@ -247,10 +320,15 @@ impl<'a> PropsContext<'a> {
         if let PenNode::Ref(reference) = instance {
             out.push(reference.target.clone());
         }
-        for (at, _) in key.match_indices(PATH_SEPARATOR) {
-            out.extend(locate_path(self.doc, instance, &key[..at]).and_then(|hit| hit.component));
-        }
+        out.extend(self.nested_components(instance, key));
         out
+    }
+
+    /// The components of the nested instances on the way to `key`.
+    pub(super) fn nested_components(&self, instance: &PenNode, key: &str) -> Vec<String> {
+        key.match_indices(PATH_SEPARATOR)
+            .filter_map(|(at, _)| locate_path(self.doc, instance, &key[..at])?.component)
+            .collect()
     }
 
     /// The masters (and instances' components) that hold node `id`, itself
@@ -285,6 +363,14 @@ impl<'a> PropsContext<'a> {
             || find_node_in_document(self.doc, id)
                 .is_some_and(|node| crate::component_set::component_set_of(node).is_some())
     }
+}
+
+/// The content the instance `nested` of a master sets at `key`.
+fn own_content(nested: &RefNode, key: &str) -> Option<Cow<'static, [PenNode]>> {
+    let children = nested.descendants.as_ref()?.get(key)?.get("children")?;
+    serde_json::from_value::<Vec<PenNode>>(children.clone())
+        .ok()
+        .map(Cow::Owned)
 }
 
 /// The components `nodes` show, the content their instances own included.

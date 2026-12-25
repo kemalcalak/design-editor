@@ -207,6 +207,14 @@ impl EditorState {
         &mut self,
         command: &ComponentPropertyCommand,
     ) -> Result<(), PropsError> {
+        let free = match command {
+            // Asked of a run's known ids where there are any.
+            ComponentPropertyCommand::Slot(write) => {
+                let ids = write.claimed_ids();
+                self.ids_are_free(&ids.iter().map(String::as_str).collect(), None)
+            }
+            _ => true,
+        };
         let context = PropsContext {
             doc: &self.doc,
             components: &self.components,
@@ -222,7 +230,7 @@ impl EditorState {
                 Some(planned)
             }
             ComponentPropertyCommand::Slot(write) => {
-                filled = Some(write.plan(context)?);
+                filled = Some(write.plan_with(context, |_| !free)?);
                 None
             }
             other => {
@@ -249,6 +257,7 @@ impl EditorState {
                 {
                     *node = filled;
                 }
+                self.note_known_nodes(write.nodes());
             }
             _ => return Ok(()),
         }

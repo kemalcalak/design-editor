@@ -313,6 +313,20 @@ pub(crate) fn uses_any_id(children: &[PenNode], ids: &HashSet<&str>) -> bool {
     })
 }
 
+/// Whether a node or page of `doc` uses one of `ids`.
+pub(crate) fn document_uses_any_id(
+    doc: &jian_ops_schema::PenDocument,
+    ids: &HashSet<&str>,
+) -> bool {
+    let pages = doc.pages.iter().flatten();
+    !ids.is_empty()
+        && (pages.clone().any(|page| ids.contains(page.id.as_str()))
+            || pages
+                .map(|page| &page.children)
+                .chain(std::iter::once(&doc.children))
+                .any(|nodes| uses_any_id(nodes, ids)))
+}
+
 /// Parse the numeric suffix of an editor-minted `n{N}` id. `None`
 /// for any id not matching `^n\d+$` (the NONE sentinel or an
 /// arbitrary canonical-schema id).

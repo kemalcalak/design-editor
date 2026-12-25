@@ -14,9 +14,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::id_allocator::{IdAllocError, IdAllocator};
+use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
 use crate::instance_descendants::{is_replacement, replacement_root_id, PATH_SEPARATOR};
 use crate::node_id::NodeId;
+use crate::pen_node_ext::PenNodeExt;
 use jian_ops_schema::node::PenNode;
 use serde_json::{Map, Value};
 
@@ -198,6 +199,33 @@ pub fn remint_owned_ids(
         }
     });
     Ok(())
+}
+
+/// [`remint_owned_ids`] for every instance in a copied forest whose own
+/// nodes already have fresh ids. `next` must be past every id in use, and is
+/// left past the ones given out.
+pub fn remint_forest_owned_ids(nodes: &mut [PenNode], next: &mut u64) -> Result<(), IdAllocError> {
+    fn walk(
+        nodes: &mut [PenNode],
+        allocator: &mut dyn IdAllocator,
+        taken: &mut HashSet<NodeId>,
+    ) -> Result<(), IdAllocError> {
+        for node in nodes {
+            if let PenNode::Ref(reference) = node {
+                if let Some(descendants) = reference.descendants.as_mut() {
+                    remint_owned_ids(descendants, allocator, taken)?;
+                }
+            }
+            if let Some(children) = node.children_mut() {
+                walk(children, allocator, taken)?;
+            }
+        }
+        Ok(())
+    }
+    let mut allocator = SequentialIdAllocator::new(*next);
+    let done = walk(nodes, &mut allocator, &mut HashSet::new());
+    *next = allocator.next_counter();
+    done
 }
 
 /// The keys whose first segment is a renamed id, each with its new spelling

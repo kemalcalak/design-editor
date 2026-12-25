@@ -64,6 +64,9 @@ pub enum PropsError {
     SlotCycle { component: String, instance: String },
     /// Slot content that is no list of nodes, or nests too deep.
     InvalidSlotContent { name: String, reason: String },
+    /// The instance swapped or replaced what holds the slot's frame, so
+    /// content for it would not show.
+    SlotHidden { name: String, instance: String },
     /// Slot content brings an id that another node uses.
     SlotIdTaken(String),
     /// The document has no free ids left.
@@ -159,6 +162,10 @@ impl fmt::Display for PropsError {
             Self::InvalidSlotContent { name, reason } => {
                 write!(f, "invalid content for slot {name:?}: {reason}")
             }
+            Self::SlotHidden { name, instance } => write!(
+                f,
+                "instance {instance} does not show slot {name:?}: an override replaced what holds its frame; reset that override first"
+            ),
             Self::IdsExhausted => write!(f, "the document has no free node ids left"),
             Self::SlotIdTaken(id) => {
                 write!(f, "slot content needs ids of its own, and {id:?} is taken")

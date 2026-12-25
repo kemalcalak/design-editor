@@ -82,7 +82,7 @@ impl PanelPropRow {
 }
 
 impl EditorState {
-    pub(super) fn props_context(&self) -> PropsContext<'_> {
+    pub(crate) fn props_context(&self) -> PropsContext<'_> {
         PropsContext {
             doc: &self.doc,
             components: &self.components,

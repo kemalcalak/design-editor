@@ -158,13 +158,7 @@ impl EditorState {
     /// [`Self::collect_node_ids`] answers for a few ids without copying the
     /// rest.
     pub fn uses_any_id(&self, ids: &HashSet<&str>) -> bool {
-        let pages = self.doc.pages.iter().flatten();
-        !ids.is_empty()
-            && (pages.clone().any(|page| ids.contains(page.id.as_str()))
-                || pages
-                    .map(|page| &page.children)
-                    .chain(std::iter::once(&self.doc.children))
-                    .any(|nodes| walkers::uses_any_id(nodes, ids)))
+        walkers::document_uses_any_id(&self.doc, ids)
     }
 
     /// Right-rail PropertyPanel visibility gate. Design and Interact require
@@ -711,7 +705,7 @@ fn node_editable(node: &PenNode) -> bool {
 }
 
 /// True when neither `node` nor any descendant is locked.
-fn subtree_unlocked(node: &PenNode) -> bool {
+pub(crate) fn subtree_unlocked(node: &PenNode) -> bool {
     if node.base().locked.unwrap_or(false) {
         return false;
     }
