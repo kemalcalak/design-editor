@@ -72,6 +72,10 @@ fn every_segment_picks_its_value() {
             press(&mut state, AgentSettingsHit::SelectAgentCursorSize(size));
             assert_eq!(state.editor_ui.prefs.agent_cursor_size, size);
         }
+        for size in de_editor_core::editor_prefs::ChatTextSize::ALL {
+            press(&mut state, AgentSettingsHit::SelectChatTextSize(size));
+            assert_eq!(state.editor_ui.prefs.chat_text_size, size);
+        }
         for style in PencilCursorStyle::ALL {
             press(&mut state, AgentSettingsHit::SelectPencilCursor(style));
             assert_eq!(state.editor_ui.pencil_cursor_style, style);

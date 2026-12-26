@@ -221,6 +221,9 @@ impl AgentSettingsPanel<'_> {
                     GeneralHit::SelectPencilCursor(style) => {
                         return AgentSettingsHit::SelectPencilCursor(style)
                     }
+                    GeneralHit::SelectChatTextSize(size) => {
+                        return AgentSettingsHit::SelectChatTextSize(size)
+                    }
                     GeneralHit::SelectAgentCursorSize(size) => {
                         return AgentSettingsHit::SelectAgentCursorSize(size)
                     }

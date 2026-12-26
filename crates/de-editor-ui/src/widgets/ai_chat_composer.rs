@@ -18,10 +18,10 @@
 
 use super::ai_chat_composer_run::RunStatus;
 use super::ai_chat_composer_text::{self as draft, ComposerText};
-use super::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT;
 use super::ai_chat_panel::AIChatPlaceholder;
 use super::ai_chat_panel_controls::ATTACHMENT_ROW_HEIGHT;
 use super::ai_chat_style_receipt::StyleReceipt;
+use super::ai_chat_text_size::{self, ChatTextScope};
 use super::chrome_density::{self, metrics, DensityScope};
 use super::label_widths::LabelWidths;
 use crate::{Point2D, Rect};
@@ -204,8 +204,12 @@ fn style_chip_width(receipt: &StyleReceipt, widths: &mut LabelWidths<'_>) -> f32
 }
 
 impl AIChatPlaceholder<'_> {
-    pub(crate) fn density_scope(&self) -> DensityScope {
-        chrome_density::enter(self.density)
+    /// The sizes everything below lays out for: the chrome's and the text's.
+    pub(crate) fn density_scope(&self) -> (DensityScope, ChatTextScope) {
+        (
+            chrome_density::enter(self.density),
+            ai_chat_text_size::enter(self.text_size),
+        )
     }
 
     pub(crate) fn t(&self, key: &'static str) -> &'static str {
@@ -241,7 +245,7 @@ impl AIChatPlaceholder<'_> {
         let stacked = !draft::fits_line(
             widths,
             &[input.text(), composing],
-            m.composer_text_size,
+            draft::text_size(),
             inline.field,
         );
         let row = if stacked {
@@ -252,8 +256,8 @@ impl AIChatPlaceholder<'_> {
 
         let text_w = (width - TEXT_INSET * 2.0).max(0.0);
         let text_h = if stacked {
-            let lines = draft::wrap(widths, input.text(), m.composer_text_size, text_w).len();
-            draft::visible_rows(lines) as f32 * draft::line_height(m.composer_text_size)
+            let lines = draft::wrap(widths, input.text(), draft::text_size(), text_w).len();
+            draft::visible_rows(lines) as f32 * draft::line_height(draft::text_size())
         } else {
             0.0
         };
@@ -303,12 +307,13 @@ impl AIChatPlaceholder<'_> {
 
         let bar = self.composer_bar(card, widths);
         let below_band = bar.map_or(card, |bar| bar.rect());
-        let band = (self.permission.is_some() || self.mcp_notice.is_some()).then(|| {
+        let band_h = self.mcp_notice_row_h();
+        let band = (band_h > 0.0).then(|| {
             Rect::xywh(
                 left,
-                below_band.origin.y - STACK_GAP - MCP_NOTICE_ROW_HEIGHT,
+                below_band.origin.y - STACK_GAP - band_h,
                 width,
-                MCP_NOTICE_ROW_HEIGHT,
+                band_h,
             )
         });
         ComposerLayout {
@@ -532,12 +537,7 @@ impl AIChatPlaceholder<'_> {
         widths: &mut LabelWidths<'_>,
     ) -> ComposerText {
         let _density = self.density_scope();
-        ComposerText::new(
-            self.state,
-            layout.field,
-            metrics().composer_text_size,
-            widths,
-        )
+        ComposerText::new(self.state, layout.field, draft::text_size(), widths)
     }
 
     pub(crate) fn composer_can_send(&self) -> bool {
@@ -566,7 +566,7 @@ impl AIChatPlaceholder<'_> {
     /// Narrowest the field gets while a neighbour can still give way: the
     /// shortest wording stays whole.
     fn field_min(&self, widths: &mut LabelWidths<'_>) -> f32 {
-        let size = metrics().composer_text_size;
+        let size = draft::text_size();
         self.placeholders()
             .iter()
             .map(|key| widths.chrome_weighted(self.t(key), size, draft::COMPOSER_TEXT_WEIGHT))
@@ -581,7 +581,7 @@ impl AIChatPlaceholder<'_> {
         widths: &mut LabelWidths<'_>,
     ) -> &'static str {
         let _density = self.density_scope();
-        let size = metrics().composer_text_size;
+        let size = draft::text_size();
         self.placeholders()
             .iter()
             .map(|key| self.t(key))

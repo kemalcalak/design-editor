@@ -24,9 +24,9 @@ const INPUT_FONT_FAMILY: &str = "Inter";
 /// otherwise a scrolled block lands a fraction of a line off per row.
 const INPUT_LINE_HEIGHT_MULT: f32 = 1.35;
 
-/// Text size in the density in effect.
+/// Text size in the density and chat text size in effect.
 pub(crate) fn input_font() -> f32 {
-    metrics().chat_input_size
+    metrics().chat_input_size + crate::widgets::ai_chat_text_size::extra()
 }
 
 pub(crate) fn input_line_h() -> f32 {

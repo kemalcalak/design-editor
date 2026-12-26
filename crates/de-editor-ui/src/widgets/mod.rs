@@ -264,6 +264,8 @@ pub mod canvas_annotation;
 pub mod canvas_browser;
 mod canvas_placeholder;
 pub mod canvas_shader_pointer;
+#[cfg(test)]
+mod canvas_still_overlay_tests;
 pub mod canvas_text_edit;
 // `pub` for the hosts' frame hooks (#208).
 pub mod canvas_text_layout_memo;
@@ -410,6 +412,7 @@ pub(crate) mod ai_chat_plus_menu;
 pub(crate) mod ai_chat_session_menu;
 pub mod ai_chat_style_card;
 pub(crate) mod ai_chat_style_receipt;
+pub(crate) mod ai_chat_text_size;
 pub(crate) mod ai_chat_thinking_toggle;
 pub(crate) mod ai_chat_tool_verbs;
 pub mod ai_chat_transcript;

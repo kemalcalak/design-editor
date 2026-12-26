@@ -294,6 +294,10 @@ pub fn apply_agent_settings_hit(
             state.editor_ui.prefs.toggle(switch);
             SettingsPressOutcome::handled()
         }
+        AgentSettingsHit::SelectChatTextSize(size) => {
+            state.editor_ui.prefs.chat_text_size = size;
+            SettingsPressOutcome::handled()
+        }
         AgentSettingsHit::SelectAgentCursorSize(size) => {
             state.editor_ui.prefs.agent_cursor_size = size;
             SettingsPressOutcome::handled()

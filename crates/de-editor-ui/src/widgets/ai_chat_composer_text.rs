@@ -14,6 +14,8 @@ use std::rc::Rc;
 
 use crate::widgets::ai_chat_chrome::{chat_label, label_baseline};
 use crate::widgets::ai_chat_input_text::{caret_line_index, resolved_scroll, INPUT_MAX_LINES};
+use crate::widgets::ai_chat_text_size;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::home_surface::HomePalette;
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::line_break::clusters;
@@ -30,6 +32,11 @@ const CARET_W: f32 = 1.5;
 /// Wraps kept: the draft at its one-line and its stacked width, and the
 /// same two from before the last keystroke.
 const KEPT_WRAPS: usize = 4;
+
+/// Size of the draft in the density and chat text size in effect.
+pub(crate) fn text_size() -> f32 {
+    metrics().composer_text_size + ai_chat_text_size::extra()
+}
 
 /// Height of one line of draft text at `size`.
 pub(crate) fn line_height(size: f32) -> f32 {

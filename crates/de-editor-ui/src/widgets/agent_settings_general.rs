@@ -15,7 +15,7 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::locale_picker::{LocalePicker, SelectHit};
 use crate::{Point2D, Rect};
 use de_editor_core::chrome_metrics::ChromeDensity;
-use de_editor_core::editor_prefs::{AgentCursorSize, EditorSwitch};
+use de_editor_core::editor_prefs::{AgentCursorSize, ChatTextSize, EditorSwitch};
 use de_editor_core::editor_ui_state::{EditorUiState, ThemeMode, UpdateStatus};
 use de_editor_core::{PencilCursorStyle, PencilSmoothing};
 use de_i18n::Locale;
@@ -42,6 +42,30 @@ pub(crate) const IN_APP_UPDATE_AVAILABLE: bool = cfg!(any(
     all(target_os = "windows", target_arch = "x86_64")
 ));
 
+/// Whether the host learns the system's light or dark mode: winit reports it
+/// on macOS and Windows only, so "System" would do nothing elsewhere.
+const SYSTEM_THEME_KNOWN: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+/// Appearance: what each segment is called and picks, and which one is on.
+fn appearance_segments(ui: &EditorUiState, system_known: bool) -> Segments {
+    let follows = system_known && ui.prefs.theme_follows_system;
+    let now = (!follows).then(|| ui.effective_theme_mode());
+    let choices = [
+        ("settings.system.appearanceSystem", None),
+        ("settings.system.appearanceLight", Some(ThemeMode::Light)),
+        ("settings.system.appearanceDark", Some(ThemeMode::Dark)),
+    ];
+    let shown = &choices[usize::from(!system_known)..];
+    Segments {
+        labels: shown.iter().map(|(key, _)| t_settings(ui, key)).collect(),
+        hits: shown
+            .iter()
+            .map(|(_, mode)| GeneralHit::SelectThemeMode(*mode))
+            .collect(),
+        active: shown.iter().position(|(_, mode)| *mode == now),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GeneralHit {
     /// Light or dark; `None` follows the operating system.
@@ -54,6 +78,7 @@ pub enum GeneralHit {
     },
     SelectPencilSmoothing(PencilSmoothing),
     ToggleLivePages,
+    SelectChatTextSize(ChatTextSize),
     /// The silhouette the agent's cursor has on the canvas.
     SelectPencilCursor(PencilCursorStyle),
     SelectAgentCursorSize(AgentCursorSize),
@@ -80,6 +105,7 @@ pub(super) enum GeneralRow {
     Nudge,
     PencilSmoothing,
     LivePages,
+    ChatTextSize,
     AgentCursor,
     AgentCursorSize,
     AgentCursorName,
@@ -113,6 +139,7 @@ const SECTIONS: [(&str, &[GeneralRow]); 4] = [
     (
         "settings.general.agent",
         &[
+            GeneralRow::ChatTextSize,
             GeneralRow::AgentCursor,
             GeneralRow::AgentCursorSize,
             GeneralRow::AgentCursorName,
@@ -145,6 +172,7 @@ impl GeneralRow {
             GeneralRow::Nudge => "settings.general.nudge",
             GeneralRow::PencilSmoothing => "settings.system.pencilSmoothing",
             GeneralRow::LivePages => "settings.system.livePages",
+            GeneralRow::ChatTextSize => "settings.general.chatTextSize",
             GeneralRow::AgentCursor => "settings.general.agentCursor",
             GeneralRow::AgentCursorSize => "settings.general.agentCursorSize",
             GeneralRow::AgentCursorName => "settings.general.agentCursorName",
@@ -210,19 +238,7 @@ impl GeneralRow {
     pub(super) fn segments(self, ui: &EditorUiState) -> Segments {
         let t = |key| t_settings(ui, key);
         match self {
-            GeneralRow::Appearance => {
-                let modes = [None, Some(ThemeMode::Light), Some(ThemeMode::Dark)];
-                let now = (!ui.prefs.theme_follows_system).then(|| ui.effective_theme_mode());
-                Segments {
-                    labels: vec![
-                        t("settings.system.appearanceSystem"),
-                        t("settings.system.appearanceLight"),
-                        t("settings.system.appearanceDark"),
-                    ],
-                    hits: modes.map(GeneralHit::SelectThemeMode).to_vec(),
-                    active: modes.iter().position(|mode| *mode == now),
-                }
-            }
+            GeneralRow::Appearance => appearance_segments(ui, SYSTEM_THEME_KNOWN),
             GeneralRow::Density => Segments {
                 labels: vec![
                     t("settings.system.densityCompact"),
@@ -246,12 +262,17 @@ impl GeneralRow {
                     .iter()
                     .position(|level| *level == ui.pencil_smoothing),
             },
+            GeneralRow::ChatTextSize => Segments {
+                labels: sizes(ui),
+                hits: ChatTextSize::ALL
+                    .map(GeneralHit::SelectChatTextSize)
+                    .to_vec(),
+                active: ChatTextSize::ALL
+                    .iter()
+                    .position(|size| *size == ui.prefs.chat_text_size),
+            },
             GeneralRow::AgentCursorSize => Segments {
-                labels: vec![
-                    t("settings.general.sizeSmall"),
-                    t("settings.general.sizeMedium"),
-                    t("settings.general.sizeLarge"),
-                ],
+                labels: sizes(ui),
                 hits: AgentCursorSize::ALL
                     .map(GeneralHit::SelectAgentCursorSize)
                     .to_vec(),
@@ -262,6 +283,15 @@ impl GeneralRow {
             _ => Segments::default(),
         }
     }
+}
+
+/// Small, Medium and Large, in the order both size enums list them.
+fn sizes(ui: &EditorUiState) -> Vec<&'static str> {
+    vec![
+        t_settings(ui, "settings.general.sizeSmall"),
+        t_settings(ui, "settings.general.sizeMedium"),
+        t_settings(ui, "settings.general.sizeLarge"),
+    ]
 }
 
 #[derive(Debug, Default)]
@@ -464,5 +494,27 @@ pub(super) fn hit_test(content: Rect, ui: &EditorUiState, scrolled: Point2D) -> 
             _ => GeneralHit::None,
         },
         _ => GeneralHit::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A host that cannot learn the system's mode offers no "System", and a
+    /// preference carried over from one that can still reads as a choice.
+    #[test]
+    fn system_is_offered_only_where_the_host_knows_it() {
+        let mut ui = EditorUiState {
+            theme_mode: ThemeMode::Light,
+            ..Default::default()
+        };
+        ui.prefs.theme_follows_system = true;
+        let known = appearance_segments(&ui, true);
+        assert_eq!((known.labels.len(), known.active), (3, Some(0)));
+        let unknown = appearance_segments(&ui, false);
+        assert_eq!((unknown.labels.len(), unknown.active), (2, Some(0)));
+        let light = GeneralHit::SelectThemeMode(Some(ThemeMode::Light));
+        assert_eq!(unknown.hits[0], light);
     }
 }

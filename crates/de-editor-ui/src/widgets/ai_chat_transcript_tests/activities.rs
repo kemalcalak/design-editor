@@ -432,7 +432,7 @@ fn a_long_repair_list_renders_every_line_it_was_given_plus_the_overflow_notice()
         "an explicit expand override must survive the itemized list"
     );
     assert!(
-        step.rect.size.y > 32.0 * LINE_H,
+        step.rect.size.y > 32.0 * line_h(),
         "an expanded 32-row list must reserve height for its rows"
     );
 }

@@ -15,8 +15,8 @@ use de_editor_core::ChatActivity;
 use crate::Rect;
 
 use super::ai_chat_transcript::{
-    action_step_height, step_row_h, streaming_caret_visible, ActionStep, TextBubble,
-    TranscriptItem, ACTION_STEP_GAP, LINE_H,
+    action_step_height, line_h, step_row_h, streaming_caret_visible, ActionStep, TextBubble,
+    TranscriptItem, ACTION_STEP_GAP,
 };
 use super::ai_chat_transcript_richtext::{layout_rich, paint_rich, rich_height, rich_line_width};
 use super::ai_chat_transcript_steps::{activity_step, step_state, strip_tool_call_xml};
@@ -278,8 +278,9 @@ pub(crate) fn paint_flow(cx: &mut PaintCx<'_>, theme: &Theme, item: &TranscriptI
             && streaming_caret_visible(now_ms)
         {
             let caret_x = bubble.rich.last().map(rich_line_width).unwrap_or(0.0);
-            let caret_y =
-                bubble.rect.origin.y + (bubble.rich.len().saturating_sub(1)) as f32 * LINE_H + 2.0;
+            let caret_y = bubble.rect.origin.y
+                + (bubble.rich.len().saturating_sub(1)) as f32 * line_h()
+                + 2.0;
             cx.backend.fill_rect(
                 Rect::xywh(bubble.rect.origin.x + caret_x, caret_y, 2.0, 13.0),
                 theme.foreground,

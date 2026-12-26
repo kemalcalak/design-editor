@@ -1,6 +1,6 @@
 use super::ai_chat_transcript::{
-    draw_line, ActionStep, Collapsible, ACTION_DETAIL_GAP, ACTION_DETAIL_LINE_H, BODY_FONT,
-    HEADER_H, LINE_H,
+    body_font, draw_line, line_h, ActionStep, Collapsible, ACTION_DETAIL_GAP, ACTION_DETAIL_LINE_H,
+    HEADER_H,
 };
 use super::ai_chat_transcript_activity::{
     paint_activity_chrome, TranscriptActivityChrome, TranscriptActivityStatus, LABEL_X,
@@ -153,17 +153,19 @@ pub(crate) fn paint_collapsible(cx: &mut PaintCx<'_>, theme: &Theme, block: &Col
         );
         cx.backend.save();
         cx.backend.clip_rect(block.body);
-        let mut baseline = block.body.origin.y + super::ai_chat_transcript::BUBBLE_PAD + 11.0;
+        let mut baseline = block.body.origin.y
+            + super::ai_chat_transcript::BUBBLE_PAD
+            + super::ai_chat_transcript::line_baseline();
         for line in &block.lines {
             draw_line(
                 cx,
                 line,
                 block.body.origin.x + 18.0,
                 baseline,
-                BODY_FONT - 1.0,
+                body_font() - 1.0,
                 theme.muted_subtle,
             );
-            baseline += LINE_H;
+            baseline += line_h();
         }
         cx.backend.restore();
     }

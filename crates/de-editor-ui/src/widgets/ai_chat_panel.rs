@@ -93,6 +93,7 @@ pub struct AIChatPlaceholder<'a> {
     pub(crate) model_name: String,
     /// What every method taking a rect lays out for.
     pub(crate) density: de_editor_core::chrome_metrics::ChromeDensity,
+    pub(crate) text_size: de_editor_core::editor_prefs::ChatTextSize,
     /// The step a streaming turn is on, for the composer's bar.
     pub(crate) run_status: Option<crate::widgets::ai_chat_composer_run::RunStatus<'a>>,
     /// How the last unseen turn ended, for the same bar.
@@ -250,6 +251,7 @@ impl<'a> AIChatPlaceholder<'a> {
                 .unwrap_or_default()
                 .to_string(),
             density: ui.chrome_density,
+            text_size: ui.prefs.chat_text_size,
             run_status: crate::widgets::ai_chat_composer_run::run_status(&state.chat),
             reply_notice: crate::widgets::ai_chat_composer_run::reply_line(state),
             button_tooltip_due: crate::widgets::ai_chat_composer_hit::tooltip_due(ui, now_ms),
@@ -342,10 +344,11 @@ impl<'a> AIChatPlaceholder<'a> {
     /// run a canvas turn, so a correctly configured panel never pays a row
     /// for it (same rule as the attachment and chip rows above).
     pub(crate) fn mcp_notice_row_h(&self) -> f32 {
-        if self.mcp_notice.is_some() || self.permission.is_some() {
-            crate::widgets::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT
-        } else {
-            0.0
+        use crate::widgets::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT;
+        match &self.permission {
+            Some(view) => view.height(),
+            None if self.mcp_notice.is_some() => MCP_NOTICE_ROW_HEIGHT,
+            None => 0.0,
         }
     }
 

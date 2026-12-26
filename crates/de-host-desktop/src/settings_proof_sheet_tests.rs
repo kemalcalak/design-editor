@@ -242,3 +242,6 @@ mod chrome_proof_sheet_tests;
 
 #[path = "settings_window_proof_sheet_tests.rs"]
 mod settings_window_proof_sheet_tests;
+
+#[path = "chat_text_proof_sheet_tests.rs"]
+mod chat_text_proof_sheet_tests;

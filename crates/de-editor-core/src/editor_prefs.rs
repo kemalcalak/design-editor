@@ -37,6 +37,32 @@ impl AgentCursorSize {
     }
 }
 
+/// How large the chat's messages and draft are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChatTextSize {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+impl ChatTextSize {
+    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    /// Stable id for persistence.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|size| size.id() == id)
+    }
+}
+
 /// The on/off preferences here, as the General page's switches name them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EditorSwitch {
@@ -58,6 +84,7 @@ pub struct EditorPrefs {
     /// Pixels an arrow key moves the selection, and with Shift held.
     pub nudge_px: u16,
     pub nudge_large_px: u16,
+    pub chat_text_size: ChatTextSize,
     pub agent_cursor_size: AgentCursorSize,
     pub agent_cursor_name: bool,
     /// Panels and layers slide into place instead of jumping.
@@ -73,6 +100,7 @@ impl Default for EditorPrefs {
             invert_wheel_zoom: false,
             nudge_px: 1,
             nudge_large_px: 10,
+            chat_text_size: ChatTextSize::default(),
             agent_cursor_size: AgentCursorSize::default(),
             agent_cursor_name: true,
             animations: true,
@@ -141,7 +169,10 @@ mod tests {
     }
 
     #[test]
-    fn cursor_size_ids_round_trip() {
+    fn size_ids_round_trip() {
+        for size in ChatTextSize::ALL {
+            assert_eq!(ChatTextSize::from_id(size.id()), Some(size));
+        }
         for size in AgentCursorSize::ALL {
             assert_eq!(AgentCursorSize::from_id(size.id()), Some(size));
         }

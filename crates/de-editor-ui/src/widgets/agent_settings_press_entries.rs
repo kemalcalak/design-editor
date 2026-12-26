@@ -438,6 +438,7 @@ pub(crate) fn apply_entry_hit(
         | AgentSettingsHit::ToggleEditorPref(_)
         | AgentSettingsHit::FocusNudge { .. }
         | AgentSettingsHit::SelectAgentCursorSize(_)
+        | AgentSettingsHit::SelectChatTextSize(_)
         | AgentSettingsHit::MenuInside => {
             debug_assert!(false, "handled by apply_agent_settings_hit");
             SettingsPressOutcome::handled()

@@ -2,32 +2,32 @@
 //! non-secret editor chrome choices that should survive a restart.
 
 use de_editor_core::chrome_metrics::ChromeDensity;
-use de_editor_core::editor_prefs::{AgentCursorSize, EditorPrefs};
+use de_editor_core::editor_prefs::{AgentCursorSize, ChatTextSize, EditorPrefs};
 use de_editor_core::{EditorState, PencilCursorStyle, PencilSmoothing};
 
 const FILE: &str = "ui.json";
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 struct UiPrefs {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text")]
     pencil_cursor: Option<String>,
     /// Pencil tool smoothing level (#88).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text")]
     pencil_smoothing: Option<String>,
     /// "Live pages": selected browser nodes stream (#324).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     live_pages: Option<bool>,
     /// View ▸ Pixel grid (#399).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     pixel_grid: Option<bool>,
     /// View ▸ Snap to pixel grid (#387 / #399).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     snap_pixel_grid: Option<bool>,
     /// Chrome density id (#402).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "text")]
     chrome_density: Option<String>,
     /// The left panel as the user left it (#402).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "switch")]
     left_panel_open: Option<bool>,
     #[serde(default, deserialize_with = "points")]
     left_panel_width: Option<u32>,
@@ -43,6 +43,7 @@ fn editor_to_json(prefs: &EditorPrefs) -> serde_json::Value {
         "invert_wheel_zoom": prefs.invert_wheel_zoom,
         "nudge_px": prefs.nudge_px,
         "nudge_large_px": prefs.nudge_large_px,
+        "chat_text_size": prefs.chat_text_size.id(),
         "agent_cursor_size": prefs.agent_cursor_size.id(),
         "agent_cursor_name": prefs.agent_cursor_name,
         "animations": prefs.animations,
@@ -70,22 +71,33 @@ fn editor_from_json(saved: &serde_json::Value) -> EditorPrefs {
             prefs.set_nudge_text(large, &step.to_string());
         }
     }
-    let size = saved
-        .get("agent_cursor_size")
-        .and_then(serde_json::Value::as_str);
-    if let Some(size) = size.and_then(AgentCursorSize::from_id) {
+    let id = |key: &str| saved.get(key).and_then(serde_json::Value::as_str);
+    if let Some(size) = id("agent_cursor_size").and_then(AgentCursorSize::from_id) {
         prefs.agent_cursor_size = size;
+    }
+    if let Some(size) = id("chat_text_size").and_then(ChatTextSize::from_id) {
+        prefs.chat_text_size = size;
     }
     prefs
 }
 
-/// Whole points from any JSON value. A typed field would make one odd value
-/// reject the whole file, and the next save would write defaults over every
-/// other preference.
+/// Whole points, a text and a switch, each from any JSON value. A typed field
+/// would make one odd value reject the whole file, and the next save would
+/// write defaults over every other preference.
 fn points<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<u32>, D::Error> {
     let value: serde_json::Value = serde::Deserialize::deserialize(value)?;
     let number = value.as_f64().filter(|number| number.is_finite());
     Ok(number.map(|number| number.round() as u32))
+}
+
+fn text<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    let value: serde_json::Value = serde::Deserialize::deserialize(value)?;
+    Ok(value.as_str().map(str::to_string))
+}
+
+fn switch<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<bool>, D::Error> {
+    let value: serde_json::Value = serde::Deserialize::deserialize(value)?;
+    Ok(value.as_bool())
 }
 
 /// The preferences this file carries, as the editor holds them.
@@ -244,6 +256,7 @@ mod tests {
             invert_wheel_zoom: true,
             nudge_px: 4,
             nudge_large_px: 32,
+            chat_text_size: ChatTextSize::Medium,
             agent_cursor_size: AgentCursorSize::Large,
             agent_cursor_name: false,
             animations: false,
@@ -305,7 +318,7 @@ mod tests {
     #[test]
     fn an_odd_editor_preference_costs_only_itself() {
         let file = r#"{"live_pages":false,"editor":{"wheel_zooms":"yes","nudge_px":-4,
-            "nudge_large_px":25,"agent_cursor_size":"huge","animations":false}}"#;
+            "nudge_large_px":25,"agent_cursor_size":"huge","chat_text_size":7,"animations":false}}"#;
         let read: UiPrefs = serde_json::from_str(file).unwrap();
         let read = LoadedUiPrefs::from(read);
         assert_eq!(read.live_pages, Some(false));
@@ -459,5 +472,44 @@ mod tests {
     fn an_unknown_density_keeps_the_default() {
         let newer: UiPrefs = serde_json::from_str(r#"{"chrome_density":"cosy"}"#).unwrap();
         assert_eq!(LoadedUiPrefs::from(newer).chrome_density, None);
+    }
+
+    /// Any field of the wrong kind costs only itself.
+    #[test]
+    fn a_value_of_the_wrong_kind_keeps_the_rest_of_the_file() {
+        let good = serde_json::to_value(UiPrefs::from(UiPrefValues::of(&EditorState::default())))
+            .expect("plain data");
+        let fields: Vec<String> = good.as_object().expect("fields").keys().cloned().collect();
+        for field in &fields {
+            for odd in [
+                serde_json::json!(7),
+                serde_json::json!("x"),
+                serde_json::json!([true]),
+            ] {
+                let mut file = good.clone();
+                file[field] = odd.clone();
+                let read: Result<UiPrefs, _> = serde_json::from_value(file);
+                let read = LoadedUiPrefs::from(read.unwrap_or_else(|e| panic!("{field}: {e}")));
+                if field != "left_panel_open" {
+                    assert_eq!(read.left_panel_open, Some(false), "{field}: {odd}");
+                }
+                if field != "chrome_density" {
+                    assert_eq!(read.chrome_density, Some(ChromeDensity::Compact));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_chat_text_size_survives_a_restart() {
+        for size in ChatTextSize::ALL {
+            let mut state = EditorState::default();
+            state.editor_ui.prefs.chat_text_size = size;
+            let file = serde_json::to_string(&UiPrefs::from(UiPrefValues::of(&state))).unwrap();
+            let read: UiPrefs = serde_json::from_str(&file).unwrap();
+            let mut next = EditorState::default();
+            LoadedUiPrefs::from(read).apply(&mut next);
+            assert_eq!(next.editor_ui.prefs.chat_text_size, size);
+        }
     }
 }

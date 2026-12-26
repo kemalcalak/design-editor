@@ -17,7 +17,7 @@ use crate::theme::Theme;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 
-use super::ai_chat_transcript::{BODY_FONT, CHAR_UNIT_PX, LINE_H};
+use super::ai_chat_transcript::{body_font, char_unit_px, line_h};
 use super::ai_chat_transcript_text::char_display_units;
 
 /// Left inset of a bullet's text — the dot sits in the gutter and wrapped
@@ -122,7 +122,9 @@ pub(crate) fn layout_rich(text: &str, budget: u32) -> Vec<RichLine> {
             continue;
         }
         let inset = if bullet { BULLET_INDENT } else { 0.0 };
-        let line_budget = budget.saturating_sub((inset / CHAR_UNIT_PX) as u32).max(8);
+        let line_budget = budget
+            .saturating_sub((inset / char_unit_px()) as u32)
+            .max(8);
         let wrapped = wrap_spans(&parse_spans(body), line_budget);
         for (index, spans) in wrapped.into_iter().enumerate() {
             lines.push(RichLine {
@@ -204,12 +206,12 @@ fn split_keeping_spaces(text: &str) -> Vec<&str> {
 
 /// Total height of a rich block.
 pub(crate) fn rich_height(lines: &[RichLine]) -> f32 {
-    lines.len() as f32 * LINE_H
+    lines.len() as f32 * line_h()
 }
 
 /// Paint rich lines from `origin` (top-left of the text block).
 pub(crate) fn paint_rich(cx: &mut PaintCx<'_>, theme: &Theme, lines: &[RichLine], origin: Point2D) {
-    let mut baseline = origin.y + 11.0;
+    let mut baseline = origin.y + super::ai_chat_text_size::line_baseline();
     for line in lines {
         if line.bullet {
             let r = 1.6;
@@ -232,20 +234,23 @@ pub(crate) fn paint_rich(cx: &mut PaintCx<'_>, theme: &Theme, lines: &[RichLine]
             // (user report 2026-07-12). Wrapping stays estimate-based (it must
             // be backend-free and deterministic); only paint measures.
             let measured = crate::widgets::text_metrics::measure_chrome_weighted(
-                cx.backend, &span.text, BODY_FONT, weight,
+                cx.backend,
+                &span.text,
+                body_font(),
+                weight,
             );
             let width = if measured > 0.0 {
                 measured
             } else {
-                span.text.chars().map(char_display_units).sum::<u32>() as f32 * CHAR_UNIT_PX
+                span.text.chars().map(char_display_units).sum::<u32>() as f32 * char_unit_px()
             };
             if span.style == SpanStyle::Code {
                 cx.backend.fill_round_rect(
                     Rect::xywh(
                         x - CODE_PAD_X,
-                        baseline - 10.0,
+                        baseline - body_font() + 3.0,
                         width + 2.0 * CODE_PAD_X,
-                        15.0,
+                        body_font() + 2.0,
                     ),
                     3.0,
                     theme.muted,
@@ -254,7 +259,7 @@ pub(crate) fn paint_rich(cx: &mut PaintCx<'_>, theme: &Theme, lines: &[RichLine]
             let layout = TextLayout::single_run(
                 &span.text,
                 crate::widgets::home_surface::SANS,
-                BODY_FONT,
+                body_font(),
                 color.to_jian(),
                 Point2D::new(0.0, 0.0),
             )
@@ -262,7 +267,7 @@ pub(crate) fn paint_rich(cx: &mut PaintCx<'_>, theme: &Theme, lines: &[RichLine]
             cx.backend.draw_text(&layout, Point2D::new(x, baseline));
             x += width;
         }
-        baseline += LINE_H;
+        baseline += line_h();
     }
 }
 
@@ -274,5 +279,5 @@ pub(crate) fn rich_line_width(line: &RichLine) -> f32 {
         .flat_map(|s| s.text.chars())
         .map(char_display_units)
         .sum();
-    line.inset + units as f32 * CHAR_UNIT_PX
+    line.inset + units as f32 * char_unit_px()
 }

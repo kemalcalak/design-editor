@@ -75,7 +75,7 @@ fn assistant_answer_uses_plain_text_height_without_bubble_padding() {
     let bubble = items[0].bubble.as_ref().expect("assistant answer text");
 
     assert_eq!(bubble.lines.len(), 2);
-    assert!((bubble.rect.size.y - LINE_H * 2.0).abs() < 1e-4);
+    assert!((bubble.rect.size.y - line_h() * 2.0).abs() < 1e-4);
 }
 
 #[test]

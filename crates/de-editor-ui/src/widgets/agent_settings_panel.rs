@@ -225,6 +225,7 @@ pub enum AgentSettingsHit {
         large: bool,
     },
     SelectAgentCursorSize(AgentCursorSize),
+    SelectChatTextSize(de_editor_core::editor_prefs::ChatTextSize),
     /// General page Density segment (#402).
     SelectDensity(de_editor_core::chrome_metrics::ChromeDensity),
     SelectPencilCursor(de_editor_core::PencilCursorStyle),
