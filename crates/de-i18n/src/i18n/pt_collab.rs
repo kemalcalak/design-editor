@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agentes",
-        "settings.mcp.agentsHint" => "Configurar grava o arquivo de configuração do agente. Expanda uma linha para ver o trecho manual.",
         "settings.mcp.showMore" => "Mostrar mais {{count}} agentes",
         "settings.mcp.showFewer" => "Mostrar menos",
         "home.title" => "Início",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Voltar a editar",
         "workspace.backToWorkspace" => "Voltar ao espaço de trabalho →",
         "workspace.failed.note" => "A geração foi interrompida. Seu briefing e referências foram mantidos — você pode tentar de novo.",
-        "chat.new" => "Novo",
         "chat.placeholder" => "Projete qualquer coisa…",
         "chat.empty.title" => "Peça para eu projetar qualquer coisa",
         "chat.prompt.pricing" => "Página de preços para um app de notas tranquilo",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Imagens",
         "imagesTab.empty" => "Nenhuma imagem nesta página",
         "property.page" => "Página",
-        "property.autoLayout" => "Layout automático",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "agente",
         "topbar.agentPlural" => "agentes",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Permitir",
         "chat.permission.deny" => "Negar",
         "settings.system.confirmAgentActions" => "Perguntar antes de ações destrutivas do agente",
-        "settings.system.confirmAgentActionsDesc" => "O agente aguarda sua permissão antes de excluir camadas, páginas, componentes ou variáveis, ou gravar arquivos",
+        "settings.system.confirmAgentActionsDesc" => "O agente aguarda sua permissão antes de excluir conteúdo, gravar arquivos ou usar uma ferramenta MCP",
         "nesting.refused" => "As camadas ficariam aninhadas em mais de {{limit}} níveis, então nada foi alterado",
         "nesting.instancesRefused" => "Aqui, componentes dentro de componentes passariam de {{limit}} níveis, então nada foi alterado",
         "nesting.notAllBack" => "As camadas ficariam aninhadas em mais de {{limit}} níveis ali, e nem todas puderam voltar ao lugar de origem",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Nenhum servidor ainda. Um servidor novo fica desligado até você ligá-lo."
         }
         "settings.mcp.toolCount" => "{{count}} ferramentas",
+        "settings.mcp.toolCountSome" => "{{count}} de {{total}} ferramentas",
+        "settings.general.chatTextSize" => "Tamanho do texto do chat",
+        "property.missingComponent" => "Componente ausente",
         "settings.mcp.connecting" => "Conectando…",
         "settings.mcp.notSetUp" => "Não configurado",
         "settings.mcp.customServer" => "Outro servidor…",

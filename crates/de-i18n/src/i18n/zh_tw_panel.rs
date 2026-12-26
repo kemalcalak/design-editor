@@ -621,22 +621,14 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.agents.statusConnected" => "已連接",
         "settings.agents.statusNotConnected" => "未連接",
         "settings.agents.statusChecking" => "正在檢測…",
-        "settings.mcp.heroSubtitle" => {
-            "把任何支援 MCP 的 CLI 或編輯器指向這個工作區，即可用內建 Agent 同款工具驅動畫布。"
-        }
-        "settings.system.heroSubtitle" => "本機安裝的外觀、更新與畫布行為。",
         "settings.system.appearance" => "外觀",
         "settings.system.appearanceLight" => "淺色",
         "settings.system.appearanceDark" => "深色",
-        "settings.system.pencilCursor" => "畫筆游標",
-        "settings.images.heroSubtitle" => "在 Openverse 搜尋圖片，或接上服務商依需求生成。",
-        "settings.fonts.heroSubtitle" => "補齊文件需要但本機缺少的字型，並管理你匯入的字型。",
         "tooltip.topbar.file" => "檔案",
         "tooltip.topbar.import" => "匯入",
         "tooltip.topbar.language" => "語言",
         "tooltip.topbar.preview" => "預覽",
         "tooltip.topbar.exitPreview" => "結束預覽",
-        "settings.agents.providerRollMore" => "等 {{count}} 家",
         "ai.thinking.adaptive" => "思考：自動",
         "ai.thinking.disabled" => "思考：關閉",
         "ai.thinking.enabled" => "思考：開啟",

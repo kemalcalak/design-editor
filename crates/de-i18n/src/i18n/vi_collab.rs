@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agent",
-        "settings.mcp.agentsHint" => "Thiết lập sẽ ghi vào tệp cấu hình của agent. Mở rộng một hàng để xem đoạn mã thủ công.",
         "settings.mcp.showMore" => "Hiện thêm {{count}} agent",
         "settings.mcp.showFewer" => "Thu gọn",
         "home.title" => "Trang chủ",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Quay lại chỉnh sửa",
         "workspace.backToWorkspace" => "Về vùng làm việc →",
         "workspace.failed.note" => "Quá trình tạo bị gián đoạn. Yêu cầu và tài liệu tham khảo vẫn được giữ — bạn có thể thử lại.",
-        "chat.new" => "Mới",
         "chat.placeholder" => "Thiết kế bất cứ thứ gì…",
         "chat.empty.title" => "Hãy nhờ tôi thiết kế bất cứ thứ gì",
         "chat.prompt.pricing" => "Trang giá cho một ứng dụng ghi chú nhẹ nhàng",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Hình ảnh",
         "imagesTab.empty" => "Không có hình ảnh trên trang này",
         "property.page" => "Trang",
-        "property.autoLayout" => "Bố cục tự động",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "agent",
         "topbar.agentPlural" => "agent",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Cho phép",
         "chat.permission.deny" => "Từ chối",
         "settings.system.confirmAgentActions" => "Hỏi trước các thao tác phá hủy của tác tử",
-        "settings.system.confirmAgentActionsDesc" => "Tác tử chờ bạn cho phép trước khi xóa lớp, trang, thành phần, biến hoặc ghi tệp",
+        "settings.system.confirmAgentActionsDesc" => "Tác tử chờ bạn cho phép trước khi xóa nội dung, ghi tệp hoặc dùng công cụ MCP",
         "nesting.refused" => "Các lớp sẽ lồng sâu hơn {{limit}} cấp nên không có gì thay đổi",
         "nesting.instancesRefused" => "Ở đây các thành phần lồng nhau sẽ vượt quá {{limit}} cấp nên không có gì thay đổi",
         "nesting.notAllBack" => "Các lớp sẽ lồng sâu hơn {{limit}} cấp ở đó và không phải lớp nào cũng trở lại được vị trí cũ",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.mcp.addServer" => "Thêm máy chủ",
         "settings.mcp.noServers" => "Chưa có máy chủ. Máy chủ bạn thêm sẽ tắt cho đến khi bạn bật.",
         "settings.mcp.toolCount" => "{{count}} công cụ",
+        "settings.mcp.toolCountSome" => "{{count}}/{{total}} công cụ",
+        "settings.general.chatTextSize" => "Cỡ chữ trò chuyện",
+        "property.missingComponent" => "Thiếu thành phần",
         "settings.mcp.connecting" => "Đang kết nối…",
         "settings.mcp.notSetUp" => "Chưa thiết lập",
         "settings.mcp.customServer" => "Máy chủ khác…",

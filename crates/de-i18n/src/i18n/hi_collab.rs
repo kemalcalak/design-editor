@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "एजेंट",
-        "settings.mcp.agentsHint" => "सेट अप करने से एजेंट की कॉन्फ़िग फ़ाइल में लिखा जाता है। मैन्युअल स्निपेट के लिए पंक्ति खोलें।",
         "settings.mcp.showMore" => "{{count}} और एजेंट दिखाएँ",
         "settings.mcp.showFewer" => "कम दिखाएँ",
         "home.title" => "होम",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "एडिट पर लौटें",
         "workspace.backToWorkspace" => "वर्कस्पेस पर लौटें →",
         "workspace.failed.note" => "जनरेशन बाधित हुई। आपका ब्रीफ़ और रेफ़रेंस सुरक्षित हैं — आप फिर कोशिश कर सकते हैं।",
-        "chat.new" => "नया",
         "chat.placeholder" => "कुछ भी डिज़ाइन करें…",
         "chat.empty.title" => "मुझसे कुछ भी डिज़ाइन करवाएँ",
         "chat.prompt.pricing" => "एक शांत नोट्स ऐप का प्राइसिंग पेज",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "इमेज",
         "imagesTab.empty" => "इस पेज पर कोई इमेज नहीं",
         "property.page" => "पेज",
-        "property.autoLayout" => "ऑटो लेआउट",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "एजेंट",
         "topbar.agentPlural" => "एजेंट",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "अनुमति दें",
         "chat.permission.deny" => "मना करें",
         "settings.system.confirmAgentActions" => "विनाशकारी एजेंट कार्यों से पहले पूछें",
-        "settings.system.confirmAgentActionsDesc" => "लेयर, पेज, कंपोनेंट या वेरिएबल हटाने या फ़ाइल लिखने से पहले एजेंट आपकी अनुमति का इंतज़ार करता है",
+        "settings.system.confirmAgentActionsDesc" => "सामग्री हटाने, फ़ाइल लिखने या MCP टूल इस्तेमाल करने से पहले एजेंट आपकी अनुमति का इंतज़ार करता है",
         "nesting.refused" => "इससे लेयर {{limit}} स्तरों से गहरी हो जातीं, इसलिए कुछ नहीं बदला गया",
         "nesting.instancesRefused" => "यहाँ कंपोनेंट के अंदर कंपोनेंट {{limit}} स्तरों से गहरे हो जाते, इसलिए कुछ नहीं बदला गया",
         "nesting.notAllBack" => "वहाँ लेयर {{limit}} स्तरों से गहरी हो जातीं और सभी अपनी पुरानी जगह पर वापस नहीं जा सकीं",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "अभी कोई सर्वर नहीं। जोड़ा गया सर्वर आपके चालू करने तक बंद रहता है।"
         }
         "settings.mcp.toolCount" => "{{count}} टूल",
+        "settings.mcp.toolCountSome" => "{{total}} में से {{count}} टूल",
+        "settings.general.chatTextSize" => "चैट टेक्स्ट का आकार",
+        "property.missingComponent" => "कंपोनेंट नहीं मिला",
         "settings.mcp.connecting" => "कनेक्ट हो रहा है…",
         "settings.mcp.notSetUp" => "सेट अप नहीं है",
         "settings.mcp.customServer" => "अन्य सर्वर…",

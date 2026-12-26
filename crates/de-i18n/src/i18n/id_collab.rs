@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agen",
-        "settings.mcp.agentsHint" => "Siapkan menulis file konfigurasi agen. Bentangkan baris untuk cuplikan manual.",
         "settings.mcp.showMore" => "Tampilkan {{count}} agen lagi",
         "settings.mcp.showFewer" => "Tampilkan lebih sedikit",
         "home.title" => "Beranda",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Kembali mengedit",
         "workspace.backToWorkspace" => "Kembali ke ruang kerja →",
         "workspace.failed.note" => "Pembuatan terputus. Brief dan referensimu tetap tersimpan — kamu bisa mencoba lagi.",
-        "chat.new" => "Baru",
         "chat.placeholder" => "Rancang apa saja…",
         "chat.empty.title" => "Minta saya merancang apa saja",
         "chat.prompt.pricing" => "Halaman harga untuk aplikasi catatan yang tenang",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Gambar",
         "imagesTab.empty" => "Tidak ada gambar di halaman ini",
         "property.page" => "Halaman",
-        "property.autoLayout" => "Tata letak otomatis",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "agen",
         "topbar.agentPlural" => "agen",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Izinkan",
         "chat.permission.deny" => "Tolak",
         "settings.system.confirmAgentActions" => "Tanya sebelum aksi agen yang merusak",
-        "settings.system.confirmAgentActionsDesc" => "Agen menunggu izin Anda sebelum menghapus layer, halaman, komponen, atau variabel, atau menulis file",
+        "settings.system.confirmAgentActionsDesc" => "Agen menunggu izin Anda sebelum menghapus konten, menulis file, atau memakai alat MCP",
         "nesting.refused" => "Ini akan membuat layer bersarang lebih dari {{limit}} tingkat, jadi tidak ada yang diubah",
         "nesting.instancesRefused" => "Komponen di dalam komponen akan melebihi {{limit}} tingkat di sini, jadi tidak ada yang diubah",
         "nesting.notAllBack" => "Layer akan bersarang lebih dari {{limit}} tingkat di sana, dan tidak semuanya dapat kembali ke tempat semula",
@@ -702,6 +698,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Belum ada server. Server yang ditambahkan tetap mati sampai Anda menyalakannya."
         }
         "settings.mcp.toolCount" => "{{count}} alat",
+        "settings.mcp.toolCountSome" => "{{count}} dari {{total}} alat",
+        "settings.general.chatTextSize" => "Ukuran teks chat",
+        "property.missingComponent" => "Komponen hilang",
         "settings.mcp.connecting" => "Menghubungkan…",
         "settings.mcp.notSetUp" => "Belum disiapkan",
         "settings.mcp.customServer" => "Server lain…",

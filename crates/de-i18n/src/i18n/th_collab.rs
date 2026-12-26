@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "เอเจนต์",
-        "settings.mcp.agentsHint" => "ตั้งค่าจะเขียนไฟล์การตั้งค่าของเอเจนต์ ขยายแถวเพื่อดูโค้ดสำหรับตั้งค่าเอง",
         "settings.mcp.showMore" => "แสดงเอเจนต์เพิ่มอีก {{count}} รายการ",
         "settings.mcp.showFewer" => "แสดงน้อยลง",
         "home.title" => "หน้าแรก",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "กลับไปแก้ไข",
         "workspace.backToWorkspace" => "กลับไปพื้นที่ทำงาน →",
         "workspace.failed.note" => "การสร้างถูกขัดจังหวะ คำสั่งและข้อมูลอ้างอิงยังอยู่ ลองใหม่ได้เลย",
-        "chat.new" => "ใหม่",
         "chat.placeholder" => "ออกแบบอะไรก็ได้…",
         "chat.empty.title" => "ให้ฉันออกแบบอะไรก็ได้",
         "chat.prompt.pricing" => "หน้าราคาสำหรับแอปจดโน้ตที่เรียบง่าย",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "รูปภาพ",
         "imagesTab.empty" => "ไม่มีรูปภาพในหน้านี้",
         "property.page" => "หน้า",
-        "property.autoLayout" => "เลย์เอาต์อัตโนมัติ",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "เอเจนต์",
         "topbar.agentPlural" => "เอเจนต์",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "อนุญาต",
         "chat.permission.deny" => "ปฏิเสธ",
         "settings.system.confirmAgentActions" => "ถามก่อนการกระทำที่ทำลายของเอเจนต์",
-        "settings.system.confirmAgentActionsDesc" => "เอเจนต์จะรอการอนุญาตก่อนลบเลเยอร์ หน้า คอมโพเนนต์ หรือตัวแปร หรือก่อนเขียนไฟล์",
+        "settings.system.confirmAgentActionsDesc" => "เอเจนต์จะรอการอนุญาตก่อนลบเนื้อหา เขียนไฟล์ หรือใช้เครื่องมือ MCP",
         "nesting.refused" => "เลเยอร์จะซ้อนกันลึกเกิน {{limit}} ระดับ จึงไม่มีการเปลี่ยนแปลง",
         "nesting.instancesRefused" => "คอมโพเนนต์ที่ซ้อนกันจะลึกเกิน {{limit}} ระดับตรงนี้ จึงไม่มีการเปลี่ยนแปลง",
         "nesting.notAllBack" => "เลเยอร์จะซ้อนกันลึกเกิน {{limit}} ระดับที่ตำแหน่งนั้น และบางเลเยอร์กลับไปยังตำแหน่งเดิมไม่ได้",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "ยังไม่มีเซิร์ฟเวอร์ เซิร์ฟเวอร์ที่เพิ่มจะปิดอยู่จนกว่าคุณจะเปิด"
         }
         "settings.mcp.toolCount" => "{{count}} เครื่องมือ",
+        "settings.mcp.toolCountSome" => "{{count}} จาก {{total}} เครื่องมือ",
+        "settings.general.chatTextSize" => "ขนาดข้อความแชท",
+        "property.missingComponent" => "ไม่พบคอมโพเนนต์",
         "settings.mcp.connecting" => "กำลังเชื่อมต่อ…",
         "settings.mcp.notSetUp" => "ยังไม่ได้ตั้งค่า",
         "settings.mcp.customServer" => "เซิร์ฟเวอร์อื่น…",

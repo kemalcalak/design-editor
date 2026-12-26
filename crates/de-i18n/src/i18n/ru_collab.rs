@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Агенты",
-        "settings.mcp.agentsHint" => "«Настроить» записывает файл конфигурации агента. Разверните строку, чтобы увидеть фрагмент для ручной настройки.",
         "settings.mcp.showMore" => "Показать ещё {{count}} агентов",
         "settings.mcp.showFewer" => "Свернуть",
         "home.title" => "Главная",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Вернуться к правке",
         "workspace.backToWorkspace" => "Вернуться в рабочую область →",
         "workspace.failed.note" => "Генерация прервана. Бриф и материалы сохранены — можно повторить.",
-        "chat.new" => "Новый",
         "chat.placeholder" => "Создайте что угодно…",
         "chat.empty.title" => "Попросите меня создать что угодно",
         "chat.prompt.pricing" => "Страница цен для спокойного приложения заметок",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Изображения",
         "imagesTab.empty" => "На этой странице нет изображений",
         "property.page" => "Страница",
-        "property.autoLayout" => "Автолейаут",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "агент",
         "topbar.agentPlural" => "агентов",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Разрешить",
         "chat.permission.deny" => "Запретить",
         "settings.system.confirmAgentActions" => "Спрашивать перед разрушительными действиями агента",
-        "settings.system.confirmAgentActionsDesc" => "Агент ждёт разрешения, прежде чем удалять слои, страницы, компоненты или переменные или записывать файлы",
+        "settings.system.confirmAgentActionsDesc" => "Агент ждёт разрешения, прежде чем удалять содержимое, записывать файлы или вызывать инструмент MCP",
         "nesting.refused" => "Вложенность слоёв превысила бы {{limit}} уровней, поэтому ничего не изменено",
         "nesting.instancesRefused" => "Вложенность компонентов здесь превысила бы {{limit}} уровней, поэтому ничего не изменено",
         "nesting.notAllBack" => "Вложенность слоёв там превысила бы {{limit}} уровней, и не все слои удалось вернуть на прежнее место",
@@ -702,6 +698,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Серверов пока нет. Добавленный сервер выключен, пока вы его не включите."
         }
         "settings.mcp.toolCount" => "Инструменты: {{count}}",
+        "settings.mcp.toolCountSome" => "Инструменты: {{count}} из {{total}}",
+        "settings.general.chatTextSize" => "Размер текста чата",
+        "property.missingComponent" => "Компонент не найден",
         "settings.mcp.connecting" => "Подключение…",
         "settings.mcp.notSetUp" => "Не настроен",
         "settings.mcp.customServer" => "Другой сервер…",

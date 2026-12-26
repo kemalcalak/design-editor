@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agenten",
-        "settings.mcp.agentsHint" => "Einrichten schreibt die Konfigurationsdatei des Agenten. Klappe eine Zeile für das manuelle Snippet auf.",
         "settings.mcp.showMore" => "{{count}} weitere Agenten anzeigen",
         "settings.mcp.showFewer" => "Weniger anzeigen",
         "home.title" => "Start",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Zurück zur Bearbeitung",
         "workspace.backToWorkspace" => "Zurück zum Arbeitsbereich →",
         "workspace.failed.note" => "Die Generierung wurde unterbrochen. Brief und Referenzen bleiben erhalten – du kannst es erneut versuchen.",
-        "chat.new" => "Neu",
         "chat.placeholder" => "Gestalte alles…",
         "chat.empty.title" => "Lass mich alles gestalten",
         "chat.prompt.pricing" => "Preisseite für eine ruhige Notiz-App",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Bilder",
         "imagesTab.empty" => "Keine Bilder auf dieser Seite",
         "property.page" => "Seite",
-        "property.autoLayout" => "Auto-Layout",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "Agent",
         "topbar.agentPlural" => "Agenten",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Erlauben",
         "chat.permission.deny" => "Ablehnen",
         "settings.system.confirmAgentActions" => "Vor destruktiven Agent-Aktionen fragen",
-        "settings.system.confirmAgentActionsDesc" => "Der Agent wartet auf deine Erlaubnis, bevor er Ebenen, Seiten, Komponenten oder Variablen löscht oder Dateien schreibt",
+        "settings.system.confirmAgentActionsDesc" => "Der Agent wartet auf deine Erlaubnis, bevor er Inhalte löscht, Dateien schreibt oder ein MCP-Tool nutzt",
         "nesting.refused" => "Damit wären Ebenen tiefer als {{limit}} Stufen verschachtelt, daher wurde nichts geändert",
         "nesting.instancesRefused" => "Komponenten in Komponenten gingen hier tiefer als {{limit}} Stufen, daher wurde nichts geändert",
         "nesting.notAllBack" => "Die Ebenen wären dort tiefer als {{limit}} Stufen verschachtelt, und nicht alle konnten an ihren alten Platz zurück",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Noch keine Server. Neue Server bleiben aus, bis Sie sie einschalten."
         }
         "settings.mcp.toolCount" => "{{count}} Tools",
+        "settings.mcp.toolCountSome" => "{{count}} von {{total}} Tools",
+        "settings.general.chatTextSize" => "Chat-Textgröße",
+        "property.missingComponent" => "Fehlende Komponente",
         "settings.mcp.connecting" => "Verbindet…",
         "settings.mcp.notSetUp" => "Nicht eingerichtet",
         "settings.mcp.customServer" => "Anderer Server…",

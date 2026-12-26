@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "에이전트",
-        "settings.mcp.agentsHint" => "설정하면 에이전트의 설정 파일에 기록합니다. 행을 펼치면 수동 스니펫이 보입니다.",
         "settings.mcp.showMore" => "에이전트 {{count}}개 더 보기",
         "settings.mcp.showFewer" => "간단히 보기",
         "home.title" => "홈",
@@ -155,7 +153,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "편집으로 돌아가기",
         "workspace.backToWorkspace" => "작업 공간으로 돌아가기 →",
         "workspace.failed.note" => "생성이 중단되었습니다. 요청과 참고 자료는 유지되며 다시 시도할 수 있습니다.",
-        "chat.new" => "새로 만들기",
         "chat.placeholder" => "무엇이든 디자인…",
         "chat.empty.title" => "무엇이든 디자인해 달라고 하세요",
         "chat.prompt.pricing" => "차분한 메모 앱의 가격 페이지",
@@ -215,7 +212,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "이미지",
         "imagesTab.empty" => "이 페이지에 이미지가 없습니다",
         "property.page" => "페이지",
-        "property.autoLayout" => "자동 레이아웃",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "에이전트",
         "topbar.agentPlural" => "에이전트",
@@ -641,7 +637,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "허용",
         "chat.permission.deny" => "거부",
         "settings.system.confirmAgentActions" => "파괴적인 에이전트 작업 전에 묻기",
-        "settings.system.confirmAgentActionsDesc" => "레이어, 페이지, 컴포넌트, 변수를 삭제하거나 파일을 쓰기 전에 에이전트가 허용을 기다립니다",
+        "settings.system.confirmAgentActionsDesc" => "콘텐츠를 삭제하거나 파일을 쓰거나 MCP 도구를 사용하기 전에 에이전트가 허용을 기다립니다",
         "nesting.refused" => "레이어가 {{limit}}단계보다 깊게 중첩되므로 아무것도 변경하지 않았습니다",
         "nesting.instancesRefused" => "여기서는 컴포넌트 중첩이 {{limit}}단계를 넘으므로 아무것도 변경하지 않았습니다",
         "nesting.notAllBack" => "그 위치에서는 레이어가 {{limit}}단계보다 깊게 중첩되며, 일부 레이어는 원래 위치로 되돌리지 못했습니다",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.mcp.addServer" => "서버 추가",
         "settings.mcp.noServers" => "아직 서버가 없습니다. 추가한 서버는 켤 때까지 꺼져 있습니다.",
         "settings.mcp.toolCount" => "도구 {{count}}개",
+        "settings.mcp.toolCountSome" => "도구 {{total}}개 중 {{count}}개",
+        "settings.general.chatTextSize" => "채팅 글자 크기",
+        "property.missingComponent" => "누락된 컴포넌트",
         "settings.mcp.connecting" => "연결 중…",
         "settings.mcp.notSetUp" => "설정 안 됨",
         "settings.mcp.customServer" => "다른 서버…",

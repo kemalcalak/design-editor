@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agent",
-        "settings.mcp.agentsHint" => "設定會寫入該 agent 的設定檔。展開一列可查看手動設定片段。",
         "settings.mcp.showMore" => "再顯示 {{count}} 個 agent",
         "settings.mcp.showFewer" => "收合",
         "home.title" => "首頁",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "返回修改",
         "workspace.backToWorkspace" => "回到工作區 →",
         "workspace.failed.note" => "產生中斷了。需求與參考素材已保留，可以直接重試。",
-        "chat.new" => "新增",
         "chat.placeholder" => "設計任何東西…",
         "chat.empty.title" => "讓我設計任何東西",
         "chat.prompt.pricing" => "一款安靜筆記應用程式的定價頁",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "圖片",
         "imagesTab.empty" => "此頁面沒有圖片",
         "property.page" => "頁面",
-        "property.autoLayout" => "自動佈局",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "個 Agent",
         "topbar.agentPlural" => "個 Agent",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "允許",
         "chat.permission.deny" => "拒絕",
         "settings.system.confirmAgentActions" => "執行破壞性操作前先詢問",
-        "settings.system.confirmAgentActionsDesc" => "代理刪除圖層、頁面、元件或變數，或寫入檔案前，會等待你按下允許",
+        "settings.system.confirmAgentActionsDesc" => "代理刪除內容、寫入檔案或使用 MCP 工具前，會等待你按下允許",
         "nesting.refused" => "圖層巢狀會超過 {{limit}} 層，因此未做任何變更",
         "nesting.instancesRefused" => "此處元件相互巢狀會超過 {{limit}} 層，因此未做任何變更",
         "nesting.notAllBack" => "圖層在該處的巢狀會超過 {{limit}} 層，且部分圖層無法回到原位",
@@ -698,6 +694,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.mcp.addServer" => "新增伺服器",
         "settings.mcp.noServers" => "尚無伺服器。新增的伺服器在您開啟前保持關閉。",
         "settings.mcp.toolCount" => "{{count}} 個工具",
+        "settings.mcp.toolCountSome" => "{{total}} 個工具中的 {{count}} 個",
+        "settings.general.chatTextSize" => "聊天文字大小",
+        "property.missingComponent" => "元件遺失",
         "settings.mcp.connecting" => "連線中…",
         "settings.mcp.notSetUp" => "未設定",
         "settings.mcp.customServer" => "其他伺服器…",

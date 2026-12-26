@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "エージェント",
-        "settings.mcp.agentsHint" => "設定するとエージェントの設定ファイルに書き込みます。行を展開すると手動用のスニペットを表示します。",
         "settings.mcp.showMore" => "さらに {{count}} 件のエージェントを表示",
         "settings.mcp.showFewer" => "表示を減らす",
         "home.title" => "ホーム",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "編集に戻る",
         "workspace.backToWorkspace" => "ワークスペースに戻る →",
         "workspace.failed.note" => "生成が中断されました。要件と参考素材は保持されているので、再試行できます。",
-        "chat.new" => "新規",
         "chat.placeholder" => "何でもデザイン…",
         "chat.empty.title" => "何でもデザインを頼んでください",
         "chat.prompt.pricing" => "落ち着いたメモアプリの料金ページ",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "画像",
         "imagesTab.empty" => "このページに画像はありません",
         "property.page" => "ページ",
-        "property.autoLayout" => "オートレイアウト",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "エージェント",
         "topbar.agentPlural" => "エージェント",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "許可",
         "chat.permission.deny" => "拒否",
         "settings.system.confirmAgentActions" => "破壊的な操作の前に確認する",
-        "settings.system.confirmAgentActionsDesc" => "レイヤー・ページ・コンポーネント・変数の削除やファイルの書き込みの前に、エージェントは許可を待ちます",
+        "settings.system.confirmAgentActionsDesc" => "コンテンツの削除、ファイルの書き込み、MCP ツールの使用の前に、エージェントは許可を待ちます",
         "nesting.refused" => "レイヤーの入れ子が {{limit}} 階層を超えるため、変更しませんでした",
         "nesting.instancesRefused" => "ここではコンポーネントの入れ子が {{limit}} 階層を超えるため、変更しませんでした",
         "nesting.notAllBack" => "そこではレイヤーの入れ子が {{limit}} 階層を超えます。一部のレイヤーは元の場所に戻せませんでした",
@@ -698,6 +694,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.mcp.addServer" => "サーバーを追加",
         "settings.mcp.noServers" => "サーバーはまだありません。追加したサーバーはオンにするまで動きません。",
         "settings.mcp.toolCount" => "ツール {{count}} 個",
+        "settings.mcp.toolCountSome" => "ツール {{total}} 個中 {{count}} 個",
+        "settings.general.chatTextSize" => "チャットの文字サイズ",
+        "property.missingComponent" => "コンポーネントが見つかりません",
         "settings.mcp.connecting" => "接続中…",
         "settings.mcp.notSetUp" => "未設定",
         "settings.mcp.customServer" => "その他のサーバー…",

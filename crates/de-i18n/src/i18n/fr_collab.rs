@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agents",
-        "settings.mcp.agentsHint" => "Configurer écrit le fichier de configuration de l'agent. Dépliez une ligne pour l'extrait manuel.",
         "settings.mcp.showMore" => "Afficher {{count}} agents de plus",
         "settings.mcp.showFewer" => "Afficher moins",
         "home.title" => "Accueil",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Retour à l'édition",
         "workspace.backToWorkspace" => "Retour à l'espace de travail →",
         "workspace.failed.note" => "La génération a été interrompue. Votre brief et vos références sont conservés — vous pouvez réessayer.",
-        "chat.new" => "Nouveau",
         "chat.placeholder" => "Concevez n’importe quoi…",
         "chat.empty.title" => "Demandez-moi de concevoir n’importe quoi",
         "chat.prompt.pricing" => "Page de tarifs pour une appli de notes apaisante",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Images",
         "imagesTab.empty" => "Aucune image sur cette page",
         "property.page" => "Page",
-        "property.autoLayout" => "Mise en page auto",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "agent",
         "topbar.agentPlural" => "agents",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Autoriser",
         "chat.permission.deny" => "Refuser",
         "settings.system.confirmAgentActions" => "Demander avant les actions destructives de l'agent",
-        "settings.system.confirmAgentActionsDesc" => "L'agent attend votre accord avant de supprimer des calques, pages, composants ou variables, ou d'écrire des fichiers",
+        "settings.system.confirmAgentActionsDesc" => "L'agent attend votre accord avant de supprimer du contenu, d'écrire des fichiers ou d'utiliser un outil MCP",
         "nesting.refused" => "Les calques seraient imbriqués sur plus de {{limit}} niveaux, rien n’a donc été modifié",
         "nesting.instancesRefused" => "Ici, les composants imbriqués dépasseraient {{limit}} niveaux, rien n’a donc été modifié",
         "nesting.notAllBack" => "Les calques y seraient imbriqués sur plus de {{limit}} niveaux et n’ont pas tous pu retrouver leur place",
@@ -702,6 +698,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Aucun serveur. Un serveur ajouté reste désactivé jusqu'à ce que vous l'activiez."
         }
         "settings.mcp.toolCount" => "{{count}} outils",
+        "settings.mcp.toolCountSome" => "{{count}} outils sur {{total}}",
+        "settings.general.chatTextSize" => "Taille du texte du chat",
+        "property.missingComponent" => "Composant manquant",
         "settings.mcp.connecting" => "Connexion…",
         "settings.mcp.notSetUp" => "Non configuré",
         "settings.mcp.customServer" => "Autre serveur…",

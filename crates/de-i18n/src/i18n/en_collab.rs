@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agents",
-        "settings.mcp.agentsHint" => "Set up writes the agent's config file. Expand a row for the manual snippet.",
         "settings.mcp.showMore" => "Show {{count}} more agents",
         "settings.mcp.showFewer" => "Show fewer",
         "home.title" => "Home",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Back to edit",
         "workspace.backToWorkspace" => "Back to workspace →",
         "workspace.failed.note" => "Generation was interrupted. Your brief and references are kept — you can retry.",
-        "chat.new" => "New",
         "chat.placeholder" => "Design anything…",
         "chat.empty.title" => "Ask me to design anything",
         "chat.prompt.pricing" => "Pricing page for a calm note-taking app",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Images",
         "imagesTab.empty" => "No images on this page",
         "property.page" => "Page",
-        "property.autoLayout" => "Auto layout",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "agent",
         "topbar.agentPlural" => "agents",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "Allow",
         "chat.permission.deny" => "Deny",
         "settings.system.confirmAgentActions" => "Ask before destructive agent actions",
-        "settings.system.confirmAgentActionsDesc" => "The agent waits for Allow before deleting layers, pages, components or variables, or writing files",
+        "settings.system.confirmAgentActionsDesc" => "The agent waits for Allow before it deletes design content, writes files or uses an MCP tool",
         "nesting.refused" => "This would nest layers deeper than {{limit}} levels, so nothing was changed",
         "nesting.instancesRefused" => "Components inside components would go deeper than {{limit}} levels here, so nothing was changed",
         "nesting.notAllBack" => "The layers would nest deeper than {{limit}} levels there, and not all of them could go back to where they were",
@@ -700,6 +696,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "No servers yet. A server you add stays off until you turn it on."
         }
         "settings.mcp.toolCount" => "{{count}} tools",
+        "settings.mcp.toolCountSome" => "{{count}} of {{total}} tools",
+        "settings.general.chatTextSize" => "Chat text size",
+        "property.missingComponent" => "Missing component",
         "settings.mcp.connecting" => "Connecting…",
         "settings.mcp.notSetUp" => "Not set up",
         "settings.mcp.customServer" => "Other server…",

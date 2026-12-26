@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agent'lar",
-        "settings.mcp.agentsHint" => "Kur, agent'ın yapılandırma dosyasını yazar. Elle eklemek için satırı açın.",
         "settings.mcp.showMore" => "{{count}} agent daha göster",
         "settings.mcp.showFewer" => "Daha az göster",
         "home.title" => "Ana sayfa",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "Düzenlemeye dön",
         "workspace.backToWorkspace" => "Çalışma alanına dön →",
         "workspace.failed.note" => "Üretim kesildi. Brief'in ve referansların korundu — yeniden deneyebilirsin.",
-        "chat.new" => "Yeni",
         "chat.placeholder" => "Her şeyi tasarla…",
         "chat.empty.title" => "Bana her şeyi tasarlat",
         "chat.prompt.pricing" => "Sakin bir not alma uygulaması için fiyat sayfası",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "Görseller",
         "imagesTab.empty" => "Bu sayfada görsel yok",
         "property.page" => "Sayfa",
-        "property.autoLayout" => "Otomatik yerleşim",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "ajan",
         "topbar.agentPlural" => "ajan",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "İzin ver",
         "chat.permission.deny" => "Reddet",
         "settings.system.confirmAgentActions" => "Yıkıcı ajan işlemlerinden önce sor",
-        "settings.system.confirmAgentActionsDesc" => "Ajan katman, sayfa, bileşen veya değişken silmeden ya da dosya yazmadan önce izninizi bekler",
+        "settings.system.confirmAgentActionsDesc" => "Ajan tasarım içeriğini silmeden, dosya yazmadan veya bir MCP aracı kullanmadan önce izninizi bekler",
         "nesting.refused" => "Katmanlar {{limit}} düzeyden derine inecekti, bu yüzden hiçbir şey değiştirilmedi",
         "nesting.instancesRefused" => "Burada iç içe bileşenler {{limit}} düzeyi aşacaktı, bu yüzden hiçbir şey değiştirilmedi",
         "nesting.notAllBack" => "Katmanlar orada {{limit}} düzeyden derine inecekti ve hepsi eski yerine geri dönemedi",
@@ -702,6 +698,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
             "Henüz sunucu yok. Eklediğiniz sunucu siz açana kadar kapalı kalır."
         }
         "settings.mcp.toolCount" => "{{count}} araç",
+        "settings.mcp.toolCountSome" => "{{total}} araçtan {{count}} tanesi",
+        "settings.general.chatTextSize" => "Sohbet yazı boyutu",
+        "property.missingComponent" => "Eksik bileşen",
         "settings.mcp.connecting" => "Bağlanıyor…",
         "settings.mcp.notSetUp" => "Kurulmadı",
         "settings.mcp.customServer" => "Başka sunucu…",

@@ -2,8 +2,6 @@
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
-        "settings.mcp.agents" => "Agent",
-        "settings.mcp.agentsHint" => "设置会写入该 agent 的配置文件。展开一行可查看手动配置片段。",
         "settings.mcp.showMore" => "再显示 {{count}} 个 agent",
         "settings.mcp.showFewer" => "收起",
         "home.title" => "主页",
@@ -153,7 +151,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "workspace.returnEdit" => "返回修改",
         "workspace.backToWorkspace" => "回到工作区 →",
         "workspace.failed.note" => "生成中断了。需求和参考素材已保留，可以直接重试。",
-        "chat.new" => "新建",
         "chat.placeholder" => "设计任何东西…",
         "chat.empty.title" => "让我设计任何东西",
         "chat.prompt.pricing" => "一款安静笔记应用的定价页",
@@ -213,7 +210,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "leftPanel.tab.images" => "图片",
         "imagesTab.empty" => "此页面没有图片",
         "property.page" => "页面",
-        "property.autoLayout" => "自动布局",
         "topbar.mcp" => "MCP",
         "topbar.agentSingular" => "个 Agent",
         "topbar.agentPlural" => "个 Agent",
@@ -639,7 +635,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.permission.allow" => "允许",
         "chat.permission.deny" => "拒绝",
         "settings.system.confirmAgentActions" => "执行破坏性操作前先询问",
-        "settings.system.confirmAgentActionsDesc" => "智能体删除图层、页面、组件或变量，或写入文件前，会等待你点击允许",
+        "settings.system.confirmAgentActionsDesc" => "智能体删除内容、写入文件或使用 MCP 工具前，会等待你点击允许",
         "nesting.refused" => "图层嵌套会超过 {{limit}} 层，因此未做任何更改",
         "nesting.instancesRefused" => "此处组件相互嵌套会超过 {{limit}} 层，因此未做任何更改",
         "nesting.notAllBack" => "图层在该处的嵌套会超过 {{limit}} 层，且部分图层无法回到原位",
@@ -698,6 +694,9 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "settings.mcp.addServer" => "添加服务器",
         "settings.mcp.noServers" => "还没有服务器。添加的服务器在您开启之前保持关闭。",
         "settings.mcp.toolCount" => "{{count}} 个工具",
+        "settings.mcp.toolCountSome" => "{{total}} 个工具中的 {{count}} 个",
+        "settings.general.chatTextSize" => "聊天文字大小",
+        "property.missingComponent" => "组件缺失",
         "settings.mcp.connecting" => "连接中…",
         "settings.mcp.notSetUp" => "未设置",
         "settings.mcp.customServer" => "其他服务器…",
