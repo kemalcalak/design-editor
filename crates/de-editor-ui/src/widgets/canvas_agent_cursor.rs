@@ -305,6 +305,8 @@ struct CollectWaypointCx<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct CursorSprite {
     pub pos: Point2D,
+    /// `pos` without the idle sway.
+    pub anchor: Point2D,
     pub alpha: f32,
     pub color: Color,
     pub name: Option<String>,
@@ -540,6 +542,7 @@ pub(crate) fn cursor_sprites_with_idle_anchor(
         };
         sprites.push(CursorSprite {
             pos,
+            anchor: kin.pos,
             alpha: kin.alpha,
             color,
             name: tag.map(|t| t.name),
@@ -572,22 +575,35 @@ pub(crate) fn paint_agent_cursors(
         canvas.origin.x + canvas.size.x / 2.0,
         canvas.origin.y + canvas.size.y / 2.0,
     );
-    for sprite in cursor_sprites_with_idle_anchor(
+    let mut sprites = cursor_sprites_with_idle_anchor(
         roots,
         indicators,
         viewport_origin,
         zoom,
         now_ms,
         Some(viewport_center),
-    ) {
+    );
+    // The border at its strongest.
+    let breath_ms = if look.still {
+        BREATH_PERIOD_MS / 2
+    } else {
+        now_ms
+    };
+    for sprite in &mut sprites {
+        if look.still {
+            sprite.pos = sprite.anchor;
+        }
         // A cursor in view keeps the 60 fps cadence (#17); the sprite
         // reaches about 40 px from its tip at the medium size.
         let far = 40.0 * scale.max(1.0);
         let reach = Rect::xywh(sprite.pos.x - far, sprite.pos.y - far, 2.0 * far, 2.0 * far);
-        if sprite.alpha > 0.0 && super::canvas_generation_visibility::on_screen(reach, canvas) {
+        if !look.still
+            && sprite.alpha > 0.0
+            && super::canvas_generation_visibility::on_screen(reach, canvas)
+        {
             super::canvas_generation_visibility::mark_animating();
         }
-        paint_sprite(cx, &sprite, now_ms, &silhouette, look);
+        paint_sprite(cx, sprite, breath_ms, &silhouette, look);
     }
 }
 

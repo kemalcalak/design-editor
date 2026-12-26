@@ -35,6 +35,25 @@ pub(super) fn burst_smoothing() -> bool {
     BURST_SMOOTHING.with(Cell::get)
 }
 
+/// Put every scheduled reveal behind its entrance, in the order they were
+/// queued: with animations off a batch is simply there. The canvas calls this
+/// before the frame's snapshot, so a live run keeps them as the places its
+/// cursor has been and a finished one drains at once.
+pub fn settle_reveals(now_ms: u64) {
+    let mut r = REGISTRY.lock().unwrap();
+    let settled = now_ms.saturating_sub(REVEAL_DURATION_MS + 1);
+    let mut waiting: Vec<(u64, String)> = r
+        .reveals
+        .iter()
+        .filter(|(_, started)| **started > settled)
+        .map(|(id, started)| (*started, id.clone()))
+        .collect();
+    waiting.sort();
+    for (behind, (_, id)) in waiting.into_iter().rev().enumerate() {
+        r.reveals.insert(id, settled.saturating_sub(behind as u64));
+    }
+}
+
 /// The overlay's wake-up needs at one instant (host-clock ms).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RevealWake {

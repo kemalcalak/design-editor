@@ -26,7 +26,7 @@ fn paint_once(node: &SceneNode) -> (bool, CaptureBackend) {
 #[test]
 fn a_placeholder_frame_sweeps_on_the_canvas_and_keeps_frames_coming() {
     canvas_shader_clock::begin_frame(1_000);
-    let (painted, backend) = with_overlay(|| paint_once(&placeholder_frame()));
+    let (painted, backend) = with_overlay(false, || paint_once(&placeholder_frame()));
     assert!(painted);
     assert!(
         !backend.rect_fills.is_empty(),
@@ -48,14 +48,14 @@ fn exports_and_plain_frames_paint_no_overlay() {
     // A frame without the flag, on the canvas.
     let mut plain = placeholder_frame();
     plain.placeholder = false;
-    let (painted, _) = with_overlay(|| paint_once(&plain));
+    let (painted, _) = with_overlay(false, || paint_once(&plain));
     assert!(!painted);
     assert_eq!(canvas_shader_clock::next_deadline_ms(1_000), None);
 }
 
 #[test]
 fn the_overlay_scope_ends_with_the_canvas_paint() {
-    with_overlay(|| {});
+    with_overlay(false, || {});
     let (painted, _) = paint_once(&placeholder_frame());
     assert!(!painted);
 }
@@ -63,7 +63,7 @@ fn the_overlay_scope_ends_with_the_canvas_paint() {
 #[test]
 fn a_time_shader_keeps_its_faster_cadence_next_to_a_sweep() {
     canvas_shader_clock::begin_frame(1_000);
-    with_overlay(|| paint_once(&placeholder_frame()));
+    with_overlay(false, || paint_once(&placeholder_frame()));
     canvas_shader_clock::time_uniform_value("uniform float time;");
     assert_eq!(
         canvas_shader_clock::next_deadline_ms(1_000),

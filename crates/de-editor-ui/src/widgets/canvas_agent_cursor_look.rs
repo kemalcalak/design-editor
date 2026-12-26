@@ -6,6 +6,9 @@ pub(crate) struct AgentCursorLook {
     pub style: de_editor_core::PencilCursorStyle,
     pub size: de_editor_core::editor_prefs::AgentCursorSize,
     pub show_name: bool,
+    /// Animations are off: it stands where the work is, without flying,
+    /// swaying or a breathing border.
+    pub still: bool,
 }
 
 impl Default for AgentCursorLook {
@@ -14,6 +17,7 @@ impl Default for AgentCursorLook {
             style: Default::default(),
             size: Default::default(),
             show_name: true,
+            still: false,
         }
     }
 }
@@ -24,6 +28,7 @@ impl AgentCursorLook {
             style: ui.pencil_cursor_style,
             size: ui.prefs.agent_cursor_size,
             show_name: ui.prefs.agent_cursor_name,
+            still: !ui.prefs.animations,
         }
     }
 }

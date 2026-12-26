@@ -12,7 +12,7 @@
 
 use std::cell::Cell;
 
-use super::canvas_generation_scan::{paint_generation_scan, SKELETON_BLUE};
+use super::canvas_generation_scan::{paint_generation_scan, paint_queued_skeleton, SKELETON_BLUE};
 use crate::layout_scene::SceneNode;
 use crate::widgets::PaintCx;
 use crate::Rect;
@@ -22,20 +22,22 @@ use crate::Rect;
 pub const SWEEP_FRAME_INTERVAL_MS: u64 = 50;
 
 thread_local! {
-    static OVERLAY: Cell<bool> = const { Cell::new(false) };
+    /// `Some(still)` on the editor canvas.
+    static OVERLAY: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
-/// Run `paint` with the in-progress overlay enabled (the editor canvas).
-pub(crate) fn with_overlay<R>(paint: impl FnOnce() -> R) -> R {
+/// Run `paint` with the in-progress overlay enabled (the editor canvas);
+/// `still` leaves out the sweep, for a user who turned animations off.
+pub(crate) fn with_overlay<R>(still: bool, paint: impl FnOnce() -> R) -> R {
     // Restored on drop, so a panicking paint cannot leave later exports on
     // this thread painting the overlay.
-    struct Restore(bool);
+    struct Restore(Option<bool>);
     impl Drop for Restore {
         fn drop(&mut self) {
             OVERLAY.with(|overlay| overlay.set(self.0));
         }
     }
-    let _restore = Restore(OVERLAY.with(|overlay| overlay.replace(true)));
+    let _restore = Restore(OVERLAY.with(|overlay| overlay.replace(Some(still))));
     paint()
 }
 
@@ -48,8 +50,12 @@ pub(super) fn paint(
     zoom: f32,
     now_ms: u64,
 ) -> bool {
-    if !node.placeholder || !OVERLAY.with(Cell::get) {
+    let Some(still) = OVERLAY.with(Cell::get).filter(|_| node.placeholder) else {
         return false;
+    };
+    if still {
+        paint_queued_skeleton(cx, node, world_rect, zoom, SKELETON_BLUE);
+        return true;
     }
     paint_generation_scan(cx, node, world_rect, zoom, now_ms, SKELETON_BLUE);
     super::canvas_shader_clock::mark_animated(SWEEP_FRAME_INTERVAL_MS);

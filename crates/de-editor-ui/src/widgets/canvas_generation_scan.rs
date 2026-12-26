@@ -220,6 +220,15 @@ pub(super) struct GenerationPaintSets {
     pub queued: HashSet<String>,
 }
 
+impl GenerationPaintSets {
+    /// Animations are off: the shell being worked keeps the quiet skeleton
+    /// too, so nothing sweeps.
+    pub fn stilled(mut self) -> Self {
+        self.queued.extend(self.scan.drain());
+        self
+    }
+}
+
 pub(super) fn generating_paint_sets(
     roots: &[SceneNode],
     indicators: Option<&AgentIndicators>,
