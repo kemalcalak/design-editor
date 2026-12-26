@@ -111,3 +111,25 @@ fn runtime_path_for_bare_binary_keeps_base_unchanged() {
     let base = std::env::join_paths([std::env::temp_dir().join("bin")]).unwrap();
     assert_eq!(runtime_path_for(Path::new("codex"), &base), base);
 }
+
+/// npm installs `npx` (a shell script) beside `npx.cmd`; Windows can only
+/// start the second.
+#[test]
+fn windows_prefers_what_it_can_start() {
+    let dir = std::env::temp_dir().join(format!("spawn-endings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["npx", "npx.cmd", "npx.ps1", "node.exe", "tool"] {
+        std::fs::write(dir.join(file), "").unwrap();
+    }
+    let found = |name, windows| {
+        binary_in(&dir, name, windows)
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+    };
+    assert_eq!(found("npx", true).as_deref(), Some("npx.cmd"));
+    assert_eq!(found("npx.cmd", true).as_deref(), Some("npx.cmd"));
+    assert_eq!(found("node", true).as_deref(), Some("node.exe"));
+    assert_eq!(found("tool", true).as_deref(), Some("tool"));
+    assert_eq!(found("npx", false).as_deref(), Some("npx"));
+    assert_eq!(found("node", false), None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
