@@ -322,11 +322,15 @@ fn going_to_the_agent_tab_releases_the_hidden_search() {
 /// stroke cells were always cut in some languages. Both show whole on hover.
 #[test]
 fn labels_fit_the_inspector_or_are_shown_whole_on_hover() {
+    use crate::widget_host::stroke_ends_width_tests::width_depends_on_installed_fonts;
     use de_editor_ui::widgets::property_panel_cut_labels::last_paint;
     use de_editor_ui::widgets::property_panel_sections::PropertyLabels;
     let mut cut = Vec::new();
     for density in [ChromeDensity::Compact, ChromeDensity::Comfortable] {
         for locale in de_editor_core::Locale::ALL {
+            if width_depends_on_installed_fonts(locale) {
+                continue;
+            }
             let mut host = host(density, "row");
             host.editor_state_mut().editor_ui.locale = locale;
             let l = PropertyLabels::for_editor_ui(&host.editor_state().editor_ui);
