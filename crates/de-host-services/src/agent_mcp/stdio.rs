@@ -37,7 +37,18 @@ impl StdioTransport {
         let failed = || McpClientError::Start {
             command: command.to_string(),
         };
-        let binary = crate::chat_spawn::find_binary(command);
+        let found = crate::chat_spawn::resolve_binary(command);
+        // Windows hands an unknown name to `cmd /c`, which starts and then
+        // exits: that would read as a server that stopped. A PATH of the
+        // server's own may still know the name.
+        let own_path = env.keys().any(|key| key.eq_ignore_ascii_case("PATH"));
+        if cfg!(windows) && found.is_none() && !own_path && !command.contains(['/', '\\']) {
+            return Err(failed());
+        }
+        let binary = found.map_or_else(
+            || command.to_string(),
+            |path| path.to_string_lossy().into_owned(),
+        );
         let mut process = crate::chat_spawn::build_command(&binary, args);
         process.envs(env);
         let mut child = LineStreamChild::spawn_command(process).map_err(|_| failed())?;
