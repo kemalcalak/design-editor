@@ -311,7 +311,7 @@ impl ChromeMetrics {
         settings_row_label_size: 13.0,
     };
 
-    /// The sizes before the redesign; changing one changes the default UI.
+    /// The larger sizes from before the redesign, for who picks Comfortable.
     pub const COMFORTABLE: Self = Self {
         inspector_width: 272.0,
         panel_header_height: 46.0,
