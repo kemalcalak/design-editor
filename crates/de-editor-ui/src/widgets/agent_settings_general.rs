@@ -44,7 +44,7 @@ pub(crate) const IN_APP_UPDATE_AVAILABLE: bool = cfg!(any(
 
 /// Whether the host learns the system's light or dark mode: winit reports it
 /// on macOS and Windows only, so "System" would do nothing elsewhere.
-const SYSTEM_THEME_KNOWN: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+pub(crate) const SYSTEM_THEME_KNOWN: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 
 /// Appearance: what each segment is called and picks, and which one is on.
 fn appearance_segments(ui: &EditorUiState, system_known: bool) -> Segments {

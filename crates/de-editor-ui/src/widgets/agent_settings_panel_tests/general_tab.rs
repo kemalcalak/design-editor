@@ -1,6 +1,7 @@
 //! The General page: every row's control, by what a press on it does.
 
 use super::*;
+use crate::widgets::agent_settings_general::SYSTEM_THEME_KNOWN;
 use de_editor_core::editor_prefs::{AgentCursorSize, EditorSwitch};
 use de_editor_core::{PencilCursorStyle, PencilSmoothing, ThemeMode, UpdateStatus};
 
@@ -56,7 +57,9 @@ fn every_switch_flips_what_its_row_names() {
 #[test]
 fn every_segment_picks_its_value() {
     both(|mut state| {
-        for mode in [None, Some(ThemeMode::Light), Some(ThemeMode::Dark)] {
+        let system = SYSTEM_THEME_KNOWN.then_some(None);
+        let modes = [Some(ThemeMode::Light), Some(ThemeMode::Dark)];
+        for mode in system.into_iter().chain(modes) {
             press(&mut state, AgentSettingsHit::SelectThemeMode(mode));
             let ui = &state.editor_ui;
             assert_eq!(ui.prefs.theme_follows_system, mode.is_none());
