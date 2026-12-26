@@ -669,8 +669,7 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // macOS Cmd+Q / Alt+F4 / WM-close can deliver `exiting` without
         // `CloseRequested`; flush MCP port draft before snapshotting so
         // a focused-but-uncommitted edit isn't silently dropped.
-        self.host.flush_settings_input();
-        de_host_services::settings_io::save(self.host.editor_state());
+        self.flush_settings_on_exit();
         crate::prompt_center_store::flush_user_prompts_if_dirty(&mut self.host);
         self.browser_live.shutdown();
         self.browser_renders.shutdown();

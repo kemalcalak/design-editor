@@ -259,3 +259,30 @@ fn a_wheel_set_to_zoom_zooms_the_canvas_only() {
     app.host.editor_state_mut().editor_ui.agent_settings_open = true;
     assert_eq!(zoom_after(&mut app, 1.0), 1.0);
 }
+
+/// ⌘ / Ctrl over a trackpad or a smooth wheel zooms too, so it turns round
+/// with the setting; a wheel tilted to the side pans although it is set to
+/// zoom.
+#[test]
+fn inverting_covers_pixel_wheels_and_a_tilt_still_pans() {
+    let mut app = app_over_canvas();
+    let up = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 30.0));
+    let zoom_of = |app: &mut DesktopApp| {
+        let before = app.host.editor_state().viewport.zoom;
+        app.on_mouse_wheel(up);
+        app.host.editor_state().viewport.zoom / before
+    };
+    app.zoom_modifier = true;
+    assert!(zoom_of(&mut app) > 1.0);
+    let prefs = &mut app.host.editor_state_mut().editor_ui.prefs;
+    prefs.invert_wheel_zoom = true;
+    prefs.wheel_zooms = true;
+    assert!(zoom_of(&mut app) < 1.0);
+    app.zoom_modifier = false;
+    let pan = app.host.editor_state().viewport.pan_x;
+    let zoom = app.host.editor_state().viewport.zoom;
+    app.on_mouse_wheel(MouseScrollDelta::LineDelta(-1.0, 0.0));
+    let viewport = &app.host.editor_state().viewport;
+    assert_eq!(viewport.zoom, zoom);
+    assert!(viewport.pan_x < pan);
+}

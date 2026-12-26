@@ -62,7 +62,19 @@ impl DesktopApp {
     /// `None` leaves the event to [`wheel_route`].
     fn wheel_zoom_route(&self, delta: MouseScrollDelta) -> Option<WheelRoute> {
         let MouseScrollDelta::LineDelta(_, y) = delta else {
-            return None;
+            // Pixels come from a trackpad or a smooth wheel. With ⌘ / Ctrl
+            // they zoom like any wheel, so they turn round with it; a pinch
+            // is its own event and always follows the fingers.
+            let inverted = self.host.editor_state().editor_ui.prefs.invert_wheel_zoom;
+            let window = (self.viewport_width, self.viewport_height);
+            let route = (inverted && self.zoom_modifier).then(|| {
+                let shift = self.shift_modifier;
+                wheel_route(delta, shift, true, self.dpi, window, platform_notch_scale)
+            });
+            return match route {
+                Some(WheelRoute::Zoom { delta_y }) => Some(WheelRoute::Zoom { delta_y: -delta_y }),
+                other => other,
+            };
         };
         // A panel under the pointer scrolls, whatever the wheel does to the
         // canvas.
@@ -84,7 +96,7 @@ impl DesktopApp {
 
 /// What a wheel turn of `notches` zooms: always with ⌘ / Ctrl, and on the
 /// canvas without a modifier when the wheel is set to zoom. Shift keeps
-/// panning sideways.
+/// panning sideways, and so does a wheel tilted to the side.
 pub(crate) fn wheel_zoom(
     notches: f32,
     shift: bool,
@@ -92,7 +104,7 @@ pub(crate) fn wheel_zoom(
     on_canvas: bool,
     prefs: &de_editor_core::editor_prefs::EditorPrefs,
 ) -> Option<WheelRoute> {
-    if !zoom && (shift || !on_canvas || !prefs.wheel_zooms) {
+    if !zoom && (shift || notches == 0.0 || !on_canvas || !prefs.wheel_zooms) {
         return None;
     }
     let sign = if prefs.invert_wheel_zoom { -1.0 } else { 1.0 };

@@ -217,6 +217,14 @@ impl DesktopApp {
         self.last_saved_ui_prefs = Some(values);
     }
 
+    /// Commit the Settings field being typed into, then write what it may
+    /// have changed: the settings and the interface preferences.
+    pub(crate) fn flush_settings_on_exit(&mut self) {
+        self.host.flush_settings_input();
+        self.persist_ui_pref_changes();
+        de_host_services::settings_io::save(self.host.editor_state());
+    }
+
     /// Seed this session's last-known-good set from `agents.json` before
     /// any probe runs, so a probe that fails cannot be mistaken for a user
     /// withdrawal and evict the provider. Reads the store only; the
