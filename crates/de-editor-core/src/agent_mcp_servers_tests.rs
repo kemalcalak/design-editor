@@ -152,3 +152,60 @@ fn a_rejected_json_leaves_the_list_alone() {
         named(&before, "files").transport
     );
 }
+
+/// What the user turned on was this program at this address. Anything else
+/// needs their word again.
+#[test]
+fn a_server_that_would_run_something_else_starts_off() {
+    let mut servers = parse_servers(TWO, &[]).unwrap();
+    for server in &mut servers {
+        server.enabled = true;
+    }
+    let shown = servers_json(&servers, false);
+    let on = |text: &str, name: &str| named(&parse_servers(text, &servers).unwrap(), name).enabled;
+    for (from, to, name) in [
+        ("\"npx\"", "\"other\"", "files"),
+        ("\"server\"", "\"another-package\"", "files"),
+        ("example.test", "elsewhere.test", "remote"),
+    ] {
+        let edited = shown.replace(from, to);
+        assert_ne!(edited, shown);
+        assert!(!on(&edited, name), "{to}");
+    }
+    // Another key for the same server is not another server.
+    assert!(on(&shown.replace("s3cret", "rotated"), "files"));
+    assert!(on(&shown, "remote"));
+}
+
+#[test]
+fn a_stored_secret_never_follows_to_another_target() {
+    let servers = parse_servers(TWO, &[]).unwrap();
+    let shown = servers_json(&servers, true);
+    let refused = |text: &str, name: &str, key: &str| {
+        assert_eq!(
+            parse_servers(text, &servers),
+            Err(AgentMcpConfigError::NoStoredValue {
+                name: name.into(),
+                key: key.into()
+            }),
+            "{text}"
+        );
+    };
+    refused(
+        &shown.replace("example.test", "elsewhere.test"),
+        "remote",
+        "Authorization",
+    );
+    refused(&shown.replace("\"npx\"", "\"other\""), "files", "PORT");
+    let moved = format!(
+        r#"{{"mcpServers": {{"files": {{"url": "https://e.test", "headers": {{"TOKEN": "{SECRET_MASK}"}}}}}}}}"#
+    );
+    refused(&moved, "files", "TOKEN");
+}
+
+#[test]
+fn an_env_value_left_empty_on_purpose_is_no_missing_setup() {
+    let text = r#"{"mcpServers": {"a": {"command": "x", "env": {"PROXY": ""}}}}"#;
+    assert!(!parse_servers(text, &[]).unwrap()[0].needs_setup());
+    assert!(AgentMcpPreset::GitHub.server().needs_setup());
+}

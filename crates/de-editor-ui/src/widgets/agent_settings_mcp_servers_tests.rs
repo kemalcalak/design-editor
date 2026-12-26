@@ -60,7 +60,13 @@ fn each_server_shows_its_state() {
             command: "npx".into(),
         };
         settings.agent_mcp_ui.status = BTreeMap::from([
-            ("Context7".to_string(), AgentMcpStatus::Ready { tools: 12 }),
+            (
+                "Context7".to_string(),
+                AgentMcpStatus::Ready {
+                    tools: 12,
+                    left_out: 0,
+                },
+            ),
             ("Playwright".to_string(), AgentMcpStatus::Failed(failure)),
         ]);
         let (_, backend) = painted(&mut state, (1200.0, 800.0));

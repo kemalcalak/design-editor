@@ -261,8 +261,15 @@ fn paint_server_row(
             paint_row_status(cx, theme, row, row.origin.x, name, message, red, reserved);
             return;
         }
-        Some(AgentMcpStatus::Ready { tools }) => {
-            t("settings.mcp.toolCount").replace("{{count}}", &tools.to_string())
+        Some(AgentMcpStatus::Ready { tools, left_out }) => {
+            let key = if *left_out == 0 {
+                "settings.mcp.toolCount"
+            } else {
+                "settings.mcp.toolCountSome"
+            };
+            t(key)
+                .replace("{{count}}", &tools.to_string())
+                .replace("{{total}}", &(tools + left_out).to_string())
         }
         Some(AgentMcpStatus::Connecting) => t("settings.mcp.connecting").to_string(),
         None if server.needs_setup() => t("settings.mcp.notSetUp").to_string(),

@@ -123,10 +123,18 @@ fn an_endpoint_gets_the_headers_the_session_and_a_goodbye() {
             header("mcp-session-id"),
             header("mcp-protocol-version"),
         ));
-        served(request)
+        let mut reply = served(request);
+        reply.body = reply.body.replace("2025-06-18", "2025-03-26");
+        reply
     });
     let (mut runtime, state) = settled(&[remote], "remote");
-    assert_eq!(state, AgentMcpStatus::Ready { tools: 2 });
+    assert_eq!(
+        state,
+        AgentMcpStatus::Ready {
+            tools: 2,
+            left_out: 0
+        }
+    );
     let (_, executor) = runtime.tools().extend(Vec::new(), Host);
     let result = executor.execute("mcp__remote__echo", r#"{"a":1}"#);
     assert!(result.content.contains("echo"), "{}", result.content);
@@ -137,7 +145,9 @@ fn an_endpoint_gets_the_headers_the_session_and_a_goodbye() {
     for entry in &seen[1..] {
         assert_eq!(entry.2, "one", "{entry:?}");
     }
-    assert_eq!(seen[1].3, "2025-06-18");
+    for entry in &seen[1..seen.len() - 1] {
+        assert_eq!(entry.3, "2025-03-26", "the version it answered with");
+    }
     assert_eq!(seen.last().unwrap().0, "DELETE");
 }
 
@@ -156,7 +166,13 @@ fn an_event_stream_answers_like_plain_json() {
         reply
     });
     let (_runtime, state) = settled(&[remote], "remote");
-    assert_eq!(state, AgentMcpStatus::Ready { tools: 2 });
+    assert_eq!(
+        state,
+        AgentMcpStatus::Ready {
+            tools: 2,
+            left_out: 0
+        }
+    );
 }
 
 #[test]
@@ -222,4 +238,50 @@ fn a_forgotten_session_is_opened_again_once() {
     let result = executor.execute("mcp__remote__echo", "{}");
     assert!(!result.is_error, "{}", result.content);
     assert_eq!(*calls.lock().unwrap(), 2);
+}
+
+/// Each POST stands alone: one unreadable answer is that call's own.
+#[test]
+fn junk_in_one_answer_leaves_the_endpoint_ready() {
+    let remote = endpoint(|request| {
+        let mut reply = served(request);
+        if request.body["params"]["arguments"]["junk"] == true {
+            reply.body = "<html>".into();
+        }
+        reply
+    });
+    let (runtime, _) = settled(&[remote], "remote");
+    let (_, executor) = runtime.tools().extend(Vec::new(), Host);
+    let junk = executor.execute("mcp__remote__echo", r#"{"junk":true}"#);
+    assert!(junk.is_error && junk.content.contains("not valid"));
+    let next = executor.execute("mcp__remote__echo", "{}");
+    assert!(!next.is_error, "{}", next.content);
+}
+
+/// The page says how many tools a turn goes without.
+#[test]
+fn tools_past_the_limits_are_counted() {
+    let remote = endpoint(|request| {
+        let Some(id) = request.body.get("id") else {
+            return status(202, "");
+        };
+        if request.body["method"] != "tools/list" {
+            return served(request);
+        }
+        let mut tools: Vec<Value> = (0..130)
+            .map(|n| json!({ "name": format!("t{n}") }))
+            .collect();
+        tools.push(json!({ "name": "u", "inputSchema": { "oneOf": [] } }));
+        json_reply(id, json!({ "tools": tools }))
+    });
+    let (runtime, state) = settled(&[remote], "remote");
+    assert_eq!(
+        state,
+        AgentMcpStatus::Ready {
+            tools: 90,
+            left_out: 41
+        }
+    );
+    let (defs, _) = runtime.tools().extend(Vec::new(), Host);
+    assert_eq!(defs.len(), 90);
 }

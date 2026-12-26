@@ -1,17 +1,18 @@
 //! The one task that owns a server's connection: connect, publish the tools,
 //! answer calls one at a time, close.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use de_editor_core::agent_mcp_servers::{AgentMcpStatus, AgentMcpTransport};
 use serde_json::Value;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 
 use super::error::McpClientError;
 use super::http::HttpTransport;
 use super::limits;
-use super::protocol::{handshake, ServerTool, Transport};
+use super::protocol::{handshake, ServerTools, Transport};
 use super::stdio::StdioTransport;
 
 /// Called, from any thread, when a server's status changed.
@@ -19,18 +20,33 @@ pub(super) type Wake = Arc<dyn Fn() + Send + Sync>;
 
 pub(super) type CallAnswer = Result<Value, McpClientError>;
 
+/// Raised when a turn is stopped.
+pub(super) type CancelFlag = Arc<AtomicBool>;
+
 /// One tool call on its way to the task.
 pub(super) struct Call {
     pub tool: String,
     pub arguments: Value,
-    pub answer: std::sync::mpsc::SyncSender<CallAnswer>,
+    /// Closed when the turn no longer waits: the call is then not sent, or
+    /// is called off.
+    pub answer: oneshot::Sender<CallAnswer>,
+    /// The turn's own flag. Its calls each notice it in their own time, so a
+    /// queued one could otherwise start in between.
+    pub cancel: Option<CancelFlag>,
+}
+
+impl Call {
+    fn unwanted(&self) -> bool {
+        let stopped = |flag: &CancelFlag| flag.load(Ordering::Acquire);
+        self.answer.is_closed() || self.cancel.as_ref().is_some_and(stopped)
+    }
 }
 
 /// What the task last published.
 #[derive(Clone)]
 pub(super) struct ServerState {
     pub status: AgentMcpStatus,
-    pub tools: Arc<Vec<ServerTool>>,
+    pub tools: Arc<ServerTools>,
 }
 
 pub(super) struct Shared {
@@ -56,7 +72,7 @@ impl Shared {
             .clone()
     }
 
-    fn publish(&self, status: AgentMcpStatus, tools: Vec<ServerTool>) {
+    fn publish(&self, status: AgentMcpStatus, tools: ServerTools) {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner) = ServerState {
             status,
             tools: Arc::new(tools),
@@ -65,11 +81,14 @@ impl Shared {
     }
 
     fn fail(&self, error: &McpClientError) {
-        self.publish(AgentMcpStatus::Failed(error.failure()), Vec::new());
+        self.publish(
+            AgentMcpStatus::Failed(error.failure()),
+            ServerTools::default(),
+        );
     }
 }
 
-type Connected = (Box<dyn Transport>, Vec<ServerTool>);
+type Connected = (Box<dyn Transport>, ServerTools);
 
 async fn connect(config: &AgentMcpTransport) -> Result<Connected, McpClientError> {
     let mut transport: Box<dyn Transport> = match config {
@@ -90,11 +109,32 @@ async fn connect(config: &AgentMcpTransport) -> Result<Connected, McpClientError
     }
 }
 
-async fn call(transport: &mut dyn Transport, call: &Call) -> CallAnswer {
+/// Make the call. A call nobody waits for any more reads as `Cancelled`.
+/// `Stopped`: the connection is of no more use.
+async fn call(transport: &mut dyn Transport, call: &mut Call) -> CallAnswer {
     let params = serde_json::json!({ "name": call.tool, "arguments": call.arguments });
-    timeout(limits::CALL, transport.request("tools/call", params))
-        .await
-        .unwrap_or(Err(McpClientError::Timeout))
+    if call.unwanted() {
+        return Err(McpClientError::Cancelled);
+    }
+    let answer = tokio::select! {
+        biased;
+        () = call.answer.closed() => Err(McpClientError::Cancelled),
+        answer = timeout(limits::CALL, transport.request("tools/call", params)) => {
+            answer.unwrap_or(Err(McpClientError::Timeout))
+        }
+    };
+    if matches!(
+        answer,
+        Err(McpClientError::Cancelled | McpClientError::Timeout)
+    ) {
+        // The server may still work on it. When it cannot even be told, its
+        // stream may hold half a message.
+        let told = timeout(limits::STOP_GRACE, transport.give_up()).await;
+        if !matches!(told, Ok(Ok(()))) && !transport.answers_apart() {
+            return Err(McpClientError::Stopped);
+        }
+    }
+    answer
 }
 
 /// Run the server until `stop` changes (or its sender goes).
@@ -125,11 +165,11 @@ pub(super) async fn run(
                 break;
             }
         };
-        let Some(next) = next else { break };
+        let Some(mut next) = next else { break };
         let mut answer = tokio::select! {
             biased;
             _ = stop.changed() => break,
-            answer = call(transport.as_mut(), &next) => answer,
+            answer = call(transport.as_mut(), &mut next) => answer,
         };
         // The endpoint restarted: the call was not run, so a new session may
         // take it.
@@ -146,7 +186,7 @@ pub(super) async fn run(
                     answer = tokio::select! {
                         biased;
                         _ = stop.changed() => break,
-                        answer = call(transport.as_mut(), &next) => answer,
+                        answer = call(transport.as_mut(), &mut next) => answer,
                     };
                 }
                 Err(error) => {
@@ -156,10 +196,12 @@ pub(super) async fn run(
                 }
             }
         }
-        let dead = matches!(
-            answer,
-            Err(McpClientError::Stopped | McpClientError::Protocol)
-        );
+        let dead = match &answer {
+            Err(McpClientError::Stopped) => true,
+            // Over one stream, what follows cannot be trusted either.
+            Err(McpClientError::Protocol) => !transport.answers_apart(),
+            _ => false,
+        };
         if let (true, Err(error)) = (dead, &answer) {
             shared.fail(error);
         }
@@ -171,6 +213,9 @@ pub(super) async fn run(
     transport.close().await;
 }
 
-fn ready(tools: &[ServerTool]) -> AgentMcpStatus {
-    AgentMcpStatus::Ready { tools: tools.len() }
+fn ready(tools: &ServerTools) -> AgentMcpStatus {
+    AgentMcpStatus::Ready {
+        tools: tools.tools.len(),
+        left_out: tools.left_out,
+    }
 }

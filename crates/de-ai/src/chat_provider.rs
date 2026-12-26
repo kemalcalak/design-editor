@@ -499,6 +499,10 @@ pub struct FinalizeReport {
 pub trait ChatToolExecutor: Send + Sync {
     fn execute(&self, name: &str, args_json: &str) -> ChatToolResult;
 
+    /// The flag the turn raises when it is stopped. An executor whose tools
+    /// can take long ends its wait then.
+    fn watch_cancel(&self, _cancel: Arc<AtomicBool>) {}
+
     /// Run the deterministic structural-quality backstop ONCE at the end of an
     /// agentic design loop (Track-1 Step 4). The agent loop calls this after it
     /// exits — at BOTH the normal model-stop exit and the turn-cap truncation

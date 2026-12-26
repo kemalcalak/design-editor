@@ -234,12 +234,9 @@ fn launch_if_pending_inner(
         // bridge yet — fall through to the chat path so the unwired
         // agent error message lands in the assistant bubble.
     }
-    // Taking the chat path — drop any in-flight design turn so its
-    // worker's next `apply` returns false (channel dropped) and its
-    // `Progress` deltas stop streaming into this turn's fresh bubble
-    // (codex stop-gate: stale design session survived chat fallback,
-    // kept overwriting the new bubble content + applying ack'd
-    // EditorCommands long after the user moved on).
+    // Taking the chat path: drop any in-flight design turn so its worker's
+    // next `apply` returns false (channel dropped) and its `Progress` deltas
+    // stop streaming into this turn's fresh bubble.
     *current_design = None;
     // Per-turn context (GAP #31): prior transcript turns, trimmed by
     // the TS sliding-window policy. `begin_send` already pushed this
@@ -254,6 +251,7 @@ fn launch_if_pending_inner(
     // (GAP #32): canvas tool defs ride the request and the UI thread
     // executes each call via the session's tool channel.
     if let Some((provider, tool_rx, usage_meter)) = builtin_provider_with_tools(host) {
+        crate::mcp_runtime::agent_mcp_host::turn_started();
         let system_prompt = build_agent_system_prompt(host.editor_state());
         // This builtin agent loop carries the full canvas toolset (`batch_design`
         // included), so a design request runs *here* for an API-key model like

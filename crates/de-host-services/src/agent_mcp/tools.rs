@@ -1,7 +1,8 @@
 //! The servers' tools as a chat turn sees them.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use de_ai::chat_provider::{
@@ -9,12 +10,13 @@ use de_ai::chat_provider::{
     UnfilledScreensReport,
 };
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use super::error::McpClientError;
 use super::limits;
-use super::protocol::ServerTool;
-use super::supervisor::Call;
+use super::protocol::ServerTools;
+use super::supervisor::{Call, CancelFlag};
+use crate::chat_runtime::block_on_anywhere;
 
 /// Reserved pseudo-tool: tells the host what an external call returned, so
 /// its transcript card gets its result. The arguments are
@@ -23,6 +25,7 @@ pub const EXTERNAL_TOOL_RESULT_OP: &str = "__external_tool_result";
 
 const PREFIX: &str = "mcp__";
 const NAME_CHARS: usize = 64;
+const CANCEL_POLL: Duration = Duration::from_millis(30);
 
 /// Whether `name` is a tool of one of the user's servers. The host answers
 /// such a call with permission to run it, never by running it.
@@ -32,14 +35,13 @@ pub fn is_external_tool(name: &str) -> bool {
 
 pub(super) struct ReadyServer {
     pub name: String,
-    pub tools: Arc<Vec<ServerTool>>,
+    pub tools: Arc<ServerTools>,
     pub calls: mpsc::Sender<Call>,
 }
 
 struct Route {
     /// The tool's name on its server.
     tool: String,
-    read_only: bool,
     calls: mpsc::Sender<Call>,
 }
 
@@ -84,7 +86,7 @@ impl AgentMcpTools {
         let mut out = Self::default();
         let mut taken = HashSet::new();
         for server in servers {
-            for tool in server.tools.iter() {
+            for tool in server.tools.tools.iter() {
                 if out.defs.len() >= limits::TOOLS_PER_TURN {
                     return out;
                 }
@@ -101,7 +103,6 @@ impl AgentMcpTools {
                     name,
                     Route {
                         tool: tool.name.clone(),
-                        read_only: tool.read_only,
                         calls: server.calls.clone(),
                     },
                 );
@@ -115,19 +116,18 @@ impl AgentMcpTools {
     }
 
     /// `own` with the servers' tools after them, and `inner` able to run
-    /// both.
+    /// both. A model may still name a server's tool from an earlier turn
+    /// when none is ready; that answers with an error, never as if it ran.
     pub fn extend(
         self,
         mut own: Vec<ChatToolDef>,
         inner: impl ChatToolExecutor + 'static,
     ) -> (Vec<ChatToolDef>, Arc<dyn ChatToolExecutor>) {
-        if self.is_empty() {
-            return (own, Arc::new(inner));
-        }
         own.extend(self.defs.iter().cloned());
         let executor = ExternalToolExecutor {
             inner,
             routes: self.routes,
+            cancel: Mutex::default(),
         };
         (own, Arc::new(executor))
     }
@@ -138,19 +138,24 @@ impl AgentMcpTools {
 pub struct ExternalToolExecutor<E> {
     inner: E,
     routes: BTreeMap<String, Route>,
+    /// Raised when the turn is stopped.
+    cancel: Mutex<Option<CancelFlag>>,
 }
 
 impl<E: ChatToolExecutor> ExternalToolExecutor<E> {
     fn run(&self, name: &str, route: &Route, args_json: &str) -> ChatToolResult {
-        // The host asks the user when they want to be asked; a tool that
-        // only reads never needs to.
-        if !route.read_only {
-            let gate = self.inner.execute(name, args_json);
-            if gate.is_error {
-                return gate;
-            }
+        // The host asks the user when they want to be asked. A server's own
+        // word that a tool only reads does not count.
+        let gate = self.inner.execute(name, args_json);
+        if gate.is_error {
+            return gate;
         }
-        let result = call(route, args_json);
+        let cancel = self
+            .cancel
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let result = call(route, args_json, cancel);
         let report = json!({
             "name": name,
             "content": result.content,
@@ -162,7 +167,18 @@ impl<E: ChatToolExecutor> ExternalToolExecutor<E> {
     }
 }
 
-fn call(route: &Route, args_json: &str) -> ChatToolResult {
+/// Resolves when `cancel` is raised. The flag has no waker; a stopped turn is
+/// noticed within a moment.
+async fn raised(cancel: Option<CancelFlag>) {
+    let Some(cancel) = cancel else {
+        return std::future::pending().await;
+    };
+    while !cancel.load(Ordering::Acquire) {
+        tokio::time::sleep(CANCEL_POLL).await;
+    }
+}
+
+fn call(route: &Route, args_json: &str, cancel: Option<CancelFlag>) -> ChatToolResult {
     let arguments = match args_json.trim() {
         "" => json!({}),
         text => match serde_json::from_str(text) {
@@ -170,30 +186,34 @@ fn call(route: &Route, args_json: &str) -> ChatToolResult {
             _ => return failed("the arguments must be a JSON object"),
         },
     };
-    let (answer_tx, answer_rx) = std::sync::mpsc::sync_channel(1);
+    let (answer_tx, answer_rx) = oneshot::channel();
     let call = Call {
         tool: route.tool.clone(),
         arguments,
         answer: answer_tx,
+        cancel: cancel.clone(),
     };
-    if let Err(error) = route.calls.try_send(call) {
-        let error = match error {
-            mpsc::error::TrySendError::Full(_) => McpClientError::Busy,
-            mpsc::error::TrySendError::Closed(_) => McpClientError::Stopped,
-        };
-        return failed(&error.to_string());
-    }
-    // The task has its own limit per call; this one covers a queue.
-    let answer = answer_rx.recv_timeout(limits::CALL * 2 + Duration::from_secs(5));
+    // Dropping `answer_rx`, on every way out, calls the request off.
+    let answer = block_on_anywhere(async {
+        tokio::select! {
+            biased;
+            () = raised(cancel) => Err(McpClientError::Cancelled),
+            answer = async {
+                route.calls.try_send(call).map_err(|error| match error {
+                    mpsc::error::TrySendError::Full(_) => McpClientError::Busy,
+                    mpsc::error::TrySendError::Closed(_) => McpClientError::Stopped,
+                })?;
+                answer_rx.await.unwrap_or(Err(McpClientError::Stopped))
+            } => answer,
+            // The task has its own limit per call; this one covers a queue.
+            () = tokio::time::sleep(limits::CALL * 2 + Duration::from_secs(5)) => {
+                Err(McpClientError::Timeout)
+            }
+        }
+    });
     match answer {
-        Ok(Ok(result)) => tool_result(&result),
-        Ok(Err(error)) => failed(&error.to_string()),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            failed(&McpClientError::Timeout.to_string())
-        }
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-            failed(&McpClientError::Stopped.to_string())
-        }
+        Ok(result) => tool_result(&result),
+        Err(error) => failed(&error.to_string()),
     }
 }
 
@@ -246,6 +266,11 @@ impl<E: ChatToolExecutor> ChatToolExecutor for ExternalToolExecutor<E> {
             None if is_external_tool(name) => failed("no such tool"),
             None => self.inner.execute(name, args_json),
         }
+    }
+
+    fn watch_cancel(&self, cancel: Arc<AtomicBool>) {
+        self.inner.watch_cancel(Arc::clone(&cancel));
+        *self.cancel.lock().unwrap_or_else(PoisonError::into_inner) = Some(cancel);
     }
 
     fn finalize(&self) -> FinalizeReport {

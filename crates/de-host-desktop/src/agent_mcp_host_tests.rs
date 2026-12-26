@@ -36,7 +36,10 @@ fn the_settings_start_stop_and_show_a_server() {
         app.reconcile_agent_mcp()
     };
     assert!(!turn(&mut app, false));
-    assert!(SERVERS.with_borrow(Option::is_none), "nothing is set up");
+    assert!(
+        SERVERS.with_borrow(|state| matches!(state, Servers::Unused)),
+        "nothing is set up"
+    );
 
     assert!(turn(&mut app, true));
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -51,8 +54,20 @@ fn the_settings_start_stop_and_show_a_server() {
     assert_eq!(status(&app), Some(AgentMcpStatus::Failed(failure)));
     assert!(tools().is_empty());
 
+    turn_started();
+    app.reconcile_agent_mcp();
+    assert_eq!(
+        status(&app),
+        Some(AgentMcpStatus::Connecting),
+        "tried again"
+    );
+
     assert!(turn(&mut app, false));
     assert_eq!(status(&app), None);
+
+    // "Restart to update" closes the servers with events still to come.
+    turn(&mut app, true);
     shutdown();
-    assert!(SERVERS.with_borrow(Option::is_none));
+    app.reconcile_agent_mcp();
+    assert!(SERVERS.with_borrow(|state| matches!(state, Servers::Left)));
 }

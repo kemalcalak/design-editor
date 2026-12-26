@@ -98,10 +98,48 @@ impl AgentMcpRuntime {
         }
     }
 
+    /// Start the servers that failed again, for the turn that begins. Called
+    /// once per turn, so one that keeps failing costs one start each. Returns
+    /// at once: this turn goes without them unless they are quick.
+    pub fn retry_failed(&mut self) {
+        let failed: Vec<String> = self
+            .running
+            .iter()
+            .filter(|(_, running)| {
+                matches!(running.shared.state().status, AgentMcpStatus::Failed(_))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in failed {
+            if let Some(running) = self.running.remove(&name) {
+                let transport = running.transport.clone();
+                self.stopping.push(running.stop());
+                let again = Running::start(transport, Arc::clone(&self.wake));
+                self.running.insert(name, again);
+            }
+        }
+    }
+
+    /// How each server is. `left_out` counts the tools a turn goes without,
+    /// those past the turn's own limit included.
     pub fn statuses(&self) -> BTreeMap<String, AgentMcpStatus> {
+        let mut room = limits::TOOLS_PER_TURN;
         self.running
             .iter()
-            .map(|(name, running)| (name.clone(), running.shared.state().status))
+            .map(|(name, running)| {
+                let status = match running.shared.state().status {
+                    AgentMcpStatus::Ready { tools, left_out } => {
+                        let offered = tools.min(room);
+                        room -= offered;
+                        AgentMcpStatus::Ready {
+                            tools: offered,
+                            left_out: left_out + tools - offered,
+                        }
+                    }
+                    other => other,
+                };
+                (name.clone(), status)
+            })
             .collect()
     }
 

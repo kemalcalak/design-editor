@@ -86,7 +86,13 @@ fn with_servers(host: &mut WidgetHostNative) {
         command: "tokens-mcp".into(),
     };
     settings.agent_mcp_ui.status = [
-        ("Context7".into(), AgentMcpStatus::Ready { tools: 12 }),
+        (
+            "Context7".into(),
+            AgentMcpStatus::Ready {
+                tools: 12,
+                left_out: 0,
+            },
+        ),
         ("Design tokens".into(), AgentMcpStatus::Failed(failure)),
         ("Tickets".into(), AgentMcpStatus::Connecting),
     ]

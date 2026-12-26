@@ -42,6 +42,25 @@ impl AgentMcpTransport {
             Self::Http { headers, .. } => headers,
         }
     }
+
+    /// Whether both start the same program or contact the same address.
+    fn same_target(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Stdio { command: a, .. }, Self::Stdio { command: b, .. }) => a == b,
+            (Self::Http { url: a, .. }, Self::Http { url: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
+    /// Whether what the user agreed to run is unchanged: the target, and
+    /// for a program its arguments too.
+    fn same_run(&self, other: &Self) -> bool {
+        let same_args = match (self, other) {
+            (Self::Stdio { args: a, .. }, Self::Stdio { args: b, .. }) => a == b,
+            _ => true,
+        };
+        same_args && self.same_target(other)
+    }
 }
 
 impl std::fmt::Debug for AgentMcpTransport {
@@ -69,13 +88,13 @@ pub struct AgentMcpServer {
 }
 
 impl AgentMcpServer {
-    /// Whether a value the server needs was left empty, so starting it
-    /// would only fail.
+    /// Whether a header the server needs was left empty, so contacting it
+    /// would only fail. An empty env variable is a value like any other.
     pub fn needs_setup(&self) -> bool {
-        self.transport
-            .secrets()
-            .values()
-            .any(|value| is_blank(value))
+        match &self.transport {
+            AgentMcpTransport::Stdio { .. } => false,
+            AgentMcpTransport::Http { headers, .. } => headers.values().any(|v| is_blank(v)),
+        }
     }
 }
 
@@ -88,7 +107,12 @@ fn is_blank(value: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentMcpStatus {
     Connecting,
-    Ready { tools: usize },
+    Ready {
+        /// What a turn offers.
+        tools: usize,
+        /// Listed by the server, but not offered.
+        left_out: usize,
+    },
     Failed(AgentMcpFailure),
 }
 
@@ -214,12 +238,14 @@ fn transport(entry: &Map<String, Value>) -> Option<AgentMcpTransport> {
     Some(AgentMcpTransport::Stdio { command, args, env })
 }
 
-/// Put the stored values back where the mask still stands.
+/// Put the stored values back where the mask still stands. A value goes only
+/// to the program or address it was stored for.
 fn unmask(
     name: &str,
     transport: &mut AgentMcpTransport,
     stored: Option<&AgentMcpServer>,
 ) -> Result<(), AgentMcpConfigError> {
+    let stored = stored.filter(|server| server.transport.same_target(transport));
     let values = match transport {
         AgentMcpTransport::Stdio { env, .. } => env,
         AgentMcpTransport::Http { headers, .. } => headers,
@@ -237,7 +263,8 @@ fn unmask(
 }
 
 /// Read the `{"mcpServers": {...}}` JSON other MCP clients use. A server
-/// already in `current` keeps its on / off; a new one starts off.
+/// already in `current` keeps its on / off; a new one, and one that would now
+/// run something else, starts off.
 pub fn parse_servers(
     text: &str,
     current: &[AgentMcpServer],
@@ -268,7 +295,8 @@ pub fn parse_servers(
             unmask(name, &mut transport, stored)?;
             Ok(AgentMcpServer {
                 name: name.clone(),
-                enabled: stored.is_some_and(|server| server.enabled),
+                enabled: stored
+                    .is_some_and(|server| server.enabled && server.transport.same_run(&transport)),
                 transport,
             })
         })

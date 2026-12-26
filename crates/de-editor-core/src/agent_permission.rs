@@ -8,7 +8,8 @@
 //! replace or write files (`batch_design` scripts the host expands are
 //! counted; `execute` scripts the host dry-runs on the document), or writes a file
 //! (an output path, a save, or a write aimed at another `.de` through
-//! `filePath`) waits for the user: the chat shows a prompt with Allow /
+//! `filePath`), or calls any tool of an MCP server the user added, waits for
+//! the user: the chat shows a prompt with Allow /
 //! Deny, and the agent gets the tool's result or "the user declined" once
 //! they answer. The in-app chat and design-agent loops and the live MCP
 //! server (CLI and ACP agents) all go through
@@ -51,8 +52,8 @@ pub enum DestructiveAction {
     WriteFile,
     /// `set_variables` with `replace`: every variable not in the call goes.
     ReplaceVariables,
-    /// A tool of an MCP server the user added, which does not say it only
-    /// reads (#402).
+    /// Any tool of an MCP server the user added (#402). A server may mark a
+    /// tool as only reading, but that is its own word, so it is not used.
     ExternalTool,
 }
 
@@ -224,6 +225,9 @@ pub struct PermissionPrompt {
     /// The sentence in `locale`, made once so painting the prompt allocates
     /// nothing ([`PermissionPrompt::sentence_in`]).
     pub sentence: String,
+    /// What an outside tool is called with, shortened for one line; empty
+    /// for the editor's own tools, whose sentence says what they do.
+    pub details: String,
     pub locale: de_i18n::Locale,
 }
 
@@ -231,6 +235,45 @@ fn first_str<'a>(args: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter()
         .find_map(|key| args.get(*key).and_then(Value::as_str))
         .filter(|s| !s.trim().is_empty())
+}
+
+/// Characters of one argument, and of the whole summary, a prompt shows.
+const MAX_ARGUMENT_CHARS: usize = 48;
+const MAX_SUMMARY_CHARS: usize = 240;
+
+/// `text` on one line, cut to `max` characters. Control and direction
+/// characters go: they could make the line read as something else.
+fn shortened(text: &str, max: usize) -> String {
+    let shown = |c: &char| {
+        !c.is_control()
+            && !matches!(*c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+    };
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = words.chars().filter(shown);
+    let mut out: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
+        out.push('…');
+    }
+    out
+}
+
+/// The arguments as `name: value, …`. Each value is cut on its own, so a long
+/// one never hides the names after it.
+fn argument_summary(args: &Value) -> String {
+    let value = |value: &Value| match value {
+        Value::String(text) => shortened(text, MAX_ARGUMENT_CHARS),
+        other => shortened(&other.to_string(), MAX_ARGUMENT_CHARS),
+    };
+    let summary = match args {
+        Value::Null => String::new(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(name, arg)| format!("{}: {}", shortened(name, MAX_ARGUMENT_CHARS), value(arg)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        other => value(other),
+    };
+    shortened(&summary, MAX_SUMMARY_CHARS)
 }
 
 impl PermissionPrompt {
@@ -308,6 +351,10 @@ impl PermissionPrompt {
         }
         .unwrap_or_default();
         let locale = state.editor_ui.effective_locale();
+        let details = match &action {
+            DestructiveAction::ExternalTool => argument_summary(&args),
+            _ => String::new(),
+        };
         let mut prompt = Self {
             call_id,
             tool: tool.to_string(),
@@ -316,6 +363,7 @@ impl PermissionPrompt {
             target,
             decision: None,
             sentence: String::new(),
+            details,
             locale,
         };
         prompt.sentence = prompt.sentence(locale);

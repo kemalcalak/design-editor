@@ -96,6 +96,8 @@ fn serve() {
         }
         std::fs::write(path, pids).expect("pid file");
     }
+    // Beside the ids: every message, so a test sees what reached the server.
+    let log = std::env::var(PIDS).map(|path| format!("{path}.log")).ok();
     let mut out = std::io::stdout();
     match mode.as_str() {
         "exits" => std::process::exit(3),
@@ -109,10 +111,25 @@ fn serve() {
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let message: Value = serde_json::from_str(&line).expect("a JSON line");
+        let method = message["method"].as_str().unwrap_or("");
+        if let Some(log) = &log {
+            let mut file = std::fs::File::options()
+                .append(true)
+                .create(true)
+                .open(log)
+                .expect("log");
+            let tool = message["params"]["name"].as_str().unwrap_or("");
+            writeln!(file, "{method} {tool}").expect("log line");
+        }
         let Some(id) = message.get("id") else {
             continue;
         };
-        let method = message["method"].as_str().unwrap_or("");
+        if method == "tools/call" && message["params"]["arguments"]["hang"] == true {
+            if mode == "stops reading" {
+                std::thread::sleep(std::time::Duration::from_secs(300));
+            }
+            continue;
+        }
         if method == "tools/call" && mode == "dies when called" {
             std::process::exit(3);
         }

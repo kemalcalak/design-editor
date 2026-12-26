@@ -43,11 +43,9 @@ fn a_server_that_is_off_or_unfinished_is_never_started() {
     let mut off = server("off", "serves", Some(&pids));
     off.enabled = false;
     let mut unfinished = server("unfinished", "serves", Some(&pids));
-    if let de_editor_core::agent_mcp_servers::AgentMcpTransport::Stdio { env, .. } =
-        &mut unfinished.transport
-    {
-        env.insert("TOKEN".into(), String::new());
-    }
+    unfinished.transport = de_editor_core::agent_mcp_servers::AgentMcpPreset::GitHub
+        .server()
+        .transport;
     let mut runtime = AgentMcpRuntime::new(|| {});
     runtime.reconcile(&[off, unfinished]);
     std::thread::sleep(Duration::from_millis(300));
@@ -71,7 +69,10 @@ fn a_server_is_ready_through_the_noise_it_prints() {
     // The entry without a name is no tool.
     assert_eq!(
         runtime.statuses()["files"],
-        AgentMcpStatus::Ready { tools: 2 }
+        AgentMcpStatus::Ready {
+            tools: 2,
+            left_out: 0
+        }
     );
 }
 
@@ -98,7 +99,11 @@ fn a_server_that_fails_says_how_and_leaves_the_others_alone() {
         let (runtime, status) = settled(&[bad, server("good", "serves", None)], "bad");
         assert_eq!(status, AgentMcpStatus::Failed(failure));
         wait_for("the good server", || {
-            runtime.statuses()["good"] == AgentMcpStatus::Ready { tools: 2 }
+            runtime.statuses()["good"]
+                == AgentMcpStatus::Ready {
+                    tools: 2,
+                    left_out: 0,
+                }
         });
     }
 }
@@ -147,4 +152,31 @@ fn a_changed_server_starts_again_with_its_new_settings() {
     let (mut runtime, _) = settled(&[server("files", "serves", Some(&first))], "files");
     runtime.reconcile(&[server("files", "serves", Some(&second))]);
     wait_for("the second start", || second.exists());
+}
+
+/// Once per turn, and only what failed.
+#[test]
+fn a_failed_server_is_tried_again_for_the_next_turn() {
+    let dir = TempDir::new();
+    let good = dir.0.join("good");
+    let servers = [
+        server("bad", "exits", None),
+        server("good", "serves", Some(&good)),
+    ];
+    let (mut runtime, status) = settled(&servers, "bad");
+    let failed = AgentMcpStatus::Failed(AgentMcpFailure::Stopped);
+    assert_eq!(status, failed);
+    wait_for("the good server", || {
+        runtime.statuses()["good"] != AgentMcpStatus::Connecting
+    });
+    std::fs::remove_file(&good).unwrap();
+    // The settings alone never start it again.
+    runtime.reconcile(&servers);
+    assert_eq!(runtime.statuses()["bad"], failed);
+    runtime.retry_failed();
+    assert_eq!(runtime.statuses()["bad"], AgentMcpStatus::Connecting);
+    wait_for("the second failure", || runtime.statuses()["bad"] == failed);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(runtime.statuses()["bad"], failed, "not in a loop");
+    assert!(!good.exists(), "a server that works is left alone");
 }

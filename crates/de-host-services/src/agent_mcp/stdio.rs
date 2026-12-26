@@ -11,7 +11,10 @@ use tokio::process::ChildStdout;
 
 use super::error::McpClientError;
 use super::limits;
-use super::protocol::{answer_to, notification_message, reply_to, request_message, Transport};
+use super::protocol::{
+    answer_to, cancelled_params, notification_message, reply_to, request_message, Transport,
+    CANCELLED,
+};
 
 pub(super) struct StdioTransport {
     child: LineStreamChild,
@@ -19,6 +22,9 @@ pub(super) struct StdioTransport {
     /// The line read so far; kept here so a wait that is given up loses
     /// nothing.
     line: Vec<u8>,
+    /// A line is on its way out. Still set after a wait that was given up,
+    /// half of it may be in the pipe.
+    sending: bool,
     next_id: u64,
 }
 
@@ -48,6 +54,7 @@ impl StdioTransport {
             child,
             stdout,
             line: Vec::new(),
+            sending: false,
             next_id: 1,
         })
     }
@@ -55,10 +62,13 @@ impl StdioTransport {
     async fn send(&mut self, message: &Value) -> Result<(), McpClientError> {
         let mut line = message.to_string();
         line.push('\n');
-        self.child
-            .feed(line)
-            .await
-            .map_err(|_| McpClientError::Stopped)
+        if self.sending {
+            return Err(McpClientError::Stopped);
+        }
+        self.sending = true;
+        let sent = self.child.feed(line).await;
+        self.sending = false;
+        sent.map_err(|_| McpClientError::Stopped)
     }
 
     /// The next line that is a JSON object. Anything else a program prints
@@ -108,8 +118,13 @@ impl Transport for StdioTransport {
         }
     }
 
-    async fn notify(&mut self, method: &str) -> Result<(), McpClientError> {
-        self.send(&notification_message(method)).await
+    async fn notify(&mut self, method: &str, params: Option<Value>) -> Result<(), McpClientError> {
+        self.send(&notification_message(method, params)).await
+    }
+
+    async fn give_up(&mut self) -> Result<(), McpClientError> {
+        self.notify(CANCELLED, cancelled_params(self.next_id - 1))
+            .await
     }
 
     async fn closed(&mut self) {

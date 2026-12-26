@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::error::McpClientError;
 use super::limits;
 use super::protocol::{
-    answer_to, notification_message, request_message, Transport, PROTOCOL_VERSION,
+    answer_to, cancelled_params, notification_message, request_message, Transport, CANCELLED,
 };
 use super::sse::SseEvents;
 
@@ -21,7 +21,8 @@ pub(super) struct HttpTransport {
     client: reqwest::Client,
     url: String,
     session: Option<HeaderValue>,
-    initialized: bool,
+    /// What the server agreed to; none before that.
+    version: Option<HeaderValue>,
     next_id: u64,
 }
 
@@ -50,7 +51,7 @@ impl HttpTransport {
             client,
             url: url.to_string(),
             session: None,
-            initialized: false,
+            version: None,
             next_id: 1,
         })
     }
@@ -65,8 +66,8 @@ impl HttpTransport {
         if let Some(session) = &self.session {
             request = request.header(SESSION, session.clone());
         }
-        if self.initialized {
-            request = request.header(VERSION, PROTOCOL_VERSION);
+        if let Some(version) = &self.version {
+            request = request.header(VERSION, version.clone());
         }
         let response = request.send().await.map_err(|error| {
             if error.is_timeout() {
@@ -129,13 +130,30 @@ impl Transport for HttpTransport {
         let id = self.next_id;
         self.next_id += 1;
         let response = self.post(&request_message(id, method, params)).await?;
-        let answer = read_answer(id, response).await?;
-        self.initialized = true;
-        Ok(answer)
+        read_answer(id, response).await
     }
 
-    async fn notify(&mut self, method: &str) -> Result<(), McpClientError> {
-        self.post(&notification_message(method)).await.map(drop)
+    async fn notify(&mut self, method: &str, params: Option<Value>) -> Result<(), McpClientError> {
+        self.post(&notification_message(method, params))
+            .await
+            .map(drop)
+    }
+
+    async fn give_up(&mut self) -> Result<(), McpClientError> {
+        // Every message has a connection of its own: whatever comes of this
+        // one, the next can go out.
+        let _ = self
+            .notify(CANCELLED, cancelled_params(self.next_id - 1))
+            .await;
+        Ok(())
+    }
+
+    fn negotiated(&mut self, version: &str) {
+        self.version = HeaderValue::try_from(version).ok();
+    }
+
+    fn answers_apart(&self) -> bool {
+        true
     }
 
     async fn closed(&mut self) {

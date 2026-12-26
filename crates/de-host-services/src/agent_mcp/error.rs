@@ -28,6 +28,8 @@ pub enum McpClientError {
     },
     /// Too many calls wait for this server.
     Busy,
+    /// The turn that made the call was stopped.
+    Cancelled,
 }
 
 impl McpClientError {
@@ -36,7 +38,7 @@ impl McpClientError {
             Self::Start { command } => AgentMcpFailure::Start {
                 command: command.clone(),
             },
-            Self::Stopped => AgentMcpFailure::Stopped,
+            Self::Stopped | Self::Cancelled => AgentMcpFailure::Stopped,
             Self::Timeout | Self::Busy => AgentMcpFailure::Timeout,
             Self::Unreachable => AgentMcpFailure::Unreachable,
             Self::Status(status @ (401 | 403)) => AgentMcpFailure::Refused { status: *status },
@@ -60,6 +62,7 @@ impl fmt::Display for McpClientError {
             Self::Protocol => f.write_str("the MCP server's answer was not valid"),
             Self::Rpc { code } => write!(f, "the MCP server refused the call (code {code})"),
             Self::Busy => f.write_str("the MCP server is busy"),
+            Self::Cancelled => f.write_str("the turn was stopped"),
         }
     }
 }

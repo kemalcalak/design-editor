@@ -274,6 +274,7 @@ pub(super) fn launch_design_loop_turn(
     let Some((provider, tool_rx, usage_meter)) = builtin_provider_with_design_tools(host) else {
         return false;
     };
+    crate::mcp_runtime::agent_mcp_host::turn_started();
     // Finalize-lifecycle invariant (0718-1-k3-1 postmortem) — see
     // `chat_session::finalize_design_session_if_needed`'s doc comment.
     crate::chat_session::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
