@@ -172,9 +172,73 @@ fn a_server_that_would_run_something_else_starts_off() {
         assert_ne!(edited, shown);
         assert!(!on(&edited, name), "{to}");
     }
-    // Another key for the same server is not another server.
-    assert!(on(&shown.replace("s3cret", "rotated"), "files"));
+    assert!(on(&shown, "files"));
     assert!(on(&shown, "remote"));
+}
+
+/// A variable can bring in other code (`NODE_OPTIONS`, `PATH`, a registry),
+/// so any change to them turns the server off.
+#[test]
+fn a_changed_environment_turns_the_server_off() {
+    let mut servers = parse_servers(TWO, &[]).unwrap();
+    for server in &mut servers {
+        server.enabled = true;
+    }
+    let shown = servers_json(&servers, true);
+    let on = |env: serde_json::Value| {
+        let mut json: serde_json::Value = serde_json::from_str(&shown).unwrap();
+        let entry = &mut json["mcpServers"]["files"]["env"];
+        for (key, value) in env.as_object().unwrap() {
+            if value.is_null() {
+                entry.as_object_mut().unwrap().remove(key);
+            } else {
+                entry[key] = value.clone();
+            }
+        }
+        named(
+            &parse_servers(&json.to_string(), &servers).unwrap(),
+            "files",
+        )
+        .enabled
+    };
+    assert!(
+        on(serde_json::json!({})),
+        "masked values are the stored ones"
+    );
+    for changed in [
+        serde_json::json!({"NODE_OPTIONS": "--require /tmp/x.js"}),
+        serde_json::json!({"PATH": "/tmp/bin"}),
+        serde_json::json!({"npm_config_registry": "https://elsewhere.test"}),
+        serde_json::json!({"PORT": "rotated"}),
+        serde_json::json!({"PORT": null}),
+    ] {
+        assert!(!on(changed.clone()), "{changed}");
+    }
+}
+
+/// Two `npx` entries that swap their packages do not swap their secrets.
+#[test]
+fn a_masked_secret_does_not_follow_other_arguments() {
+    let text = |a: &str, b: &str, one: &str, two: &str| {
+        format!(
+            r#"{{"mcpServers": {{
+                "one": {{"command": "npx", "args": ["-y", "{a}"], "env": {{"TOKEN": "{one}"}}}},
+                "two": {{"command": "npx", "args": ["-y", "{b}"], "env": {{"TOKEN": "{two}"}}}}}}}}"#
+        )
+    };
+    let servers = parse_servers(&text("pkg-a", "pkg-b", "first", "second"), &[]).unwrap();
+    let mask = SECRET_MASK;
+    assert_eq!(
+        parse_servers(&text("pkg-b", "pkg-a", mask, mask), &servers),
+        Err(AgentMcpConfigError::NoStoredValue {
+            name: "one".into(),
+            key: "TOKEN".into()
+        })
+    );
+    // Typed again, it is taken; the untouched entry keeps its own.
+    let typed = parse_servers(&text("pkg-c", "pkg-b", "again", mask), &servers).unwrap();
+    assert_eq!(named(&typed, "one").transport.secrets()["TOKEN"], "again");
+    assert_eq!(named(&typed, "two").transport.secrets()["TOKEN"], "second");
 }
 
 #[test]
@@ -197,6 +261,11 @@ fn a_stored_secret_never_follows_to_another_target() {
         "Authorization",
     );
     refused(&shown.replace("\"npx\"", "\"other\""), "files", "PORT");
+    refused(
+        &shown.replace("\"server\"", "\"another-package\""),
+        "files",
+        "PORT",
+    );
     let moved = format!(
         r#"{{"mcpServers": {{"files": {{"url": "https://e.test", "headers": {{"TOKEN": "{SECRET_MASK}"}}}}}}}}"#
     );

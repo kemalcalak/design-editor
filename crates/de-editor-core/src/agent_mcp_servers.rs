@@ -43,23 +43,31 @@ impl AgentMcpTransport {
         }
     }
 
-    /// Whether both start the same program or contact the same address.
+    /// Whether both start the same program or contact the same address. The
+    /// arguments count: to `npx`, `uvx` or `docker` they name the program.
     fn same_target(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Stdio { command: a, .. }, Self::Stdio { command: b, .. }) => a == b,
+            (
+                Self::Stdio { command, args, .. },
+                Self::Stdio {
+                    command: other_command,
+                    args: other_args,
+                    ..
+                },
+            ) => command == other_command && args == other_args,
             (Self::Http { url: a, .. }, Self::Http { url: b, .. }) => a == b,
             _ => false,
         }
     }
 
-    /// Whether what the user agreed to run is unchanged: the target, and
-    /// for a program its arguments too.
+    /// Whether what the user agreed to run is unchanged. For a program that
+    /// is its whole environment too: `NODE_OPTIONS`, `PATH` or a registry
+    /// there decide what runs.
     fn same_run(&self, other: &Self) -> bool {
-        let same_args = match (self, other) {
-            (Self::Stdio { args: a, .. }, Self::Stdio { args: b, .. }) => a == b,
-            _ => true,
-        };
-        same_args && self.same_target(other)
+        match (self, other) {
+            (Self::Stdio { .. }, Self::Stdio { .. }) => self == other,
+            _ => self.same_target(other),
+        }
     }
 }
 
