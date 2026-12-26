@@ -1,7 +1,7 @@
 //! What the editor's long-lived caches and histories hold (#456).
 //!
 //! Every host cache reports one [`CacheUsage`] line into a
-//! [`MemoryReport`]; the Settings ▸ System memory line and the debug MCP
+//! [`MemoryReport`]; the Settings ▸ General memory line and the debug MCP
 //! tool read the same report, so a field report comes with numbers.
 //!
 //! Byte figures are exact where the cache stores raw pixels or bytes

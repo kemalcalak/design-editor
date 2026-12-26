@@ -378,21 +378,35 @@ pub(crate) fn resolve_binary(name: &str) -> Option<PathBuf> {
 }
 
 fn resolve_binary_from(name: &str, path_env: &OsStr, fallbacks: &[PathBuf]) -> Option<PathBuf> {
-    for dir in std::env::split_paths(path_env).filter(|dir| !dir.as_os_str().is_empty()) {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        #[cfg(windows)]
-        for ext in &["exe", "cmd", "bat", "ps1"] {
-            let mut with_ext = candidate.clone();
-            with_ext.set_extension(ext);
-            if with_ext.is_file() {
-                return Some(with_ext);
-            }
-        }
-    }
-    fallbacks.iter().find(|path| path.is_file()).cloned()
+    std::env::split_paths(path_env)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .find_map(|dir| binary_in(&dir, name, cfg!(windows)))
+        .or_else(|| fallbacks.iter().find(|path| path.is_file()).cloned())
+}
+
+/// `name` in `dir`. On Windows npm puts a shell script `npx` beside
+/// `npx.cmd`, and only the second can be started: the endings a program can
+/// have come first there, the bare name last.
+fn binary_in(dir: &Path, name: &str, windows: bool) -> Option<PathBuf> {
+    let bare = dir.join(name);
+    let endings: &[&str] = if windows { &["exe", "cmd", "bat"] } else { &[] };
+    let typed = Path::new(name)
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ending| endings.iter().any(|e| ending.eq_ignore_ascii_case(e)));
+    let with_ending = |ending: &&str| {
+        let mut path = bare.clone().into_os_string();
+        path.push(".");
+        path.push(ending);
+        PathBuf::from(path)
+    };
+    endings
+        .iter()
+        .filter(|_| !typed)
+        .map(with_ending)
+        .chain([bare.clone()])
+        .chain(windows.then(|| with_ending(&"ps1")))
+        .find(|path| path.is_file())
 }
 
 /// String-returning compatibility wrapper. A missing binary remains a bare

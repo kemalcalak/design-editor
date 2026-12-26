@@ -4,7 +4,7 @@
 //! test files don't duplicate the `EditorState` builder, the visible-
 //! section projection, or the paint-op-counting `RenderBackend`.
 
-use super::property_panel::{PropertyPanel, SectionCapabilities};
+use super::property_panel::PropertyPanel;
 use super::property_panel_sections as sections;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Color, ImageAdjustments, ImageBlendMode, ImageDrawMode, Point2D, Rect};
@@ -18,90 +18,9 @@ pub(super) fn state_from(src: &str) -> EditorState {
     EditorState::from_document(doc)
 }
 
-/// Project the panel's snapshot onto the `VisibleSections` the layout
-/// walkers consume — mirrors what `PropertyPanel::paint` derives.
+/// What the panel shows, as the layout walkers read it.
 pub(super) fn visible_for(panel: &PropertyPanel) -> sections::VisibleSections {
-    let caps = SectionCapabilities::for_kind(&panel.snapshot.kind_variant);
-    sections::VisibleSections {
-        scale: false,
-        create_component: panel.snapshot.is_instance
-            || panel.snapshot.instance_override
-            || (caps.create_component && panel.snapshot.can_create_component),
-        component_button: if panel.snapshot.instance_override {
-            crate::widgets::property_panel_visibility::ComponentButtonState::InstanceOverride
-        } else if panel.snapshot.is_instance {
-            crate::widgets::property_panel_visibility::ComponentButtonState::Instance {
-                component_count: panel.instance_component_options.len(),
-                picker_open: panel.instance_component_picker_open,
-            }
-        } else if panel.snapshot.is_reusable {
-            crate::widgets::property_panel_visibility::ComponentButtonState::DetachComponent
-        } else {
-            crate::widgets::property_panel_visibility::ComponentButtonState::Create
-        },
-        component_props: crate::widgets::property_panel_component_props::PropRowsLayout::of(
-            &panel.component_props,
-        ),
-        variant_rows: crate::widgets::property_panel_variants::VariantRowsLayout::of(
-            &panel.variants,
-        ),
-        slot_rows: crate::widgets::property_panel_slots::SlotRowsLayout::of(&panel.slots),
-        flex_layout: caps.flex_layout,
-        flex_layout_mode: panel.snapshot.flex_layout,
-        layout_justify: panel.snapshot.layout_justify,
-        layout_align: panel.snapshot.layout_align,
-        size_options: caps.size_options,
-        size_fill_width: panel.snapshot.size_fill_width,
-        size_fill_height: panel.snapshot.size_fill_height,
-        size_hug_width: panel.snapshot.size_hug_width,
-        size_hug_height: panel.snapshot.size_hug_height,
-        clip_content: panel.snapshot.can_clip_content,
-        text: caps.text && panel.snapshot.text.is_some(),
-        icon: panel.snapshot.icon.is_some(),
-        widget: panel.snapshot.widget.as_ref().map(|w| w.kind),
-        widget_checked: panel.snapshot.widget.as_ref().is_some_and(|w| w.checked),
-        annotation: panel.snapshot.annotation.as_ref().map(|a| a.kind),
-        script: panel
-            .snapshot
-            .script
-            .as_ref()
-            .map(crate::widgets::property_panel_script::ScriptRows::of),
-        browser: panel.snapshot.browser.as_ref().map(|b| b.pages_allowed),
-        image: caps.image && panel.snapshot.is_image_node,
-        video: caps.image && panel.snapshot.video.is_some(),
-        image_warning: false,
-        opacity: caps.opacity,
-        compositing: !panel.is_multi,
-        corner_radius: panel.snapshot.has_corner_radius,
-        corner_per_corner: panel.snapshot.supports_per_corner,
-        corner_expand: panel.corner_expand_open,
-        corner_smoothing: !panel.is_multi && panel.snapshot.corner_smoothing.is_some(),
-        path_fill_rule: panel.snapshot.path_fill_rule,
-        polygon_sides: panel.snapshot.polygon_sides.is_some(),
-        star_inner: panel.snapshot.star_inner_percent.is_some(),
-        ellipse_arc: panel.snapshot.ellipse_arc.is_some(),
-        fill: caps.fill,
-        stroke: caps.stroke,
-        stroke_edit_mode: panel.stroke_edit_mode,
-        stroke_mode_popover_open: panel.stroke_mode_popover_open,
-        stroke_style_rows: crate::widgets::property_panel_stroke::StrokeStyleRows::of(
-            &panel.snapshot,
-        ),
-        fill_menu: panel.fill_menu_open,
-        export_open: panel.export_section_open,
-        export_scale_row: panel.export_format.uses_scale(),
-        color_variable_count: panel.color_variable_count,
-        fill_variable_bound: panel.fill_variable_ref.is_some(),
-        stroke_variable_bound: panel.stroke_variable_ref.is_some(),
-        effects: caps.effects,
-        export: caps.export,
-        fill_type: panel.fill_type,
-        gradient_stop_count: crate::widgets::property_panel_shader_body::primary_body_items(
-            &panel.snapshot,
-        ),
-        shader_custom: panel.snapshot.shader_custom_available,
-        interactions: caps.interactions,
-    }
+    panel.visible_sections()
 }
 
 /// Minimal `RenderBackend` that counts paint ops + records what was

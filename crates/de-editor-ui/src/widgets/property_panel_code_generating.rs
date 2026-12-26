@@ -2,7 +2,7 @@ use super::code_i18n::CodePanelStrings;
 use super::{action_hovered, code_neutral_hover_color, paint_full_button, FullButtonStyle};
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
@@ -101,10 +101,10 @@ pub(super) fn paint_generating_body(
 fn progress_card_rect(state: &CodegenState, x: f32, y: f32, w: f32) -> Rect {
     let cancel_y = generating_cancel_y(state, y);
     Rect {
-        origin: Point2D::new(x + PAD_X, y),
+        origin: Point2D::new(x + pad_x(), y),
         size: Point2D::new(
-            w - PAD_X * 2.0,
-            cancel_y - y + INPUT_HEIGHT + CARD_BOTTOM_PAD,
+            w - pad_x() * 2.0,
+            cancel_y - y + input_height() + CARD_BOTTOM_PAD,
         ),
     }
 }

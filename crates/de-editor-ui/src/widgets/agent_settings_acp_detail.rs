@@ -521,7 +521,7 @@ fn paint_footer(
             layout.secondary,
             t_settings(ui, "common.cancel"),
             None,
-            ButtonKind::Outline,
+            ButtonKind::Secondary,
         ),
     }
     paint_button(
@@ -531,7 +531,7 @@ fn paint_footer(
         primary_label(ui, settings, target),
         None,
         if connected {
-            ButtonKind::Outline
+            ButtonKind::Secondary
         } else {
             ButtonKind::Primary
         },

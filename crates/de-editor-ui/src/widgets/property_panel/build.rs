@@ -268,6 +268,14 @@ impl PropertyPanel {
                 let options = state.components.sorted_options();
                 let has_alternative =
                     options.len() > 1 || options.first().is_some_and(|option| option.id != target);
+                // A variant is named by its values, which its rows show
+                // already; the set's name is the component's.
+                panel.instance_component_name = state.selected_instance_set_name().or_else(|| {
+                    options
+                        .iter()
+                        .find(|option| option.id == target)
+                        .map(|option| option.name.clone())
+                });
                 panel.instance_component_target = Some(target);
                 if has_alternative {
                     panel.instance_component_options = options;
@@ -323,13 +331,6 @@ impl PropertyPanel {
         let color_variables = color_variable_options(state);
         let color_variable_count = color_variables.len();
         let flex_layout = snapshot.flex_layout;
-        let size_flags = sections::SizeFlags {
-            fill_width: snapshot.size_fill_width,
-            fill_height: snapshot.size_fill_height,
-            hug_width: snapshot.size_hug_width,
-            hug_height: snapshot.size_hug_height,
-            clip_content: snapshot.size_clip_content,
-        };
         let stroke_pin_applies = ui.stroke_edit_mode_anchor == state.selection.anchor.as_str();
         let stroke_edit_mode = ui
             .stroke_edit_mode
@@ -362,6 +363,7 @@ impl PropertyPanel {
             color_variable_picker_hover: ui.property_color_variable_picker_hover,
             snapshot,
             theme: theme_for(ui),
+            density: ui.chrome_density,
             page_only: false,
             page_name: String::new(),
             page_background: None,
@@ -393,7 +395,6 @@ impl PropertyPanel {
             select_all: !is_multi && state.ui.property_input.is_select_all(),
             now_ms,
             flex_layout,
-            size_flags,
             fill_type,
             fill_type_picker: ui.fill_type_picker.clone(),
             fill_type_picker_index: ui.fill_type_picker_index,
@@ -401,12 +402,14 @@ impl PropertyPanel {
             compositing_picker_target: ui.compositing_picker_target,
             instance_component_options: std::sync::Arc::from([]),
             instance_component_target: None,
+            instance_component_name: None,
             component_props: Default::default(),
             variants: Default::default(),
             slots: Vec::new(),
             slot_choices: Vec::new(),
             instance_component_picker_open: false,
             corner_expand_open,
+            sections_open: ui.inspector_sections,
             effect_add_picker_open: ui.effect_add_picker_open,
             interaction_menu_open: ui.interaction_menu_open,
             interaction_menu_target: ui.interaction_menu_target,

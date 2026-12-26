@@ -432,12 +432,31 @@ fn execute_tool_requests(
             });
             continue;
         }
+        // What a tool of one of the user's MCP servers returned (#402): it
+        // ran on the worker, only its card is ours.
+        if req.name == de_host_services::agent_mcp::EXTERNAL_TOOL_RESULT_OP {
+            let (name, result) = external_tool_result(&req.args_json);
+            changed |= attach_tool_result_to_transcript_with(
+                state.chat.run_tab_mut(running_tab),
+                &name,
+                &result,
+                agent_identity,
+            );
+            let _ = req.ack.send(result);
+            continue;
+        }
+        let external = de_host_services::agent_mcp::is_external_tool(&req.name);
         // #398: with "Ask before destructive agent actions" on, a call that
         // deletes or overwrites waits for the user's Allow / Deny. Chat and
         // design-agent loops (and their sub-agents) all come through here.
         use de_editor_core::agent_permission::ToolGate;
         let gate =
             state.gate_agent_tool_with(running_tab, req.id, &req.name, &req.args_json, || {
+                // Every tool of an added server asks: that one only reads
+                // is the server's own word.
+                if external {
+                    return Some(de_editor_core::agent_permission::DestructiveAction::ExternalTool);
+                }
                 de_host_services::agent_permission_classify::classify_agent_tool(
                     &req.name,
                     &req.args_json,
@@ -485,6 +504,14 @@ fn execute_tool_requests(
                 changed = true;
                 continue;
             }
+        }
+        // Permission to run it; the worker makes the call.
+        if external {
+            let _ = req.ack.send(ChatToolResult {
+                content: r#"{"success":true}"#.to_string(),
+                is_error: false,
+            });
+            continue;
         }
         let (result, mutated) = execute_agent_tool(state, &req.name, &req.args_json);
         if mutated {
@@ -564,6 +591,24 @@ fn attach_tool_result_to_transcript(
     result: &ChatToolResult,
 ) -> bool {
     attach_tool_result_to_transcript_with(chat, name, result, None)
+}
+
+/// The tool and its result in an [`EXTERNAL_TOOL_RESULT_OP`] call.
+///
+/// [`EXTERNAL_TOOL_RESULT_OP`]: de_host_services::agent_mcp::EXTERNAL_TOOL_RESULT_OP
+fn external_tool_result(args_json: &str) -> (String, ChatToolResult) {
+    let args: serde_json::Value = serde_json::from_str(args_json).unwrap_or_default();
+    let text = |key: &str| {
+        args.get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let result = ChatToolResult {
+        content: text("content"),
+        is_error: args.get("isError").and_then(serde_json::Value::as_bool) == Some(true),
+    };
+    (text("name"), result)
 }
 
 fn attach_tool_result_to_transcript_with(

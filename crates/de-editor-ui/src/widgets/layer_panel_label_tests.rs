@@ -1,19 +1,19 @@
 //! Focused paint + interaction regressions for layer-row labels.
 
 use super::layer_panel::{LayerPanel, LayerPanelHit, LAYER_PANEL_WIDTH};
-use super::layer_panel_paint::{
-    approx_text_width, layer_action_gutter_left, layer_trailing_icon_xs, paint_rename_input,
-    ROW_FONT,
-};
+use super::layer_panel_metrics::{glyph_rect_in, layer_action_targets, LayerPanelMetrics};
+use super::layer_panel_paint::{layer_action_gutter_left, paint_rename_input, ROW_WEIGHT};
 use super::{PaintCx, Widget};
 use crate::theme::Theme;
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
+use de_editor_core::chrome_metrics::{ChromeDensity, ChromeMetrics};
 use de_editor_core::{EditorState, NodeId};
 use jian_core::text_input::TextInputState;
 
 const LONG_NAME: &str = "CodexLiveCanvasSmoke-1783-Long-Layer-Name";
 const WIDE_NAME: &str = "设计系统图层名称设计系统图层名称设计系统图层名称";
 const LAYER_ROW_HEIGHT: f32 = 28.0;
+const ROW_FONT: f32 = ChromeMetrics::COMFORTABLE.layer_text_size;
 
 #[derive(Debug)]
 struct CapturedText {
@@ -109,7 +109,12 @@ fn state_with_layer_name(name: &str) -> EditorState {
     let doc = jian_ops_schema::load_str(&source)
         .expect("layer-label fixture parses")
         .value;
-    EditorState::from_document(doc)
+    // The insets below are written out for the wider density.
+    let mut state = EditorState::from_document(doc);
+    state
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
+    state
 }
 
 fn renaming_state(hovered: bool) -> EditorState {
@@ -168,6 +173,12 @@ fn has_clip(backend: &LayerLabelBackend, expected: Rect) -> bool {
     })
 }
 
+/// A row's name as the recorder measures it.
+fn painted_width(text: &str) -> f32 {
+    let mut backend = LayerLabelBackend::default();
+    crate::widgets::text_metrics::measure_chrome_weighted(&mut backend, text, ROW_FONT, ROW_WEIGHT)
+}
+
 /// Right edge of a resting row's label budget: the row's trailing pad.
 fn rest_edge(row: Rect) -> f32 {
     row.origin.x + row.size.x - 8.0
@@ -198,7 +209,7 @@ fn long_layer_name_uses_the_full_row_at_rest_and_the_gutter_on_hover() {
         has_clip(&backend, rest_clip),
         "a resting row clips at its trailing edge, not before hidden actions"
     );
-    let label_right = label.origin.x + approx_text_width(&label.content, ROW_FONT);
+    let label_right = label.origin.x + painted_width(&label.content);
     assert!(label_right <= rest_edge(row) + f32::EPSILON);
 
     let mut hovered_state = state;
@@ -206,7 +217,7 @@ fn long_layer_name_uses_the_full_row_at_rest_and_the_gutter_on_hover() {
     let hovered_panel = LayerPanel::from_editor(&hovered_state);
     let hovered_backend = paint(&hovered_panel, rect);
     let hovered_label = captured_layer_label(&hovered_backend);
-    let gutter_left = layer_action_gutter_left(row);
+    let gutter_left = layer_action_gutter_left(row, (true, true), panel.metrics);
     let gutter_clip = Rect::xywh(
         row.origin.x,
         row.origin.y,
@@ -217,8 +228,7 @@ fn long_layer_name_uses_the_full_row_at_rest_and_the_gutter_on_hover() {
         has_clip(&hovered_backend, gutter_clip),
         "a hovered row hard-clips before its eye/lock gutter"
     );
-    let hovered_right =
-        hovered_label.origin.x + approx_text_width(&hovered_label.content, ROW_FONT);
+    let hovered_right = hovered_label.origin.x + painted_width(&hovered_label.content);
     assert!(
         hovered_right <= gutter_left + f32::EPSILON,
         "hovered label right edge {hovered_right} should stay before the gutter at {gutter_left}"
@@ -253,8 +263,7 @@ fn horizontal_scroll_expands_label_budget_to_fixed_trailing_edge() {
         "scrolling content left should expose more of the label"
     );
     let row = first_layer_row(&scrolled_panel, rect);
-    let label_right =
-        scrolled_label.origin.x + approx_text_width(&scrolled_label.content, ROW_FONT);
+    let label_right = scrolled_label.origin.x + painted_width(&scrolled_label.content);
     assert!(
         label_right <= rest_edge(row) + f32::EPSILON,
         "translated label right edge {label_right} should stay before the trailing edge at \
@@ -343,7 +352,15 @@ fn zero_width_rename_input_paints_nothing_until_horizontal_scroll_reveals_space(
         backend: &mut backend,
     };
 
-    paint_rename_input(&mut cx, &Theme::dark(), &input, 240.0, 20.0, 0.0, 0);
+    paint_rename_input(
+        &mut cx,
+        &Theme::dark(),
+        &input,
+        Rect::xywh(6.0, 20.0, 228.0, 24.0),
+        (240.0, 0.0),
+        0,
+        LayerPanelMetrics::of(ChromeDensity::default()),
+    );
 
     assert!(
         !backend.texts.iter().any(|text| text.content == LONG_NAME),
@@ -389,17 +406,17 @@ fn hovered_renaming_layer_paints_no_trailing_actions() {
     let panel = LayerPanel::from_editor(&renaming_state(true));
     let rect = panel_rect(&panel);
     let row = first_layer_row(&panel, rect);
-    let (eye_x, lock_x) = layer_trailing_icon_xs(row);
-    let action_y = row.origin.y + 7.0;
+    let (eye, lock) = layer_action_targets(row, panel.metrics);
     let backend = paint(&panel, rect);
 
-    for action_origin in [
-        Point2D::new(eye_x, action_y),
-        Point2D::new(lock_x, action_y),
+    for (slot, size) in [
+        (eye, panel.metrics.eye_size),
+        (lock, panel.metrics.lock_size),
     ] {
+        let action_origin = glyph_rect_in(slot, size).origin;
         assert!(
-            !backend.strokes.iter().any(|(top_left, size)| {
-                approx_point(*top_left, action_origin) && (*size - 12.0).abs() < 1e-4
+            !backend.strokes.iter().any(|(top_left, painted)| {
+                approx_point(*top_left, action_origin) && (*painted - size).abs() < 1e-4
             }),
             "renaming row should not paint trailing action at {action_origin:?}"
         );
@@ -411,17 +428,42 @@ fn hovered_renaming_layer_action_points_fall_back_to_layer_hit() {
     let panel = LayerPanel::from_editor(&renaming_state(true));
     let rect = panel_rect(&panel);
     let row = first_layer_row(&panel, rect);
-    let (eye_x, lock_x) = layer_trailing_icon_xs(row);
-    let action_center_y = row.origin.y + 12.0;
+    let (eye, lock) = layer_action_targets(row, panel.metrics);
 
-    for point in [
-        Point2D::new(eye_x + 6.0, action_center_y),
-        Point2D::new(lock_x + 6.0, action_center_y),
-    ] {
+    for slot in [eye, lock] {
+        let point = slot.origin + slot.size * 0.5;
         assert_eq!(
             panel.hit_test(rect, point),
             Some(LayerPanelHit::Layer(NodeId::new("n1"))),
             "renaming action position should remain a row hit"
+        );
+    }
+}
+
+/// Scrolled fully right, the end of a long name clears the eye and the lock
+/// of a row that shows both (selected, hidden or locked).
+#[test]
+fn a_long_name_scrolls_clear_of_the_eye_and_lock() {
+    use super::layer_panel_walkers::layers_content_width;
+    for density in ChromeDensity::ALL {
+        let m = LayerPanelMetrics::of(density);
+        let mut state = state_with_layer_name(LONG_NAME);
+        state.editor_ui.chrome_density = density;
+        let panel = LayerPanel::from_editor(&state);
+        let item = &panel.items[0];
+        let width = 240.0;
+        let content = layers_content_width(&panel.items, width, m);
+        assert!(content > width, "the name needs scrolling");
+        let row = m.row_rect(Rect::xywh(0.0, 0.0, width, 400.0), 0.0, m.layer_row_height);
+        let indent = super::layer_panel_metrics::layer_indent(item.depth, f32::INFINITY, m);
+        let label_x = super::layer_panel_metrics::layer_label_x(row, indent, m);
+        let label_end = label_x
+            + super::layer_panel_paint::approx_text_width(&item.label, m.row_font)
+            - (content - width);
+        let gutter = layer_action_gutter_left(row, (true, true), m);
+        assert!(
+            label_end <= gutter + 0.01,
+            "{density:?}: {label_end} > {gutter}"
         );
     }
 }

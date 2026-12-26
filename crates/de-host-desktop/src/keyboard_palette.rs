@@ -3,7 +3,8 @@
 //! Cmd/Ctrl+K and Cmd/Ctrl+/ open the command palette, Cmd/Ctrl+F opens
 //! Find layers; a palette's own chord closes it and the other switches
 //! mode. While the palette is open it owns every key: typing, caret,
-//! Up / Down, Enter (Shift+Enter selects every match), Tab (replace
+//! Up / Down, Enter (Shift+Enter selects every match, Cmd/Ctrl+Enter asks
+//! the agent), Tab (replace
 //! field) and Escape, plus the clipboard chords through the input-aware
 //! paths. Commands only the runner can carry out come back through
 //! [`DesktopApp::drain_palette_request`].
@@ -28,6 +29,9 @@ impl DesktopApp {
         match logical_key {
             Key::Named(NamedKey::Escape) => {
                 self.host.palette_escape();
+            }
+            Key::Named(NamedKey::Enter) if self.zoom_modifier => {
+                self.host.palette_ask_agent();
             }
             Key::Named(NamedKey::Enter) => {
                 self.host.palette_activate(self.shift_modifier);

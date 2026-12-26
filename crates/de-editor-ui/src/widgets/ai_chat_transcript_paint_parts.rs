@@ -1,9 +1,9 @@
 use super::ai_chat_transcript::{
-    draw_line, ActionStep, Collapsible, ACTION_DETAIL_GAP, ACTION_DETAIL_LINE_H, ACTION_STEP_H,
-    BODY_FONT, HEADER_H, LINE_H,
+    body_font, draw_line, line_h, ActionStep, Collapsible, ACTION_DETAIL_GAP, ACTION_DETAIL_LINE_H,
+    HEADER_H,
 };
 use super::ai_chat_transcript_activity::{
-    paint_activity_chrome, TranscriptActivityChrome, TranscriptActivityStatus,
+    paint_activity_chrome, TranscriptActivityChrome, TranscriptActivityStatus, LABEL_X,
 };
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
@@ -11,22 +11,17 @@ use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
 
 const RETRY_ICON_SIZE: f32 = 14.0;
-/// Status glyph + its inset from the right edge (see `activity_status_rect`).
-const STATUS_RESERVE: f32 = 24.0;
 /// The disclosure chevron and the gap before it.
 const EXPANDER_RESERVE: f32 = 20.0;
 /// The retry glyph and the gap before it.
 const RETRY_RESERVE: f32 = 22.0;
 
 fn right_reserve(step: &ActionStep) -> f32 {
-    STATUS_RESERVE
-        + if step.details.is_empty() {
-            0.0
-        } else {
-            EXPANDER_RESERVE
-        }
-        + if step.retryable { RETRY_RESERVE } else { 0.0 }
-        + 8.0
+    (if step.details.is_empty() {
+        0.0
+    } else {
+        EXPANDER_RESERVE
+    }) + if step.retryable { RETRY_RESERVE } else { 0.0 }
 }
 
 /// The retry icon's paint/hit rect for a retryable failed row — `None` when
@@ -42,8 +37,8 @@ pub(crate) fn retry_icon_rect(step: &ActionStep) -> Option<Rect> {
     } else {
         EXPANDER_RESERVE
     };
-    let x = step.rect.origin.x + step.rect.size.x - STATUS_RESERVE - expander - RETRY_RESERVE;
-    let y = step.rect.origin.y + (ACTION_STEP_H - RETRY_ICON_SIZE) / 2.0;
+    let x = step.rect.origin.x + step.rect.size.x - expander - RETRY_RESERVE;
+    let y = step.header.origin.y + (step.header.size.y - RETRY_ICON_SIZE) / 2.0;
     Some(Rect::xywh(x, y, RETRY_ICON_SIZE, RETRY_ICON_SIZE))
 }
 
@@ -71,26 +66,17 @@ pub(crate) fn paint_action_step(
     } else {
         TranscriptActivityStatus::Pending
     };
-    let header = Rect::xywh(
-        step.rect.origin.x,
-        step.rect.origin.y,
-        step.rect.size.x,
-        ACTION_STEP_H,
-    );
     paint_activity_chrome(
         cx,
         theme,
         TranscriptActivityChrome {
-            rect: step.rect,
-            header,
+            header: step.header,
             label: &step.label,
             label_color,
             // Collapsed, the first detail reads inline after the label.
             detail: (!step.expanded)
                 .then(|| step.details.first().map(String::as_str))
                 .flatten(),
-            icon: None,
-            surface: None,
             status,
             expanded: (!step.details.is_empty()).then_some(step.expanded),
             right_reserve: right_reserve(step),
@@ -111,12 +97,12 @@ pub(crate) fn paint_action_step(
     if step.expanded && !step.details.is_empty() {
         cx.backend.save();
         cx.backend.clip_rect(step.rect);
-        let mut baseline = step.rect.origin.y + ACTION_STEP_H + ACTION_DETAIL_GAP + 10.0;
+        let mut baseline = step.header.origin.y + step.header.size.y + ACTION_DETAIL_GAP + 10.0;
         for line in &step.details {
             draw_line(
                 cx,
                 line,
-                step.rect.origin.x + 12.0,
+                step.rect.origin.x + LABEL_X,
                 baseline,
                 11.0,
                 theme.muted_subtle,
@@ -167,17 +153,19 @@ pub(crate) fn paint_collapsible(cx: &mut PaintCx<'_>, theme: &Theme, block: &Col
         );
         cx.backend.save();
         cx.backend.clip_rect(block.body);
-        let mut baseline = block.body.origin.y + super::ai_chat_transcript::BUBBLE_PAD + 11.0;
+        let mut baseline = block.body.origin.y
+            + super::ai_chat_transcript::BUBBLE_PAD
+            + super::ai_chat_transcript::line_baseline();
         for line in &block.lines {
             draw_line(
                 cx,
                 line,
                 block.body.origin.x + 18.0,
                 baseline,
-                BODY_FONT - 1.0,
+                body_font() - 1.0,
                 theme.muted_subtle,
             );
-            baseline += LINE_H;
+            baseline += line_h();
         }
         cx.backend.restore();
     }

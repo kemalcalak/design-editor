@@ -9,34 +9,16 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{
     CompositingTarget, NodeSnapshot, PropertyPanel, PropertyPanelAction,
 };
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::paint_named_select;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 use jian_ops_schema::node::base::MaskType;
 use jian_ops_schema::style::BlendMode;
 use jian_widgets::components::select::{SelectHit, SelectState};
 
-pub const COMPOSITING_ROW_GAP: f32 = 6.0;
-pub const COMPOSITING_ROW_HEIGHT: f32 = INPUT_HEIGHT + COMPOSITING_ROW_GAP;
 const POPUP_ROW_H: f32 = 30.0;
 const POPUP_PAD: f32 = 4.0;
 const BLEND_COLS: usize = 2;
-
-/// Layer-section trigger geometry. Both fields share one compact row.
-pub fn node_trigger_rects(x: f32, y: f32, width: f32) -> [(CompositingTarget, Rect); 2] {
-    let usable = width - PAD_X * 2.0;
-    let half = (usable - 8.0) / 2.0;
-    [
-        (
-            CompositingTarget::NodeBlend,
-            Rect::xywh(x + PAD_X, y, half, INPUT_HEIGHT),
-        ),
-        (
-            CompositingTarget::NodeMask,
-            Rect::xywh(x + PAD_X + half + 8.0, y, half, INPUT_HEIGHT),
-        ),
-    ]
-}
 
 fn blend_choices() -> [Option<BlendMode>; 18] {
     [
@@ -114,26 +96,22 @@ fn trigger_label(
     format!("{} · {}", translated(locale, title_key), value)
 }
 
-pub fn paint_node_triggers(
+/// The blend and mask rows of Appearance.
+pub(crate) fn paint_node_triggers(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     snapshot: &NodeSnapshot,
     locale: de_editor_core::Locale,
-    x: f32,
-    y: f32,
-    width: f32,
+    [blend_rect, mask_rect]: [Rect; 2],
 ) {
-    let blend = translated(locale, blend_key(snapshot.blend_mode.as_ref()));
-    let mask = translated(locale, mask_key(snapshot.mask_type));
-    let labels = [
-        trigger_label(locale, "layer.blendMode", blend),
-        trigger_label(locale, "layer.maskType", mask),
-    ];
-    for ((_, rect), label) in node_trigger_rects(x, y, width)
-        .into_iter()
-        .zip(labels.iter())
-    {
-        paint_trigger(cx, theme, rect, label);
+    let blend = blend_key(snapshot.blend_mode.as_ref());
+    let mask = mask_key(snapshot.mask_type);
+    for (rect, title, value) in [
+        (blend_rect, "layer.blendMode", blend),
+        (mask_rect, "layer.maskType", mask),
+    ] {
+        let (title, value) = (translated(locale, title), translated(locale, value));
+        paint_named_select(cx, theme, rect, title, value);
     }
 }
 
@@ -385,7 +363,8 @@ pub fn action_for_row(target: CompositingTarget, index: usize) -> Option<Propert
 
 impl PropertyPanel {
     fn compositing_picker_viewport(panel_rect: Rect) -> Rect {
-        let top = panel_rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+        let top =
+            panel_rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
         Rect::xywh(
             panel_rect.origin.x,
             top,
@@ -399,6 +378,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         target: CompositingTarget,
     ) -> Option<Rect> {
+        let _density = self.density_scope();
         crate::widgets::property_panel_sections::action_button_rects_with_fill_picker(
             self.scrolled_rect(panel_rect),
             self.visible_sections(),
@@ -421,6 +401,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_hit(&self, panel_rect: Rect, point: Point2D) -> SelectHit {
+        let _density = self.density_scope();
         self.compositing_picker_hit_logical(panel_rect, point)
     }
 
@@ -429,6 +410,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> SelectHit {
+        let _density = self.density_scope();
         if self.is_multi || !self.compositing_picker.open {
             return SelectHit::Outside;
         }
@@ -448,6 +430,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_row_at(&self, panel_rect: Rect, point: Point2D) -> Option<usize> {
+        let _density = self.density_scope();
         match self.compositing_picker_hit_logical(panel_rect, point) {
             SelectHit::Row(index) => Some(index),
             SelectHit::Inside | SelectHit::Outside => None,
@@ -455,6 +438,7 @@ impl PropertyPanel {
     }
 
     pub fn compositing_picker_contains(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         self.compositing_picker_contains_logical(panel_rect, point)
     }
 
@@ -463,6 +447,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> bool {
+        let _density = self.density_scope();
         !matches!(
             self.compositing_picker_hit_logical(panel_rect, point),
             SelectHit::Outside
@@ -474,6 +459,7 @@ impl PropertyPanel {
         panel_rect: Rect,
         point: Point2D,
     ) -> Option<PropertyPanelAction> {
+        let _density = self.density_scope();
         let target = self.compositing_picker_target?;
         let SelectHit::Row(index) = self.compositing_picker_hit_logical(panel_rect, point) else {
             return None;
@@ -482,6 +468,7 @@ impl PropertyPanel {
     }
 
     pub(crate) fn paint_compositing_picker(&self, cx: &mut PaintCx<'_>, panel_rect: Rect) {
+        let _density = self.density_scope();
         if self.is_multi || !self.compositing_picker.open {
             return;
         }

@@ -179,3 +179,80 @@ fn a_waiting_prompt_does_not_repaint_every_pump() {
         "nothing changed while the user decides"
     );
 }
+
+/// Send one call and pump once.
+fn request(
+    host: &mut WidgetHostNative,
+    current: &mut Option<ChatSession>,
+    tool_tx: &std::sync::mpsc::Sender<de_editor_host_core::chat::ChatToolRequest>,
+    name: &str,
+    args_json: String,
+) -> Receiver<ChatToolResult> {
+    let (ack_tx, ack_rx) = sync_channel(1);
+    tool_tx
+        .send(de_editor_host_core::chat::ChatToolRequest {
+            name: name.into(),
+            args_json,
+            ack: ack_tx,
+            hold: Default::default(),
+            id: 0,
+        })
+        .unwrap();
+    pump(host, current, None, None, (1200.0, 800.0));
+    ack_rx
+}
+
+/// A tool of one of the user's MCP servers (#402): the pump only gives or
+/// refuses permission, the document stays as it is.
+#[test]
+fn a_servers_tool_waits_for_the_user_and_never_runs_here() {
+    let mut host = host_with_frame();
+    let (_delta_tx, delta_rx) = channel::<de_ai::chat_provider::ChatDelta>();
+    let (tool_tx, tool_rx) = channel();
+    let mut current = Some(ChatSession::from_channels(delta_rx, Some(tool_rx)));
+    let tool = "mcp__files__delete_node";
+    let args = || r#"{"nodeId":"hero"}"#.to_string();
+    for allow in [true, false] {
+        let ack = request(&mut host, &mut current, &tool_tx, tool, args());
+        assert!(ack.try_recv().is_err(), "held until the user answers");
+        assert!(host.editor_state().chat.permission_prompt.is_some());
+        host.editor_state_mut().answer_agent_permission(allow);
+        pump(&mut host, &mut current, None, None, (1200.0, 800.0));
+        assert_eq!(ack.try_recv().expect("an answer").is_error, !allow);
+    }
+    host.editor_state_mut()
+        .editor_ui
+        .agent_settings
+        .confirm_destructive_agent_actions = false;
+    let ack = request(&mut host, &mut current, &tool_tx, tool, args());
+    assert!(!ack.try_recv().expect("runs at once").is_error);
+    assert_eq!(host.editor_state().active_children().len(), 1);
+}
+
+#[test]
+fn what_a_servers_tool_returned_lands_on_its_card() {
+    let mut host = host_with_frame();
+    let tool = "mcp__files__echo";
+    let message = host.editor_state_mut().chat.messages.last_mut().unwrap();
+    message.tool_calls.push(de_editor_core::chat::ChatToolCall {
+        name: tool.into(),
+        args: r#"{"args":{"value":"hi"},"status":"running"}"#.into(),
+        content_offset: None,
+    });
+    let (_delta_tx, delta_rx) = channel::<de_ai::chat_provider::ChatDelta>();
+    let (tool_tx, tool_rx) = channel();
+    let mut current = Some(ChatSession::from_channels(delta_rx, Some(tool_rx)));
+    let report = serde_json::json!({
+        "name": tool, "content": r#"{"success":true,"data":"hi there"}"#, "isError": false
+    });
+    let ack = request(
+        &mut host,
+        &mut current,
+        &tool_tx,
+        de_host_services::agent_mcp::EXTERNAL_TOOL_RESULT_OP,
+        report.to_string(),
+    );
+    assert!(ack.try_recv().is_ok());
+    let card = &host.editor_state().chat.messages.last().unwrap().tool_calls[0];
+    assert!(format!("{card:?}").contains("hi there"), "{card:?}");
+}

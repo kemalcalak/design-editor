@@ -49,7 +49,7 @@ impl WidgetHostNative {
     /// other inputs keep the legacy no-floating-overlay behavior.
     pub fn apply_ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
         let had = self.editor_state.editor_ui.ime_preedit.take().is_some();
-        if self.editor_state.editor_ui.home.visible {
+        if self.home_owns_keys() {
             return self.home_ime_preedit(text, cursor) || had;
         }
         if self.editor_state.editor_ui.prompt_center.open {
@@ -118,7 +118,7 @@ impl WidgetHostNative {
         if self.editor_state.editor_ui.ime_preedit.take().is_some() {
             self.mark_dirty();
         }
-        if self.editor_state.editor_ui.home.visible {
+        if self.home_owns_keys() {
             return self.home_ime_commit(text);
         }
         // The Rename-layers preview (#383) is modal: the candidate lands in

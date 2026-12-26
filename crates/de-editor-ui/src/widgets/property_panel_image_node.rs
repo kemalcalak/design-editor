@@ -9,12 +9,13 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_image_assets::{
-    ImageAssetWarning, IMAGE_BUTTON_H, IMAGE_ROW_GAP, IMAGE_WARNING_H,
+    image_button_h, ImageAssetWarning, IMAGE_ROW_GAP, IMAGE_WARNING_H,
 };
 use crate::widgets::property_panel_image_popovers::warning_colors;
 use crate::widgets::property_panel_image_preview::paint_image_preview;
 use crate::widgets::property_panel_inputs::{
-    paint_section_divider, paint_section_label, INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP,
+    input_height, input_radius, pad_x, paint_section_divider, paint_section_label, section_bottom,
+    section_gap,
 };
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
@@ -28,8 +29,8 @@ use crate::{Point2D, Rect, TextLayout};
 pub(super) const IMAGE_REMOTE_ACTIONS_AVAILABLE: bool = !cfg!(target_arch = "wasm32");
 
 /// Total height the image section consumes BEFORE the trailing
-/// `SECTION_GAP` the walkers add — header + thumb row + optional
-/// warning + buttons row + the legacy 34 px divider tail.
+/// `section_gap()` the walkers add — header + thumb row + optional
+/// warning + buttons row + the space above the divider.
 pub fn image_section_height(has_warning: bool) -> f32 {
     image_section_height_with_video(has_warning, false)
 }
@@ -42,17 +43,17 @@ pub fn image_section_height_with_video(has_warning: bool, _has_video: bool) -> f
         0.0
     };
     let buttons = if IMAGE_REMOTE_ACTIONS_AVAILABLE {
-        IMAGE_ROW_GAP + IMAGE_BUTTON_H
+        IMAGE_ROW_GAP + image_button_h()
     } else {
         0.0
     };
-    let video_action = IMAGE_ROW_GAP + IMAGE_BUTTON_H;
-    crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT
-        + INPUT_HEIGHT
+    let video_action = IMAGE_ROW_GAP + image_button_h();
+    crate::widgets::property_panel_inputs::section_header_height()
+        + input_height()
         + warning
         + buttons
         + video_action
-        + 34.0
+        + section_bottom()
 }
 
 /// Push the section's clickable rects onto the walker output. `y` is
@@ -76,16 +77,16 @@ pub fn push_image_action_rects_with_video(
     has_warning: bool,
     has_video: bool,
 ) {
-    let usable_w = w - PAD_X * 2.0;
-    let mut y = y + crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT;
+    let usable_w = w - pad_x() * 2.0;
+    let mut y = y + crate::widgets::property_panel_inputs::section_header_height();
     out.push((
         PropertyPanelAction::ToggleImageFillPopover,
         Rect {
-            origin: Point2D::new(x0 + PAD_X, y),
-            size: Point2D::new(usable_w, INPUT_HEIGHT),
+            origin: Point2D::new(x0 + pad_x(), y),
+            size: Point2D::new(usable_w, input_height()),
         },
     ));
-    y += INPUT_HEIGHT;
+    y += input_height();
     if has_warning {
         y += IMAGE_ROW_GAP;
         // Relink button on the warning row's right edge (TS h-6 px-2
@@ -95,7 +96,7 @@ pub fn push_image_action_rects_with_video(
         out.push((
             PropertyPanelAction::RelinkImage,
             Rect {
-                origin: Point2D::new(x0 + PAD_X + usable_w - 50.0, y + 8.0),
+                origin: Point2D::new(x0 + pad_x() + usable_w - 50.0, y + 8.0),
                 size: Point2D::new(44.0, 24.0),
             },
         ));
@@ -107,18 +108,18 @@ pub fn push_image_action_rects_with_video(
         out.push((
             PropertyPanelAction::ToggleImageSearchPopover,
             Rect {
-                origin: Point2D::new(x0 + PAD_X, y),
-                size: Point2D::new(half_w, IMAGE_BUTTON_H),
+                origin: Point2D::new(x0 + pad_x(), y),
+                size: Point2D::new(half_w, image_button_h()),
             },
         ));
         out.push((
             PropertyPanelAction::ToggleImageGeneratePopover,
             Rect {
-                origin: Point2D::new(x0 + PAD_X + half_w + 4.0, y),
-                size: Point2D::new(half_w, IMAGE_BUTTON_H),
+                origin: Point2D::new(x0 + pad_x() + half_w + 4.0, y),
+                size: Point2D::new(half_w, image_button_h()),
             },
         ));
-        y += IMAGE_BUTTON_H;
+        y += image_button_h();
     }
     y += IMAGE_ROW_GAP;
     out.push((
@@ -128,8 +129,8 @@ pub fn push_image_action_rects_with_video(
             PropertyPanelAction::AddVideo
         },
         Rect {
-            origin: Point2D::new(x0 + PAD_X, y),
-            size: Point2D::new(usable_w, IMAGE_BUTTON_H),
+            origin: Point2D::new(x0 + pad_x(), y),
+            size: Point2D::new(usable_w, image_button_h()),
         },
     ));
 }
@@ -153,18 +154,18 @@ pub fn paint_image_node_section(
         y,
         width,
     );
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let row = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(usable_w, input_height()),
     };
-    cx.backend.fill_round_rect(row, INPUT_RADIUS, theme.muted);
+    cx.backend.fill_round_rect(row, input_radius(), theme.muted);
     cx.backend
-        .stroke_round_rect(row, INPUT_RADIUS, theme.border, 1.0);
+        .stroke_round_rect(row, input_radius(), theme.border, 1.0);
 
     let summary = snapshot.image_fill.as_ref();
     let thumb = Rect {
-        origin: Point2D::new(row.origin.x + 6.0, row.origin.y + 5.0),
+        origin: Point2D::new(row.origin.x + 6.0, row.origin.y + row.size.y / 2.0 - 9.0),
         size: Point2D::new(20.0, 20.0),
     };
     let painted = summary
@@ -197,9 +198,9 @@ pub fn paint_image_node_section(
     );
     cx.backend.draw_text(
         &label,
-        Point2D::new(row.origin.x + 32.0, row.origin.y + 19.0),
+        Point2D::new(row.origin.x + 32.0, row.origin.y + row.size.y / 2.0 + 5.0),
     );
-    y += INPUT_HEIGHT;
+    y += input_height();
 
     if let Some(warning) = warning {
         y += IMAGE_ROW_GAP;
@@ -216,8 +217,8 @@ pub fn paint_image_node_section(
             cx,
             theme,
             Rect {
-                origin: Point2D::new(x + PAD_X, y),
-                size: Point2D::new(half_w, IMAGE_BUTTON_H),
+                origin: Point2D::new(x + pad_x(), y),
+                size: Point2D::new(half_w, image_button_h()),
             },
             Icon::Search,
             de_i18n::translate(locale, "common.search"),
@@ -226,21 +227,21 @@ pub fn paint_image_node_section(
             cx,
             theme,
             Rect {
-                origin: Point2D::new(x + PAD_X + half_w + 4.0, y),
-                size: Point2D::new(half_w, IMAGE_BUTTON_H),
+                origin: Point2D::new(x + pad_x() + half_w + 4.0, y),
+                size: Point2D::new(half_w, image_button_h()),
             },
             Icon::Sparkles,
             de_i18n::translate(locale, "common.generate"),
         );
-        y += IMAGE_BUTTON_H;
+        y += image_button_h();
     }
     y += IMAGE_ROW_GAP;
     paint_outline_button(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(usable_w, IMAGE_BUTTON_H),
+            origin: Point2D::new(x + pad_x(), y),
+            size: Point2D::new(usable_w, image_button_h()),
         },
         if snapshot.video.is_some() {
             Icon::Trash
@@ -253,10 +254,10 @@ pub fn paint_image_node_section(
             de_i18n::translate(locale, "video.add")
         },
     );
-    y += IMAGE_BUTTON_H;
-    y += 34.0;
+    y += image_button_h();
+    y += section_bottom();
     paint_section_divider(cx, theme, x, y, width);
-    y + SECTION_GAP
+    y + section_gap()
 }
 
 fn paint_warning_row(
@@ -267,9 +268,9 @@ fn paint_warning_row(
     y: f32,
     width: f32,
 ) -> f32 {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let row = Rect {
-        origin: Point2D::new(x + PAD_X, y),
+        origin: Point2D::new(x + pad_x(), y),
         size: Point2D::new(usable_w, IMAGE_WARNING_H),
     };
     let (border, bg, icon, text) = warning_colors();
@@ -347,7 +348,7 @@ fn paint_outline_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, icon: I
     draw_icon(
         cx.backend,
         icon,
-        Point2D::new(start_x, rect.origin.y + 7.0),
+        Point2D::new(start_x, rect.origin.y + rect.size.y / 2.0 - 7.0),
         13.0,
         theme.foreground,
         1.5,

@@ -278,6 +278,7 @@ impl WidgetHostNative {
                     .unwrap_or_default();
                 // shell-core `PropertyFocus` → de-editor-core.
                 self.editor_state.ui.property_focus = Some(focus);
+                self.editor_state.ui.property_seed = Some((focus, initial.clone()));
                 self.editor_state
                     .ui
                     .property_input
@@ -293,7 +294,7 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 return Some(true);
             }
-            if (property_rect).contains(point) {
+            if panel.covers(property_rect, point) {
                 self.blur_text_inputs_on_blank_press();
                 return Some(true);
             }

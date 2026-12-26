@@ -4,7 +4,7 @@ use super::*;
 fn a_prompt_adds_the_model_row() {
     let note = annotation_section_height(AnnotationKind::Note);
     let prompt = annotation_section_height(AnnotationKind::Prompt);
-    assert_eq!(prompt - note, ROW_ADVANCE);
+    assert_eq!(prompt - note, row_advance());
     let mut rects = Vec::new();
     push_annotation_input_rects(&mut rects, AnnotationKind::Prompt, 0.0, 0.0, 200.0);
     let focuses: Vec<_> = rects.iter().map(|(focus, _)| *focus).collect();

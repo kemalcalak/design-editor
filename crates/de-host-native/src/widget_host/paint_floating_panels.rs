@@ -2,6 +2,8 @@
 
 use super::WidgetHostNative;
 use crate::backend::NativeFrameBackend;
+use de_editor_ui::widgets::floating_panels::CARD_RADIUS;
+use de_editor_ui::widgets::host_canvas_geometry::layer_panel_rect;
 use de_editor_ui::widgets::{
     ComponentBrowserPanel, DesignMdPanel, IconPickerPanel, PaintCx, PromptCenterPanel,
     SceneTemplatePanel, SCENE_TEMPLATE_SCRIM,
@@ -19,12 +21,20 @@ impl WidgetHostNative {
             ComponentBrowserPanel::for_editor_at(&self.editor_state, self.now_ms),
             self.components_tab_rect(viewport_height),
         ) {
+            // A tab of the left card, so it ends in the card's round corners.
+            frame.save();
+            frame.clip_round_rect(
+                layer_panel_rect(&self.editor_state, viewport_height),
+                CARD_RADIUS,
+            );
             panel.paint(
                 &mut PaintCx {
                     backend: &mut *frame,
                 },
                 rect,
             );
+            frame.restore();
+            self.paint_left_card_border(frame, viewport_height);
         }
 
         if let (Some(panel), Some(rect)) = (

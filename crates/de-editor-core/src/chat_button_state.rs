@@ -20,6 +20,8 @@ pub enum ChatHeaderButton {
     NewChat,
     /// Session select — opens the list of this file's chats.
     SessionMenu,
+    /// The ✕ on the composer's notice of a finished turn.
+    DismissReply,
 }
 
 /// Which footer control of the AI chat panel the cursor is over.
@@ -29,12 +31,15 @@ pub enum ChatFooterButton {
     /// The "+" button — opens the menu holding attach, the style library,
     /// the thinking mode and the parallel-agents count.
     PlusMenu,
-    /// The context button right of "+" (#398) — opens the context panel.
-    Context,
+    /// "@" right of "+" — starts a mention.
+    Mention,
     /// "model · provider" chip — opens the model picker.
     ModelPicker,
     /// Send button in its normal idle state.
     Send,
     /// Stop button shown while a response streams.
     Stop,
+    /// The permission prompt above the draft: resting on it shows the whole
+    /// call. Its own buttons take the presses.
+    Permission,
 }

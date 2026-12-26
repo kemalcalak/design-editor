@@ -123,8 +123,7 @@ fn dock_width_clamps_into_the_drag_range() {
     // The dock's width IS the left panel's now — the shared clamp lives
     // on `EditorUiState::set_layer_panel_width` and is covered by the
     // slides-panel state tests. What remains workspace-specific is that
-    // opening a run never widens the panel on its own: only the Chat
-    // tab's one-time bump does.
+    // opening a run never changes the panel's width.
     let mut ui = crate::EditorUiState {
         layer_panel_width: 404.0,
         ..crate::EditorUiState::default()
@@ -180,8 +179,7 @@ fn the_workspace_round_trip_preserves_the_panel_tab_and_width() {
         5_000,
         Some(Tool::Select),
     );
-    // The one-time Chat-tab bump ran on open.
-    assert_eq!(state.editor_ui.layer_panel_width, 320.0);
+    assert_eq!(state.editor_ui.layer_panel_width, 288.0);
     state.editor_ui.set_layer_panel_width(372.0);
 
     state.editor_ui.workspace.enter_professional();

@@ -56,6 +56,16 @@ impl EditorUiState {
         if !self.agent_settings_open {
             return false;
         }
+        // The servers' JSON, then an open list, close before the window
+        // under them.
+        if self.close_mcp_servers_editor() {
+            return true;
+        }
+        if self.agent_settings.language_menu.open || self.agent_settings.agent_mcp_ui.add_menu_open
+        {
+            self.agent_settings.close_page_menus();
+            return true;
+        }
         self.agent_settings_open = false;
         self.agent_settings_drag = None;
         true
@@ -71,7 +81,14 @@ impl EditorUiState {
         true
     }
 
-    /// Close the toolbar shape picker.
+    /// Close the file pill's page list.
+    pub fn escape_page_menu(&mut self) -> bool {
+        let open = self.page_menu.open;
+        self.page_menu = Default::default();
+        open
+    }
+
+    /// Close the rail's tool menu.
     pub fn escape_shape_picker(&mut self) -> bool {
         if !self.shape_picker.open {
             return false;
@@ -196,6 +213,13 @@ impl EditorUiState {
         self.fill_menu_open.take().is_some()
     }
 
+    /// Close the Layout section's menu, which stays open while its
+    /// checkboxes are switched.
+    pub fn escape_layout_menu(&mut self) -> bool {
+        self.layout_align_popover_hover = None;
+        std::mem::take(&mut self.layout_align_popover_open)
+    }
+
     /// Close the property-panel image-fill popover.
     pub fn escape_image_fill_popover(&mut self) -> bool {
         if !self.image_fill_popover_open {
@@ -264,7 +288,6 @@ impl EditorUiState {
         self.agent_settings.image_gen_provider_menu_open = None;
         self.agent_settings.hover_image_gen_provider_option = None;
         self.agent_settings.hover_agent_settings_close = false;
-        self.agent_settings.hover_mcp_server_button = false;
         self.agent_settings.hover_mcp_client_config_copy = false;
         self.agent_settings.hover_image_search_test_button = false;
         self.agent_settings.hover_image_search_register_link = false;
@@ -276,9 +299,13 @@ impl EditorUiState {
         self.agent_settings.hover_agents_row = None;
         self.agent_settings.agents_checklist_hover = None;
         self.agent_settings.hover_nav = None;
+        self.agent_settings.hover_button = None;
+        self.agent_settings.close_page_menus();
+        self.close_mcp_servers_editor();
         self.settings_input.reset_transient();
 
         self.locale_picker = Default::default();
+        self.page_menu = Default::default();
         self.shape_picker = Default::default();
         self.close_icon_picker();
         self.close_chat_model_picker();
@@ -362,8 +389,10 @@ impl EditorUiState {
         self.editor_toast = None;
         self.pressed_button = None;
         self.property_action_hover = None;
+        self.inspector_sections.cut_label_hover = None;
         self.property_close_hover = false;
         self.toolbar_hover = None;
+        self.toolbar_hover_since_ms = None;
         self.align_toolbar_hover = None;
         self.window_control_hover = false;
         self.chrome_button_hover = None;

@@ -371,13 +371,19 @@ fn the_fit_check_reports_labels_its_rows_would_cut() {
     let mut backend = crate::widgets::label_fit_test_support::fresh_backend();
     let ui = de_editor_core::editor_ui_state::EditorUiState::default();
     let mut labels = sections::PropertyLabels::for_editor_ui(&ui);
-    assert!(
-        !crate::widgets::property_panel_stroke_ends::cut_end_labels(&mut backend, &labels)
-            .contains(&labels.stroke_end)
-    );
+    assert!(!crate::widgets::property_panel_stroke_ends::cut_end_labels(
+        &mut backend,
+        &labels,
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable
+    )
+    .contains(&labels.stroke_end));
     labels.stroke_end = "An end label far too long for its column";
     labels.stroke_end_names[1] = "A dropdown value far too long for the field";
-    let cut = crate::widgets::property_panel_stroke_ends::cut_end_labels(&mut backend, &labels);
+    let cut = crate::widgets::property_panel_stroke_ends::cut_end_labels(
+        &mut backend,
+        &labels,
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
+    );
     assert!(cut.contains(&labels.stroke_end), "{cut:?}");
     assert!(cut.contains(&labels.stroke_end_names[1]), "{cut:?}");
 }

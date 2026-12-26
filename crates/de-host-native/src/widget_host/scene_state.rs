@@ -61,6 +61,9 @@ impl WidgetHostNative {
         before: de_editor_ui::layout_scene::LayoutScene,
     ) {
         self.refresh_layout_scene();
+        if !self.editor_state.editor_ui.prefs.animations {
+            return;
+        }
         self.layout_transition =
             bookkeeping::transition_between(&before, &self.layout_scene, self.now_ms);
     }
@@ -71,6 +74,9 @@ impl WidgetHostNative {
         excluded_id: &de_editor_core::NodeId,
     ) {
         self.refresh_layout_scene();
+        if !self.editor_state.editor_ui.prefs.animations {
+            return;
+        }
         self.layout_transition = bookkeeping::transition_between_excluding(
             &before,
             &self.layout_scene,
@@ -84,6 +90,9 @@ impl WidgetHostNative {
         node_id: &de_editor_core::NodeId,
         bounds: Rect,
     ) {
+        if !self.editor_state.editor_ui.prefs.animations {
+            return;
+        }
         self.layout_transition =
             bookkeeping::transition_from_single_bounds(node_id, bounds, self.now_ms);
     }

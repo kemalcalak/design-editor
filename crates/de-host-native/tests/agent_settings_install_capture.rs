@@ -34,6 +34,7 @@ fn host_for(card: Card, theme: ThemeMode, locale: Locale) -> WidgetHostNative {
     ui.theme_mode = theme;
     ui.locale = locale;
     ui.agent_settings_open = true;
+    ui.agent_settings.tab = de_editor_core::AgentSettingsTab::Agents;
     let settings = &mut ui.agent_settings;
     let index = AgentProvider::ClaudeCode.index();
     match card {

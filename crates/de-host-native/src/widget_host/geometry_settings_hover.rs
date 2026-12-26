@@ -11,6 +11,10 @@ use de_editor_ui::Point2D;
 impl WidgetHostNative {
     pub fn update_agent_settings_hover(&mut self, x: f32, y: f32) -> bool {
         use de_editor_core::AgentSettingsTab;
+        // Nothing under the servers' JSON may light up.
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            return false;
+        }
         self.refresh_layout_scene();
         let point = Point2D::new(x, y);
         let (
@@ -19,7 +23,6 @@ impl WidgetHostNative {
             new_preset_hover,
             new_model_hover,
             new_close_hover,
-            new_server_hover,
             new_copy_hover,
             new_image_search_test_hover,
             new_image_search_register_link_hover,
@@ -60,11 +63,6 @@ impl WidgetHostNative {
                 && matches!(
                     hit,
                     de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit::CopyMcpClientConfig
-                );
-            let server_hover = matches!(tab, AgentSettingsTab::Mcp)
-                && matches!(
-                    hit,
-                    de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit::ToggleMcpServer
                 );
             let image_search_test_hover =
                 is_images && panel.image_search_test_button_hover_at(panel_rect, point);
@@ -127,7 +125,6 @@ impl WidgetHostNative {
                 preset_hover,
                 model_hover,
                 close_hover,
-                server_hover,
                 copy_hover,
                 image_search_test_hover,
                 image_search_register_link_hover,
@@ -139,7 +136,7 @@ impl WidgetHostNative {
                 image_provider_option_hover,
             )
         };
-        let mut changed = false;
+        let mut changed = self.update_settings_menu_hover(point);
         if new_nav != self.editor_state.editor_ui.agent_settings.hover_nav {
             self.editor_state.editor_ui.agent_settings.hover_nav = new_nav;
             changed = true;
@@ -198,19 +195,6 @@ impl WidgetHostNative {
                 .editor_ui
                 .agent_settings
                 .hover_mcp_client_config_copy = new_copy_hover;
-            changed = true;
-        }
-        if new_server_hover
-            != self
-                .editor_state
-                .editor_ui
-                .agent_settings
-                .hover_mcp_server_button
-        {
-            self.editor_state
-                .editor_ui
-                .agent_settings
-                .hover_mcp_server_button = new_server_hover;
             changed = true;
         }
         if new_image_search_test_hover
@@ -370,6 +354,28 @@ impl WidgetHostNative {
         if changed {
             self.mark_dirty();
         }
+        changed
+    }
+
+    /// The Settings controls without a hover field of their own: any button,
+    /// and the open Language list's rows.
+    fn update_settings_menu_hover(&mut self, point: Point2D) -> bool {
+        use de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit;
+        let (panel, panel_rect) =
+            self.agent_settings_geometry(self.last_viewport_w, self.last_viewport_h);
+        let hit = panel.hit_test(panel_rect, point);
+        drop(panel);
+        let button = de_editor_ui::widgets::editor_state_ext::agent_settings_button(hit);
+        let row = match hit {
+            AgentSettingsHit::SelectLanguage(locale) => de_editor_core::Locale::ALL
+                .iter()
+                .position(|l| *l == locale),
+            _ => None,
+        };
+        let settings = &mut self.editor_state.editor_ui.agent_settings;
+        let changed = settings.hover_button != button || settings.language_menu.hover != row;
+        settings.hover_button = button;
+        settings.language_menu.hover = row;
         changed
     }
 }

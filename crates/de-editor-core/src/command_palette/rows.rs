@@ -7,12 +7,14 @@ use std::borrow::Cow;
 use de_i18n::{translate, translate_with, Locale};
 
 use super::fuzzy::fuzzy_score;
-use super::{PaletteCommand, PaletteItem, PaletteRow};
+use super::{PaletteCommand, PaletteGroup, PaletteItem, PaletteRow};
 use crate::find_layers::{document_pages, find_layers, FindQuery, MatchField};
-use crate::{EditorState, NodeId};
+use crate::{EditorState, NodeId, PenNodeExt};
 
 /// A text match's content is cut to this many chars in its row.
 const SNIPPET_CHARS: usize = 80;
+/// Rows the Commands mode keeps for a query.
+const MAX_COMMAND_ROWS: usize = 200;
 
 fn command_score(query: &str, locale: Locale, command: PaletteCommand) -> Option<u32> {
     let spec = command.spec();
@@ -23,15 +25,117 @@ fn command_score(query: &str, locale: Locale, command: PaletteCommand) -> Option
     localized.max(english).max(keywords)
 }
 
-fn command_row(locale: Locale, command: PaletteCommand, score: u32) -> PaletteRow {
+fn command_row(
+    locale: Locale,
+    command: PaletteCommand,
+    selected: Option<&str>,
+    score: u32,
+) -> PaletteRow {
+    let group = command.group();
+    // A selection command says what it acts on.
+    let secondary = selected
+        .filter(|_| group == PaletteGroup::Selection)
+        .map_or(Cow::Borrowed(""), |name| Cow::Owned(name.to_string()));
     PaletteRow {
         item: PaletteItem::Command(command),
+        group: Some(group),
         label: Cow::Borrowed(translate(locale, command.spec().label_key)),
-        secondary: Cow::Borrowed(""),
+        secondary,
         trailing: Cow::Borrowed(command.chord()),
         score,
     }
 }
+
+/// Combine as variants needs two masters, and nothing says so elsewhere; the
+/// other commands are listed whatever is selected.
+fn listed(state: &EditorState, command: PaletteCommand) -> bool {
+    command != PaletteCommand::CombineVariants
+        || matches!(
+            state.panel_variants(),
+            crate::component_set::PanelVariants::Combine { .. }
+        )
+}
+
+/// The one selected layer's name.
+fn selected_name(state: &EditorState) -> Option<&str> {
+    if state.selection_count() != 1 {
+        return None;
+    }
+    let name = state.selected_node()?.base().name.as_deref()?.trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Put the rows under their headings. The group holding the best match comes
+/// first, so Enter always runs the best match. With nothing typed Enter must
+/// not change the document, so the tools lead: the selection's commands come
+/// second, or last while nothing is selected.
+fn grouped(state: &EditorState, mut rows: Vec<PaletteRow>) -> Vec<PaletteRow> {
+    let nothing_selected = state.selection_count() == 0;
+    let best = |group: Option<PaletteGroup>| {
+        rows.iter()
+            .filter(|row| row.group == group)
+            .map(|row| row.score)
+            .max()
+    };
+    let keys: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let place = match row.group {
+                Some(PaletteGroup::Insert) => 0,
+                Some(PaletteGroup::Selection) if nothing_selected => 2,
+                _ => 1,
+            };
+            let score = std::cmp::Reverse(best(row.group));
+            (score, place, row.group, std::cmp::Reverse(row.score))
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    order.sort_by_key(|&i| keys[i]);
+    order
+        .into_iter()
+        .map(|i| std::mem::replace(&mut rows[i], EMPTY_ROW))
+        .collect()
+}
+
+const EMPTY_ROW: PaletteRow = PaletteRow {
+    item: PaletteItem::Page(0),
+    group: None,
+    label: Cow::Borrowed(""),
+    secondary: Cow::Borrowed(""),
+    trailing: Cow::Borrowed(""),
+    score: 0,
+};
+
+/// The last row: what was typed, for the agent.
+pub(super) fn ask_agent_row(state: &EditorState, raw: &str) -> Option<PaletteRow> {
+    let request = raw.trim();
+    if request.is_empty() {
+        return None;
+    }
+    let locale = state.editor_ui.effective_locale();
+    let label = match selected_name(state) {
+        Some(name) => translate_with(
+            locale,
+            "palette.askAgentWith",
+            &[("query", request), ("name", name)],
+        ),
+        None => translate_with(locale, "palette.askAgent", &[("query", request)]),
+    };
+    Some(PaletteRow {
+        item: PaletteItem::AskAgent(request.to_string()),
+        group: Some(PaletteGroup::Agent),
+        label: Cow::Owned(label),
+        secondary: Cow::Borrowed(""),
+        trailing: Cow::Borrowed(ASK_CHORD),
+        score: 0,
+    })
+}
+
+const ASK_CHORD: &str = if cfg!(any(target_os = "windows", target_os = "linux")) {
+    "Ctrl+Enter"
+} else {
+    "⌘↵"
+};
 
 fn file_name_and_folder(path: &str) -> (String, String) {
     let path = std::path::Path::new(path);
@@ -48,21 +152,23 @@ fn file_name_and_folder(path: &str) -> (String, String) {
 }
 
 /// Commands mode: every command when nothing is typed, else everything
-/// that matches, best first (ties keep the source order: commands, pages,
-/// components, variables, recent files).
+/// that matches, best first within its group (ties keep the source order:
+/// commands, pages, components, variables, recent files).
 pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
     let locale = state.editor_ui.effective_locale();
     let query = raw.trim().to_lowercase();
+    let selected = selected_name(state);
+    let commands = PaletteCommand::ALL
+        .into_iter()
+        .filter(|&command| listed(state, command));
     if query.is_empty() {
-        return PaletteCommand::ALL
-            .iter()
-            .map(|&command| command_row(locale, command, 0))
-            .collect();
+        let rows = commands.map(|command| command_row(locale, command, selected, 0));
+        return grouped(state, rows.collect());
     }
-    let mut rows: Vec<PaletteRow> = PaletteCommand::ALL
-        .iter()
-        .filter_map(|&command| {
-            command_score(&query, locale, command).map(|score| command_row(locale, command, score))
+    let mut rows: Vec<PaletteRow> = commands
+        .filter_map(|command| {
+            command_score(&query, locale, command)
+                .map(|score| command_row(locale, command, selected, score))
         })
         .collect();
     let kind = |key: &'static str| Cow::Borrowed(translate(locale, key));
@@ -76,9 +182,10 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
             if let Some(score) = fuzzy_score(&query, name) {
                 rows.push(PaletteRow {
                     item: PaletteItem::Page(index),
+                    group: Some(PaletteGroup::View),
                     label: Cow::Owned(name.to_string()),
-                    secondary: Cow::Borrowed(""),
-                    trailing: kind("palette.kind.page"),
+                    secondary: kind("palette.kind.page"),
+                    trailing: Cow::Borrowed(""),
                     score,
                 });
             }
@@ -88,9 +195,10 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
         if let Some(score) = fuzzy_score(&query, &component.name) {
             rows.push(PaletteRow {
                 item: PaletteItem::Component(NodeId::new(component.id.as_str())),
+                group: Some(PaletteGroup::Insert),
                 label: Cow::Owned(component.name.clone()),
-                secondary: Cow::Borrowed(""),
-                trailing: kind("palette.kind.component"),
+                secondary: kind("palette.kind.component"),
+                trailing: Cow::Borrowed(""),
                 score,
             });
         }
@@ -100,9 +208,10 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
             if let Some(score) = fuzzy_score(&query, name) {
                 rows.push(PaletteRow {
                     item: PaletteItem::Variable(name.clone()),
+                    group: Some(PaletteGroup::View),
                     label: Cow::Owned(name.clone()),
-                    secondary: Cow::Borrowed(""),
-                    trailing: kind("palette.kind.variable"),
+                    secondary: kind("palette.kind.variable"),
+                    trailing: Cow::Borrowed(""),
                     score,
                 });
             }
@@ -113,15 +222,22 @@ pub(super) fn command_rows(state: &EditorState, raw: &str) -> Vec<PaletteRow> {
         if let Some(score) = fuzzy_score(&query, &name) {
             rows.push(PaletteRow {
                 item: PaletteItem::RecentFile(index),
+                group: Some(PaletteGroup::File),
                 label: Cow::Owned(name),
-                secondary: Cow::Owned(folder),
-                trailing: kind("palette.kind.recent"),
+                secondary: Cow::Owned(match folder.is_empty() {
+                    true => kind("palette.kind.recent").into_owned(),
+                    false => format!("{} · {folder}", kind("palette.kind.recent")),
+                }),
+                trailing: Cow::Borrowed(""),
                 score,
             });
         }
     }
-    rows.sort_by(|a, b| b.score.cmp(&a.score));
-    rows
+    // The best ones, whatever group they are in: a library full of matching
+    // components must not push the commands out.
+    rows.sort_by_key(|row| std::cmp::Reverse(row.score));
+    rows.truncate(MAX_COMMAND_ROWS);
+    grouped(state, rows)
 }
 
 fn snippet(text: &str) -> String {
@@ -165,6 +281,7 @@ pub(super) fn find_rows(state: &EditorState, query: &FindQuery) -> (Vec<PaletteR
                 secondary: Cow::Owned(secondary),
                 trailing,
                 score: found.score,
+                group: None,
                 item: PaletteItem::Layer(found),
             }
         })

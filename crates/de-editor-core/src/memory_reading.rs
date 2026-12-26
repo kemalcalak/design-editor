@@ -1,6 +1,6 @@
 //! The latest memory reading the host published (#456).
 //!
-//! The Settings ▸ System memory row and the `debug_memory_report` tool
+//! The Settings ▸ General memory row and the `debug_memory_report` tool
 //! read one process-wide reading instead of measuring on their own: the
 //! desktop host publishes the process footprint and its cache report on
 //! a timer (`de-host-desktop` `memory_refresh`, never from paint), and the

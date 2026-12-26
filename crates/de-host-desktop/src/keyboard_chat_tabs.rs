@@ -19,10 +19,37 @@ impl DesktopApp {
             &mut self.current_chat,
             &mut self.current_design,
         );
+        if launched {
+            // The launch dropped whatever ran before it. That turn can no
+            // longer end by itself, so its helpers and its bubble end here.
+            crate::sub_agent_session::abort_all(&mut self.sub_agents, &mut self.active_sub_agent);
+            let active = self.host.editor_state().chat.active_index();
+            if let Some(replaced) = self.chat_running_tab.filter(|tab| *tab != active) {
+                self.close_dropped_turn(replaced);
+                self.chat_running_tab = None;
+            }
+        }
         if launched && (self.current_chat.is_some() || self.current_design.is_some()) {
             self.chat_running_tab = Some(self.host.editor_state().chat.active_index());
         }
         launched
+    }
+
+    /// Close the books on a turn whose worker is gone: the user ended it, so
+    /// it left no reply to point at.
+    fn close_dropped_turn(&mut self, tab: usize) {
+        let Some(chat) = self.host.editor_state_mut().chat.tab_mut(tab) else {
+            return;
+        };
+        chat.agents_running = (0, 0);
+        chat.pending_send = None;
+        chat.pending_stop_chat = false;
+        chat.reply_unseen = false;
+        // The aborted turn's waiting call is gone with it (#398).
+        chat.drop_turn_permission();
+        for message in &mut chat.messages {
+            message.streaming = false;
+        }
     }
 
     /// Drain a manual subtask-retry click and BIND the run to the tab it
@@ -53,17 +80,8 @@ impl DesktopApp {
         );
         if drained {
             crate::sub_agent_session::abort_all(&mut self.sub_agents, &mut self.active_sub_agent);
-            if let Some(chat) =
-                running_tab.and_then(|idx| self.host.editor_state_mut().chat.tab_mut(idx))
-            {
-                chat.agents_running = (0, 0);
-                chat.pending_send = None;
-                chat.pending_stop_chat = false;
-                // The aborted turn's waiting call is gone with it (#398).
-                chat.drop_turn_permission();
-                for message in &mut chat.messages {
-                    message.streaming = false;
-                }
+            if let Some(tab) = running_tab {
+                self.close_dropped_turn(tab);
             }
             self.chat_running_tab = None;
         }
@@ -88,6 +106,7 @@ impl DesktopApp {
             if let Some(chat) =
                 running_tab.and_then(|idx| self.host.editor_state_mut().chat.tab_mut(idx))
             {
+                chat.agents_running = (0, 0);
                 chat.drop_turn_permission();
             }
             self.chat_running_tab = None;
@@ -221,6 +240,29 @@ mod tests {
         state.chat.new_tab();
         app.chat_running_tab = Some(0);
         app
+    }
+
+    #[test]
+    fn a_send_from_another_tab_closes_the_turn_it_replaces() {
+        use de_editor_core::{ChatMessage, EditorState};
+        let replying = |state: &EditorState| state.chat.tabs()[0].is_working();
+        let mut app = DesktopApp::new(None);
+        let state = app.host.editor_state_mut();
+        state.chat.messages.push(ChatMessage::user("first"));
+        state.chat.messages.push(ChatMessage::assistant_streaming());
+        state.chat.agents_running = (1, 1);
+        state.chat.reply_unseen = true;
+        app.chat_running_tab = Some(0);
+        let state = app.host.editor_state_mut();
+        state.chat.new_tab();
+        assert!(replying(state));
+        state.chat.set_input_text("second");
+        assert!(state.chat.begin_send());
+        assert!(app.launch_chat_if_pending());
+        let state = app.host.editor_state();
+        assert!(!replying(state), "nothing is left to end that bubble");
+        assert!(!state.chat.tabs()[0].reply_unseen);
+        assert_ne!(app.chat_running_tab, Some(0));
     }
 
     fn run_tab_prompt(app: &DesktopApp) -> bool {

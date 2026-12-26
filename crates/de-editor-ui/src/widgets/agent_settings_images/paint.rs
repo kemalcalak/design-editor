@@ -1,8 +1,21 @@
-//! Paint pass for the Images settings tab. Geometry comes exclusively from
-//! `layout` so the touch paint and hit regions stay aligned.
+//! Paint pass of the Images page. Geometry comes from `layout` alone, so
+//! what is painted is what is pressed.
 
 use super::*;
-use crate::widgets::text_metrics;
+use crate::widgets::agent_settings_controls::{
+    paint_icon_button, paint_select, paint_settings_button, SettingsButton, SELECT_CHEVRON,
+};
+use crate::widgets::agent_settings_images_parts::{
+    paint_profile_field, paint_provider_menu, paint_search_field, paint_test_status,
+};
+use crate::widgets::agent_settings_rows::{
+    fit_text_weighted, measure_settings_text, paint_group_title, paint_row_hairline,
+    paint_row_label, paint_row_label_at, paint_row_status, paint_run, ROW_DESC_FONT,
+    ROW_DESC_WEIGHT,
+};
+use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::label_widths::LabelWidths;
+use jian_widgets::centered_text_baseline_y;
 
 pub(in crate::widgets) fn paint_images_tab(
     cx: &mut PaintCx<'_>,
@@ -12,68 +25,32 @@ pub(in crate::widgets) fn paint_images_tab(
     content: Rect,
     now_ms: u64,
 ) {
-    paint_search_header(cx, theme, settings, ui, content);
-    paint_advanced(cx, theme, settings, ui, content, now_ms);
+    paint_search(cx, theme, settings, ui, content, now_ms);
     paint_generation(cx, theme, settings, ui, content, now_ms);
 }
 
-fn paint_search_header(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    settings: &AgentSettings,
-    ui: &EditorUiState,
-    content: Rect,
-) {
-    let title_font = 15.0;
-    let title_str = t_settings(ui, "settings.images.search");
-    let title = TextLayout::single_run(
-        title_str,
-        text_metrics::CHROME_FONT_FAMILY,
-        title_font,
-        theme.foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    let title_y = content.origin.y + 20.0;
-    cx.backend
-        .draw_text(&title, Point2D::new(content.origin.x, title_y));
+fn pressed(ui: &EditorUiState, button: AgentSettingsButton) -> bool {
+    ui.button_pressed(ButtonPressTarget::AgentSettings(button))
+}
 
-    let title_w = text_metrics::measure_chrome(cx.backend, title_str, title_font);
-    let dot_size = 8.0;
-    let dot = Rect::xywh(
-        content.origin.x + title_w + 14.0,
-        content.origin.y + 11.0,
-        dot_size,
-        dot_size,
-    );
-    cx.backend.fill_oval(
-        dot,
-        if settings.images_search_ready {
-            theme.status_success
-        } else {
-            theme.muted_foreground
-        },
-    );
-
-    let status_font = 12.0;
-    let status_text = if settings.images_search_ready {
-        t_settings(ui, "settings.images.ready")
+/// A chevron at `rect`: down while what it opens is open.
+fn chevron(cx: &mut PaintCx<'_>, theme: &Theme, origin: Point2D, open: bool) {
+    let icon = if open {
+        Icon::ChevronDown
     } else {
-        t_settings(ui, "settings.images.notConfigured")
+        Icon::ChevronRight
     };
-    let status = TextLayout::single_run(
-        status_text,
-        text_metrics::CHROME_FONT_FAMILY,
-        status_font,
-        theme.muted_foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &status,
-        Point2D::new(content.origin.x + title_w + 30.0, content.origin.y + 20.0),
+    draw_icon(
+        cx.backend,
+        icon,
+        origin,
+        SELECT_CHEVRON,
+        theme.muted_foreground,
+        1.7,
     );
 }
 
-fn paint_advanced(
+fn paint_search(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     settings: &AgentSettings,
@@ -81,184 +58,132 @@ fn paint_advanced(
     content: Rect,
     now_ms: u64,
 ) {
-    let toggle = advanced_toggle_rect_for_ui(content);
-    let icon_size = 14.0;
-    draw_icon(
-        cx.backend,
-        if settings.images_advanced_open {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        },
+    let title = t_settings(ui, "settings.images.search");
+    paint_group_title(cx, theme, search_title_rect(content), title, 0.0);
+
+    let row = advanced_toggle_rect_for_ui(content);
+    let advanced = t_settings(ui, "settings.images.advanced");
+    let advanced_w = measure_settings_text(cx, advanced, ROW_DESC_FONT, 600);
+    let right = row.origin.x + row.size.x;
+    chevron(
+        cx,
+        theme,
         Point2D::new(
-            toggle.origin.x,
-            toggle.origin.y + (toggle.size.y - icon_size) / 2.0,
+            right - SELECT_CHEVRON,
+            row.origin.y + (row.size.y - SELECT_CHEVRON) / 2.0,
         ),
-        icon_size,
+        settings.images_advanced_open,
+    );
+    let reserved = SELECT_CHEVRON + 6.0 + advanced_w;
+    paint_run(
+        cx,
+        advanced,
+        ROW_DESC_FONT,
+        600,
         theme.muted_foreground,
-        1.8,
-    );
-    let label_font = 13.0;
-    let advanced = TextLayout::single_run(
-        t_settings(ui, "settings.images.advanced"),
-        text_metrics::CHROME_FONT_FAMILY,
-        label_font,
-        theme.foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &advanced,
-        Point2D::new(toggle.origin.x + 22.0, toggle.origin.y + 17.0),
-    );
-    if !settings.images_advanced_open {
-        return;
-    }
-
-    let subtitle_h = 22.0;
-    let subtitle = Rect::xywh(
-        content.origin.x,
-        toggle.origin.y + toggle.size.y,
-        content.size.x,
-        subtitle_h,
-    );
-    let subtitle_font = 12.0;
-    let oauth = TextLayout::single_run(
-        t_settings(ui, "settings.images.oauthLabel"),
-        text_metrics::CHROME_FONT_FAMILY,
-        subtitle_font,
-        theme.muted_foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &oauth,
-        Point2D::new(content.origin.x, subtitle.origin.y + 14.0),
-    );
-
-    for (index, field, label_key, placeholder_key) in [
-        (
-            0,
-            ImageSearchField::ClientId,
-            "settings.images.clientId",
-            "settings.images.clientIdPlaceholder",
+        Point2D::new(
+            right - reserved,
+            centered_text_baseline_y(row, ROW_DESC_FONT),
         ),
-        (
-            1,
-            ImageSearchField::ClientSecret,
-            "settings.images.clientSecret",
-            "settings.images.clientSecretPlaceholder",
-        ),
-    ] {
-        paint_search_input_row(
-            cx,
-            theme,
-            settings,
-            ui,
-            field,
-            t_settings(ui, label_key),
-            t_settings(ui, placeholder_key),
-            search_label_rect_for_ui(content, index),
-            search_field_rect_for_ui(content, index),
-            now_ms,
-        );
+    );
+    let (status, color) = if settings.images_search_ready {
+        ("settings.images.ready", theme.status_success)
+    } else {
+        ("settings.images.notConfigured", theme.muted_subtle)
+    };
+    let status = t_settings(ui, status);
+    paint_row_status(
+        cx,
+        theme,
+        row,
+        row.origin.x,
+        "Openverse",
+        status,
+        color,
+        reserved,
+    );
+    if settings.images_advanced_open {
+        paint_credentials(cx, theme, settings, ui, content, now_ms);
     }
-
-    paint_register_link(cx, theme, settings, ui, content);
-    paint_search_test(cx, theme, settings, ui, content);
 }
 
-fn paint_register_link(
+fn paint_credentials(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     settings: &AgentSettings,
     ui: &EditorUiState,
     content: Rect,
+    now_ms: u64,
 ) {
-    let rect = register_link_rect_for_ui(content);
-    let font = 12.0;
-    let icon_size = 14.0;
-    let text = ellipsize(
+    let note = search_note_rect(content);
+    let text = t_settings(ui, "settings.images.oauthLabel");
+    let text = fit_text_weighted(cx, text, note.size.x, ROW_DESC_FONT, ROW_DESC_WEIGHT);
+    paint_run(
         cx,
-        t_settings(ui, "settings.images.registerLink"),
-        (rect.size.x - icon_size - 10.0).max(44.0),
-        font,
-    );
-    let layout = TextLayout::single_run(
         &text,
-        text_metrics::CHROME_FONT_FAMILY,
-        font,
-        theme.primary.to_jian(),
-        Point2D::new(0.0, 0.0),
+        ROW_DESC_FONT,
+        ROW_DESC_WEIGHT,
+        theme.muted_foreground,
+        Point2D::new(note.origin.x, centered_text_baseline_y(note, ROW_DESC_FONT)),
     );
-    let baseline = rect.origin.y + 22.0;
-    cx.backend
-        .draw_text(&layout, Point2D::new(rect.origin.x, baseline));
-    let text_w = text_metrics::measure_chrome(cx.backend, &text, font);
+    for (index, field) in [ImageSearchField::ClientId, ImageSearchField::ClientSecret]
+        .into_iter()
+        .enumerate()
+    {
+        let row = search_row_rect(content, index);
+        let input = search_field_rect_for_ui(content, index);
+        paint_search_field(cx, theme, settings, ui, field, row, input, now_ms);
+    }
+    paint_register_link(cx, settings, ui, content);
+    let btn = test_btn_rect_for_ui(content, settings);
+    paint_test_status(cx, theme, ui, settings.images_search_test_status, btn);
+    paint_settings_button(
+        cx,
+        theme,
+        btn,
+        t_settings(ui, "settings.images.test"),
+        None,
+        SettingsButton::Secondary,
+        settings.hover_image_search_test_button,
+        pressed(ui, AgentSettingsButton::ImageSearchTest),
+    );
+}
+
+fn paint_register_link(
+    cx: &mut PaintCx<'_>,
+    settings: &AgentSettings,
+    ui: &EditorUiState,
+    content: Rect,
+) {
+    let ink =
+        crate::widgets::home_surface::HomePalette::for_mode(ui.effective_theme_mode()).accent_ink();
+    let rect = register_link_rect_for_ui(content);
+    let text = t_settings(ui, "settings.images.registerLink");
+    let text = fit_text_weighted(cx, text, rect.size.x - 20.0, ROW_DESC_FONT, 600);
+    let w = measure_settings_text(cx, &text, ROW_DESC_FONT, 600);
+    let baseline = centered_text_baseline_y(rect, ROW_DESC_FONT);
+    paint_run(
+        cx,
+        &text,
+        ROW_DESC_FONT,
+        600,
+        ink,
+        Point2D::new(rect.origin.x, baseline),
+    );
     if settings.hover_image_search_register_link {
-        cx.backend.fill_rect(
-            Rect::xywh(
-                rect.origin.x,
-                rect.origin.y + rect.size.y - 10.0,
-                text_w + 20.0,
-                1.0,
-            ),
-            theme.primary,
-        );
+        cx.backend
+            .fill_rect(Rect::xywh(rect.origin.x, baseline + 3.0, w, 1.0), ink);
     }
     draw_icon(
         cx.backend,
         Icon::ArrowUpRight,
         Point2D::new(
-            rect.origin.x + text_w + 6.0,
-            rect.origin.y + (rect.size.y - icon_size) / 2.0,
+            rect.origin.x + w + 5.0,
+            rect.origin.y + (rect.size.y - 13.0) / 2.0,
         ),
-        icon_size,
-        theme.primary,
-        1.6,
-    );
-}
-
-fn paint_search_test(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    settings: &AgentSettings,
-    ui: &EditorUiState,
-    content: Rect,
-) {
-    let btn = test_btn_rect_for_ui(content, settings);
-    paint_search_test_status(cx, theme, settings, btn);
-    let radius = 6.0;
-    cx.backend.fill_round_rect(btn, radius, theme.muted);
-    crate::widgets::button::paint_ghost_button_feedback(
-        cx.backend,
-        theme,
-        btn,
-        settings.hover_image_search_test_button,
-        ui.button_pressed(ButtonPressTarget::AgentSettings(
-            AgentSettingsButton::ImageSearchTest,
-        )),
-    );
-    cx.backend.stroke_round_rect(btn, radius, theme.border, 1.0);
-    let font = 13.0;
-    let text = t_settings(ui, "settings.images.test");
-    let text_w = text_metrics::measure_chrome(cx.backend, text, font);
-    let layout = TextLayout::single_run(
-        text,
-        text_metrics::CHROME_FONT_FAMILY,
-        font,
-        if search_test_enabled(settings) {
-            theme.foreground
-        } else {
-            theme.muted_foreground
-        }
-        .to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
-        Point2D::new(
-            btn.origin.x + (btn.size.x - text_w) / 2.0,
-            btn.origin.y + btn.size.y / 2.0 + 5.0,
-        ),
+        13.0,
+        ink,
+        1.7,
     );
 }
 
@@ -270,237 +195,133 @@ fn paint_generation(
     content: Rect,
     now_ms: u64,
 ) {
-    let top = image_gen_section_top_for_ui(content, settings);
-    let title_font = 15.0;
-    let title = TextLayout::single_run(
+    let label = t_settings(ui, "settings.images.add");
+    let widths = &mut LabelWidths::measuring(&mut *cx.backend);
+    let add = add_btn_rect(content, settings, label, widths);
+    paint_group_title(
+        cx,
+        theme,
+        generation_title_rect(content, settings),
         t_settings(ui, "settings.images.generation"),
-        text_metrics::CHROME_FONT_FAMILY,
-        title_font,
-        theme.foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
+        add.size.x + 12.0,
     );
-    cx.backend
-        .draw_text(&title, Point2D::new(content.origin.x, top + 20.0));
-    paint_add_button(cx, theme, settings, ui, content);
-
+    paint_settings_button(
+        cx,
+        theme,
+        add,
+        label,
+        None,
+        SettingsButton::Ghost,
+        settings.hover_image_gen_add_button,
+        pressed(ui, AgentSettingsButton::ImageGenAdd),
+    );
     if settings.image_gen_profiles.is_empty() {
-        let font = 13.0;
-        let hint = ellipsize(
+        let row = empty_rect(content, settings);
+        let hint = t_settings(ui, "settings.images.empty");
+        let hint = fit_text_weighted(cx, hint, row.size.x, ROW_DESC_FONT, ROW_DESC_WEIGHT);
+        paint_run(
             cx,
-            t_settings(ui, "settings.images.empty"),
-            (content.size.x - 24.0).max(44.0),
-            font,
-        );
-        let hint_w = text_metrics::measure_chrome(cx.backend, &hint, font);
-        let layout = TextLayout::single_run(
             &hint,
-            text_metrics::CHROME_FONT_FAMILY,
-            font,
-            theme.muted_foreground.to_jian(),
-            Point2D::new(0.0, 0.0),
-        );
-        cx.backend.draw_text(
-            &layout,
-            Point2D::new(
-                content.origin.x + (content.size.x - hint_w) / 2.0,
-                top + DESKTOP_SECTION_TITLE_H + 8.0 + 48.0,
-            ),
+            ROW_DESC_FONT,
+            ROW_DESC_WEIGHT,
+            theme.muted_foreground,
+            Point2D::new(row.origin.x, centered_text_baseline_y(row, ROW_DESC_FONT)),
         );
         return;
     }
-
-    for (index, profile) in settings.image_gen_profiles.iter().enumerate() {
-        paint_profile_row(
-            cx,
-            theme,
-            settings,
-            ui,
-            profile,
-            index,
-            profile_row_rect_for_ui(content, settings, index),
-            now_ms,
-        );
+    let last = settings.image_gen_profiles.len() - 1;
+    for index in 0..settings.image_gen_profiles.len() {
+        let row = profile_row_rect_for_ui(content, settings, index);
+        paint_profile(cx, theme, settings, ui, index, row, now_ms);
+        if index != last {
+            paint_row_hairline(cx, theme, row);
+        }
+    }
+    // Over the rows below it.
+    if let Some(index) = settings.image_gen_provider_menu_open {
+        if let Some(profile) = settings.image_gen_profiles.get(index) {
+            let row = profile_row_rect_for_ui(content, settings, index);
+            paint_open_menu(cx, theme, settings, ui, index, profile.provider, row);
+        }
     }
 }
 
-fn paint_add_button(
+fn paint_open_menu(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     settings: &AgentSettings,
     ui: &EditorUiState,
-    content: Rect,
+    index: usize,
+    selected: ImageGenProvider,
+    row: Rect,
 ) {
-    let btn = add_btn_rect_for_ui(content, settings);
-    let radius = 6.0;
-    cx.backend.fill_round_rect(btn, radius, theme.muted);
-    crate::widgets::button::paint_ghost_button_feedback(
-        cx.backend,
-        theme,
-        btn,
-        settings.hover_image_gen_add_button,
-        ui.button_pressed(ButtonPressTarget::AgentSettings(
-            AgentSettingsButton::ImageGenAdd,
-        )),
-    );
-    cx.backend.stroke_round_rect(btn, radius, theme.border, 1.0);
-    let font = 13.0;
-    let text = ellipsize(
-        cx,
-        t_settings(ui, "settings.images.add"),
-        btn.size.x - 8.0,
-        font,
-    );
-    let text_w = text_metrics::measure_chrome(cx.backend, &text, font);
-    let layout = TextLayout::single_run(
-        &text,
-        text_metrics::CHROME_FONT_FAMILY,
-        font,
-        theme.foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
-        Point2D::new(
-            btn.origin.x + (btn.size.x - text_w) / 2.0,
-            btn.origin.y + btn.size.y / 2.0 + 5.0,
-        ),
-    );
+    let hovered = settings
+        .hover_image_gen_provider_option
+        .and_then(|(at, provider)| (at == index).then_some(provider));
+    let pressed = match ui.pressed_button {
+        Some(ButtonPressTarget::AgentSettings(AgentSettingsButton::ImageProviderOption {
+            index: at,
+            provider,
+        })) if at == index => Some(provider),
+        _ => None,
+    };
+    paint_provider_menu(cx, theme, row, selected, hovered, pressed);
 }
 
-fn paint_search_test_status(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    settings: &AgentSettings,
-    btn: Rect,
-) {
-    let icon_size = 11.0;
-    let icon_y = btn.origin.y + (btn.size.y - icon_size) / 2.0;
-    let icon_x = btn.origin.x - 20.0;
-    match settings.images_search_test_status {
-        ImageTestStatus::Idle => {}
-        ImageTestStatus::Testing | ImageTestStatus::Valid => draw_icon(
-            cx.backend,
-            if settings.images_search_test_status == ImageTestStatus::Testing {
-                Icon::Loader
-            } else {
-                Icon::Check
-            },
-            Point2D::new(icon_x, icon_y),
-            icon_size,
-            if settings.images_search_test_status == ImageTestStatus::Valid {
-                theme.primary
-            } else {
-                theme.muted_foreground
-            },
-            if settings.images_search_test_status == ImageTestStatus::Valid {
-                1.8
-            } else {
-                1.5
-            },
-        ),
-        ImageTestStatus::Invalid => paint_invalid(cx, theme, btn),
-    }
-}
-
-fn paint_invalid(cx: &mut PaintCx<'_>, theme: &Theme, btn: Rect) {
-    let font = 10.0;
-    let layout = TextLayout::single_run(
-        "Invalid",
-        text_metrics::CHROME_FONT_FAMILY,
-        font,
-        theme.destructive.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
-        Point2D::new(btn.origin.x - 44.0, btn.origin.y + 17.0),
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_profile_row(
+fn paint_profile(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     settings: &AgentSettings,
     ui: &EditorUiState,
-    profile: &ImageGenProfile,
     index: usize,
     row: Rect,
     now_ms: u64,
 ) {
-    let active = settings.active_image_gen_profile_id.as_deref() == Some(profile.id.as_str());
-    let editing = is_editing_profile(settings, index);
-    let radius = 6.0;
-    if active || editing {
-        cx.backend.fill_round_rect(row, radius, theme.muted);
-    }
-    cx.backend.stroke_round_rect(
-        row,
-        radius,
-        if active { theme.primary } else { theme.border },
-        1.0,
-    );
-    paint_profile_header(
-        cx, theme, settings, ui, profile, index, row, active, editing,
-    );
-    if !editing {
+    let profile = &settings.image_gen_profiles[index];
+    paint_profile_header(cx, theme, settings, ui, profile, index, row);
+    if !is_editing_profile(settings, index) {
         return;
     }
-
     for field in image_gen_fields() {
+        let line = profile_field_row_rect(row, profile_field_index(field));
+        let input = profile_input_rect_for_ui(row, field);
         paint_profile_field(
-            cx,
-            theme,
-            settings,
-            ui,
-            profile,
-            index,
-            field,
-            profile_input_rect_for_ui(row, field),
-            profile_field_label_rect_for_ui(row, profile_field_index(field)),
-            now_ms,
+            cx, theme, settings, ui, profile, index, field, line, input, now_ms,
         );
     }
-    paint_profile_test_button(
+    let btn = profile_test_btn_rect_for_ui(row);
+    paint_settings_button(
         cx,
         theme,
-        ui,
-        profile,
-        profile_test_btn_rect_for_ui(row),
+        btn,
+        t_settings(ui, "settings.images.test"),
+        None,
+        SettingsButton::Secondary,
         settings.hover_image_gen_profile_test == Some(index),
-        ui.button_pressed(ButtonPressTarget::AgentSettings(
-            AgentSettingsButton::ImageProfileTest(index),
-        )),
+        pressed(ui, AgentSettingsButton::ImageProfileTest(index)),
     );
-    let provider_rect = profile_provider_rect_for_ui(row);
-    paint_provider_field(
+    let line = profile_field_row_rect(row, 1);
+    paint_row_label(
         cx,
         theme,
-        profile,
-        provider_rect,
-        profile_field_label_rect_for_ui(row, 1),
+        line,
         t_settings(ui, "builtin.provider"),
-        settings.hover_image_gen_profile_provider == Some(index),
+        None,
+        profile_provider_rect_for_ui(row).size.x,
+    );
+    paint_select(
+        cx,
+        theme,
+        profile_provider_rect_for_ui(row),
+        profile.provider.label(),
+        settings.image_gen_provider_menu_open == Some(index)
+            || settings.hover_image_gen_profile_provider == Some(index),
         ui.button_pressed(ButtonPressTarget::AgentSettings(
             AgentSettingsButton::ImageProfileProvider(index),
         )),
     );
-    if settings.image_gen_provider_menu_open == Some(index) {
-        let hovered = settings
-            .hover_image_gen_provider_option
-            .and_then(|(hover_index, provider)| (hover_index == index).then_some(provider));
-        let pressed = match ui.pressed_button {
-            Some(ButtonPressTarget::AgentSettings(AgentSettingsButton::ImageProviderOption {
-                index: pressed_index,
-                provider,
-            })) if pressed_index == index => Some(provider),
-            _ => None,
-        };
-        paint_provider_menu(cx, theme, provider_rect, profile.provider, hovered, pressed);
-    }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn paint_profile_header(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
@@ -509,23 +330,23 @@ fn paint_profile_header(
     profile: &ImageGenProfile,
     index: usize,
     row: Rect,
-    active: bool,
-    editing: bool,
 ) {
     let header = profile_header_rect_for_ui(row);
-    crate::widgets::button::paint_ghost_button_feedback(
-        cx.backend,
-        theme,
-        header,
-        settings.hover_image_gen_profile_header == Some(index),
-        ui.button_pressed(ButtonPressTarget::AgentSettings(
-            AgentSettingsButton::ImageProfileHeader(index),
-        )),
-    );
+    let hovered = settings.hover_image_gen_profile_header == Some(index);
+    let is_pressed = pressed(ui, AgentSettingsButton::ImageProfileHeader(index));
+    if hovered || is_pressed {
+        let wash = Rect::xywh(
+            header.origin.x,
+            header.origin.y + 3.0,
+            header.size.x,
+            header.size.y - 6.0,
+        );
+        paint_button_feedback_wash(cx.backend, theme, wash, 7.0, hovered, is_pressed);
+    }
     let dot = profile_active_indicator_rect(row);
-    if active {
+    if settings.active_image_gen_profile_id.as_deref() == Some(profile.id.as_str()) {
         cx.backend.fill_oval(dot, theme.primary);
-        let check = 8.0;
+        let check = 10.0;
         draw_icon(
             cx.backend,
             Icon::Check,
@@ -535,82 +356,63 @@ fn paint_profile_header(
             ),
             check,
             theme.primary_foreground,
-            2.0,
+            2.2,
         );
     } else {
-        cx.backend.stroke_oval(dot, theme.muted_foreground, 1.5);
+        cx.backend.stroke_oval(dot, theme.muted_subtle, 1.5);
     }
 
-    let name_font = 12.0;
-    let raw_name = if profile.name.trim().is_empty() {
-        profile.provider.label()
-    } else {
-        profile.name.as_str()
-    };
-    let name = ellipsize(cx, raw_name, row.size.x - 180.0, name_font);
-    let name_layout = TextLayout::single_run(
-        &name,
-        text_metrics::CHROME_FONT_FAMILY,
-        name_font,
-        theme.foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &name_layout,
-        Point2D::new(row.origin.x + 32.0, row.origin.y + 20.0),
-    );
-
-    let remove = profile_remove_hover_rect_for_ui(row);
-    let chevron = profile_chevron_rect_for_ui(row);
-    let provider_font = 10.0;
-    let provider_w =
-        text_metrics::measure_chrome(cx.backend, profile.provider.label(), provider_font);
-    let provider_layout = TextLayout::single_run(
-        profile.provider.label(),
-        text_metrics::CHROME_FONT_FAMILY,
-        provider_font,
-        theme.muted_foreground.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &provider_layout,
-        Point2D::new(chevron.origin.x - 12.0 - provider_w, row.origin.y + 20.0),
-    );
-    let chev_size = 12.0;
-    draw_icon(
-        cx.backend,
-        if editing {
-            Icon::ChevronDown
+    let at = profile_chevron_rect_for_ui(row);
+    let mut left = at.origin.x - 10.0;
+    if let Some(text) = test_status_text(ui, profile.test_status) {
+        let ink = if profile.test_status == ImageTestStatus::Valid {
+            theme.status_success
+        } else if profile.test_status == ImageTestStatus::Invalid {
+            theme.destructive
         } else {
-            Icon::ChevronRight
-        },
-        Point2D::new(
-            chevron.origin.x + 4.0,
-            chevron.origin.y + (chevron.size.y - chev_size) / 2.0,
-        ),
-        chev_size,
-        theme.muted_foreground,
-        1.5,
-    );
-    crate::widgets::button::paint_ghost_button_feedback(
-        cx.backend,
+            theme.muted_foreground
+        };
+        left -= measure_settings_text(cx, text, ROW_DESC_FONT, ROW_DESC_WEIGHT);
+        paint_run(
+            cx,
+            text,
+            ROW_DESC_FONT,
+            ROW_DESC_WEIGHT,
+            ink,
+            Point2D::new(left, centered_text_baseline_y(header, ROW_DESC_FONT)),
+        );
+        left -= 10.0;
+    }
+    let provider = profile.provider.label();
+    let named = !profile.name.trim().is_empty();
+    if named {
+        left -= measure_settings_text(cx, provider, ROW_DESC_FONT, ROW_DESC_WEIGHT);
+        paint_run(
+            cx,
+            provider,
+            ROW_DESC_FONT,
+            ROW_DESC_WEIGHT,
+            theme.muted_foreground,
+            Point2D::new(left, centered_text_baseline_y(header, ROW_DESC_FONT)),
+        );
+    }
+    paint_row_label_at(
+        cx,
         theme,
-        remove,
-        settings.hover_image_gen_profile_remove == Some(index),
-        ui.button_pressed(ButtonPressTarget::AgentSettings(
-            AgentSettingsButton::ImageProfileRemove(index),
-        )),
+        header,
+        row.origin.x + PROFILE_TEXT_X,
+        if named { &profile.name } else { provider },
+        None,
+        header.origin.x + header.size.x - left,
     );
-    let trash = 12.0;
-    draw_icon(
-        cx.backend,
+    chevron(cx, theme, at.origin, is_editing_profile(settings, index));
+    paint_icon_button(
+        cx,
+        theme,
+        profile_remove_rect_for_ui(row),
         Icon::Trash,
-        Point2D::new(
-            remove.origin.x + (remove.size.x - trash) / 2.0,
-            remove.origin.y + (remove.size.y - trash) / 2.0,
-        ),
-        trash,
         theme.muted_foreground,
-        1.5,
+        settings.hover_image_gen_profile_remove == Some(index),
+        pressed(ui, AgentSettingsButton::ImageProfileRemove(index)),
     );
 }

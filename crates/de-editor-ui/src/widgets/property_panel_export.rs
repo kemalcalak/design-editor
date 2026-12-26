@@ -8,7 +8,10 @@
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{EffectSummary, PropertyPanelAction};
-use crate::widgets::property_panel_inputs::{paint_section_label, INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{
+    column_gap, input_height, pad_x, paint_dropdown, paint_section_disclosure, paint_section_end,
+    row_full, section_height, stacked_rows, ROW_GAP,
+};
 use crate::widgets::property_panel_interactions::InteractionSummary;
 use crate::widgets::property_panel_layout::{
     action_button_rects_with_fill_picker, VisibleSections,
@@ -36,34 +39,36 @@ pub(crate) fn export_row_rects(
     width: f32,
     show_scale: bool,
 ) -> (Option<Rect>, Rect) {
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     if !show_scale {
-        return (None, Rect::xywh(x + PAD_X, y, usable_w, INPUT_HEIGHT));
+        return (None, Rect::xywh(x + pad_x(), y, usable_w, input_height()));
     }
-    let half_w = (usable_w - 8.0) / 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
     (
-        Some(Rect::xywh(x + PAD_X, y, half_w, INPUT_HEIGHT)),
-        Rect::xywh(x + PAD_X + half_w + 8.0, y, half_w, INPUT_HEIGHT),
+        Some(Rect::xywh(x + pad_x(), y, half_w, input_height())),
+        Rect::xywh(
+            x + pad_x() + half_w + column_gap(),
+            y,
+            half_w,
+            input_height(),
+        ),
     )
 }
 
-/// Space below a collapsed Export header (#83), before the Code chips.
-pub const EXPORT_COLLAPSED_GAP: f32 = 8.0;
-
-/// The whole Export section: its header, plus the dropdown row and the
-/// Export button when expanded.
-pub fn export_section_height(open: bool) -> f32 {
-    crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT
-        + if open {
-            (INPUT_HEIGHT + 12.0) * 2.0
-        } else {
-            EXPORT_COLLAPSED_GAP
-        }
+/// The Export button's rect, under the dropdown row whose top is `y`.
+pub(crate) fn export_button_rect(x: f32, y: f32, width: f32) -> Rect {
+    row_full(x, y + input_height() + ROW_GAP, width)
 }
 
-/// Paint the Export section: title with a "+" / "−" toggle, then —
-/// when `open` — the dropdown row (scale + format, or format alone
-/// when `show_scale` is false) and a full-width Export action button.
+/// The whole Export section: its title, plus the dropdown row and the
+/// Export button when open.
+pub fn export_section_height(open: bool) -> f32 {
+    section_height(stacked_rows(if open { 2 } else { 0 }))
+}
+
+/// Paint the Export section: a title that opens it, then — when `open` —
+/// the dropdown row (scale + format, or format alone when `show_scale` is
+/// false) and a full-width Export action button.
 // Paint-context + geometry args threaded through; a struct adds no gain.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_export_section(
@@ -78,58 +83,24 @@ pub fn paint_export_section(
     y: f32,
     width: f32,
 ) -> f32 {
-    let header_y = y;
-    let mut y = paint_section_label(cx, theme, labels.export, x, y, width);
-    draw_icon(
-        cx.backend,
-        if open { Icon::Minus } else { Icon::Plus },
-        Point2D::new(x + width - PAD_X - 14.0, header_y + 6.0),
-        14.0,
-        theme.muted_foreground,
-        1.4,
-    );
+    let height = export_section_height(open);
+    let row_y = paint_section_disclosure(cx, theme, labels.export, open, x, y, width);
     if !open {
-        return y + EXPORT_COLLAPSED_GAP;
+        return paint_section_end(cx, theme, x, y, width, height);
     }
-    let usable_w = width - PAD_X * 2.0;
-    let (scale_rect, format_rect) = export_row_rects(x, y, width, show_scale);
+    let (scale_rect, format_rect) = export_row_rects(x, row_y, width, show_scale);
     // Left dropdown: scale (raster formats only). Right dropdown (or
     // the whole row): format. Clicking either opens its inline select
     // popup (`paint_export_picker`); the full Export modal is reached
     // only via File ▸ Export Image.
-    let tokens = &crate::widgets::button::tokens_from_theme(theme);
     if let Some(scale_rect) = scale_rect {
-        jian_widgets::components::select_trigger::SelectTrigger {
-            icon_paths: None,
-            label: export_scale_label(scale),
-            placeholder: "",
-            hovered: false,
-            pressed: false,
-            enabled: true,
-            font_size: 12.0,
-            bordered: true,
-        }
-        .paint(cx.backend, scale_rect, tokens);
+        paint_dropdown(cx, theme, scale_rect, export_scale_label(scale));
     }
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: format.label(),
-        placeholder: "",
-        hovered: false,
-        pressed: false,
-        enabled: true,
-        font_size: 12.0,
-        bordered: true,
-    }
-    .paint(cx.backend, format_rect, tokens);
-    y += INPUT_HEIGHT + 12.0;
+    paint_dropdown(cx, theme, format_rect, format.label());
     // Export action button — full-width primary button. Triggers a
     // direct export with the chosen scale + format (the host queues
     // `FileAction::ExportImageConfirm`, which pops the Save dialog).
-    let btn = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
-    };
+    let btn = export_button_rect(x, row_y, width);
     jian_widgets::components::button::Button {
         label: labels.export,
         icon_paths: None,
@@ -137,11 +108,14 @@ pub fn paint_export_section(
         enabled: true,
         hovered: false,
         pressed: false,
-        font_size: 13.0,
+        font_size: 12.0,
     }
-    .paint(cx.backend, btn, tokens);
-    y += INPUT_HEIGHT + 12.0;
-    y
+    .paint(
+        cx.backend,
+        btn,
+        &crate::widgets::button::tokens_from_theme(theme),
+    );
+    paint_section_end(cx, theme, x, y, width, height)
 }
 
 /// Paint the Export section's inline scale / format select popups.

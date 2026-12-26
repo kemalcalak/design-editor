@@ -162,7 +162,7 @@ impl DesktopApp {
             self.backend.is_some(),
             self.surface_hidden(),
         ) {
-            // Settings ▸ System shows the memory row: refresh it (#456).
+            // Settings ▸ General shows the memory row: refresh it (#456).
             event_loop.set_control_flow(ControlFlow::WaitUntil(at));
         } else if let Some(deadline_ms) = self.host.memory_idle_deadline_ms() {
             // One wake per quiet spell for the idle memory trim (#456).

@@ -32,7 +32,16 @@ fn host(theme: ThemeMode) -> WidgetHostNative {
 }
 
 fn shoot(host: &mut WidgetHostNative, name: &str) {
-    let (pw, ph) = ((W * DPI) as i32, (H * DPI) as i32);
+    shoot_at(host, name, W, H);
+}
+
+fn shoot_at(host: &mut WidgetHostNative, name: &str, w: f32, h: f32) {
+    save(&mut painted(host, w, h), name);
+}
+
+/// The window at `w` x `h`, painted at [`DPI`].
+fn painted(host: &mut WidgetHostNative, w: f32, h: f32) -> skia_safe::Surface {
+    let (pw, ph) = ((w * DPI) as i32, (h * DPI) as i32);
     let mut surface = skia_safe::surfaces::raster_n32_premul((pw, ph)).expect("raster surface");
     let mut backend = NativeBackend::with_dpi(DPI);
     {
@@ -40,8 +49,12 @@ fn shoot(host: &mut WidgetHostNative, name: &str) {
         canvas.clear(skia_safe::Color::BLACK);
         canvas.scale((DPI, DPI));
         let mut frame = NativeFrameBackend::new(&mut backend, canvas);
-        host.paint(&mut frame, W, H);
+        host.paint(&mut frame, w, h);
     }
+    surface
+}
+
+fn save(surface: &mut skia_safe::Surface, name: &str) {
     let data = surface
         .image_snapshot()
         .encode(None, skia_safe::EncodedImageFormat::PNG, 100)
@@ -107,6 +120,8 @@ fn with_claude_connected(host: &mut WidgetHostNative) {
         .editor_ui
         .agent_settings
         .toggle_cli_model_hidden(AgentProvider::ClaudeCode, "claude-haiku-5-5");
+    // As the app does once the check has landed.
+    state.rebuild_chat_models();
 }
 
 #[test]
@@ -209,3 +224,24 @@ fn chat_proof_sheets() {
         shoot(&mut h, &format!("chat-conversation-{suffix}"));
     }
 }
+
+#[path = "density_proof_sheet_tests.rs"]
+mod density_proof_sheet_tests;
+
+#[path = "composer_proof_sheet_tests.rs"]
+mod composer_proof_sheet_tests;
+
+#[path = "panel_proof_sheet_tests.rs"]
+mod panel_proof_sheet_tests;
+
+#[path = "inspector_proof_sheet_tests.rs"]
+mod inspector_proof_sheet_tests;
+
+#[path = "chrome_proof_sheet_tests.rs"]
+mod chrome_proof_sheet_tests;
+
+#[path = "settings_window_proof_sheet_tests.rs"]
+mod settings_window_proof_sheet_tests;
+
+#[path = "chat_text_proof_sheet_tests.rs"]
+mod chat_text_proof_sheet_tests;

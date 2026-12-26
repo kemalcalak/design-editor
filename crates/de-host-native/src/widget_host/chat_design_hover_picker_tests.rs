@@ -305,10 +305,11 @@ fn open_model_picker_suppresses_chat_and_variables_resize_cursors() {
 #[test]
 fn model_picker_without_visible_bounds_closes_and_releases_layer_panel() {
     let mut host = WidgetHostNative::new();
-    // The rail stays on its default Layers tab: at this viewport the
+    // The panel is open on its default Layers tab: at this viewport the
     // sidebar leaves the canvas no width, so the composer card — and
     // with it the picker — resolves no visible bounds at all.
     let (viewport_w, viewport_h) = (120.0, 120.0);
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.last_viewport_w = viewport_w;
     host.last_viewport_h = viewport_h;
     open_populated_model_picker(&mut host);

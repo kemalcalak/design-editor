@@ -1,4 +1,3 @@
-use super::ai_chat_transcript::ACTION_STEP_H;
 use super::ai_chat_transcript_cache::CanonicalTranscript;
 use super::ai_chat_transcript_paint_parts::retry_icon_rect;
 use crate::{Point2D, Rect};
@@ -85,13 +84,7 @@ pub(crate) fn transcript_hit(
             if step.details.is_empty() {
                 continue;
             }
-            let header = Rect::xywh(
-                step.rect.origin.x,
-                step.rect.origin.y,
-                step.rect.size.x,
-                ACTION_STEP_H,
-            );
-            if (header).contains(p) {
+            if step.header.contains(p) {
                 return Some(TranscriptHit::SetActionStepExpanded(
                     item.msg_index,
                     step.source_index,

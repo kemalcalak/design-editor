@@ -3,7 +3,8 @@
 //! lives in `ai_chat_transcript.rs`. Split out of `ai_chat_panel.rs`
 //! to keep that file under the 800-line cap.
 
-use super::ai_chat_panel::{ExampleCard, HEADER_HEIGHT, PAD};
+use super::ai_chat_panel::{ExampleCard, PAD};
+use super::chrome_density::metrics;
 use crate::theme::Theme;
 use crate::widgets::ai_chat_chrome::{chat_label, fit_label, label_baseline, outline_control};
 use crate::widgets::home_surface::HomePalette;
@@ -36,7 +37,7 @@ pub(crate) fn example_card_fits(card: &Rect, content_bottom: f32) -> bool {
 
 /// The four prompt rows, stacked full-width under the title.
 pub(crate) fn example_card_rects(rect: Rect) -> [Rect; 4] {
-    let first = rect.origin.y + HEADER_HEIGHT + EMPTY_TOP + TITLE_BLOCK;
+    let first = rect.origin.y + metrics().chat_header_height + EMPTY_TOP + TITLE_BLOCK;
     let w = rect.size.x - PAD * 2.0;
     std::array::from_fn(|i| {
         Rect::xywh(
@@ -98,7 +99,7 @@ pub(crate) fn paint_empty_state(
 ) {
     let width = (rect.size.x - PAD * 2.0).max(0.0);
     let left = rect.origin.x + PAD;
-    let title_top = rect.origin.y + HEADER_HEIGHT + EMPTY_TOP;
+    let title_top = rect.origin.y + metrics().chat_header_height + EMPTY_TOP;
     // Fitted at the weight it is painted at: a semibold title is wider than
     // the regular face would fit it to.
     let title = crate::widgets::text_metrics::fit_chrome_weighted(
@@ -292,7 +293,7 @@ mod tests {
                 );
             }
         }
-        assert!(rows[0].origin.y > HEADER_HEIGHT + EMPTY_TOP);
+        assert!(rows[0].origin.y > metrics().chat_header_height + EMPTY_TOP);
     }
 
     #[test]

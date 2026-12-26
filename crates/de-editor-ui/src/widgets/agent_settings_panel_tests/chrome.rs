@@ -1,154 +1,124 @@
-//! Modal chrome: the close button and the top tab strip.
-//!
-//! Split out of `agent_settings_panel_tests.rs` to keep that file under the
-//! 800-line cap.
+//! The window's own parts: the sidebar, the close button and the foot.
 
 use super::*;
 use crate::widgets::agent_settings_panel_geometry::{close_rect, nav_item_rect};
 
-fn tab_center(panel: Rect, index: usize, count: usize) -> Point2D {
-    let pill = nav_item_rect(panel, index, count);
+fn center(rect: Rect) -> Point2D {
     Point2D::new(
-        pill.origin.x + pill.size.x / 2.0,
-        pill.origin.y + pill.size.y / 2.0,
+        rect.origin.x + rect.size.x / 2.0,
+        rect.origin.y + rect.size.y / 2.0,
     )
 }
 
 #[test]
-fn close_button_paints_after_scrollable_content() {
-    let state = EditorState::default();
-    let panel = AgentSettingsPanel::for_editor(&state);
-    let rect = panel.rect(1200.0, 800.0);
-    let mut backend = CaptureBackend::default();
-    let mut cx = PaintCx {
-        backend: &mut backend,
-    };
-
-    panel.paint(&mut cx, rect);
-
-    let close_origin = close_rect(rect).origin;
-    let close_idx = backend
-        .icon_strokes
-        .iter()
-        .find_map(|(at, size, idx)| {
-            ((at.x - close_origin.x).abs() < 0.01
-                && (at.y - close_origin.y).abs() < 0.01
-                && (*size - 16.0).abs() < 0.01)
-                .then_some(*idx)
-        })
-        .expect("close icon should paint");
-    let restore_idx = backend
-        .ops
-        .iter()
-        .rposition(|op| *op == "restore")
-        .expect("content clip should restore");
-
-    assert!(
-        close_idx > restore_idx,
-        "close button must paint above clipped, scrollable content"
-    );
+fn the_sidebar_opens_every_page() {
+    for density in ChromeDensity::ALL {
+        let state = state_on(AgentSettingsTab::General, density);
+        let (rect, backend) = painted(&state, 0);
+        let _scope = crate::widgets::chrome_density::enter(density);
+        for (index, (tab, name)) in [
+            (AgentSettingsTab::General, "General"),
+            (AgentSettingsTab::Agents, "Agents"),
+            (AgentSettingsTab::Mcp, "MCP"),
+            (AgentSettingsTab::Images, "Images"),
+            (AgentSettingsTab::Fonts, "Fonts"),
+            (AgentSettingsTab::Shortcuts, "Shortcuts"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = nav_item_rect(rect, index);
+            assert_eq!(
+                hit_at(&state, center(row)),
+                AgentSettingsHit::SelectTab(tab)
+            );
+            let label = backend.text_at(name).expect(name);
+            assert!(row.contains(label), "{name}: {label:?} in {row:?}");
+        }
+        // Below the pages the sidebar does nothing, and the window stays.
+        let below = Point2D::new(rect.origin.x + 40.0, rect.origin.y + rect.size.y - 60.0);
+        assert_eq!(hit_at(&state, below), AgentSettingsHit::Inside);
+        assert_eq!(
+            hit_at(&state, Point2D::new(2.0, 2.0)),
+            AgentSettingsHit::Outside
+        );
+    }
 }
 
 #[test]
-fn close_button_hover_paints_visible_wash() {
-    let mut state = EditorState::default();
-    state.editor_ui.agent_settings.hover_agent_settings_close = true;
-    let panel = AgentSettingsPanel::for_editor(&state);
-    let rect = panel.rect(1200.0, 800.0);
-    let mut backend = CaptureBackend::default();
-    let mut cx = PaintCx {
-        backend: &mut backend,
-    };
+fn the_foot_names_the_version_and_what_the_update_check_said() {
+    use de_editor_core::UpdateStatus;
+    for (status, text) in [
+        (UpdateStatus::Checking, "Checking…"),
+        (UpdateStatus::UpToDate, "Up to date"),
+        (UpdateStatus::Error, "Check failed"),
+        (
+            UpdateStatus::Available {
+                version: "9.8.7".into(),
+            },
+            "Update available: 9.8.7",
+        ),
+    ] {
+        // It stands on every page.
+        let mut state = state_on(AgentSettingsTab::Fonts, ChromeDensity::Compact);
+        state.editor_ui.update_status = status;
+        let (rect, backend) = painted(&state, 0);
+        let at = backend.text_at(text).expect(text);
+        assert!(at.y > rect.origin.y + rect.size.y - 50.0 && at.x < rect.origin.x + 200.0);
+        let version = format!("Design Editor {}", env!("CARGO_PKG_VERSION"));
+        assert!(backend.text_at(&version).is_some(), "{version}");
+    }
+}
 
-    panel.paint(&mut cx, rect);
-
+#[test]
+fn the_close_button_closes_and_shows_hover_and_press() {
+    let mut state = state_on(AgentSettingsTab::General, ChromeDensity::Compact);
+    let (rect, backend) = painted(&state, 0);
     let close = close_rect(rect);
-    assert!(
-        backend
-            .round_fills
-            .iter()
-            .any(|(fill, color)| *fill == close && color_eq(*color, panel.theme.button_hover)),
-        "hovered close button should paint a visible hover wash"
-    );
-}
+    assert_eq!(hit_at(&state, center(close)), AgentSettingsHit::Close);
+    let last = backend.icons.last().expect("an icon");
+    assert!(close.contains(last.1), "painted over the page");
 
-#[test]
-fn pressed_close_button_uses_shared_button_feedback() {
-    let mut state = EditorState::default();
+    let theme = AgentSettingsPanel::for_editor(&state).theme;
+    let wash = |state: &EditorState| {
+        let (_, backend) = painted(state, 0);
+        let mut fills = backend.round_fills.iter();
+        fills.find(|(fill, _)| *fill == close).map(|(_, c)| *c)
+    };
+    assert_eq!(wash(&state), None);
+    state.editor_ui.agent_settings.hover_agent_settings_close = true;
+    assert_eq!(wash(&state), Some(theme.button_hover));
     state.editor_ui.pressed_button =
         Some(ButtonPressTarget::AgentSettings(AgentSettingsButton::Close));
-    let panel = AgentSettingsPanel::for_editor(&state);
-    let rect = panel.rect(1200.0, 800.0);
-    let mut backend = CaptureBackend::default();
-    let mut cx = PaintCx {
-        backend: &mut backend,
-    };
-
-    panel.paint(&mut cx, rect);
-
-    let close = close_rect(rect);
-    let expected = panel
-        .theme
-        .button_hover
-        .with_alpha(panel.theme.button_hover.a * 1.8);
-    assert!(
-        backend
-            .round_fills
-            .iter()
-            .any(|(fill, color)| *fill == close && color_eq(*color, expected)),
-        "pressed close button should paint the shared pressed feedback token"
-    );
+    let pressed = theme.button_hover.with_alpha(theme.button_hover.a * 1.8);
+    assert_eq!(wash(&state), Some(pressed));
 }
 
+/// No page ends flush with its last row, and none scrolls into emptiness.
 #[test]
-fn agents_tab_icon_uses_ts_pen_glyph_not_pencil() {
-    const PEN_PATH: &str =
-        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z";
-    let state = EditorState::default();
-    let panel = AgentSettingsPanel::for_editor(&state);
-    let rect = panel.rect(1200.0, 800.0);
-    let mut backend = CaptureBackend::default();
-    let mut cx = PaintCx {
-        backend: &mut backend,
-    };
-
-    panel.paint(&mut cx, rect);
-
-    // The glyph is centred with its label inside the pill, so assert it
-    // lands anywhere inside the first pill rather than re-deriving the
-    // centring maths here.
-    let pill = nav_item_rect(rect, 0, 5);
-    let strokes: Vec<_> = backend
-        .svg_strokes
-        .iter()
-        .filter(|(_, at, size)| (*size - 16.0).abs() < 0.01 && pill.contains(*at))
-        .collect();
-
-    assert_eq!(strokes.len(), 1, "TS settings nav uses lucide Pen");
-    assert_eq!(strokes[0].0, PEN_PATH);
+fn a_short_window_scrolls_every_page_to_its_end() {
+    for density in ChromeDensity::ALL {
+        for tab in AgentSettingsTab::ALL {
+            let state = state_on(tab, density);
+            let panel = AgentSettingsPanel::for_editor(&state);
+            let rect = panel.rect(700.0, 420.0);
+            assert!(rect.size.x <= 700.0 && rect.size.y <= 420.0);
+            let content = panel.resolved_content_viewport(rect);
+            assert!(content.size.x > 300.0 && content.size.y > 200.0);
+            let height = panel.content_height_at(content.size.x);
+            let max = panel.max_scroll(rect);
+            assert!((max - (height - content.size.y).max(0.0)).abs() < 0.01);
+        }
+    }
 }
 
+/// A key without a translation is painted as itself.
 #[test]
-fn top_tab_strip_selects_by_pill() {
-    let state = EditorState::default();
-    let panel = AgentSettingsPanel::for_editor(&state);
-    let rect = panel.rect(1200.0, 800.0);
-
-    assert_eq!(
-        panel.hit_test(rect, tab_center(rect, 0, 5)),
-        AgentSettingsHit::SelectTab(AgentSettingsTab::Agents)
-    );
-    assert_eq!(
-        panel.hit_test(rect, tab_center(rect, 1, 5)),
-        AgentSettingsHit::SelectTab(AgentSettingsTab::Mcp)
-    );
-    // The strip is centred with clear space on both flanks — a press out
-    // there stays inside the modal without selecting anything.
-    assert_eq!(
-        panel.hit_test(
-            rect,
-            Point2D::new(rect.origin.x + 12.0, rect.origin.y + 30.0)
-        ),
-        AgentSettingsHit::Inside
-    );
+fn no_page_paints_a_string_key() {
+    for tab in AgentSettingsTab::ALL {
+        let (_, backend) = painted(&state_on(tab, ChromeDensity::Compact), 0);
+        for (text, _) in &backend.texts {
+            assert!(!text.starts_with("settings."), "{tab:?}: {text}");
+        }
+    }
 }

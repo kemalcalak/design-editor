@@ -365,7 +365,7 @@ pub fn apply_poll_to_message(message: &mut ChatMessage, poll: &ChatPoll) {
 pub fn apply_poll_to_message_with(message: &mut ChatMessage, poll: &ChatPoll, design_loop: bool) {
     let content_base = message.content.len() as u32;
     if let Some(err) = &poll.error {
-        message.content = format!("error: {err}");
+        message.replace_content(format!("error: {err}"));
     } else {
         // Design-loop narration used to fold into the collapsed thinking
         // area — the panel then showed nothing but "Thinking / N tool
@@ -404,6 +404,10 @@ pub fn apply_poll_to_message_with(message: &mut ChatMessage, poll: &ChatPoll, de
             }
             call
         }));
+    if let Some(call) = poll.tool_calls.last().filter(|_| poll.error.is_none()) {
+        let within_poll = call.content_offset.unwrap_or(poll.text.len() as u32);
+        message.answer_from = content_base.saturating_add(within_poll);
+    }
     if poll.finished {
         message.streaming = false;
     }

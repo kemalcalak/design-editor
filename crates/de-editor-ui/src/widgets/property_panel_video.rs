@@ -7,8 +7,8 @@ use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    column_gap, input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::{text_metrics, PaintCx};
@@ -22,8 +22,8 @@ const TOGGLE_ROW_GAP: f32 = 4.0;
 /// Height consumed by the Video section, including its divider and trailing
 /// walker gap.
 pub fn video_section_height() -> f32 {
-    SECTION_HEADER_HEIGHT
-        + INPUT_HEIGHT
+    section_header_height()
+        + input_height()
         + 6.0
         + NOTE_HEIGHT
         + 6.0
@@ -31,16 +31,16 @@ pub fn video_section_height() -> f32 {
         + TOGGLE_ROW_GAP * 2.0
         + 12.0
         + 1.0
-        + SECTION_GAP
+        + section_gap()
 }
 
 /// Push the URL input and five playback-toggle hit rectangles.
 pub fn push_video_input_rects(inputs: &mut Vec<(PropertyFocus, Rect)>, x: f32, y: f32, width: f32) {
-    let usable_w = width - PAD_X * 2.0;
-    let y = y + SECTION_HEADER_HEIGHT;
+    let usable_w = width - pad_x() * 2.0;
+    let y = y + section_header_height();
     let url = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(usable_w, input_height()),
     };
     inputs.push((PropertyFocus::VideoSrc, url));
 }
@@ -52,20 +52,20 @@ pub fn push_video_action_rects(
     y: f32,
     width: f32,
 ) {
-    let usable_w = width - PAD_X * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
-    let mut y = y + SECTION_HEADER_HEIGHT + INPUT_HEIGHT + 6.0 + NOTE_HEIGHT + 6.0;
+    let usable_w = width - pad_x() * 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
+    let mut y = y + section_header_height() + input_height() + 6.0 + NOTE_HEIGHT + 6.0;
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoAutoplay,
-        x + PAD_X,
+        x + pad_x(),
         y,
         half_w,
     );
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoLoop,
-        x + PAD_X + half_w + 8.0,
+        x + pad_x() + half_w + column_gap(),
         y,
         half_w,
     );
@@ -73,14 +73,14 @@ pub fn push_video_action_rects(
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoMuted,
-        x + PAD_X,
+        x + pad_x(),
         y,
         half_w,
     );
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoHoldLastFrame,
-        x + PAD_X + half_w + 8.0,
+        x + pad_x() + half_w + column_gap(),
         y,
         half_w,
     );
@@ -88,7 +88,7 @@ pub fn push_video_action_rects(
     push_toggle(
         actions,
         PropertyPanelAction::ToggleVideoClickToReplay,
-        x + PAD_X,
+        x + pad_x(),
         y,
         usable_w,
     );
@@ -134,8 +134,8 @@ pub fn paint_video_section(
         width,
     );
     let url_rect = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(width - PAD_X * 2.0, INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(width - pad_x() * 2.0, input_height()),
     };
     paint_input_with_prefix_focused_state(
         cx,
@@ -149,14 +149,14 @@ pub fn paint_video_section(
         edit.input_at(PropertyFocus::VideoSrc),
         edit.now_ms,
     );
-    y += INPUT_HEIGHT + 6.0;
+    y += input_height() + 6.0;
 
     let poster_note = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(width - PAD_X * 2.0, NOTE_HEIGHT),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(width - pad_x() * 2.0, NOTE_HEIGHT),
     };
     cx.backend
-        .fill_round_rect(poster_note, INPUT_RADIUS, theme.muted);
+        .fill_round_rect(poster_note, input_radius(), theme.muted);
     draw_icon(
         cx.backend,
         Icon::ImagePlus,
@@ -178,13 +178,13 @@ pub fn paint_video_section(
     );
     y += NOTE_HEIGHT + 6.0;
 
-    let usable_w = width - PAD_X * 2.0;
-    let half_w = (usable_w - 8.0) / 2.0;
+    let usable_w = width - pad_x() * 2.0;
+    let half_w = (usable_w - column_gap()) / 2.0;
     paint_toggle(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
+            origin: Point2D::new(x + pad_x(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.autoplay"),
@@ -194,7 +194,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
+            origin: Point2D::new(x + pad_x() + half_w + column_gap(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.loop"),
@@ -205,7 +205,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
+            origin: Point2D::new(x + pad_x(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.muted"),
@@ -215,7 +215,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X + half_w + 8.0, y),
+            origin: Point2D::new(x + pad_x() + half_w + column_gap(), y),
             size: Point2D::new(half_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.holdLastFrame"),
@@ -226,7 +226,7 @@ pub fn paint_video_section(
         cx,
         theme,
         Rect {
-            origin: Point2D::new(x + PAD_X, y),
+            origin: Point2D::new(x + pad_x(), y),
             size: Point2D::new(usable_w, TOGGLE_ROW_HEIGHT),
         },
         de_i18n::translate(locale, "video.clickToReplay"),
@@ -234,7 +234,7 @@ pub fn paint_video_section(
     );
     y += TOGGLE_ROW_HEIGHT + 12.0;
     paint_section_divider(cx, theme, x, y, width);
-    y + 1.0 + SECTION_GAP
+    y + 1.0 + section_gap()
 }
 
 fn paint_toggle(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, label: &str, checked: bool) {

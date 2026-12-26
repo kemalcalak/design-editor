@@ -251,6 +251,11 @@ pub struct NodeSnapshot {
     pub size_fill_height: bool,
     pub size_hug_width: bool,
     pub size_hug_height: bool,
+    /// Fill and Hug mean something for this kind; a line or a note only has
+    /// numbers.
+    pub takes_sizing_modes: bool,
+    /// A group that only wraps its layers: W and H are theirs, not its own.
+    pub sized_by_layers: bool,
     pub size_clip_content: bool,
     pub can_clip_content: bool,
     pub has_corner_radius: bool,
@@ -326,12 +331,14 @@ pub struct NodeSnapshot {
     /// True when the selection is a reusable COMPONENT definition —
     /// drives the purple badge + the Detach-component button.
     pub is_reusable: bool,
-    /// Mirror flags (`flip_x` / `flip_y`) — the Position header paints
-    /// its flip buttons active while set.
+    /// The node cannot be picked on the canvas.
+    pub locked: bool,
+    /// Mirror flags (`flip_x` / `flip_y`) — Position paints its flip
+    /// buttons active while set.
     pub flip_x: bool,
     pub flip_y: bool,
     /// Points selected in vector edit mode (#387): X / Y above show
-    /// their top-left, and the header's two buttons set their type —
+    /// their top-left, and the flip buttons set their type —
     /// `Some(true)` all smooth, `Some(false)` all corner, `None` mixed.
     pub vector_points: Option<Option<bool>>,
     /// Path operation buttons in the Position header (#388).

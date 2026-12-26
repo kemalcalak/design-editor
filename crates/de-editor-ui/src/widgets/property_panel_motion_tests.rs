@@ -37,11 +37,10 @@ fn summary_of(json: &str) -> InteractionSummary {
 #[test]
 fn a_simple_row_is_five_lines_and_a_custom_row_two() {
     let summary = summary_of(FADE);
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
     assert_eq!(
-        motion_section_height(&summary) - header_only,
+        motion_section_height(&summary),
         // FADE: one simple animation (5 rows) and one custom (2).
-        (5.0 + 2.0) * (INPUT_HEIGHT + 6.0)
+        section_height(stacked_rows(5 + 2))
     );
     assert_eq!(motion_section_height(&InteractionSummary::default()), 0.0);
 }
@@ -49,10 +48,9 @@ fn a_simple_row_is_five_lines_and_a_custom_row_two() {
 #[test]
 fn a_transition_adds_three_rows_above_the_animations() {
     let summary = summary_of(r#"{"type":"rectangle","id":"r1","transition":{"durationMs":250}}"#);
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
     assert_eq!(
-        motion_section_height(&summary) - header_only,
-        3.0 * (INPUT_HEIGHT + 6.0)
+        motion_section_height(&summary),
+        section_height(stacked_rows(3))
     );
     let mut actions = Vec::new();
     push_motion_action_rects(&mut actions, &summary, 0.0, 0.0, 272.0);
@@ -74,7 +72,7 @@ fn a_transition_adds_three_rows_above_the_animations() {
     );
     let inputs = motion_input_rects(&with_both, 0.0, 0.0, 272.0);
     assert_eq!(inputs.len(), 5);
-    assert!(inputs[1].1.origin.y > inputs[0].1.origin.y + INPUT_HEIGHT);
+    assert!(inputs[1].1.origin.y > inputs[0].1.origin.y + input_height());
 }
 
 #[test]
@@ -159,10 +157,9 @@ fn a_fill_tween_has_hex_inputs() {
     };
     assert_eq!(simple.property, MotionProperty::Fill);
     assert_eq!(field_value(&simple, MotionField::From), "#3B5BFD");
-    let header_only = SECTION_HEADER_HEIGHT + 6.0 + SECTION_GAP;
     assert_eq!(
-        motion_section_height(&summary) - header_only,
-        6.0 * (INPUT_HEIGHT + 6.0)
+        motion_section_height(&summary),
+        section_height(stacked_rows(6))
     );
     let inputs = motion_input_rects(&summary, 0.0, 0.0, 272.0);
     let focuses: Vec<_> = inputs.iter().map(|(focus, _)| *focus).collect();
@@ -247,7 +244,12 @@ fn label_budgets(width: f32) -> (f32, f32, f32, f32) {
 /// locale at the panel's width — no "Yüklen…", "Deckkr…" or "Im Sic…".
 #[test]
 fn every_motion_label_fits_in_every_locale() {
-    let width = crate::widgets::property_panel::PROPERTY_PANEL_WIDTH;
+    // In Compact a cut label shows whole on hover, on real metrics:
+    // the native host's `inspector_values_tests`.
+    let _density = crate::widgets::chrome_density::enter(
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
+    );
+    let width = crate::widgets::chrome_density::metrics().inspector_width;
     let (property_room, trigger_room, label_room, easing_room) = label_budgets(width);
     // Prefixed inputs: 10 px before the prefix, 8 px gap, 8 px after the
     // value, and room for a four-digit value.

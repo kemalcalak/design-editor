@@ -203,6 +203,23 @@ impl EditorState {
         true
     }
 
+    /// Start a mention at the caret, as typing "@" would, and open its popup.
+    pub fn begin_chat_mention(&mut self, now_ms: u64) {
+        self.chat.focused = true;
+        let input = &self.chat.input;
+        let before = &input.text()[..input.caret()];
+        // Already typing one: a second "@" would end it.
+        if super::active_mention_query(input.text(), input.caret()).is_none() {
+            let glued = before
+                .chars()
+                .next_back()
+                .is_some_and(|c| !c.is_whitespace());
+            let token = if glued { " @" } else { "@" };
+            self.chat.input.insert_str(token, now_ms);
+        }
+        self.sync_chat_mentions();
+    }
+
     /// Drop staged mention `index` and its `@Label` token from the draft
     /// (the context panel's ✕). False when out of range.
     pub fn remove_chat_mention(&mut self, index: usize, now_ms: u64) -> bool {

@@ -78,6 +78,8 @@ pub(crate) fn on_screen(rect: Rect, viewport: Rect) -> bool {
 }
 
 /// The generation overlay's next wake, gated by what the last frame showed.
+/// A still overlay (animations off) paints nothing that animates, so it only
+/// gets the slow tick that brings new work and the end of the run.
 pub fn generation_deadline_ms(now_ms: u64) -> Option<u64> {
     use de_editor_core::agent_indicators::{next_generation_scan_deadline_ms, reveal_wake};
     let wake = reveal_wake(now_ms);

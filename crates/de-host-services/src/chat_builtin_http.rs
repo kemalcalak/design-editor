@@ -316,6 +316,9 @@ impl ConfiguredBuiltinProvider {
         }
 
         let provider = self.clone();
+        if let (Some(executor), Some(cancel)) = (&provider.executor, &cancel) {
+            executor.watch_cancel(Arc::clone(cancel));
+        }
         let system_prompt = request.system_prompt;
         let history = request.history;
         let max_output_tokens = request.max_output_tokens.max(1);

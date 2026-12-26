@@ -77,16 +77,28 @@ fn optional_tabs_drop_out_of_the_row() {
     }
 }
 
-/// Even a very narrow rail never paints a tab past its edge: each tab is
-/// capped at what its predecessors left.
+/// At the narrowest the panel resizes to, every tab and the close button
+/// stay whole and apart in every density and label set: the label is what
+/// gives way.
 #[test]
-fn a_narrow_rail_caps_the_tabs_inside_the_row() {
-    let tabs = tabs_at(120.0, LeftPanelTab::Images, &VI_ROW);
-    for (tab, _) in ALL_TABS {
-        let rect = tabs.rect_of(tab);
-        assert!(
-            rect.origin.x + rect.size.x <= 120.0 + 0.01,
-            "{tab:?}: {rect:?}"
-        );
+fn a_tight_row_keeps_every_tab_and_the_close_button() {
+    use de_editor_core::chrome_metrics::ChromeDensity;
+    for density in ChromeDensity::ALL {
+        for row in [EN_ROW, VI_ROW] {
+            let row = SlidesTabRow { density, ..row };
+            for (active, _) in ALL_TABS {
+                let tabs = tabs_at(240.0, active, &row);
+                let close = SlidesPanelTabs::close_button(tabs.row, density);
+                let mut right = 0.0;
+                for (tab, _) in ALL_TABS {
+                    let rect = tabs.rect_of(tab);
+                    assert!(rect.size.x >= density.metrics().panel_tab_size);
+                    assert!(rect.origin.x >= right, "{active:?}/{tab:?}: {rect:?}");
+                    right = rect.origin.x + rect.size.x;
+                }
+                assert!(right <= close.origin.x, "{active:?} runs under the close");
+                assert!(close.origin.x + close.size.x <= 240.0);
+            }
+        }
     }
 }

@@ -334,6 +334,7 @@ pub fn property_input_text(state: &mut EditorState, c: char, now_ms: u64) -> Opt
         .ui
         .property_input
         .insert_str(c.encode_utf8(&mut buf), now_ms);
+    state.ui.property_seed = None;
     mirror_property_input_legacy(state, false, now_ms);
     Some(true)
 }
@@ -390,6 +391,7 @@ pub fn property_input_backspace(state: &mut EditorState, now_ms: u64) -> bool {
         state.ui.property_input.backspace(now_ms)
     );
     if changed {
+        state.ui.property_seed = None;
         mirror_property_input_legacy(state, false, now_ms);
     }
     changed
@@ -402,6 +404,7 @@ pub fn property_input_delete_forward(state: &mut EditorState, now_ms: u64) -> bo
         state.ui.property_input.delete_forward(now_ms)
     );
     if changed {
+        state.ui.property_seed = None;
         mirror_property_input_legacy(state, false, now_ms);
     }
     changed
@@ -626,7 +629,10 @@ pub fn delete_owned_by_chrome_input(state: &EditorState) -> bool {
     // reordering the arms cannot reopen the node-destroying
     // fall-through — a Delete while the API-key field is focused used
     // to silently remove the selected node behind the modal.
-    state.editor_ui.agent_settings.focus.is_some()
+    // The open window counts too: with no field focused the layer is just
+    // as much behind it.
+    state.editor_ui.agent_settings_open
+        || state.editor_ui.agent_settings.focus.is_some()
         || state.ui.property_focus.is_some()
         || state.editor_ui.effect_param_focus.is_some()
         || state.editor_ui.variable_row_focus.is_some()
@@ -707,7 +713,7 @@ pub fn paste_clipboard_at_default_offset(state: &mut EditorState, next_node_id: 
 }
 
 /// Single-key tool switch tail: drop the canvas hover outline, install
-/// the tool, and sync the toolbar shape slot for shape variants.
+/// the tool, and let the rail slot that holds it carry it.
 ///
 /// Hosts run their own prologue first — image-crop exit, variable-row
 /// commit, and the pen-path discard (TS `onToolChange` resets the pen
@@ -724,12 +730,7 @@ pub fn set_active_tool(state: &mut EditorState, tool: Tool) {
         let _ = state.cancel_pencil_stroke();
     }
     state.tool = tool;
-    if matches!(
-        tool,
-        Tool::Rect | Tool::Ellipse | Tool::Polygon | Tool::Star | Tool::Line | Tool::Pen
-    ) {
-        state.editor_ui.shape_tool = tool;
-    }
+    state.editor_ui.tool_slots.carry(tool);
 }
 
 // ─── Import-modal chord (Cmd+Shift+F / Cmd+Shift+H) ────────────────────

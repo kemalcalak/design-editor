@@ -15,6 +15,7 @@ pub mod git_panel;
 pub mod groups;
 pub mod home;
 pub mod host_capabilities;
+pub mod inspector;
 mod methods;
 mod modal_pointer;
 pub mod panel_motion;
@@ -30,7 +31,6 @@ pub mod workspace;
 pub use exports::*;
 
 use crate::node_id::NodeId;
-use crate::tool::Tool;
 use std::collections::HashSet;
 
 /// Editor-UI overlay + panel state — the widget-layer toggles, hover
@@ -46,14 +46,13 @@ use std::collections::HashSet;
 pub struct EditorUiState {
     // --- Sidebar + panel metrics -----------------------------------
     pub sidebar_open: bool,
+    /// The user's own choice for it: a run may open the panel unasked.
+    pub left_panel_preferred_open: bool,
     /// The left card's open / close motion while it runs (#86); `None`
     /// once settled. See `panel_motion.rs`.
     pub panel_motion: Option<PanelMotion>,
     pub layer_panel_width: f32,
     pub property_panel_width: f32,
-    /// Whether this session's Chat-tab width bump has run (`CHAT_TAB_MIN_WIDTH`).
-    /// Transient; the user's own drag is never overridden after the first bump.
-    pub chat_tab_width_bumped: bool,
     /// Transient host ownership of chat; hides the internal Agent tab.
     pub host_owns_chat: bool,
 
@@ -237,15 +236,16 @@ pub struct EditorUiState {
     /// settings-modal input.
     pub settings_input: jian_core::text_input::TextInputState,
 
-    // --- Toolbar shape slot ----------------------------------------
-    /// Toolbar shape-tool dropdown state.
+    /// The file pill's page list.
+    pub page_menu: jian_widgets::components::select::SelectState,
+    // --- Tool rail ---------------------------------------------------
+    /// The list a rail slot opens; `tool_slots.menu` says whose it is.
     pub shape_picker: jian_widgets::components::select::SelectState,
-    /// Toolbar button currently hovered — drives the per-button
-    /// `theme.button_hover` wash on the vertical tool column.
+    /// Rail button under the pointer.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
-    /// Last-selected shape tool — drives the toolbar shape slot's
-    /// icon. Always one of Rect / Ellipse / Polygon / Line / Pen.
-    pub shape_tool: Tool,
+    /// The rail tooltip's dwell clock (#402); a press clears it.
+    pub toolbar_hover_since_ms: Option<u64>,
+    pub tool_slots: crate::toolbar_state::ToolSlots,
     /// Toolbar/property icon picker interaction state.
     pub icon_picker: jian_widgets::components::select::SelectState,
     /// True when the icon picker should replace the selected icon
@@ -280,6 +280,9 @@ pub struct EditorUiState {
     pub chat_header_hover: Option<crate::chat_button_state::ChatHeaderButton>,
     /// Which bottom-toolbar chat control the cursor is over.
     pub chat_footer_hover: Option<crate::chat_button_state::ChatFooterButton>,
+    /// When the cursor entered the chat's buttons: the tooltips' dwell clock
+    /// ([`EditorUiState::set_chat_button_hover`]).
+    pub chat_button_hover_since_ms: Option<u64>,
     /// Index of the session-menu row the cursor is over — drives the row
     /// wash and its × close glyph. `None` when not hovering any row.
     pub chat_tab_hover: Option<usize>,
@@ -291,13 +294,9 @@ pub struct EditorUiState {
     pub chat_plus_menu_hover: Option<u8>,
     /// Whether the composer's context panel (#398) is open.
     pub chat_context_panel_open: bool,
-    /// When the cursor came to rest on the pinned-style chip — the dwell clock
-    /// its detail card waits out.
-    ///
-    /// `None` means the cursor is not on the chip, which is why this doubles as
-    /// the hover flag: the card is a read-out of a hover, so "not hovering" and
-    /// "no clock running" are the same state and splitting them into two fields
-    /// would only create a way for them to disagree.
+    /// When the cursor came to rest on the pinned-style chip, the dwell clock
+    /// its detail card waits out. `None` means it is not on the chip, so this
+    /// is the hover flag too and the two cannot disagree.
     pub chat_style_chip_hover_since_ms: Option<u64>,
     /// Index into `AgentProvider::ALL` of the agent driving the chat.
     pub chat_selected_agent: usize,
@@ -401,8 +400,9 @@ pub struct EditorUiState {
     /// Selection anchor that owns the open component-target list.
     /// Scoping prevents a picker opened on one Ref from leaking to the next.
     pub instance_component_picker_anchor: String,
-    /// Whether the Position section shows the per-corner 2×2 radius grid.
+    /// Whether Appearance shows the per-corner 2×2 radius grid.
     pub corner_expand_open: bool,
+    pub inspector_sections: inspector::InspectorSections,
     /// Whether the Effects section's "+" add-menu (one row per effect kind) is open.
     pub effect_add_picker_open: bool,
     /// Row index hovered in the Effects add-menu (`None` = none), so the
@@ -674,11 +674,12 @@ pub struct EditorUiState {
     /// never part of the undo snapshot.
     pub active_guides: Vec<crate::align_guides::AlignmentGuide>,
     /// Which pencil-cursor silhouette the generation overlay draws.
-    /// User-selectable in Settings > System; persisted across launches.
     pub pencil_cursor_style: PencilCursorStyle,
-    /// Pencil-tool curve-fit tolerance (Settings > System, #88).
-    /// Persisted across launches on desktop.
+    /// Pencil-tool curve-fit tolerance (Settings > General, #88), persisted.
     pub pencil_smoothing: PencilSmoothing,
+    pub prefs: crate::editor_prefs::EditorPrefs,
+    /// Chrome density (Settings > General, #402), persisted across launches.
+    pub chrome_density: crate::chrome_metrics::ChromeDensity,
     /// The custom (non-preset) shader program a preset pick replaced, per
     /// node id, so the preset row's "Custom" cell can bring it back (#141).
     /// UI state, never persisted or snapshotted: undo / redo move the
@@ -708,7 +709,7 @@ pub struct EditorUiState {
     /// desktop host runs, painted over everything. `None` when no update
     /// is in progress. Transient.
     pub update_modal: Option<UpdateModalState>,
-    /// Update work queued by the modal or the System tab for the desktop
+    /// Update work queued by the modal or the General page for the desktop
     /// host to drain.
     pub pending_update_action: Option<UpdateAction>,
     /// "What's new" window (#251), opened once after an update. Transient.

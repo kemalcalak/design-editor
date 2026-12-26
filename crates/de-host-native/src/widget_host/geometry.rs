@@ -28,6 +28,17 @@ impl WidgetHostNative {
         canvas_geometry::over_canvas(&self.editor_state, x, y, viewport_w, viewport_h)
     }
 
+    /// Whether a wheel at the point turns over the design canvas itself: no
+    /// page, dialog or panel above it, and no preview running in it.
+    pub fn wheel_reaches_canvas(&self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        !self.home_visible()
+            && self.preview.is_none()
+            && !self.device_mode_active()
+            && !self.editor_state.editor_ui.pointer_modal_open()
+            && self.over_canvas(x, y, viewport_w, viewport_h)
+            && !self.over_floating_overlay(x, y, viewport_w, viewport_h)
+    }
+
     /// True when the cursor is over either resize gutter — used by
     /// the runner to set `CursorIcon::EwResize`. None = no gutter.
     pub fn panel_resize_hover(
@@ -57,20 +68,28 @@ impl WidgetHostNative {
             }
         }
         if self.editor_state.property_panel_visible() {
-            let card =
+            let slot =
                 canvas_geometry::property_panel_rect(&self.editor_state, viewport_w, viewport_h);
-            if spans(card) && (x - card.origin.x).abs() <= PANEL_RESIZE_GUTTER {
+            let near = (x - slot.origin.x).abs() <= PANEL_RESIZE_GUTTER;
+            if near
+                && spans(de_editor_ui::widgets::floating_panels::right_card_surface(
+                    &self.editor_state,
+                    viewport_w,
+                    viewport_h,
+                ))
+            {
                 return Some(PanelResizeKind::PropertyLeft);
             }
         }
         None
     }
 
-    /// Whether a panel resize is in progress. Runner uses this to
+    /// Whether a panel resize is in progress, the workspace dock's (the
+    /// same left panel) included. Runner uses this to
     /// keep the resize cursor active even when the cursor briefly
     /// leaves the gutter mid-drag.
     pub fn is_resizing_panel(&self) -> bool {
-        self.panel_resize.is_some()
+        self.panel_resize.is_some() || self.workspace_dock_drag.is_some()
     }
 
     pub fn chat_resize_hover(
@@ -101,12 +120,8 @@ impl WidgetHostNative {
             return false;
         };
         let point = Point2D::new(x, y);
-        if rect.contains(point) {
-            return true;
-        }
-        AIChatPlaceholder::from_editor(&self.editor_state)
-            .resize_edge_at(rect, point)
-            .is_some()
+        let panel = AIChatPlaceholder::from_editor(&self.editor_state);
+        panel.surface_contains(rect, point) || panel.resize_edge_at(rect, point).is_some()
     }
 
     /// Clear every lower-overlay hover highlight — file menu, locale
@@ -145,6 +160,7 @@ impl WidgetHostNative {
             changed |= ui.variables_panel_hover.take().is_some();
             changed |= ui.variables_preset_menu_hover.take().is_some();
             changed |= ui.property_action_hover.take().is_some();
+            changed |= ui.inspector_sections.cut_label_hover.take().is_some();
             changed |= std::mem::take(&mut ui.property_close_hover);
             changed |= ui.fill_type_picker.hover.take().is_some();
             changed |= ui.chrome_button_hover.take().is_some();
@@ -196,6 +212,7 @@ impl WidgetHostNative {
             changed |= ui.file_menu.hover.take().is_some();
             changed |= ui.export_quick_menu_hover.take().is_some();
             changed |= ui.locale_picker.hover.take().is_some();
+            changed |= ui.page_menu.hover.take().is_some();
             changed |= ui.shape_picker.hover.take().is_some();
             changed |= ui.fill_type_picker.hover.take().is_some();
             changed |= ui.compositing_picker.hover.take().is_some();
@@ -219,6 +236,7 @@ impl WidgetHostNative {
             // Right-rail panel hovers — cleared so a wash doesn't linger
             // under a floating panel covering the rail.
             changed |= ui.property_action_hover.take().is_some();
+            changed |= ui.inspector_sections.cut_label_hover.take().is_some();
             changed |= std::mem::take(&mut ui.property_close_hover);
             if let Some(menu) = ui.layer_context_menu.as_mut() {
                 changed |= menu.menu.hover.take().is_some();
@@ -327,6 +345,9 @@ impl WidgetHostNative {
                 self.mark_dirty();
                 return true;
             }
+        }
+        if self.update_page_menu_hover(x, y) {
+            return true;
         }
         if self.editor_state.editor_ui.shape_picker.open {
             use de_editor_ui::widgets::shape_picker::ShapePicker;

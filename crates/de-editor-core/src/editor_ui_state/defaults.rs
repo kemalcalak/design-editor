@@ -9,17 +9,16 @@ use super::{
     PromptCenterState, PropertyTab, SceneTemplateCenterState, SizeToggleState, ThemeMode,
     UpdateStatus, WorkspaceState,
 };
-use crate::tool::Tool;
 use std::collections::HashSet;
 
 impl Default for EditorUiState {
     fn default() -> Self {
         Self {
-            sidebar_open: true,
+            sidebar_open: false,
+            left_panel_preferred_open: false,
             panel_motion: None,
-            layer_panel_width: 240.0,
-            property_panel_width: 272.0,
-            chat_tab_width_bumped: false,
+            layer_panel_width: crate::chrome_metrics::LEFT_PANEL_WIDTH,
+            property_panel_width: crate::chrome_metrics::ChromeMetrics::COMPACT.inspector_width,
             host_owns_chat: false,
             theme_mode: ThemeMode::Dark,
             host_theme_override: None,
@@ -77,7 +76,9 @@ impl Default for EditorUiState {
             settings_input: jian_core::text_input::TextInputState::default(),
             shape_picker: jian_widgets::components::select::SelectState::default(),
             toolbar_hover: None,
-            shape_tool: Tool::Rect,
+            toolbar_hover_since_ms: None,
+            tool_slots: Default::default(),
+            page_menu: Default::default(),
             icon_picker: jian_widgets::components::select::SelectState::default(),
             icon_picker_replace_selection: false,
             icon_picker_panel_pos: None,
@@ -97,6 +98,7 @@ impl Default for EditorUiState {
             chat_plus_menu_hover: None,
             chat_context_panel_open: false,
             chat_style_chip_hover_since_ms: None,
+            chat_button_hover_since_ms: None,
             chat_selected_agent: 0,
             parallel_agents_picker_open: false,
             parallel_agents_picker_hover: None,
@@ -128,6 +130,7 @@ impl Default for EditorUiState {
             instance_component_picker_open: false,
             instance_component_picker_anchor: String::new(),
             corner_expand_open: false,
+            inspector_sections: Default::default(),
             effect_add_picker_open: false,
             effect_add_menu_hover: None,
             interaction_menu_open: false,
@@ -213,6 +216,8 @@ impl Default for EditorUiState {
             active_guides: Vec::new(),
             pencil_cursor_style: PencilCursorStyle::default(),
             pencil_smoothing: PencilSmoothing::default(),
+            prefs: Default::default(),
+            chrome_density: Default::default(),
             custom_shader_bodies: Default::default(),
             browser_live: Default::default(),
             shader_editing: Default::default(),

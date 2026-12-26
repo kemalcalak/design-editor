@@ -34,6 +34,35 @@ pub(crate) fn paint_text_input_view_value(
     );
 }
 
+/// [`paint_text_input_view_value`] at `font_weight`, so a value keeps its
+/// weight and its place when the field takes the keyboard.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_text_input_view_value_weighted(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    input: &TextInputState,
+    rect: Rect,
+    font_size: f32,
+    text_baseline_y: f32,
+    now_ms: u64,
+    font_weight: u16,
+) {
+    paint_text_input_view_styled(
+        cx,
+        theme,
+        input,
+        rect,
+        font_size,
+        0.0,
+        text_baseline_y,
+        now_ms,
+        "",
+        true,
+        Some(crate::widgets::text_metrics::CHROME_FONT_FAMILY),
+        Some(font_weight),
+    );
+}
+
 /// [`paint_text_input_view_value`] in an explicit face — the focused
 /// twin of a value painted in that face (the Fill/Stroke rows' mono hex),
 /// so the text does not change font when the input gains focus.
@@ -114,6 +143,37 @@ fn paint_text_input_view_in_family(
     focused: bool,
     font_family: Option<&str>,
 ) {
+    paint_text_input_view_styled(
+        cx,
+        theme,
+        input,
+        rect,
+        font_size,
+        pad_x,
+        text_baseline_y,
+        now_ms,
+        placeholder,
+        focused,
+        font_family,
+        None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_text_input_view_styled(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    input: &TextInputState,
+    rect: Rect,
+    font_size: f32,
+    pad_x: f32,
+    text_baseline_y: f32,
+    now_ms: u64,
+    placeholder: &str,
+    focused: bool,
+    font_family: Option<&str>,
+    font_weight: Option<u16>,
+) {
     let resolved_pad_x = if pad_x <= 0.0 { f32::EPSILON } else { pad_x };
     let view = TextInputView {
         state: input,
@@ -130,6 +190,7 @@ fn paint_text_input_view_in_family(
         inner: cx.backend,
         baseline_delta_y: text_baseline_y - text_top_y,
         font_family,
+        font_weight,
     };
     view.paint(&mut backend, rect, &tokens_from_theme(theme));
 }

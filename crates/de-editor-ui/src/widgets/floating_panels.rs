@@ -3,19 +3,19 @@
 //! The canvas fills the window and never resizes when a panel opens, so
 //! artboards stay where they are. The left panel (Agent / Layers /
 //! Components / Images) is a card inset from the window's left edge, the
-//! properties panel a card on the right that shows only with a selection,
-//! and the panel toggle sits above the tool rail. Opening the left card
-//! slides it in from the left while the toggle and the rail slide right by
-//! the card's width — every rect here reads the one [`panel_reveal`]
+//! properties panel a card on the right that shows only with a selection.
+//! The panel toggle is the tool rail's first button and moves into the left
+//! card's tab row when that opens. Opening the card slides it in from the left
+//! while the rail slides right by the card's width — every rect here reads the one [`panel_reveal`]
 //! progress, so paint and hit-test can never disagree mid-motion.
 
+use de_editor_core::chrome_metrics::CHROME_PILL_HEIGHT;
 use de_editor_core::EditorState;
 
 use crate::theme::Theme;
-use crate::widgets::canvas_actions::CANVAS_ACTIONS_HEIGHT;
-use crate::widgets::file_pill::FILE_PILL_HEIGHT;
 use crate::widgets::host_canvas_geometry::{workspace_docked, CHROME_INSET_TOP, STATUS_INSET};
-use crate::widgets::{STATUS_BAR_HEIGHT, TOOLBAR_WIDTH};
+pub use crate::widgets::properties_card::{over_right_card, right_card_surface};
+use crate::widgets::{SlidesPanelTabs, STATUS_BAR_HEIGHT};
 use crate::{Point2D, Rect, RenderBackend};
 
 /// Gap between a floating card and the window edge it sits against.
@@ -24,17 +24,11 @@ pub const CARD_INSET: f32 = 12.0;
 pub const CARD_RADIUS: f32 = 12.0;
 /// Gap between the open left card and the toggle / tool rail beside it.
 pub const CARD_GAP: f32 = 8.0;
-/// Gap under the chrome row before a card starts, and between the panel
-/// toggle and the tool rail.
-const ROW_GAP: f32 = 12.0;
-/// The left card starts under the file pill.
-pub const LEFT_CARD_TOP: f32 = CHROME_INSET_TOP + FILE_PILL_HEIGHT + ROW_GAP;
-/// The properties card starts under the action group.
-pub const RIGHT_CARD_TOP: f32 = CHROME_INSET_TOP + CANVAS_ACTIONS_HEIGHT + ROW_GAP;
-/// The toggle is a square the tool rail's width.
-pub const PANEL_TOGGLE_SIZE: f32 = TOOLBAR_WIDTH;
-/// Gap between the toggle and the tool rail under it.
-pub const TOGGLE_RAIL_GAP: f32 = 10.0;
+/// Gap under the chrome row before a card starts, and over the zoom pill
+/// after one ends.
+const ROW_GAP: f32 = 8.0;
+/// Both cards and the tool rail start under the pills.
+pub const CARD_TOP: f32 = CHROME_INSET_TOP + CHROME_PILL_HEIGHT + ROW_GAP;
 
 /// How far the left card is open, `0.0` (shut) ..= `1.0` (open). Settled
 /// state follows `sidebar_open`; while the panel motion runs it is the
@@ -81,45 +75,52 @@ fn left_card_slide(state: &EditorState) -> f32 {
 pub fn left_card_rect(state: &EditorState, viewport_h: f32) -> Rect {
     Rect::xywh(
         CARD_INSET - left_card_slide(state),
-        LEFT_CARD_TOP,
+        CARD_TOP,
         state.editor_ui.layer_panel_width,
-        (viewport_h - LEFT_CARD_TOP - CARD_INSET).max(0.0),
+        (viewport_h - CARD_TOP - CARD_INSET).max(0.0),
     )
 }
 
-/// Left edge of the tool column (toggle + rail): beside the card when it
+/// Left edge of the tool rail: beside the card when it
 /// is open, at the window inset when it is shut.
 pub fn tool_column_x(state: &EditorState) -> f32 {
     let open = state.editor_ui.layer_panel_width + CARD_GAP;
     CARD_INSET + open * panel_reveal(state)
 }
 
-/// The panel toggle above the tool rail.
+/// The one control that opens and shuts the left panel: the tool rail's
+/// first button while the panel is shut, and once it shows, the close button
+/// that ends its tab row. It rides the card, so it is never in two places.
 pub fn panel_toggle_rect(state: &EditorState) -> Rect {
+    if panel_reveal(state) > 0.0 {
+        // The height plays no part in the row's place.
+        return SlidesPanelTabs::close_button(
+            left_card_rect(state, 0.0),
+            state.editor_ui.chrome_density,
+        );
+    }
+    let m = state.editor_ui.chrome_density.metrics();
     Rect::xywh(
-        tool_column_x(state),
-        LEFT_CARD_TOP,
-        PANEL_TOGGLE_SIZE,
-        PANEL_TOGGLE_SIZE,
+        tool_column_x(state) + m.tool_rail_pad,
+        CARD_TOP + m.tool_rail_pad,
+        m.tool_button_size,
+        m.tool_button_size,
     )
 }
 
-/// Top of the tool rail: under the toggle.
-pub fn tool_rail_top() -> f32 {
-    LEFT_CARD_TOP + PANEL_TOGGLE_SIZE + TOGGLE_RAIL_GAP
-}
-
-/// The properties card. It runs from under the action group down to just
-/// above the zoom pill, so the zoom stays reachable with a selection.
-/// Callers gate on the panel resolving for the selection.
+/// The properties panel's slot: from under the action pill down to just
+/// above the zoom pill, so the zoom stays reachable with a selection. The
+/// panel lays out, scrolls and hangs its menus in it; what is drawn, and
+/// what covers the canvas, is [`right_card_surface`]. Callers gate on the
+/// panel resolving for the selection.
 pub fn right_card_rect(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Rect {
     let width = state.editor_ui.property_panel_width;
     let floor = viewport_h - STATUS_INSET - STATUS_BAR_HEIGHT - ROW_GAP;
     Rect::xywh(
         viewport_w - width - CARD_INSET,
-        RIGHT_CARD_TOP,
+        CARD_TOP,
         width,
-        (floor - RIGHT_CARD_TOP).max(0.0),
+        (floor - CARD_TOP).max(0.0),
     )
 }
 
@@ -140,8 +141,7 @@ pub fn over_floating_card(
     if !state.editor_ui.preview.mode && panel_toggle_rect(state).contains(point) {
         return true;
     }
-    // Rect first: the visibility test walks the selection.
-    right_card_rect(state, viewport_w, viewport_h).contains(point) && right_card_on_screen(state)
+    over_right_card(state, viewport_w, viewport_h, point)
 }
 
 /// The part of the canvas no settled panel covers: right of the tool
@@ -157,7 +157,8 @@ pub fn uncovered_canvas_rect(state: &EditorState, viewport_w: f32, viewport_h: f
     let shown = |open: bool| if open { 1.0 } else { 0.0 };
     let left_card =
         (state.editor_ui.layer_panel_width + CARD_GAP) * shown(state.editor_ui.sidebar_open);
-    let left = cx0 + CARD_INSET + left_card + TOOLBAR_WIDTH;
+    let left =
+        cx0 + CARD_INSET + left_card + state.editor_ui.chrome_density.metrics().tool_rail_width();
     let right = if state.right_rail_visible() {
         right_card_rect(state, viewport_w, viewport_h).origin.x
     } else {

@@ -161,7 +161,8 @@ impl Theme {
             border: rgb(0xd8, 0xd8, 0xda),
             accent: rgb(0xe8, 0xe8, 0xea),
             accent_foreground: rgb(0x1d, 0x1d, 0x1f),
-            destructive: rgb(0xef, 0x44, 0x44),
+            // Darker than the dark theme's: it is also the ink of error text.
+            destructive: rgb(0xc6, 0x2a, 0x20),
             destructive_foreground: rgb(0xfa, 0xfa, 0xfa),
             secondary: rgb(0xea, 0xea, 0xec),
             secondary_foreground: rgb(0x1d, 0x1d, 0x1f),

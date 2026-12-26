@@ -10,12 +10,12 @@ use super::widget_props::{text_summary_of, widget_summary_of};
 use super::{color_from_hex, EffectSummary, LayoutPaddingSummary, NodeSnapshot};
 use super::{fill_props, node_kind_of, stroke_align_for_scene, stroke_sides_for_scene};
 use crate::layout_scene::{NodeKind, SceneStroke};
-use crate::widgets::property_panel_action::{LayoutAlignValue, LayoutJustifyValue};
+use crate::widgets::property_panel_action::{LayoutAlignValue, LayoutJustifyValue, SizingMode};
+use crate::widgets::property_panel_layout_ops::{sizing_mode_of, takes_sizing_modes};
 use crate::Color;
 use de_editor_core::pen_node_ext::PenNodeExt;
 use de_editor_core::EditorState;
 use jian_ops_schema::node::PenNode;
-use jian_ops_schema::sizing::SizingKeyword;
 
 impl NodeSnapshot {
     /// Slate-gray placeholder shown for the stroke swatch + hex input
@@ -38,6 +38,32 @@ impl NodeSnapshot {
         self.stroke
             .map(|s| s.color)
             .unwrap_or(Self::DEFAULT_STROKE_SWATCH)
+    }
+
+    /// How one side takes its size.
+    pub fn sizing_mode(&self, width: bool) -> SizingMode {
+        let (fill, hug) = if width {
+            (self.size_fill_width, self.size_hug_width)
+        } else {
+            (self.size_fill_height, self.size_hug_height)
+        };
+        match (fill, hug) {
+            (true, _) => SizingMode::Fill,
+            (_, true) => SizingMode::Hug,
+            _ => SizingMode::Fixed,
+        }
+    }
+
+    /// Blend, mask or corner smoothing is set, so Appearance shows its
+    /// extra rows by itself.
+    pub fn uses_more_appearance(&self) -> bool {
+        use jian_ops_schema::style::BlendMode;
+        let blends = self
+            .blend_mode
+            .as_ref()
+            .is_some_and(|mode| *mode != BlendMode::Normal);
+        let smooths = self.has_corner_radius && self.corner_smoothing.is_some_and(|s| s > 0.0);
+        blends || smooths || self.mask_type.is_some()
     }
 
     /// Stroke widths in `[top, right, bottom, left]` order for the
@@ -105,6 +131,8 @@ impl NodeSnapshot {
             size_fill_height: false,
             size_hug_width: false,
             size_hug_height: false,
+            takes_sizing_modes: false,
+            sized_by_layers: false,
             size_clip_content: false,
             can_clip_content: false,
             has_corner_radius: false,
@@ -135,6 +163,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: false,
+            locked: false,
             flip_x: false,
             flip_y: false,
             vector_points: None,
@@ -192,6 +221,8 @@ impl NodeSnapshot {
             size_fill_height: false,
             size_hug_width: false,
             size_hug_height: false,
+            takes_sizing_modes: false,
+            sized_by_layers: false,
             size_clip_content: false,
             can_clip_content: false,
             has_corner_radius: false,
@@ -232,6 +263,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: false,
+            locked: false,
             flip_x: false,
             flip_y: false,
             vector_points: None,
@@ -263,11 +295,11 @@ impl NodeSnapshot {
         // A node can carry a stroke WIDTH with no solid color — e.g. set
         // via the width input before a color is chosen, where
         // `cmd_set_node_stroke_width` attaches a fresh stroke with
-        // `fill: None`. Surface the stroke whenever it has any width so the
-        // width input + side controls reflect it; fall back to the slate
-        // placeholder color (matching `stroke_swatch_color`) when no solid
-        // color is parseable. Gating `stroke` on a parseable color used to
-        // drop a colorless stroke's width, so the width read back "0".
+        // `fill: None`; a gradient stroke may be 0 wide. The stroke the node
+        // carries is what counts, never its width or colour: a stroke read
+        // as missing gets a second paint from the section's "+". Without a
+        // solid colour it takes the slate placeholder
+        // (`stroke_swatch_color`).
         let stroke_color = de_editor_core::first_solid_stroke_hex(node).and_then(color_from_hex);
         let stroke_width = de_editor_core::fills::node_stroke_width(node);
         let stroke = match (stroke_color, stroke_width) {
@@ -278,15 +310,16 @@ impl NodeSnapshot {
                 align: stroke_align_for_scene(node),
                 style: Default::default(),
             }),
-            (None, Some(width)) if width > 0.0 => Some(SceneStroke {
+            (None, Some(width)) => Some(SceneStroke {
                 color: Self::DEFAULT_STROKE_SWATCH,
                 width: width as f32,
                 sides: stroke_sides_for_scene(node),
                 align: stroke_align_for_scene(node),
                 style: Default::default(),
             }),
-            _ => None,
+            (None, None) => None,
         };
+        let sizing = [true, false].map(|width| sizing_mode_of(node, width));
         Self {
             // A script lays out as a frame but names its own kind (#19).
             kind: match node {
@@ -321,10 +354,12 @@ impl NodeSnapshot {
             layout_gap: layout_gap_of(node),
             layout_padding: layout_padding_of(node),
             layout_grid: layout_grid_of(node),
-            size_fill_width: sizing_is(node_width_sizing(node), SizingKeyword::FillContainer),
-            size_fill_height: sizing_is(node_height_sizing(node), SizingKeyword::FillContainer),
-            size_hug_width: sizing_is(node_width_sizing(node), SizingKeyword::FitContent),
-            size_hug_height: sizing_is(node_height_sizing(node), SizingKeyword::FitContent),
+            size_fill_width: sizing[0] == SizingMode::Fill,
+            size_fill_height: sizing[1] == SizingMode::Fill,
+            size_hug_width: sizing[0] == SizingMode::Hug,
+            size_hug_height: sizing[1] == SizingMode::Hug,
+            takes_sizing_modes: takes_sizing_modes(node),
+            sized_by_layers: de_editor_core::is_sized_by_layers(node),
             size_clip_content: clip_content_of(node),
             can_clip_content: can_clip_content(node),
             has_corner_radius: has_corner_radius(node),
@@ -366,6 +401,7 @@ impl NodeSnapshot {
             is_instance: false,
             instance_override: false,
             is_reusable: matches!(node, PenNode::Frame(f) if f.reusable == Some(true)),
+            locked: base.locked == Some(true),
             flip_x: base.flip_x == Some(true),
             flip_y: base.flip_y == Some(true),
             vector_points: None,

@@ -11,31 +11,8 @@ fn image_generation_profile_buttons_add_activate_and_remove() {
     let mut host = WidgetHostNative::new();
     host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::Images;
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let content_w = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .size
-        .x;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-
-    assert!(host.dispatch_agent_settings_press(
-        content_x + content_w - 36.0,
-        gen_top + 14.0,
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
-    assert!(host.dispatch_agent_settings_press(
-        content_x + content_w - 36.0,
-        gen_top + 14.0,
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::AddGenConfig));
+    assert!(press_hit(&mut host, AgentSettingsHit::AddGenConfig));
 
     let first = host
         .editor_state()
@@ -60,12 +37,9 @@ fn image_generation_profile_buttons_add_activate_and_remove() {
         Some(first.as_str())
     );
 
-    let second_row_y = gen_top + 36.0 + 8.0 + 32.0 + 6.0;
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 23.0,
-        second_row_y + 16.0,
-        VIEWPORT_W,
-        VIEWPORT_H
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::SetActiveGenConfig(1)
     ));
     assert_eq!(
         host.editor_state()
@@ -76,12 +50,7 @@ fn image_generation_profile_buttons_add_activate_and_remove() {
         Some(second.as_str())
     );
 
-    assert!(host.dispatch_agent_settings_press(
-        content_x + content_w - 12.0,
-        second_row_y + 16.0,
-        VIEWPORT_W,
-        VIEWPORT_H
-    ));
+    assert!(press_hit(&mut host, AgentSettingsHit::RemoveGenConfig(1)));
     assert_eq!(
         host.editor_state().editor_ui.pressed_button,
         Some(ButtonPressTarget::AgentSettings(
@@ -166,22 +135,7 @@ fn image_generation_add_press_sets_and_release_clears_agent_settings_button() {
     let mut host = WidgetHostNative::new();
     host.editor_state_mut().editor_ui.agent_settings.tab = AgentSettingsTab::Images;
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let content_w = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .size
-        .x;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-    let add_x = content_x + content_w - 36.0;
-    let add_y = gen_top + 18.0;
-
-    assert!(host.dispatch_agent_settings_press(add_x, add_y, VIEWPORT_W, VIEWPORT_H));
+    assert!(press_hit(&mut host, AgentSettingsHit::AddGenConfig));
     assert_eq!(
         host.editor_state().editor_ui.pressed_button,
         Some(ButtonPressTarget::AgentSettings(
@@ -211,23 +165,9 @@ fn image_generation_provider_click_opens_menu_without_changing_profile() {
         field: ImageGenField::Name,
     });
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-    let row_y = gen_top + 36.0 + 8.0;
-    let provider_y = row_y + 32.0 + 8.0 + 36.0;
-
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 12.0,
-        VIEWPORT_W,
-        VIEWPORT_H
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::ToggleGenProviderMenu(0)
     ));
 
     let profile = &host
@@ -260,11 +200,12 @@ fn image_generation_provider_click_opens_menu_without_changing_profile() {
     assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
     assert_eq!(host.editor_state().editor_ui.pressed_button, None);
 
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 60.0,
-        VIEWPORT_W,
-        VIEWPORT_H
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::SelectGenProvider {
+            index: 0,
+            provider: ImageGenProvider::Gemini,
+        }
     ));
     let settings = &host.editor_state().editor_ui.agent_settings;
     let profile = &settings.image_gen_profiles[0];
@@ -315,22 +256,9 @@ fn image_generation_profile_header_click_toggles_editor_closed() {
         .settings_input
         .set_text("Config 1");
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-    let row_y = gen_top + 36.0 + 8.0;
-
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 72.0,
-        row_y + 16.0,
-        VIEWPORT_W,
-        VIEWPORT_H
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::ToggleGenConfigEditor(0)
     ));
     assert_eq!(
         host.editor_state().editor_ui.pressed_button,
@@ -402,22 +330,7 @@ fn image_search_test_tracks_invalid_and_testing_status_like_ts() {
         .agent_settings
         .openverse_client_id = "client".into();
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(VIEWPORT_W, VIEWPORT_H);
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let content_w = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .size
-        .x;
-    let x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x
-        + content_w
-        - 28.0;
-    let y = content_y + 36.0 + 24.0 + 22.0 + 36.0 + 10.0 + 36.0 + 14.0 + 18.0;
-
-    assert!(host.dispatch_agent_settings_press(x, y, VIEWPORT_W, VIEWPORT_H));
+    assert!(press_hit(&mut host, AgentSettingsHit::TestImageSearch));
     assert_eq!(
         host.editor_state()
             .editor_ui
@@ -436,7 +349,7 @@ fn image_search_test_tracks_invalid_and_testing_status_like_ts() {
         .editor_ui
         .agent_settings
         .openverse_client_secret = "secret".into();
-    assert!(host.dispatch_agent_settings_press(x, y, VIEWPORT_W, VIEWPORT_H));
+    assert!(press_hit(&mut host, AgentSettingsHit::TestImageSearch));
     assert_eq!(
         host.editor_state()
             .editor_ui

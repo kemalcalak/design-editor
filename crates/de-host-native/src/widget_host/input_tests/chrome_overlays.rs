@@ -74,7 +74,7 @@ fn right_click_on_the_rectangle_slot_opens_the_shape_menu() {
     let (viewport_w, viewport_h) = (1200.0, 800.0);
     let rect = host.toolbar_rect(viewport_w, viewport_h);
     let slot = de_editor_ui::widgets::Toolbar::for_editor(host.editor_state())
-        .shape_slot_rect(rect)
+        .slot_rect(rect, de_editor_core::ToolSlot::Shapes)
         .expect("the rail has a shape slot");
     let (x, y) = (
         slot.origin.x + slot.size.x / 2.0,

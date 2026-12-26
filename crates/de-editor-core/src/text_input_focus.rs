@@ -10,7 +10,7 @@ use jian_core::text_input::TextInputState;
 
 impl EditorState {
     pub fn active_text_input(&self) -> Option<&TextInputState> {
-        if self.editor_ui.home.visible {
+        if self.editor_ui.home_owns_keys() {
             return Some(&self.editor_ui.home.input);
         }
         // The Rename-layers preview (#383) is modal; its inline name field
@@ -36,6 +36,12 @@ impl EditorState {
             if editor.focused {
                 return Some(&editor.input);
             }
+        }
+        // Settings over Home: its field or none, never one left focused in
+        // the editor under both.
+        if self.editor_ui.home.visible {
+            let focused = self.editor_ui.agent_settings.focus.is_some();
+            return focused.then_some(&self.editor_ui.settings_input);
         }
         if self.editor_ui.prompt_center.open {
             return Some(match self.editor_ui.prompt_center.focus {
@@ -114,7 +120,7 @@ impl EditorState {
     }
 
     pub fn active_text_input_mut(&mut self) -> Option<&mut TextInputState> {
-        if self.editor_ui.home.visible {
+        if self.editor_ui.home_owns_keys() {
             return Some(&mut self.editor_ui.home.input);
         }
         if self
@@ -150,6 +156,10 @@ impl EditorState {
                 .editor
                 .as_mut()
                 .map(|editor| &mut editor.input);
+        }
+        if self.editor_ui.home.visible {
+            let focused = self.editor_ui.agent_settings.focus.is_some();
+            return focused.then_some(&mut self.editor_ui.settings_input);
         }
         if self.editor_ui.prompt_center.open {
             return Some(self.editor_ui.prompt_center.focused_input_mut());

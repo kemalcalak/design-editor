@@ -18,8 +18,14 @@ pub enum AgentSettingsButton {
     AcpCancelDraft,
     /// Positional index into the visible quick-add preset rows.
     AcpAddPreset(usize),
+    /// General page: the Language select.
+    Language,
+    /// General page: Update / Restart / Check now.
+    Update,
     McpServer,
     McpClientConfigCopy,
+    /// The built-in agent's server list.
+    AgentMcp(crate::agent_mcp_servers::AgentMcpAction),
     ImageSearchTest,
     ImageGenAdd,
     ImageProfileHeader(usize),

@@ -19,12 +19,14 @@
 //! 3. **Suppression.** A button whose menu is open is already answering
 //!    the question, and a labelled button (Export) says it already.
 
+use std::borrow::Cow;
+
 use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::{ChromeButton, EditorState};
 
-use crate::widgets::canvas_actions::CanvasActions;
+use crate::widgets::canvas_actions::{status_text, AgentStatus, CanvasActions};
 use crate::widgets::editor_state_ext::{theme_for, translate};
-use crate::widgets::file_pill::FilePill;
+use crate::widgets::file_pill::{FilePill, SaveState};
 use crate::widgets::host_canvas_geometry::chrome_layout;
 use crate::widgets::tooltip::{self, TooltipPlacement};
 use crate::widgets::PaintCx;
@@ -35,10 +37,10 @@ use crate::Rect;
 pub const TOOLTIP_DWELL_MS: u64 = 450;
 
 /// What a chrome button's tooltip says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChromeTooltip {
     /// What the button is — never how to use it.
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     /// Its keyboard shortcut, when one really exists in this build.
     pub shortcut: Option<&'static str>,
 }
@@ -59,10 +61,36 @@ pub fn tooltip_for(ui: &EditorUiState, button: ChromeButton) -> ChromeTooltip {
         ChromeButton::Home => (translate(ui, "fileMenu.home"), None),
         ChromeButton::ToggleFileMenu => (translate(ui, "tooltip.topbar.file"), None),
         // de-host-desktop/src/keyboard_input.rs — Cmd+S saves.
-        ChromeButton::Save => (
-            translate(ui, "fileMenu.save"),
-            DESKTOP_SHORTCUTS.then_some("⌘S"),
-        ),
+        // The dot says that something is unsaved; the tooltip says what a
+        // press does about it.
+        ChromeButton::Save => {
+            let state = match SaveState::for_editor_ui(ui) {
+                SaveState::Saved => "fileMenu.saved",
+                SaveState::Edited => "chrome.edited",
+                SaveState::NotSaved => "chrome.notSaved",
+            };
+            return ChromeTooltip {
+                label: format!(
+                    "{} · {}",
+                    translate(ui, state),
+                    translate(ui, "fileMenu.save")
+                )
+                .into(),
+                shortcut: DESKTOP_SHORTCUTS.then_some("⌘S"),
+            };
+        }
+        ChromeButton::TogglePageMenu => (translate(ui, "pages.title"), None),
+        ChromeButton::OpenAgentSettings => {
+            let status = AgentStatus::for_editor_ui(ui);
+            let mut label = status_text(ui, status);
+            if status.live() {
+                label = format!("{} · {label}", status_text(ui, AgentStatus::default()));
+            }
+            return ChromeTooltip {
+                label: label.into(),
+                shortcut: None,
+            };
+        }
         // de-host-desktop/src/keyboard_input.rs — Cmd+Shift+C.
         ChromeButton::ToggleCodeView => (
             translate(ui, "rightPanel.code"),
@@ -88,10 +116,13 @@ pub fn tooltip_for(ui: &EditorUiState, button: ChromeButton) -> ChromeTooltip {
             },
             Some(PANEL_SHORTCUT),
         ),
-        // These buttons say what they are in their own text.
-        ChromeButton::OpenExportDialog | ChromeButton::OpenAgentSettings => ("", None),
+        // It says what it is in its own text.
+        ChromeButton::OpenExportDialog => ("", None),
     };
-    ChromeTooltip { label, shortcut }
+    ChromeTooltip {
+        label: label.into(),
+        shortcut,
+    }
 }
 
 /// Whether `button`'s own surface is already open. Its dropdown says more
@@ -100,7 +131,9 @@ pub fn suppressed(ui: &EditorUiState, button: ChromeButton) -> bool {
     match button {
         ChromeButton::ToggleFileMenu => ui.file_menu_open,
         ChromeButton::OpenExportMenu => ui.export_quick_menu_open,
-        ChromeButton::OpenExportDialog | ChromeButton::OpenAgentSettings => true,
+        ChromeButton::TogglePageMenu => ui.page_menu.open,
+        ChromeButton::OpenExportDialog => true,
+        ChromeButton::OpenAgentSettings => ui.agent_settings_open,
         ChromeButton::Home
         | ChromeButton::Save
         | ChromeButton::ToggleCodeView
@@ -144,7 +177,7 @@ pub fn button_anchor(
     let ui = &state.editor_ui;
     chrome
         .file_pill
-        .and_then(|layout| FilePill::for_editor_ui(ui).button_rect(&layout, button))
+        .and_then(|layout| FilePill::for_editor(state).button_rect(&layout, button))
         .or_else(|| {
             chrome
                 .actions
@@ -175,7 +208,7 @@ pub fn paint_chrome_tooltip(
         cx,
         &theme_for(ui),
         anchor,
-        label,
+        &label,
         shortcut,
         TooltipPlacement::Below,
         Some(tooltip::viewport_clamp(viewport_w)),
@@ -218,9 +251,10 @@ pub fn paint_rail_tab_tooltip(
 }
 
 /// Every button the chrome can hover, for exhaustive coverage checks.
-pub const ALL_CHROME_BUTTONS: [ChromeButton; 9] = [
+pub const ALL_CHROME_BUTTONS: [ChromeButton; 10] = [
     ChromeButton::Home,
     ChromeButton::ToggleFileMenu,
+    ChromeButton::TogglePageMenu,
     ChromeButton::Save,
     ChromeButton::ToggleCodeView,
     ChromeButton::TogglePreview,

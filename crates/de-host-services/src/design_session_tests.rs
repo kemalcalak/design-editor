@@ -345,12 +345,16 @@ mod viewport_fit_tests {
         // tool column and, with a selection, stops at the floating
         // properties card's left edge (inset from the window edge).
         use de_editor_ui::widgets::floating_panels::CARD_INSET;
-        use de_editor_ui::widgets::TOOLBAR_WIDTH;
-        let left = CARD_INSET + TOOLBAR_WIDTH;
+        let left = CARD_INSET
+            + de_editor_core::chrome_metrics::ChromeMetrics::COMFORTABLE.tool_rail_width();
         let card_left = VIEWPORT_WIDTH - PROPERTY_PANEL_WIDTH - CARD_INSET;
 
         let mut state = state_with_root(844.0);
         state.editor_ui.sidebar_open = false;
+        // The tool rail's width below is that of the wider density.
+        state
+            .editor_ui
+            .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
         state.editor_ui.property_panel_width = PROPERTY_PANEL_WIDTH;
         state.editor_ui.property_tab = de_editor_core::PropertyTab::Design;
         state.clear_selection();

@@ -3,17 +3,19 @@
 //! Split out of the `editor_ui_state` spine (800-line file ceiling).
 
 use super::*;
+use crate::tool::Tool;
 
 #[test]
 fn default_editor_ui_is_quiescent() {
     let c = EditorUiState::new();
-    assert!(c.sidebar_open);
+    assert!(!c.sidebar_open, "the canvas has the window until asked");
+    assert_eq!(c.layer_panel_width, 288.0);
     assert_eq!(c.theme_mode, ThemeMode::Dark);
     assert_eq!(c.locale, Locale::EnUs);
     assert!(!c.file_menu_open);
     assert!(!c.export_dialog_open);
     assert!(!c.agent_settings_open);
-    assert_eq!(c.shape_tool, Tool::Rect);
+    assert_eq!(c.tool_slots.shape, Tool::Rect);
     assert_eq!(c.property_tab, PropertyTab::Design);
     assert_eq!(c.flex_layout, FlexLayout::Free);
     assert!(c.recent_files.is_empty());

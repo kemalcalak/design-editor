@@ -11,7 +11,10 @@
 //! this module is geometry, paint and the shared press / wheel flows the
 //! hosts call.
 
-use de_editor_core::shader_source_editor::{ShaderSourceEditor, SourceTarget, VISIBLE_LINES};
+use de_editor_core::editor_ui_state::EditorUiState;
+use de_editor_core::shader_source_editor::{
+    ShaderSourceEditor, SourceTarget, SETTINGS_VISIBLE_LINES, VISIBLE_LINES,
+};
 use de_editor_core::{EditorState, ShaderCheck};
 
 use crate::theme::Theme;
@@ -21,6 +24,8 @@ use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 
 const WIDTH: f32 = 480.0;
+/// Over Settings: room for a URL or a long argument list.
+const SETTINGS_WIDTH: f32 = 640.0;
 const HEADER_H: f32 = 40.0;
 const FOOTER_H: f32 = 64.0;
 /// Code font size and line height.
@@ -61,7 +66,25 @@ pub fn layout(property_rect: Rect, viewport_width: f32, viewport_height: f32) ->
         .y
         .min(viewport_height - height - MARGIN)
         .max(MARGIN);
-    let panel = Rect::xywh(x, y, width, height);
+    layout_at(Rect::xywh(x, y, width, height))
+}
+
+/// The editor's geometry in the middle of the window, over the Settings
+/// window that opened it.
+pub fn centred_layout(viewport_width: f32, viewport_height: f32) -> EditorLayout {
+    let height = HEADER_H + SETTINGS_VISIBLE_LINES as f32 * LINE_H + TEXT_PAD * 2.0 + FOOTER_H;
+    let width = SETTINGS_WIDTH.min(viewport_width - MARGIN * 2.0).max(200.0);
+    layout_at(Rect::xywh(
+        ((viewport_width - width) / 2.0).max(MARGIN).round(),
+        ((viewport_height - height) / 2.0).max(MARGIN).round(),
+        width,
+        height,
+    ))
+}
+
+fn layout_at(panel: Rect) -> EditorLayout {
+    let (x, y, width) = (panel.origin.x, panel.origin.y, panel.size.x);
+    let code_h = panel.size.y - HEADER_H - FOOTER_H;
     let close = Rect::xywh(x + width - 34.0, y + 8.0, 24.0, 24.0);
     let code = Rect::xywh(x + 1.0, y + HEADER_H, width - 2.0, code_h);
     let footer_y = y + HEADER_H + code_h;
@@ -148,6 +171,14 @@ pub fn apply_press(
         EditorHit::Close => Some(state.close_shader_source_editor()),
         EditorHit::Apply => {
             editor.focused = true;
+            if editor.target == SourceTarget::McpServers {
+                // App settings, not the document: no undo step, and done
+                // once taken.
+                if state.apply_shader_source_editor() {
+                    state.close_shader_source_editor();
+                }
+                return Some(true);
+            }
             let before = state.snapshot_for_history();
             let wrote = state.apply_shader_source_editor();
             if wrote {
@@ -192,14 +223,58 @@ pub fn apply_wheel(
     true
 }
 
-/// Paint the open editor. `check` is the draft's compile result.
+/// What the footer says about the draft: a first line, then details.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DraftStatus {
+    pub lines: Vec<String>,
+    pub failed: bool,
+}
+
+/// The status of `editor`'s draft: a shader's compile result, or why the
+/// servers' JSON was not taken.
+pub fn draft_status(ui: &EditorUiState, editor: &ShaderSourceEditor) -> DraftStatus {
+    let t = |key| de_i18n::translate(ui.locale, key).to_owned();
+    if editor.target == SourceTarget::McpServers {
+        let Some(error) = ui.agent_settings.agent_mcp_ui.json_error.as_ref() else {
+            return DraftStatus {
+                lines: vec![t("settings.mcp.json.hint")],
+                failed: false,
+            };
+        };
+        let (key, values) = error.message();
+        return DraftStatus {
+            lines: vec![crate::widgets::agent_settings_mcp_servers::fill(
+                &t(key),
+                values,
+            )],
+            failed: true,
+        };
+    }
+    match ui.shader_editing.checks.status(editor.input.text()) {
+        ShaderCheck::Pending => DraftStatus::default(),
+        ShaderCheck::Ok => DraftStatus {
+            lines: vec![t("shader.compiles")],
+            failed: false,
+        },
+        ShaderCheck::Error(message) => {
+            let mut lines = vec![t("shader.compileError")];
+            lines.extend(message.lines().take(2).map(str::to_owned));
+            DraftStatus {
+                lines,
+                failed: true,
+            }
+        }
+    }
+}
+
+/// Paint the open editor over `status`, what is known of its draft.
 pub fn paint(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     locale: de_editor_core::Locale,
     layout: &EditorLayout,
     editor: &ShaderSourceEditor,
-    check: &ShaderCheck,
+    status: &DraftStatus,
     now_ms: u64,
 ) {
     let panel = layout.panel;
@@ -209,6 +284,7 @@ pub fn paint(
     let title = match editor.target {
         SourceTarget::Shader(_) => de_i18n::translate(locale, "shader.sourceTitle"),
         SourceTarget::Script => de_i18n::translate(locale, "script.sourceTitle"),
+        SourceTarget::McpServers => de_i18n::translate(locale, "settings.mcp.sectionServers"),
     };
     draw_chrome_text(
         cx,
@@ -227,7 +303,7 @@ pub fn paint(
     );
     cx.backend.fill_rect(layout.code, theme.background);
     paint_code(cx, theme, layout, editor, now_ms);
-    paint_footer(cx, theme, locale, layout, check);
+    paint_footer(cx, theme, locale, layout, status);
 }
 
 fn draw_chrome_text(cx: &mut PaintCx<'_>, text: &str, size: f32, color: crate::Color, at: Point2D) {
@@ -272,11 +348,11 @@ fn paint_code(
     cx.backend.clip_rect(layout.code);
     let mut line_start = 0;
     for (line, content) in text.split('\n').enumerate() {
-        if line >= editor.scroll_line + VISIBLE_LINES {
+        if line >= editor.scroll_line + editor.visible_lines() {
             break;
         }
         let line_end = line_start + content.len();
-        if line >= editor.scroll_line && line < editor.scroll_line + VISIBLE_LINES {
+        if line >= editor.scroll_line && line < editor.scroll_line + editor.visible_lines() {
             let row = (line - editor.scroll_line) as f32;
             let baseline = top + row * LINE_H + LINE_H - 5.0;
             let number = (line + 1).to_string();
@@ -338,26 +414,30 @@ fn paint_code(
     );
 }
 
-/// The draft's compile result and the two buttons.
+/// The draft's status and the two buttons.
 fn paint_footer(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     locale: de_editor_core::Locale,
     layout: &EditorLayout,
-    check: &ShaderCheck,
+    draft: &DraftStatus,
 ) {
     let status = layout.status;
-    let (lines, color): (Vec<String>, crate::Color) = match check {
-        ShaderCheck::Pending => (Vec::new(), theme.muted_foreground),
-        ShaderCheck::Ok => (
-            vec![de_i18n::translate(locale, "shader.compiles").to_owned()],
-            theme.muted_foreground,
+    let color = if draft.failed {
+        theme.destructive
+    } else {
+        theme.muted_foreground
+    };
+    // One line may take the whole band; a list keeps a line each.
+    let lines = match draft.lines.as_slice() {
+        [only] => crate::widgets::label_widths::LabelWidths::measuring(&mut *cx.backend).wrap(
+            only,
+            status.size.x,
+            11.0,
+            text_metrics::CHROME_FONT_FAMILY,
+            400,
         ),
-        ShaderCheck::Error(message) => {
-            let mut lines = vec![de_i18n::translate(locale, "shader.compileError").to_owned()];
-            lines.extend(message.lines().take(2).map(str::to_owned));
-            (lines, theme.destructive)
-        }
+        many => many.into(),
     };
     for (i, line) in lines.iter().take(3).enumerate() {
         let size = if i == 0 { 11.0 } else { 10.5 };

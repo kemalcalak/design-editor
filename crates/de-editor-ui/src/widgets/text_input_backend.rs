@@ -28,6 +28,9 @@ pub(crate) struct BaselineAdjustingBackend<'a> {
     /// gains focus, and a jian component that centres its label on the
     /// blind `measure_text` measures the face it draws (#440).
     pub(crate) font_family: Option<&'a str>,
+    /// The weight that goes with `font_family`: drawn and measured in place
+    /// of the regular one a `TextInputView` asks for.
+    pub(crate) font_weight: Option<u16>,
 }
 
 impl BaselineAdjustingBackend<'_> {
@@ -42,7 +45,7 @@ impl BaselineAdjustingBackend<'_> {
                 run.color,
                 Point2D::new(0.0, 0.0),
             )
-            .with_font_weight(run.font_weight),
+            .with_font_weight(self.font_weight.unwrap_or(run.font_weight)),
         )
     }
 }
@@ -623,7 +626,12 @@ impl RenderBackend for BaselineAdjustingBackend<'_> {
 
     fn measure_text_family(&mut self, text: &str, font_size: f32, family: &str) -> f32 {
         let family = self.font_family.unwrap_or(family);
-        self.inner.measure_text_family(text, font_size, family)
+        match self.font_weight {
+            Some(weight) => self
+                .inner
+                .measure_text_family_styled(text, font_size, family, weight, false),
+            None => self.inner.measure_text_family(text, font_size, family),
+        }
     }
 
     fn measure_text_family_styled(

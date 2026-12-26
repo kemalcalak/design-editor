@@ -289,6 +289,9 @@ fn settings_accepts(
         SettingsFocus::McpPort => {
             c.is_ascii_digit() && (input.is_select_all() || input.text().len() < 5)
         }
+        SettingsFocus::Nudge { .. } => {
+            c.is_ascii_digit() && (input.is_select_all() || input.text().len() < 4)
+        }
         SettingsFocus::BuiltinAgent {
             field: crate::agent_settings::BuiltinAgentField::Model,
             ..

@@ -18,96 +18,25 @@ impl WidgetHostNative {
         self.update_agent_settings_hover(x, y);
     }
 
-    /// Scroll the chat transcript message list when a wheel / trackpad
-    /// pan lands over the panel body. The body swallows the event so a
-    /// wheel over a long reply never zooms the canvas beneath. Mirrors
-    /// the model-picker's clamp: the offset rides `[0, max]`, and
-    /// reaching the bottom re-pins the transcript to auto-follow new
-    /// streamed content.
-    pub(in crate::widget_host) fn try_scroll_chat_transcript(
+    /// Give the wheel to the chat first ([`scroll_flow::scroll_chat`]).
+    pub(in crate::widget_host) fn scroll_chat(
         &mut self,
-        x: f32,
-        y: f32,
-        delta: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        use de_editor_ui::widgets::AIChatPlaceholder;
-        if self.editor_state.chat.messages.is_empty() {
-            return false;
-        }
-        let point = Point2D::new(x, y);
-        let Some(chat_rect) = self.ai_chat_rect(viewport_width, viewport_height) else {
-            return false;
-        };
-        let (body, max) = {
-            // Owner-stamp: `transcript_scroll_max` resolves the cache, so a
-            // rebuild here tags the slot with this host's owner (not UNOWNED),
-            // keeping the cursor hint consistent across wheel + paint.
-            let panel = AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
-                .owned_by(self.chat_panel_owner);
-            (
-                panel.body_rect(chat_rect),
-                panel.transcript_scroll_max(chat_rect),
-            )
-        };
-        if !(body).contains(point) {
-            return false;
-        }
-        let chat = &mut self.editor_state.chat;
-        // Nothing overflows — swallow so the canvas doesn't zoom under the
-        // panel, and keep the view pinned to the bottom.
-        if max <= 0.0 {
-            if !chat.transcript_pinned || chat.transcript_scroll.offset != 0.0 {
-                chat.transcript_pinned = true;
-                chat.transcript_scroll.offset = 0.0;
-                self.mark_dirty();
-            }
-            return true;
-        }
-        let cur = if chat.transcript_pinned {
-            max
-        } else {
-            chat.transcript_scroll.offset.clamp(0.0, max)
-        };
-        let next = (cur - delta).clamp(0.0, max);
-        let pinned = next >= max - 0.5;
-        if (next - chat.transcript_scroll.offset).abs() > f32::EPSILON
-            || chat.transcript_pinned != pinned
-        {
-            chat.transcript_scroll.offset = next;
-            chat.transcript_pinned = pinned;
-            self.mark_dirty();
-        }
-        true
-    }
-
-    /// Scroll the chat panel's draft input when the wheel lands over a
-    /// prompt too long for the box. Runs ahead of the transcript handler
-    /// (which bails on an empty message list) so a long first prompt is
-    /// scrollable before any turn has been sent.
-    fn try_scroll_chat_input(
-        &mut self,
-        x: f32,
-        y: f32,
-        delta: f32,
-        viewport_width: f32,
-        viewport_height: f32,
-    ) -> bool {
-        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
-        let Some(dirty) = scroll_flow::scroll_chat_input(
+        chat_rect: Option<de_editor_ui::Rect>,
+        point: Point2D,
+        delta_y: f32,
+    ) -> scroll_flow::ChatWheel {
+        let wheel = scroll_flow::scroll_chat(
             &mut self.editor_state,
             chat_rect,
             self.now_ms,
-            Point2D::new(x, y),
-            delta,
-        ) else {
-            return false;
-        };
-        if dirty {
+            self.chat_panel_owner,
+            point,
+            delta_y,
+        );
+        if wheel == scroll_flow::ChatWheel::Scrolled(true) {
             self.mark_dirty();
         }
-        true
+        wheel
     }
 
     fn try_scroll_agent_model_menu(
@@ -170,6 +99,31 @@ impl WidgetHostNative {
         true
     }
 
+    fn try_scroll_language_menu(
+        &mut self,
+        x: f32,
+        y: f32,
+        delta: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> bool {
+        let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
+        let max = panel.language_menu_scroll_max_at(panel_rect, Point2D::new(x, y));
+        drop(panel);
+        let settings = &mut self.editor_state.editor_ui.agent_settings;
+        let Some(max) = max else {
+            // The list hangs off a row of the page: scrolling the page
+            // under it closes it.
+            settings.close_page_menus();
+            return false;
+        };
+        if scroll_by_max(&mut settings.language_menu.scroll, -delta, max) {
+            self.refresh_agent_settings_hover_after_scroll(x, y);
+            self.mark_dirty();
+        }
+        true
+    }
+
     /// Route a vertical delta to Agent Settings without leaking to the canvas.
     pub(in crate::widget_host) fn scroll_agent_settings_at(
         &mut self,
@@ -182,6 +136,10 @@ impl WidgetHostNative {
         if !self.editor_state.editor_ui.agent_settings_open {
             return false;
         }
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            self.wheel_shader_source_editor(x, y, delta_y, viewport_width, viewport_height);
+            return true;
+        }
         self.refresh_layout_scene();
         let point = Point2D::new(x, y);
         let (panel, panel_rect) = self.agent_settings_geometry(viewport_width, viewport_height);
@@ -193,6 +151,9 @@ impl WidgetHostNative {
             return true;
         }
         if self.try_scroll_agent_preset_menu(x, y, delta_y, viewport_width, viewport_height) {
+            return true;
+        }
+        if self.try_scroll_language_menu(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
 
@@ -540,6 +501,9 @@ impl WidgetHostNative {
         if self.try_scroll_variables_panel(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
+        if self.try_scroll_page_menu(x, y, delta_y, viewport_width, viewport_height) {
+            return true;
+        }
         if self.try_scroll_locale_picker(x, y, delta_y, viewport_width) {
             return true;
         }
@@ -561,17 +525,16 @@ impl WidgetHostNative {
         if self.over_topmost_panel(x, y, viewport_width, viewport_height) {
             return true;
         }
+        let chat_rect = self.ai_chat_rect(viewport_width, viewport_height);
         // Open chat model-picker — a wheel over its dropdown scrolls
         // the model list instead of zooming the canvas.
         if self.editor_state.editor_ui.chat_model_picker.open {
             use de_editor_ui::widgets::ai_chat_model_picker::max_picker_scroll;
             use de_editor_ui::widgets::AIChatPlaceholder;
-            let picker = self
-                .ai_chat_rect(viewport_width, viewport_height)
-                .and_then(|chat_rect| {
-                    AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
-                        .model_picker_bounds(chat_rect)
-                });
+            let picker = chat_rect.and_then(|chat_rect| {
+                AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms)
+                    .model_picker_bounds(chat_rect)
+            });
             if let Some(picker) = picker {
                 if (picker).contains(Point2D::new(x, y)) {
                     let max = max_picker_scroll(
@@ -593,10 +556,8 @@ impl WidgetHostNative {
         // Chat transcript message list — a wheel over the body scrolls
         // the conversation; the pinned-to-bottom auto-follow resumes once
         // the user scrolls back to the bottom.
-        if self.try_scroll_chat_input(x, y, delta_y, viewport_width, viewport_height) {
-            return true;
-        }
-        if self.try_scroll_chat_transcript(x, y, delta_y, viewport_width, viewport_height) {
+        let chat_wheel = self.scroll_chat(chat_rect, Point2D::new(x, y), delta_y);
+        if matches!(chat_wheel, scroll_flow::ChatWheel::Scrolled(_)) {
             return true;
         }
         // Agent-settings modal owns wheel.
@@ -667,6 +628,9 @@ impl WidgetHostNative {
         if self.preview.is_some()
             && self.preview_dispatch_wheel(x, y, 0.0, delta_y, viewport_width, viewport_height)
         {
+            return true;
+        }
+        if chat_wheel == scroll_flow::ChatWheel::Keep {
             return true;
         }
         if !self.over_canvas(x, y, viewport_width, viewport_height) {

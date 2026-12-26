@@ -15,6 +15,7 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
+use de_editor_core::chrome_metrics::ChromeMetrics;
 
 /// Bar height at rest. Sized so the bar reads as a thin input strip,
 /// not a slab: the submit circle plus its breathing room sets the floor.
@@ -23,7 +24,7 @@ use crate::{Color, Point2D, Rect, TextLayout};
 /// panel's height only, and the width comes from the host's expanded-panel
 /// width so the two states' edges line up. A second width constant here is
 /// exactly what made the bar jump narrower than the panel it replaced.
-pub const AI_CHAT_MINIMIZED_HEIGHT: f32 = 48.0;
+pub const AI_CHAT_MINIMIZED_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.composer_bar_height;
 /// Narrowest the bar may be squeezed to before a host hides it.
 pub const AI_CHAT_MINIMIZED_MIN_WIDTH: f32 = 240.0;
 

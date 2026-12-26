@@ -10,6 +10,7 @@
 pub mod acp_agent_presets;
 pub mod agent_indicators;
 mod agent_indicators_tests;
+pub mod agent_mcp_servers;
 pub mod agent_permission;
 mod agent_provider_wire;
 pub mod agent_reveals;
@@ -44,9 +45,11 @@ pub mod chat_context;
 mod chat_design_apply;
 pub mod chat_mentions;
 mod chat_model_mutators;
+pub mod chat_reply_notice;
 pub mod chat_sessions;
 mod chat_title;
 pub mod chat_usage_label;
+pub mod chrome_metrics;
 pub mod clipboard;
 pub mod codegen;
 pub mod color_picker;
@@ -85,6 +88,7 @@ pub mod document_install;
 pub mod document_version;
 pub mod drag_mutators;
 pub mod draw_constraints;
+pub mod editor_prefs;
 pub mod editor_toast;
 pub mod grid_geometry;
 pub mod home_mcp_setup;
@@ -445,8 +449,7 @@ pub use editor_ui_state::{
     PropertyTab, RecentFile, RecentView, SceneFilter, SceneTemplateCenterState, SceneTemplateFocus,
     SizeToggleState, SlidesDrag, SlidesPanelState, SlidesPanelTarget, StyleImportState, TaskDraft,
     ThemeMode, UpdateAction, UpdateFailure, UpdateModalButton, UpdateModalState, UpdatePhase,
-    UpdateStatus, VariableRowFocus, CHAT_TAB_MIN_WIDTH, LAYER_PANEL_MAX_WIDTH,
-    LAYER_PANEL_MIN_WIDTH,
+    UpdateStatus, VariableRowFocus, LAYER_PANEL_MAX_WIDTH, LAYER_PANEL_MIN_WIDTH,
 };
 pub use export_dialog_state::ExportDialogButton;
 pub use export_quick_menu_state::ExportQuickRow;
@@ -456,7 +459,9 @@ pub use fills::{
     first_fill_type, first_image_fill_summary, first_solid_fill_hex, first_solid_fill_opacity,
     first_solid_stroke_hex, node_effects, ImageFillSummary,
 };
-pub use geometry::{aggregate_bounds, own_bounds, union_aggregate_bounds, DocRect};
+pub use geometry::{
+    aggregate_bounds, is_sized_by_layers, own_bounds, union_aggregate_bounds, DocRect,
+};
 pub use gesture_step::HistoryStep;
 pub use git_button_state::GitButton;
 pub use history::{EditorSnapshot, History, HISTORY_CAP};
@@ -513,7 +518,7 @@ pub use state::EditorState;
 pub use statusbar_state::StatusBarButton;
 pub use theme_presets::ThemePreset;
 pub use tool::Tool;
-pub use toolbar_state::{ToolbarAction, ToolbarHover};
+pub use toolbar_state::{ToolSlot, ToolSlots, ToolbarAction, ToolbarHover};
 pub use ui_draft::{
     ColorPickerDrag, ColorPickerState, ColorTarget, LayerContextTarget, LayerRenameState,
     PathAnchorMenuState, PropertyFocus, UiDraftState, VariableUiState,

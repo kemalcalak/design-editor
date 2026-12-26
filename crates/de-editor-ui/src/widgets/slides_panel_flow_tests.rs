@@ -442,6 +442,7 @@ fn test_row() -> SlidesTabRow<'static> {
         slides_label: slides,
         chat_available: true,
         slides_available: true,
+        density: de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
     }
 }
 

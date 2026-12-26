@@ -1,5 +1,5 @@
 //! Runner arm of the in-app update (#111): run the actions the update
-//! modal and the System tab queue, and drain the job's progress into
+//! modal and the General page queue, and drain the job's progress into
 //! `editor_ui.update_modal`.
 
 use de_editor_core::{UpdateAction, UpdateFailure, UpdatePhase};
@@ -105,6 +105,8 @@ impl DesktopApp {
         }
         match update_install::apply_and_relaunch(&staged) {
             Ok(()) => {
+                // The certain exit below runs no teardown.
+                crate::mcp_runtime::agent_mcp_host::shutdown();
                 // The helper waits for this process to exit. Teardown that
                 // hangs (a worker thread that never joins) must not hold the
                 // update back, so leave for certain after a grace period.

@@ -95,7 +95,7 @@ fn codegen_hover_tracks_idle_generate_button() {
     use de_editor_core::PropertyTab;
     use de_editor_ui::widgets::property_panel_action::CodegenAction;
     use de_editor_ui::widgets::property_panel_code;
-    use de_editor_ui::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+    use de_editor_ui::widgets::property_panel_inputs::panel_header_height;
     let mut host = WidgetHostNative::new();
     seed(
         &mut host,
@@ -112,7 +112,7 @@ fn codegen_hover_tracks_idle_generate_button() {
     let panel_x = card.origin.x;
     let (_, generate_rect) = property_panel_code::code_action_rects(
         panel_x,
-        card.origin.y + PANEL_HEADER_HEIGHT,
+        card.origin.y + panel_header_height(),
         pw,
         &host.editor_state().codegen,
     )
@@ -130,7 +130,7 @@ fn codegen_hover_tracks_idle_generate_button() {
         Some(CodegenHover::Generate)
     );
 
-    assert!(host.apply_cursor_move(panel_x - 12.0, card.origin.y + PANEL_HEADER_HEIGHT));
+    assert!(host.apply_cursor_move(panel_x - 12.0, card.origin.y + panel_header_height()));
     assert_eq!(host.editor_state().codegen.action_hover, None);
 }
 
@@ -147,6 +147,10 @@ fn codegen_preview_drag_selects_code_text() {
     let viewport_h = 800.0;
     host.editor_state_mut()
         .set_single_selection(NodeId::new("n-code"));
+    // The offsets below are written out for the wider density.
+    host.editor_state_mut()
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
     host.editor_state_mut().editor_ui.property_tab = PropertyTab::Code;
     host.editor_state_mut().codegen.phase = CodegenPhase::Complete;
     host.editor_state_mut().codegen.code = "import React\nconst n = 1".into();
@@ -154,8 +158,8 @@ fn codegen_preview_drag_selects_code_text() {
     let card = host.property_rect(viewport_w, viewport_h);
     let panel_x = card.origin.x;
     let char_w = 11.0 * 0.55;
-    let start = de_editor_ui::Point2D::new(panel_x + 66.0, card.origin.y + 112.0);
-    let end = de_editor_ui::Point2D::new(panel_x + 66.0 + char_w * 6.0, card.origin.y + 112.0);
+    let start = de_editor_ui::Point2D::new(panel_x + 66.0, card.origin.y + 118.0);
+    let end = de_editor_ui::Point2D::new(panel_x + 66.0 + char_w * 6.0, card.origin.y + 118.0);
 
     assert!(host.apply_press(start.x, start.y, viewport_w, viewport_h));
     assert!(host.apply_cursor_move(end.x, end.y));
@@ -193,7 +197,7 @@ fn codegen_preview_wheel_scrolls_code_not_property_panel() {
     let panel_x = card.origin.x;
     assert!(host.apply_wheel(
         panel_x + 80.0,
-        card.origin.y + 112.0,
+        card.origin.y + 118.0,
         -160.0,
         viewport_w,
         viewport_h

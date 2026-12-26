@@ -40,9 +40,6 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
         &panel.snapshot.fills,
         &panel.snapshot.effects,
     );
-    assert!(inputs
-        .iter()
-        .all(|(focus, _)| *focus != PropertyFocus::PositionR));
     let collapsed_inputs = sections::editable_input_rects(
         rect,
         visible_for(&collapsed),
@@ -70,17 +67,21 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
             Some(focus)
         );
     }
-    let old_uniform_rect = collapsed_inputs
+    // The uniform radius stays above the corners (#402): typing there sets
+    // all four again.
+    let uniform_rect = collapsed_inputs
         .iter()
         .find(|(focus, _)| *focus == PropertyFocus::PositionR)
         .expect("collapsed per-corner editor exposes the uniform radius input")
         .1;
-    let old_uniform_center = Point2D::new(
-        old_uniform_rect.origin.x + old_uniform_rect.size.x / 2.0,
-        old_uniform_rect.origin.y + old_uniform_rect.size.y / 2.0,
+    let uniform_center = Point2D::new(
+        uniform_rect.origin.x + uniform_rect.size.x / 2.0,
+        uniform_rect.origin.y + uniform_rect.size.y / 2.0,
     );
-    assert_eq!(panel.hit_test(rect, old_uniform_center), None);
-    assert_eq!(panel.hit_test_action(rect, old_uniform_center), None);
+    assert_eq!(
+        panel.hit_test(rect, uniform_center),
+        Some(PropertyFocus::PositionR)
+    );
 
     let paint_texts = |panel: &PropertyPanel| {
         let mut backend = CountingBackend::default();
@@ -93,15 +94,13 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
         backend.texts
     };
     let collapsed_texts = paint_texts(&collapsed);
-    assert!(collapsed_texts.iter().any(|text| text == "R"));
+    assert!(collapsed_texts.iter().any(|text| text == "Radius"));
     let expanded_texts = paint_texts(&panel);
-    assert!(expanded_texts.iter().all(|text| text != "R"));
     for prefix in ["TL", "TR", "BL", "BR"] {
         assert!(expanded_texts.iter().any(|text| text == prefix));
     }
 
-    // W / H sit above the corner grid now (#30); the Layer section's
-    // opacity is the next input below it.
+    // The primary fill's opacity is the next input below the grid.
     let later_y = |panel: &PropertyPanel| {
         sections::editable_input_rects(
             rect,
@@ -110,7 +109,7 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
             &panel.snapshot.effects,
         )
         .into_iter()
-        .find(|(focus, _)| *focus == PropertyFocus::Opacity)
+        .find(|(focus, _)| matches!(focus, PropertyFocus::FillOpacity(0)))
         .unwrap()
         .1
         .origin
@@ -118,7 +117,8 @@ fn per_corner_expand_emits_grid_focuses_and_shifts_later_sections() {
     };
     assert_eq!(
         later_y(&panel) - later_y(&collapsed),
-        super::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT
+        2.0 * (super::property_panel_inputs::field_row_height()
+            + super::property_panel_inputs::field_row_gap())
     );
 }
 

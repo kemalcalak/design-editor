@@ -252,6 +252,10 @@ impl WidgetHostNative {
             }
             return changed;
         }
+        // As in `apply_delete`: never the layer behind a field or Settings.
+        if shared::delete_owned_by_chrome_input(&self.editor_state) {
+            return false;
+        }
         // Pen authoring: Backspace pops the last anchor (`pen_press.rs`).
         if self.apply_pen_backspace() {
             return true;

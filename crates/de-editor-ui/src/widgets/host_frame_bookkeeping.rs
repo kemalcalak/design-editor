@@ -119,6 +119,15 @@ pub fn fold_preview_deadline(
 /// Frame step of a Present slide transition (#158), ~60 Hz.
 const SLIDE_TRANSITION_FRAME_MS: u64 = 16;
 
+/// Whether something the resting pointer earned over the chat is due: a
+/// composer or docked chat button's tooltip, or the style chip's card. Their
+/// deadline is gone the moment it is reached, so a runner that asks only for
+/// deadlines would wake for it and paint nothing.
+pub fn chat_hover_read_out_due(ui: &de_editor_core::EditorUiState, now_ms: u64) -> bool {
+    crate::widgets::ai_chat_composer_hit::tooltip_due(ui, now_ms)
+        || crate::widgets::ai_chat_style_card::due(ui, now_ms)
+}
+
 /// The platform-independent part of the next animation wake-up: agent
 /// reveal + generation-scan indicators, the canvas layout transition,
 /// the focused text input's caret blink, and the two hover dwells (the
@@ -159,6 +168,11 @@ pub fn base_animation_deadline_ms(
     {
         next = earliest(next, deadline);
     }
+    if let Some(deadline) =
+        crate::widgets::tool_rail_tooltip::next_deadline_ms(&state.editor_ui, now_ms)
+    {
+        next = earliest(next, deadline);
+    }
     // A toast expires at a wall instant with no input event behind it, so its
     // expiry has to reach the scheduler or the banner would sit there until
     // the user's next mouse move. Folded in here rather than in either host,
@@ -173,6 +187,12 @@ pub fn base_animation_deadline_ms(
     // jiggle would read as the hover not working.
     if let Some(deadline) =
         crate::widgets::ai_chat_style_card::next_deadline_ms(&state.editor_ui, now_ms)
+    {
+        next = earliest(next, deadline);
+    }
+    // And for the composer's tooltips.
+    if let Some(deadline) =
+        crate::widgets::ai_chat_composer_hit::next_deadline_ms(&state.editor_ui, now_ms)
     {
         next = earliest(next, deadline);
     }

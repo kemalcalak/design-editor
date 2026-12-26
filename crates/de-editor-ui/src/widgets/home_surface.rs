@@ -1,6 +1,6 @@
 //! The Home surface (issue #22, "Home v2 — prompt first"): sidebar,
-//! top bar, kind chips, the prompt composer, import cards and the
-//! Recent grid / list.
+//! top bar, the heading, kind chips, the prompt composer, import links and
+//! the Recent grid / list. Drawn as in the approved chrome design (#402).
 //!
 //! Geometry lives in `home_surface_layout.rs` and paint in the
 //! `home_surface_paint*` family; this spine gathers the state they read
@@ -23,6 +23,8 @@ pub(crate) use palette::{fade, MONO, SANS};
 
 #[path = "home_surface_icons.rs"]
 mod icons;
+pub(crate) use icons::draw_glyph;
+pub use icons::{glyph_paths, HomeGlyph};
 
 #[path = "home_surface_copy.rs"]
 mod copy;
@@ -179,6 +181,7 @@ impl<'a> HomeSurface<'a> {
             viewport_h: viewport_height,
             scroll_y: 0.0,
             locale: self.locale,
+            density: self.ui.chrome_density,
             task: self.state.task,
             size: self.state.task_draft().size,
             model_label: &self.chip_label,
@@ -308,14 +311,7 @@ impl<'a> HomeSurface<'a> {
             return Some(HomeHit::Locale);
         }
         if layout.sidebar.contains(point) {
-            const NAV: [HomeHit; 5] = [
-                HomeHit::NavRecents,
-                HomeHit::NavOpenFile,
-                HomeHit::NavDesignSystems,
-                HomeHit::NavSceneTemplates,
-                HomeHit::NavSettings,
-            ];
-            for (rect, hit) in layout.nav.iter().zip(NAV) {
+            for (rect, (hit, ..)) in layout.nav.iter().zip(sidebar::NAV) {
                 if rect.contains(point) {
                     return Some(hit);
                 }
@@ -350,13 +346,7 @@ impl<'a> HomeSurface<'a> {
         if layout.composer.contains(point) {
             return Some(HomeHit::Sheet);
         }
-        const IMPORTS: [HomeHit; 4] = [
-            HomeHit::ImportFigma,
-            HomeHit::ImportWeb,
-            HomeHit::ImportScreenshot,
-            HomeHit::ImportPenDev,
-        ];
-        for (rect, hit) in layout.imports.iter().zip(IMPORTS) {
+        for (rect, (hit, _)) in layout.imports.iter().zip(imports::LINKS) {
             if rect.contains(point) {
                 return Some(hit);
             }

@@ -11,6 +11,9 @@ use winit::keyboard::Key;
 
 impl DesktopApp {
     pub(super) fn on_ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        if self.settings_blocks_typing() {
+            return;
+        }
         let changed = self.host.apply_ime_preedit(text, cursor);
         self.sync_native_ime();
         if changed {
@@ -19,6 +22,9 @@ impl DesktopApp {
     }
 
     pub(super) fn on_ime_commit(&mut self, text: &str) {
+        if self.settings_blocks_typing() {
+            return;
+        }
         let changed = self.host.apply_ime_commit(text);
         self.sync_native_ime();
         if changed {

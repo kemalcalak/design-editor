@@ -23,8 +23,8 @@
 use crate::theme::Theme;
 use crate::widgets::property_panel::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_dropdown, paint_section_divider, paint_section_label_with_add, section_add_target,
-    INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, pad_x, paint_dropdown, paint_section_end, paint_section_label_with_add,
+    section_add_target, section_header_height, section_height, stacked_rows, ROW_GAP,
 };
 use crate::widgets::property_panel_motion::MotionSummary;
 use crate::widgets::PaintCx;
@@ -360,7 +360,9 @@ enum Row<'a> {
     RemoveAll(InteractionTrigger),
 }
 
-const ROW_STEP: f32 = INPUT_HEIGHT + 6.0;
+fn row_step() -> f32 {
+    input_height() + ROW_GAP
+}
 
 fn rows(summary: &InteractionSummary) -> Vec<Row<'_>> {
     let mut out = Vec::new();
@@ -403,11 +405,11 @@ fn rows(summary: &InteractionSummary) -> Vec<Row<'_>> {
 /// Total vertical space the Interactions section consumes (the Motion
 /// section below it adds its own height).
 pub fn interactions_section_height(interactions: &InteractionSummary) -> f32 {
-    SECTION_HEADER_HEIGHT + rows(interactions).len() as f32 * ROW_STEP + 6.0 + SECTION_GAP
+    section_height(stacked_rows(rows(interactions).len()))
 }
 
 fn row_rect(x: f32, y: f32, width: f32) -> Rect {
-    Rect::xywh(x + PAD_X, y, width - PAD_X * 2.0, INPUT_HEIGHT)
+    Rect::xywh(x + pad_x(), y, width - pad_x() * 2.0, input_height())
 }
 
 /// Gap between an action row's dropdown and its jump button.
@@ -451,7 +453,7 @@ pub fn push_interaction_action_rects(
         PropertyPanelAction::ToggleInteractionMenu(InteractionMenuTarget::AddTrigger),
         section_add_target(x, y, width),
     ));
-    let mut row_y = y + SECTION_HEADER_HEIGHT;
+    let mut row_y = y + section_header_height();
     for row in rows(interactions) {
         let rect = row_rect(x, row_y, width);
         match row {
@@ -490,7 +492,7 @@ pub fn push_interaction_action_rects(
             }
             Row::Screen(_) | Row::ReadOnly(..) | Row::Url(_) => {}
         }
-        row_y += ROW_STEP;
+        row_y += row_step();
     }
     crate::widgets::property_panel_motion::push_motion_action_rects(
         out,
@@ -509,7 +511,7 @@ pub fn interaction_input_rects(
     width: f32,
 ) -> Vec<(de_editor_core::PropertyFocus, Rect)> {
     let mut out = Vec::new();
-    let mut row_y = y + SECTION_HEADER_HEIGHT;
+    let mut row_y = y + section_header_height();
     for row in rows(interactions) {
         if let Row::Url(trigger) = row {
             out.push((
@@ -531,7 +533,7 @@ pub fn interaction_input_rects(
             );
             out.push((focus, input));
         }
-        row_y += ROW_STEP;
+        row_y += row_step();
     }
     out
 }
@@ -550,6 +552,7 @@ pub fn paint_interactions_section(
     width: f32,
 ) -> f32 {
     let title = translate(locale, "interactions.title", "Interactions");
+    let top = y;
     let mut y = paint_section_label_with_add(cx, theme, title, x, y, width);
     for row in rows(interactions) {
         let rect = row_rect(x, y, width);
@@ -617,10 +620,10 @@ pub fn paint_interactions_section(
                 paint_dropdown(cx, theme, rect, translate(locale, key, fallback));
             }
         }
-        y += ROW_STEP;
+        y += row_step();
     }
-    y += 6.0;
-    paint_section_divider(cx, theme, x, y, width);
+    let height = interactions_section_height(interactions);
+    let motion_top = paint_section_end(cx, theme, x, top, width, height);
     crate::widgets::property_panel_motion::paint_motion_section(
         cx,
         theme,
@@ -628,7 +631,7 @@ pub fn paint_interactions_section(
         edit,
         locale,
         x,
-        y + SECTION_GAP,
+        motion_top,
         width,
     )
 }
@@ -755,7 +758,7 @@ pub(crate) fn paint_plain_row(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, t
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(rect.origin.x + 2.0, rect.origin.y + 19.0),
+        Point2D::new(rect.origin.x + 2.0, rect.origin.y + rect.size.y / 2.0 + 5.0),
     );
 }
 

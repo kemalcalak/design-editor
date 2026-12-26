@@ -83,7 +83,7 @@ fn a_status_line_adds_a_row() {
     };
     assert_eq!(
         script_section_height(ScriptRows::of(&running)) - quiet,
-        ROW_ADVANCE
+        row_advance()
     );
     let hugging = ScriptSummary {
         hug_axis: true,
@@ -91,7 +91,7 @@ fn a_status_line_adds_a_row() {
     };
     assert_eq!(
         script_section_height(ScriptRows::of(&hugging)) - quiet,
-        ROW_ADVANCE * 2.0
+        row_advance() * 2.0
     );
 }
 

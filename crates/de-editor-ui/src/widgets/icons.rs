@@ -78,20 +78,26 @@ pub enum Icon {
     Minimize,
     /// Hash — Frame node-kind tag in the LayerPanel.
     Hash,
-    /// PanelLeft — sidebar collapse button.
+    /// PanelLeft — opens the left panel.
     PanelLeft,
+    /// PanelLeftClose — shuts it, from its own tab row.
+    PanelLeftClose,
     /// FolderOpen — folder glyph.
     FolderOpen,
     /// GitBranch — the File menu footer's Git-panel toggle.
     GitBranch,
     /// History — git empty-state clock glyph.
     History,
+    AtSign,
     /// FilePlus — git empty-state "Init / create local history" card.
     FilePlus,
     /// GitFork — git empty-state "Clone from a remote" card.
     GitFork,
     /// Sparkles — agent active indicator.
     Sparkles,
+    /// Settings: MCP and Shortcuts pages.
+    Plug,
+    Keyboard,
     /// Wand2 / WandSparkles — design JSON card indicator.
     Wand2,
     /// Lucide `brain.svg` — chat-footer thinking-mode toggle.
@@ -128,10 +134,14 @@ pub enum Icon {
     FlipVertical,
     /// Diamond — "create component" button glyph.
     Diamond,
+    /// SquareDashedMousePointer — the canvas selection.
+    SelectionPointer,
     /// Component — component instance indicator.
     Component,
     /// Unlink — detach component instance.
     Unlink,
+    LocateFixed,
+    ChevronsUpDown,
     /// Link — reference-link affordance (Home composer tools).
     Link,
     /// Check — checkbox tick.
@@ -323,12 +333,16 @@ impl Icon {
             Icon::Minimize => MINIMIZE_2,
             Icon::Hash => HASH,
             Icon::PanelLeft => PANEL_LEFT,
+            Icon::PanelLeftClose => PANEL_LEFT_CLOSE,
             Icon::FolderOpen => FOLDER_OPEN,
             Icon::GitBranch => GIT_BRANCH,
             Icon::History => HISTORY,
+            Icon::AtSign => AT_SIGN,
             Icon::FilePlus => FILE_PLUS,
             Icon::GitFork => GIT_FORK,
             Icon::Sparkles => SPARKLES,
+            Icon::Plug => PLUG,
+            Icon::Keyboard => KEYBOARD,
             Icon::Wand2 => WAND_SPARKLES,
             Icon::Brain => BRAIN,
             Icon::Close => CLOSE,
@@ -347,8 +361,11 @@ impl Icon {
             Icon::FlipHorizontal => FLIP_HORIZONTAL,
             Icon::FlipVertical => FLIP_VERTICAL,
             Icon::Diamond => DIAMOND,
+            Icon::SelectionPointer => SELECTION_POINTER,
             Icon::Component => COMPONENT,
             Icon::Unlink => UNLINK,
+            Icon::LocateFixed => LOCATE_FIXED,
+            Icon::ChevronsUpDown => CHEVRONS_UP_DOWN,
             Icon::Link => LINK,
             Icon::Check => CHECK,
             Icon::ArrowUpRight => ARROW_UP_RIGHT,
@@ -507,6 +524,7 @@ impl Icon {
             "folder-open" | "folder" => Icon::FolderOpen,
             "git-branch" | "git" => Icon::GitBranch,
             "history" | "clock-history" => Icon::History,
+            "at-sign" => Icon::AtSign,
             "file-plus" => Icon::FilePlus,
             "git-fork" => Icon::GitFork,
             "sparkles" => Icon::Sparkles,
@@ -529,6 +547,7 @@ impl Icon {
             "sun" => Icon::Sun,
             "moon" => Icon::Moon,
             "panel-left" => Icon::PanelLeft,
+            "panel-left-close" => Icon::PanelLeftClose,
             "layers" | "layers-2" => Icon::Layers,
             "braces" | "code" => Icon::Braces,
             "book-open" => Icon::BookOpen,

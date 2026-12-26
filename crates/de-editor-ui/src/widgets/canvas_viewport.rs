@@ -87,8 +87,8 @@ pub struct CanvasViewport<'a> {
     /// Ghost of the blank starter frame `(x, y, w, h)` doc-px — painted
     /// after a design prompt clears the real node, until the generated
     /// design's sized root arrives, so the canvas never flashes empty.
-    /// User-selected pencil-cursor silhouette (Settings > System).
-    pub(super) pencil_cursor_style: de_editor_core::PencilCursorStyle,
+    /// User-selected pencil-cursor silhouette (Settings > General).
+    pub(super) agent_cursor: super::canvas_agent_cursor::AgentCursorLook,
     pub(super) starter_ghost: Option<[f32; 4]>,
     pub(super) pen_cursor_doc: Option<Point2D>,
     /// True while the Pen press-drag is minting handles — hides the
@@ -213,6 +213,12 @@ impl<'a> Widget for CanvasViewport<'a> {
                 self.cull_override,
             );
         }
+        // With animations off a batch is simply there, with nothing moving
+        // over it.
+        let still = self.agent_cursor.still;
+        if still {
+            de_editor_core::agent_indicators::settle_reveals(self.now_ms);
+        }
         let indicators = de_editor_core::agent_indicators::snapshot_at_if_active(self.now_ms);
         let selection_chrome_visible = !self.node_drag_active;
         let show_handles = selection_chrome_visible
@@ -281,6 +287,7 @@ impl<'a> Widget for CanvasViewport<'a> {
             });
             let reveal_schedule = indicators
                 .as_ref()
+                .filter(|_| !still)
                 .and_then(|indicators| reveal_schedule_for_paint(&indicators.reveals, self.now_ms));
             let hidden_drag_node = self
                 .node_drag_overlay
@@ -290,7 +297,8 @@ impl<'a> Widget for CanvasViewport<'a> {
                 &page.children,
                 indicators.as_ref(),
                 self.now_ms,
-            );
+            )
+            .map(|sets| if still { sets.stilled() } else { sets });
             // Starter ghost: after a design prompt clears the blank starter
             // frame, keep painting its silhouette (white artboard + name
             // label) until the generated design's root lands — the canvas
@@ -327,7 +335,7 @@ impl<'a> Widget for CanvasViewport<'a> {
                 let bg = self.theme.background;
                 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5
             };
-            let child_hits = super::canvas_placeholder::with_overlay(|| {
+            let child_hits = super::canvas_placeholder::with_overlay(still, || {
                 super::canvas_annotation::with_annotations(dark, || {
                     super::canvas_viewport_paint::paint_scene_nodes_with_options_hiding(
                         cx,
@@ -400,7 +408,7 @@ impl<'a> Widget for CanvasViewport<'a> {
                     viewport.zoom,
                     self.now_ms,
                     indicators,
-                    self.pencil_cursor_style,
+                    self.agent_cursor,
                     rect,
                 );
             }

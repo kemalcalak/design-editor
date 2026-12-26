@@ -10,29 +10,36 @@
 use crate::DesktopApp;
 
 impl DesktopApp {
-    /// Bare Up / Down. `step` is the doc-px nudge for this press (10 with
-    /// Shift), applied upward for `down == false`.
+    /// How far this press moves the selection (Settings ▸ General).
+    fn nudge_px(&self) -> f32 {
+        let prefs = &self.host.editor_state().editor_ui.prefs;
+        prefs.nudge(self.shift_modifier)
+    }
+
+    /// Bare Up / Down.
     ///
     /// The inline canvas text editor moves its caret by visual line first;
     /// then the focused chat draft, whose wrapped rows are the only thing
     /// Up/Down can mean while it owns the keyboard; then a focused numeric
     /// property input steps its value; otherwise the arrow nudges the
     /// selection.
-    pub(crate) fn arrow_vertical(&mut self, down: bool, step: f32) -> bool {
+    pub(crate) fn arrow_vertical(&mut self, down: bool) -> bool {
         let sign = if down { 1.0 } else { -1.0 };
+        // A field steps by 1, or 10 with Shift, whatever the canvas does.
+        let step = if self.shift_modifier { 10.0 } else { 1.0 };
         self.host.apply_text_edit_vertical(down)
             || self
                 .host
                 .apply_chat_input_vertical_caret(down, self.shift_modifier)
             || self.host.apply_property_step(-sign * step)
-            || self.host.apply_nudge(0.0, sign * step)
+            || self.host.apply_nudge(0.0, sign * self.nudge_px())
     }
 
     /// Bare Left / Right — focused text inputs move their caret, then
     /// the workspace's deck pager claims the key while the workspace
     /// shows one board / the overview, before the arrow falls through
     /// to selection nudging.
-    pub(crate) fn arrow_horizontal(&mut self, forward: bool, step: f32) -> bool {
+    pub(crate) fn arrow_horizontal(&mut self, forward: bool) -> bool {
         let sign = if forward { 1.0 } else { -1.0 };
         self.host.apply_chat_model_picker_caret(forward)
             || self
@@ -42,7 +49,7 @@ impl DesktopApp {
             || self.host.apply_text_edit_caret(forward)
             || self.host.apply_property_caret(forward)
             || self.workspace_page_board(forward)
-            || self.host.apply_nudge(sign * step, 0.0)
+            || self.host.apply_nudge(sign * self.nudge_px(), 0.0)
     }
 
     /// ← / → step the deck while the workspace is up in a paging view.

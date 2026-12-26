@@ -17,7 +17,7 @@ const POPOVER_ROW_H: f32 = 26.0;
 /// Popup chrome derived from the gear emitted by the shared action
 /// walker. Paint and host containment both call this helper.
 pub(crate) fn mode_popover_rect_from_gear(gear: Rect, width: f32) -> Rect {
-    let pop_w = 190.0_f32.min(width - crate::widgets::property_panel_inputs::PAD_X * 2.0);
+    let pop_w = 190.0_f32.min(width - crate::widgets::property_panel_inputs::pad_x() * 2.0);
     let row_h = POPOVER_ROW_H;
     Rect {
         origin: Point2D::new(

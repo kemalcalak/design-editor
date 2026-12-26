@@ -8,16 +8,14 @@ use super::super::*;
 /// Y-coordinate of the textarea's vertical center (no notice, chips or
 /// attachments).
 pub(in crate::widgets) fn textarea_center_y() -> f32 {
-    AI_CHAT_HEIGHT - INPUT_BASE_HEIGHT + COMPOSER_PAD_TOP + INPUT_AREA_HEIGHT / 2.0
+    let pad = ChromeMetrics::COMPACT.chat_dock_pad_top;
+    AI_CHAT_HEIGHT - INPUT_BASE_HEIGHT + pad + INPUT_AREA_HEIGHT / 2.0
 }
 
 /// Y-coordinate of the composer's bottom row (same assumptions).
 pub(in crate::widgets) fn toolbar_center_y() -> f32 {
-    AI_CHAT_HEIGHT - INPUT_BASE_HEIGHT
-        + COMPOSER_PAD_TOP
-        + INPUT_AREA_HEIGHT
-        + INPUT_TOOLBAR_HEIGHT / 2.0
-        - 2.0
+    let m = ChromeMetrics::COMPACT;
+    AI_CHAT_HEIGHT - m.chat_dock_margin - m.chat_control_row / 2.0 - 2.0
 }
 
 pub(in crate::widgets) fn seed_available_model(s: &mut EditorState) {
@@ -81,13 +79,4 @@ impl crate::RenderBackend for PanelPaintBackend {
     fn dpi_scale(&self) -> f32 {
         1.0
     }
-}
-
-pub(in crate::widgets) fn has_fill_rect(fills: &[(Rect, crate::Color)], expected: Rect) -> bool {
-    fills.iter().any(|(rect, _)| {
-        (rect.origin.x - expected.origin.x).abs() < 1e-4
-            && (rect.origin.y - expected.origin.y).abs() < 1e-4
-            && (rect.size.x - expected.size.x).abs() < 1e-4
-            && (rect.size.y - expected.size.y).abs() < 1e-4
-    })
 }

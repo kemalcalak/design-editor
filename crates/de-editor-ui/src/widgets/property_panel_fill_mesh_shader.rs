@@ -17,7 +17,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction};
 use crate::widgets::property_panel_fill_body::stop_hex_rgb_only;
 use crate::widgets::property_panel_inputs::{
-    INPUT_HEIGHT, INPUT_RADIUS, INPUT_TEXT_BASELINE, PAD_X,
+    input_height, input_radius, input_text_baseline, pad_x,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::property_panel_segments::{paint_segment_row, segment_rects};
@@ -51,7 +51,7 @@ const STEPPER_DISABLED_ALPHA: f32 = 0.4;
 /// the two stepper rows plus the vertex grid.
 pub(crate) fn mesh_body_height(vertex_count: usize) -> f32 {
     let rows = STEPPER_AXES.len() + vertex_count.div_ceil(MESH_COLUMNS);
-    rows as f32 * (INPUT_HEIGHT + MESH_ROW_GAP) - MESH_ROW_GAP + BODY_TRAILING_GAP
+    rows as f32 * (input_height() + MESH_ROW_GAP) - MESH_ROW_GAP + BODY_TRAILING_GAP
 }
 
 /// Body height under a primary shader fill with `uniform_rows` user
@@ -62,16 +62,16 @@ pub(crate) fn shader_body_height(uniform_rows: usize) -> f32 {
 
 /// Where the uniform rows start below the body top: under the preset row.
 fn shader_uniforms_offset() -> f32 {
-    INPUT_HEIGHT + BODY_TRAILING_GAP
+    input_height() + BODY_TRAILING_GAP
 }
 
 /// The stepper row for `axis_index` (0 = Rows, 1 = Columns).
 fn stepper_row_rect(x: f32, body_y: f32, width: f32, axis_index: usize) -> Rect {
     Rect::xywh(
-        x + PAD_X,
-        body_y + axis_index as f32 * (INPUT_HEIGHT + MESH_ROW_GAP),
-        width - PAD_X * 2.0,
-        INPUT_HEIGHT,
+        x + pad_x(),
+        body_y + axis_index as f32 * (input_height() + MESH_ROW_GAP),
+        width - pad_x() * 2.0,
+        input_height(),
     )
 }
 
@@ -95,25 +95,25 @@ fn stepper_cells(well: Rect) -> [Rect; 3] {
 
 /// One rect per mesh vertex, two per row, under the stepper rows.
 fn mesh_vertex_rects(x: f32, body_y: f32, width: f32, count: usize) -> Vec<Rect> {
-    let grid_y = body_y + STEPPER_AXES.len() as f32 * (INPUT_HEIGHT + MESH_ROW_GAP);
-    let usable_w = width - PAD_X * 2.0;
+    let grid_y = body_y + STEPPER_AXES.len() as f32 * (input_height() + MESH_ROW_GAP);
+    let usable_w = width - pad_x() * 2.0;
     let cell_w = (usable_w - MESH_COLUMN_GAP * (MESH_COLUMNS as f32 - 1.0)) / MESH_COLUMNS as f32;
     (0..count)
         .map(|i| {
             let col = (i % MESH_COLUMNS) as f32;
             let row = (i / MESH_COLUMNS) as f32;
             Rect::xywh(
-                x + PAD_X + col * (cell_w + MESH_COLUMN_GAP),
-                grid_y + row * (INPUT_HEIGHT + MESH_ROW_GAP),
+                x + pad_x() + col * (cell_w + MESH_COLUMN_GAP),
+                grid_y + row * (input_height() + MESH_ROW_GAP),
                 cell_w,
-                INPUT_HEIGHT,
+                input_height(),
             )
         })
         .collect()
 }
 
 fn shader_row_rect(x: f32, body_y: f32, width: f32) -> Rect {
-    Rect::xywh(x + PAD_X, body_y, width - PAD_X * 2.0, INPUT_HEIGHT)
+    Rect::xywh(x + pad_x(), body_y, width - pad_x() * 2.0, input_height())
 }
 
 /// Cells in the preset row: the presets, then "Custom" when offered.
@@ -213,8 +213,14 @@ pub(crate) fn paint_fill_mesh_body(
     }
     let rects = mesh_vertex_rects(x, body_y, width, snapshot.gradient_stops.len());
     for (vertex, cell) in snapshot.gradient_stops.iter().zip(rects) {
-        cx.backend.fill_round_rect(cell, INPUT_RADIUS, theme.muted);
-        let swatch = Rect::xywh(cell.origin.x + 6.0, cell.origin.y + 5.0, 16.0, 16.0);
+        cx.backend
+            .fill_round_rect(cell, input_radius(), theme.muted);
+        let swatch = Rect::xywh(
+            cell.origin.x + 6.0,
+            cell.origin.y + cell.size.y / 2.0 - 9.0,
+            16.0,
+            16.0,
+        );
         jian_widgets::components::swatch::Swatch {
             color: vertex.color,
             radius: 3.0,
@@ -242,7 +248,7 @@ pub(crate) fn paint_fill_mesh_body(
         );
         cx.backend.draw_text(
             &layout,
-            Point2D::new(text_x, cell.origin.y + INPUT_TEXT_BASELINE),
+            Point2D::new(text_x, cell.origin.y + input_text_baseline()),
         );
     }
 }
@@ -266,10 +272,11 @@ fn paint_stepper_row(cx: &mut PaintCx<'_>, theme: &Theme, row: Rect, label: &str
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(row.origin.x, row.origin.y + INPUT_TEXT_BASELINE),
+        Point2D::new(row.origin.x, row.origin.y + input_text_baseline()),
     );
 
-    cx.backend.fill_round_rect(well, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(well, input_radius(), theme.muted);
     let [remove, value, add] = stepper_cells(well);
     for (cell, icon, enabled) in [
         (remove, Icon::Minus, lines > MESH_MIN_LINES),
@@ -310,7 +317,7 @@ fn paint_stepper_row(cx: &mut PaintCx<'_>, theme: &Theme, row: Rect, label: &str
         &layout,
         Point2D::new(
             value.origin.x + (value.size.x - text_w) / 2.0,
-            value.origin.y + INPUT_TEXT_BASELINE,
+            value.origin.y + input_text_baseline(),
         ),
     );
 }
@@ -391,12 +398,12 @@ mod tests {
     fn mesh_grid_wraps_two_vertices_per_row_under_the_steppers() {
         let rects = mesh_vertex_rects(0.0, 100.0, 248.0, 4);
         assert_eq!(rects.len(), 4);
-        let grid_y = 100.0 + 2.0 * (INPUT_HEIGHT + MESH_ROW_GAP);
+        let grid_y = 100.0 + 2.0 * (input_height() + MESH_ROW_GAP);
         assert_eq!(rects[0].origin.y, grid_y);
         assert_eq!(rects[0].origin.y, rects[1].origin.y);
         assert!(rects[1].origin.x > rects[0].origin.x);
         assert_eq!(rects[2].origin.x, rects[0].origin.x);
-        assert_eq!(rects[2].origin.y, grid_y + INPUT_HEIGHT + MESH_ROW_GAP);
+        assert_eq!(rects[2].origin.y, grid_y + input_height() + MESH_ROW_GAP);
         let last = rects[3];
         assert!(last.origin.y + last.size.y <= 100.0 + mesh_body_height(4));
         // A body with no vertices still holds the two steppers.

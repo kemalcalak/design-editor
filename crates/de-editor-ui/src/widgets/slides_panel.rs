@@ -32,6 +32,7 @@
 //! pass compute the same layout from the same four inputs (panel rect,
 //! row count, board aspect, scroll offset).
 
+use de_editor_core::chrome_metrics::{ChromeMetrics, LEFT_PANEL_WIDTH};
 use de_editor_core::{SlidesDrag, SlidesPanelTarget};
 use jian_widgets::centered_text_baseline_y;
 
@@ -43,33 +44,14 @@ use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout, Theme};
 
-/// Height of the tab row that heads the rail.
-pub const SLIDES_TAB_ROW_HEIGHT: f32 = 44.0;
-/// Short alias used inside this module's geometry.
-const TAB_ROW_HEIGHT: f32 = SLIDES_TAB_ROW_HEIGHT;
+/// Height of the tab row that heads the rail, in the default density.
+pub const SLIDES_TAB_ROW_HEIGHT: f32 = ChromeMetrics::COMPACT.panel_tab_row_height;
 /// Height of the bar pinned to the rail's bottom edge.
 ///
 /// Kept as the module's own name because the list band is laid out at
 /// `panel − tab row − this`, which is the whole reason the last
 /// thumbnail is never covered by the bar.
 pub const FOOTER_HEIGHT: f32 = ACTION_BAR_HEIGHT;
-/// The rail's one gutter — the tab row starts where the session
-/// selector, the Layers tree and the example pills do. The 12 px the
-/// wider inset costs is handed back by the tighter per-tab padding
-/// below, so the labels keep exactly the room they had.
-const TAB_INSET_X: f32 = 12.0;
-const TAB_INSET_Y: f32 = 7.0;
-const TAB_RADIUS: f32 = 8.0;
-const TAB_FONT: f32 = 14.0;
-/// Glyph size for a tab.
-const TAB_ICON_SIZE: f32 = 16.0;
-/// Padding inside a tab, around whatever it holds.
-const TAB_PAD_X: f32 = 9.0;
-/// Gap between tabs.
-pub(crate) const TAB_GAP: f32 = 1.0;
-/// Gap between the active tab's glyph and its label.
-const TAB_ICON_GAP: f32 = 7.0;
-
 /// Margin between the rail's edge and a card. Shared with the action
 /// bar so the buttons line up with the cards above them.
 pub(super) const ROW_PAD_X: f32 = 10.0;
@@ -102,7 +84,7 @@ const CHIP_EDGE_ALPHA: f32 = 0.18;
 /// Rail width the box height is struck at — the shipped default for
 /// `layer_panel_width`. It is a REFERENCE, not a constraint: the rail
 /// resizes freely and the height below does not follow it.
-const REFERENCE_RAIL_W: f32 = 240.0;
+const REFERENCE_RAIL_W: f32 = LEFT_PANEL_WIDTH;
 /// Fixed height of every row's thumbnail box.
 ///
 /// **The one number that keeps the list a list.** Rows hold this height

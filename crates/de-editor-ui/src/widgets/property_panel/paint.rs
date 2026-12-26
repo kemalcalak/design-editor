@@ -7,6 +7,7 @@
 
 use super::{action_wash_rect, PropertyPanel, PropertyPanelAction};
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::property_panel_cut_labels as cut_labels;
 use crate::widgets::property_panel_sections as sections;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
@@ -29,9 +30,33 @@ impl Widget for PropertyPanel {
     }
 
     fn paint(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        self.paint_body(cx, rect);
+        self.paint_menus(cx, rect);
+    }
+
+    fn access_node(&self) -> accesskit::Node {
+        let mut node = accesskit::Node::new(accesskit::Role::Group);
+        node.set_label(if self.page_only {
+            self.page_name.clone()
+        } else {
+            self.snapshot.kind.clone()
+        });
+        node
+    }
+}
+
+impl PropertyPanel {
+    /// The header and the sections, clipped to [`Self::card_rect`]. `rect`
+    /// is the panel's whole slot, as in every other method here; a host
+    /// rounds the card's corners around this and paints
+    /// [`Self::paint_menus`] after it, outside the card.
+    pub fn paint_body(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
+        cut_labels::begin();
         // The hairline is the floating card's (#86): hosts paint the panel
         // through `floating_panels::paint_card`.
-        cx.backend.fill_rect(rect, self.theme.card);
+        let card = self.card_rect(rect);
+        cx.backend.fill_rect(card, self.theme.card);
 
         let x = rect.origin.x;
         let w = rect.size.x;
@@ -60,12 +85,18 @@ impl Widget for PropertyPanel {
                     create_component: false,
                 }
             } else {
-                node_header(&self.theme, &self.snapshot, self.header_create_component())
+                node_header(
+                    &self.theme,
+                    &self.snapshot,
+                    &self.labels,
+                    self.header_create_component(),
+                )
             };
             let close_hovered = code && self.close_hovered;
             paint_panel_header(cx, &self.theme, rect, &header, close_hovered);
         }
-        let tab_bottom = rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT;
+        let tab_bottom =
+            rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
         let edit_ctx = sections::EditContext {
             focus: self.focus,
             draft: self.draft.as_str(),
@@ -91,7 +122,7 @@ impl Widget for PropertyPanel {
             cx.backend.save();
             cx.backend.clip_rect(Rect {
                 origin: Point2D::new(x, tab_bottom),
-                size: Point2D::new(w, (rect.origin.y + rect.size.y - tab_bottom).max(0.0)),
+                size: Point2D::new(w, (card.origin.y + card.size.y - tab_bottom).max(0.0)),
             });
             crate::widgets::property_panel_page::paint_page_inspector(
                 cx,
@@ -108,32 +139,24 @@ impl Widget for PropertyPanel {
         // so a scrolled-up section can't paint over the tabs or bleed
         // onto the neighbouring rail. Overlays (fill / export pickers)
         // anchor to `scrolled` — the same shifted rect the layout
-        // walker uses (it adds `PANEL_HEADER_HEIGHT`), so paint + hit-test of
+        // walker uses (it adds `panel_header_height()`), so paint + hit-test of
         // the sections agree.
         cx.backend.save();
         cx.backend.clip_rect(Rect {
             origin: Point2D::new(x, tab_bottom),
-            size: Point2D::new(w, (rect.origin.y + rect.size.y - tab_bottom).max(0.0)),
+            size: Point2D::new(w, (card.origin.y + card.size.y - tab_bottom).max(0.0)),
         });
         let scroll = self.effective_scroll(rect);
         let scrolled = Rect {
             origin: Point2D::new(rect.origin.x, rect.origin.y - scroll),
             size: rect.size,
         };
-        // First section sits just below the pinned tab strip:
-        // `tab_bottom - scroll` == `scrolled.origin.y + PANEL_HEADER_HEIGHT`,
-        // matching the layout walker's `+= PANEL_HEADER_HEIGHT` step.
-        let mut y = tab_bottom - scroll;
         // Each section paints from its shared top (#83) — the origin the
         // action and input walkers use — and debug builds check that the
         // section above ended exactly there.
-        let tops = crate::widgets::property_panel_section_tops::section_tops(
-            scrolled.origin.y,
-            self.visible_sections(),
-            &self.snapshot.effects,
-            &self.snapshot.fills,
-            &self.snapshot.interactions,
-        );
+        let tops = self.section_tops(scrolled);
+        let visible = self.visible_sections();
+        let mut y = tops.scale;
         if let Some(summary) = self.snapshot.scale.as_ref() {
             y = crate::widgets::property_panel_scale::paint_scale_section(
                 cx,
@@ -146,129 +169,38 @@ impl Widget for PropertyPanel {
                 w,
             );
         }
-        y = section_start(y, tops.component, "scale");
-        if self.visible_sections().create_component {
-            use crate::widgets::property_panel_component_props as props;
-            let visible = self.visible_sections();
-            let block_top = y;
-            y = crate::widgets::property_panel_instance::paint_component_block(
-                cx,
-                &self.theme,
-                &self.labels,
-                visible.component_button,
-                &self.instance_component_options,
-                self.instance_component_target.as_deref(),
-                tab_bottom,
-                rect.origin.y + rect.size.y,
-                x,
-                crate::widgets::property_panel_variants::buttons_y(&visible, y),
-                w,
-            );
-            if !matches!(
-                visible.component_button,
-                crate::widgets::property_panel_visibility::ComponentButtonState::Instance { .. }
-            ) {
-                y += visible.component_props.height() + visible.variant_rows.height();
-            }
-            crate::widgets::property_panel_variants::paint(
-                cx,
-                &self.theme,
-                &self.labels,
-                &self.variants,
-                &edit_ctx,
-                x,
-                crate::widgets::property_panel_variants::rows_top(&visible, block_top),
-                w,
-            );
-            props::paint(
-                cx,
-                &self.theme,
-                &self.labels,
-                &self.component_props,
-                &edit_ctx,
-                x,
-                crate::widgets::property_panel_variants::props_top(&visible, block_top),
-                w,
-            );
-            crate::widgets::property_panel_slots::paint(
-                cx,
-                &self.theme,
-                &self.labels,
-                &self.slots,
-                x,
-                crate::widgets::property_panel_slots::rows_top(&visible, block_top),
-                w,
-            );
-        }
-        y = section_start(y, tops.position, "component block");
-        y = sections::paint_position_section(
+        section_start(y, tops.component, "scale");
+        y = self.paint_component_sections(cx, &edit_ctx, &tops, rect);
+        y = section_start(y, tops.position, "component");
+        // Multi-select panel presses are inert (`hit.rs`), so the buttons
+        // only show for one node; Shift+H / Shift+V flip a multi-selection.
+        y = crate::widgets::property_panel_position::paint(
             cx,
             &self.theme,
             &self.snapshot,
             &edit_ctx,
             &self.labels,
-            self.snapshot.has_corner_radius,
-            self.corner_expand_open,
-            self.snapshot
-                .corner_smoothing
-                .filter(|_| self.visible_sections().corner_smoothing),
-            caps.size_options,
+            !self.is_multi,
             x,
             y,
             w,
         );
-        // Multi-select panel presses are inert (`hit.rs`), so the buttons
-        // only show for one node; Shift+H / Shift+V flip a multi-selection.
-        if !self.is_multi {
-            crate::widgets::property_panel_flip::paint_flip_buttons(
-                cx,
-                &self.theme,
-                &self.snapshot,
-                x,
-                tops.position,
-                w,
-            );
-            crate::widgets::property_panel_path_ops::paint(
-                cx,
-                &self.theme,
-                &self.snapshot.path_ops,
-                x,
-                tops.position,
-                w,
-            );
-        }
-        y = section_start(y, tops.flex, "position");
-        let flex_section_y = y;
-        if caps.flex_layout {
-            y = crate::widgets::property_panel_flex::paint_flex_section(
-                cx,
-                &self.theme,
-                &self.snapshot,
-                &edit_ctx,
-                &self.labels,
-                self.locale,
-                // The sizing boxes close the section when they follow.
-                !caps.size_options,
-                x,
-                y,
-                w,
-            );
-        }
-        y = section_start(y, tops.size, "auto layout");
-        if caps.size_options {
-            y = sections::paint_size_section(
-                cx,
-                &self.theme,
-                &self.labels,
-                self.size_flags,
-                self.snapshot.can_clip_content,
-                !caps.flex_layout,
-                x,
-                y,
-                w,
-            );
-        }
-        y = section_start(y, tops.icon, "size");
+        y = section_start(y, tops.layout, "position");
+        let layout_shape = crate::widgets::property_panel_flex::LayoutShape::of(&visible);
+        y = crate::widgets::property_panel_flex::paint(
+            cx,
+            &self.theme,
+            &self.snapshot,
+            &edit_ctx,
+            &self.labels,
+            self.locale,
+            layout_shape,
+            visible.size_modes,
+            x,
+            y,
+            w,
+        );
+        y = section_start(y, tops.icon, "layout");
         if self.snapshot.icon.is_some() {
             y = crate::widgets::property_panel_icon::paint_icon_section(
                 cx,
@@ -373,22 +305,22 @@ impl Widget for PropertyPanel {
                 w,
             );
         }
-        y = section_start(y, tops.layer, "video");
+        y = section_start(y, tops.appearance, "video");
         if caps.opacity {
-            y = sections::paint_layer_section(
+            y = crate::widgets::property_panel_appearance::paint(
                 cx,
                 &self.theme,
                 &self.snapshot,
+                &visible,
                 &self.labels,
                 &edit_ctx,
-                !self.is_multi,
                 self.locale,
                 x,
                 y,
                 w,
             );
         }
-        y = section_start(y, tops.fill, "layer");
+        y = section_start(y, tops.fill, "appearance");
         if caps.fill {
             y = sections::paint_fill_section(
                 cx,
@@ -396,7 +328,7 @@ impl Widget for PropertyPanel {
                 &self.snapshot,
                 &edit_ctx,
                 &self.labels,
-                self.visible_sections(),
+                visible,
                 self.locale,
                 x,
                 y,
@@ -404,7 +336,6 @@ impl Widget for PropertyPanel {
             );
         }
         y = section_start(y, tops.stroke, "fill");
-        let stroke_section_y = y;
         if caps.stroke {
             y = crate::widgets::property_panel_stroke::paint_stroke_section(
                 cx,
@@ -413,7 +344,7 @@ impl Widget for PropertyPanel {
                 &edit_ctx,
                 &self.labels,
                 self.stroke_variable_ref.as_deref(),
-                self.color_variable_count > 0 || self.stroke_variable_ref.is_some(),
+                visible.stroke_shows_variable(),
                 x,
                 y,
                 w,
@@ -455,7 +386,7 @@ impl Widget for PropertyPanel {
                 &self.labels,
                 self.export_format,
                 self.export_scale,
-                self.visible_sections().export_scale_row,
+                visible.export_scale_row,
                 self.export_section_open,
                 x,
                 y,
@@ -467,6 +398,7 @@ impl Widget for PropertyPanel {
             cx,
             &self.theme,
             self.labels.tab_code,
+            visible.code_open,
             self.codegen.framework,
             x,
             y,
@@ -493,7 +425,7 @@ impl Widget for PropertyPanel {
             );
             if let Some(i) = self.action_hover {
                 if let Some((action, r)) = rects.get(i) {
-                    let wash = action_wash_rect(action, *r, &self.labels, cx.backend);
+                    let wash = action_wash_rect(action, *r);
                     paint_button_feedback_wash(
                         cx.backend,
                         &self.theme,
@@ -502,48 +434,57 @@ impl Widget for PropertyPanel {
                         true,
                         self.action_pressed == Some(i),
                     );
-                    let tooltip = match action {
-                        PropertyPanelAction::ToggleCornerExpand => {
-                            Some(self.labels.corner_per_corner)
-                        }
-                        PropertyPanelAction::SetStrokeStyle(
-                            de_editor_core::fills::StrokeStyleEdit::SwapEnds,
-                        ) => Some(self.labels.stroke_swap_ends),
-                        _ => None,
-                    };
-                    if let Some(label) = tooltip {
-                        crate::widgets::property_panel_corner::paint_tooltip(
-                            cx,
-                            &self.theme,
-                            *r,
-                            label,
-                        );
-                    }
                 }
             }
             if let Some(i) = self.action_pressed {
                 if self.action_hover != Some(i) {
                     if let Some((action, r)) = rects.get(i) {
-                        let wash = action_wash_rect(action, *r, &self.labels, cx.backend);
+                        let wash = action_wash_rect(action, *r);
                         paint_button_feedback_wash(cx.backend, &self.theme, wash, 6.0, false, true);
                     }
                 }
             }
         }
+        cx.backend.restore();
+    }
+
+    /// What hangs from the sections: the tooltip and the open menus. They
+    /// may reach past a short card, down to the end of the panel's slot.
+    pub fn paint_menus(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
+        if self.page_only || matches!(self.tab, de_editor_core::PropertyTab::Code) {
+            return;
+        }
+        let caps = self.capabilities();
+        let (x, w) = (rect.origin.x, rect.size.x);
+        let top = rect.origin.y + crate::widgets::property_panel_inputs::panel_header_height();
+        cx.backend.save();
+        cx.backend.clip_rect(Rect {
+            origin: Point2D::new(x, top),
+            size: Point2D::new(w, (rect.origin.y + rect.size.y - top).max(0.0)),
+        });
+        let scrolled = self.scrolled_rect(rect);
+        let hovered = self.action_hover.and_then(|i| {
+            let (action, at) = self.popup_action_rects(rect).into_iter().nth(i)?;
+            Some((self.action_tooltip(&action)?, at))
+        });
+        if let Some((label, at)) = hovered {
+            crate::widgets::property_panel_corner::paint_tooltip(cx, &self.theme, at, label);
+        } else if let Some(index) = self.sections_open.cut_label_hover {
+            cut_labels::paint_tooltip(cx, &self.theme, rect, index);
+        }
         // Effects "+" add-menu overlay.
-        if self.effect_add_picker_open {
-            if let Some(add_rect) = self.effect_add_button_rect(scrolled) {
-                crate::widgets::property_panel_effects::paint_effect_add_menu(
-                    cx,
-                    &self.theme,
-                    &self.labels,
-                    add_rect,
-                    self.effect_add_menu_hover,
-                );
-            }
+        if let Some(menu) = self.effect_add_menu_rect(rect) {
+            crate::widgets::property_panel_effects::paint_effect_add_menu(
+                cx,
+                &self.theme,
+                &self.labels,
+                menu,
+                self.effect_add_menu_hover,
+            );
         }
         // The shared Interactions / Motion popover.
-        if caps.interactions && self.interaction_menu_open {
+        if self.interaction_menu_open {
             if let Some(anchor) = self.interaction_menu_anchor_rect(scrolled) {
                 let rows = self.interaction_menu_rows();
                 crate::widgets::property_panel_interactions::paint_interaction_menu(
@@ -642,20 +583,19 @@ impl Widget for PropertyPanel {
                 );
             }
         }
-        // Alignment popover — overlays the sections below the Auto
-        // layout header. Anchored off the section body top, the same y
-        // the action walker passes to `push_flex_action_rects`.
-        if caps.flex_layout && self.layout_align_popover_open {
-            crate::widgets::property_panel_flex::paint_layout_align_popover(
-                cx,
-                &self.theme,
-                self.locale,
-                &self.snapshot,
-                self.layout_align_popover_hover,
-                x,
-                flex_section_y + crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT,
-                w,
-            );
+        // The Layout menu, over the sections below its button.
+        if self.layout_align_popover_open {
+            if let Some(menu) = self.layout_menu_rect(scrolled) {
+                crate::widgets::property_panel_layout_menu::paint(
+                    cx,
+                    &self.theme,
+                    self.locale,
+                    &self.snapshot,
+                    crate::widgets::property_panel_flex::LayoutShape::of(&self.visible_sections()),
+                    self.layout_align_popover_hover,
+                    menu,
+                );
+            }
         }
         if caps.stroke && self.stroke_mode_popover_open {
             crate::widgets::property_panel_stroke::paint_stroke_mode_popover(
@@ -665,7 +605,7 @@ impl Widget for PropertyPanel {
                 self.stroke_edit_mode,
                 self.stroke_mode_popover_hover,
                 x,
-                stroke_section_y,
+                self.section_tops(scrolled).stroke,
                 w,
             );
         }
@@ -704,16 +644,6 @@ impl Widget for PropertyPanel {
         self.paint_compositing_picker(cx, rect);
         cx.backend.restore();
     }
-
-    fn access_node(&self) -> accesskit::Node {
-        let mut node = accesskit::Node::new(accesskit::Role::Group);
-        node.set_label(if self.page_only {
-            self.page_name.clone()
-        } else {
-            self.snapshot.kind.clone()
-        });
-        node
-    }
 }
 
 impl PropertyPanel {
@@ -722,6 +652,7 @@ impl PropertyPanel {
     /// the image-fill / search / generate popovers sit above floating
     /// canvas controls.
     pub fn paint_overlays(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        let _density = self.density_scope();
         if self.page_only {
             return;
         }

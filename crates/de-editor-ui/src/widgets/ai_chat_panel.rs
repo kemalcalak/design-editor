@@ -14,6 +14,8 @@ use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
 use de_editor_core::chat::ChatState;
+#[cfg(test)]
+use de_editor_core::chrome_metrics::ChromeMetrics;
 use de_editor_core::{EditorState, PenNodeExt};
 use jian_core::text_input::TextInputState;
 use jian_widgets::components::select::SelectState;
@@ -24,30 +26,18 @@ pub const AI_CHAT_MIN_WIDTH: f32 = 280.0;
 pub const AI_CHAT_MIN_HEIGHT: f32 = 250.0;
 pub const AI_CHAT_MAX_RATIO: f32 = 0.8;
 pub(crate) const PAD: f32 = 16.0;
-/// The session row: select + New, with a hairline under it (#26).
-pub(crate) const HEADER_HEIGHT: f32 = 48.0;
-/// Gap between the composer card and the panel's sides and bottom.
-pub(crate) const COMPOSER_MARGIN: f32 = 12.0;
-/// Space inside the composer card above the text.
-pub(crate) const COMPOSER_PAD_TOP: f32 = 6.0;
-/// Horizontal inset of the text area inside the card (the text area adds
-/// its own 8 px, so text sits 12 px in, as in the frames).
-pub(crate) const COMPOSER_TEXT_INSET: f32 = 4.0;
+/// The default density's sizes, for the tests that press fixed points.
+#[cfg(test)]
+pub(crate) const HEADER_HEIGHT: f32 = ChromeMetrics::COMPACT.chat_header_height;
 pub(crate) const RESIZE_GUTTER: f32 = 4.0;
 pub(crate) const RESIZE_CORNER: f32 = 12.0;
-pub(crate) const INPUT_AREA_HEIGHT: f32 = 56.0;
-pub(crate) const INPUT_TOOLBAR_HEIGHT: f32 = 40.0;
-/// Slim header the composer-only card grows once its input has focus:
-/// session name plus the two actions that take you to the Agent tab.
-pub(crate) const COMPOSER_HEADER_HEIGHT: f32 = 30.0;
-/// Panel height fed to the composer's own height maths in composer-only
-/// mode. The composer measures itself against the panel it sits in so a
-/// short panel can squeeze the text area; there is no panel here, so
-/// hand it a roomy one and let the composer keep its natural size.
-pub(crate) const COMPOSER_ONLY_PROBE_H: f32 = 600.0;
 #[cfg(test)]
-const INPUT_BASE_HEIGHT: f32 =
-    COMPOSER_PAD_TOP + INPUT_AREA_HEIGHT + INPUT_TOOLBAR_HEIGHT + COMPOSER_MARGIN;
+pub(crate) const INPUT_AREA_HEIGHT: f32 = ChromeMetrics::COMPACT.chat_input_height;
+#[cfg(test)]
+const INPUT_BASE_HEIGHT: f32 = {
+    let m = ChromeMetrics::COMPACT;
+    m.chat_dock_pad_top + m.chat_input_height + m.chat_control_row + m.chat_dock_margin
+};
 
 #[derive(Debug, Clone)]
 #[allow(dead_code)] // subtitle/emoji retained for parity with card schema; not painted yet
@@ -92,15 +82,24 @@ pub struct AIChatPlaceholder<'a> {
     pub label_input_placeholder: String,
     pub label_tip_select_elements: String,
     pub label_no_models: String,
-    /// Localised "New" on the session row.
-    pub(crate) label_new: String,
     /// The MCP endpoint agents connect to, for the empty state's tip.
     pub(crate) mcp_endpoint: String,
     /// Whether any agent or provider can answer a turn; without one the
     /// model chip becomes Home's "Add a model provider" link.
     pub(crate) usable_agent: bool,
-    /// "model · provider" for the selected model.
+    /// "model · provider" for the selected model, its button's tooltip.
     pub(crate) model_chip_label: String,
+    /// The selected model alone, as the model button reads.
+    pub(crate) model_name: String,
+    /// What every method taking a rect lays out for.
+    pub(crate) density: de_editor_core::chrome_metrics::ChromeDensity,
+    pub(crate) text_size: de_editor_core::editor_prefs::ChatTextSize,
+    /// The step a streaming turn is on, for the composer's bar.
+    pub(crate) run_status: Option<crate::widgets::ai_chat_composer_run::RunStatus<'a>>,
+    /// How the last unseen turn ended, for the same bar.
+    pub(crate) reply_notice: Option<crate::widgets::ai_chat_composer_run::ReplyLine>,
+    /// The pointer has rested on a composer button long enough to name it.
+    pub(crate) button_tooltip_due: bool,
     /// Installed agent CLIs not connected yet: the model picker offers
     /// them with Connect (#26).
     pub(crate) offline_agents: Vec<de_editor_core::chat::AgentProvider>,
@@ -111,7 +110,7 @@ pub struct AIChatPlaceholder<'a> {
     pub(crate) plus_menu_hover: Option<u8>,
     /// The context panel's rows (#398), resolved only while it is open.
     pub(crate) context_rows: Option<Vec<de_editor_core::chat_context::ChatContextRow>>,
-    /// Staged mentions + attachments: the context button shows a dot when
+    /// Staged mentions + attachments: "+" shows a dot when
     /// this is non-zero.
     pub(crate) staged_context: usize,
     /// Number of currently selected canvas nodes.
@@ -121,6 +120,8 @@ pub struct AIChatPlaceholder<'a> {
     /// Text painted in the selection chip: selected node name for a
     /// single resolved selection, count label for multi-selection.
     pub(crate) selected_label: Option<String>,
+    /// Whether the one selected node is a component or an instance.
+    pub(crate) selected_component: bool,
     /// Model-picker dropdown interaction state.
     pub model_picker: &'a SelectState,
     /// Text state for the model-picker search query.
@@ -230,6 +231,7 @@ impl<'a> AIChatPlaceholder<'a> {
             })
             .collect();
         let active_tab_index = state.chat.active_index();
+        let (selected_label, selected_component) = selection_chip_for_state(state);
         Self {
             id: WidgetId::new(7000),
             theme: chrome_theme(ui.effective_theme_mode()),
@@ -238,10 +240,21 @@ impl<'a> AIChatPlaceholder<'a> {
             now_ms,
             label_start_with_ai: translate(ui, "chat.empty.title").to_string(),
             label_input_placeholder: translate(ui, "chat.placeholder").to_string(),
-            label_new: translate(ui, "chat.new").to_string(),
             mcp_endpoint: ui.agent_settings.mcp_endpoint_url(),
             usable_agent: state.has_usable_chat_agent(),
             model_chip_label: crate::widgets::home_surface::model_chip_label(state),
+            model_name: state
+                .chat
+                .selected_model_entry()
+                .map(|entry| entry.display_name.as_str())
+                .or_else(|| state.answering_agent_name())
+                .unwrap_or_default()
+                .to_string(),
+            density: ui.chrome_density,
+            text_size: ui.prefs.chat_text_size,
+            run_status: crate::widgets::ai_chat_composer_run::run_status(&state.chat),
+            reply_notice: crate::widgets::ai_chat_composer_run::reply_line(state),
+            button_tooltip_due: crate::widgets::ai_chat_composer_hit::tooltip_due(ui, now_ms),
             offline_agents: crate::widgets::ai_chat_model_picker::offline_agents(state),
             session_menu_open: ui.chat_session_menu_open,
             plus_menu_open: ui.chat_plus_menu_open,
@@ -253,7 +266,8 @@ impl<'a> AIChatPlaceholder<'a> {
             label_tip_select_elements: translate(ui, "ai.tipSelectElements").to_string(),
             label_no_models: translate(ui, "home.model.addProvider").to_string(),
             selected_count: state.selection_count(),
-            selected_label: selection_chip_label_for_state(state),
+            selected_label,
+            selected_component,
             style_receipt: crate::widgets::ai_chat_style_receipt::StyleReceipt::for_state(state),
             style_card: crate::widgets::ai_chat_style_card::StyleCard::for_state(state, now_ms),
             model_picker: &ui.chat_model_picker,
@@ -314,12 +328,13 @@ impl<'a> AIChatPlaceholder<'a> {
         }
     }
 
-    /// Height of the context-chip row — `0` when neither chip is live, so a
-    /// user with nothing pinned and nothing selected gets no empty band
-    /// above the input at all.
+    /// What the chips add to the dock above the text — `0` when neither is
+    /// live, so a user with nothing pinned and nothing selected gets no
+    /// empty band there.
     pub(crate) fn chip_row_h(&self) -> f32 {
         if self.style_receipt.is_some() || self.selected_count > 0 {
-            crate::widgets::ai_chat_chip_row::CHIP_ROW_HEIGHT
+            let m = self.density.metrics();
+            m.chat_chip_inset + m.composer_chip_height - m.chat_dock_pad_top
         } else {
             0.0
         }
@@ -329,10 +344,11 @@ impl<'a> AIChatPlaceholder<'a> {
     /// run a canvas turn, so a correctly configured panel never pays a row
     /// for it (same rule as the attachment and chip rows above).
     pub(crate) fn mcp_notice_row_h(&self) -> f32 {
-        if self.mcp_notice.is_some() || self.permission.is_some() {
-            crate::widgets::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT
-        } else {
-            0.0
+        use crate::widgets::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT;
+        match &self.permission {
+            Some(view) => view.height(),
+            None if self.mcp_notice.is_some() => MCP_NOTICE_ROW_HEIGHT,
+            None => 0.0,
         }
     }
 
@@ -376,6 +392,7 @@ impl<'a> AIChatPlaceholder<'a> {
         input_rect: Rect,
         widths: &mut LabelWidths<'_>,
     ) -> ChipRowLayout {
+        let _density = self.density_scope();
         let style_w = self
             .style_receipt
             .as_ref()
@@ -389,7 +406,10 @@ impl<'a> AIChatPlaceholder<'a> {
                 )
             });
         let selection_w = (self.selected_count > 0).then(|| {
-            crate::widgets::ai_chat_chip_row::label_chip_width(widths, &self.selection_chip_label())
+            crate::widgets::ai_chat_chip_row::selection_chip_width(
+                widths,
+                &self.selection_chip_label(),
+            )
         });
         crate::widgets::ai_chat_chip_row::chip_row_layout(style_w, selection_w, input_rect)
     }
@@ -403,6 +423,9 @@ impl<'a> AIChatPlaceholder<'a> {
     /// Where the pinned-style chip sits, or `None` when no style is in force.
     /// The same rect paint and hit-test read — see `ai_chat_chip_row`.
     pub fn style_chip_rect(&self, rect: Rect) -> Option<Rect> {
+        if self.composer_only {
+            return self.composer_layout(rect).style;
+        }
         self.chip_row(self.input_rows_rect(rect)).style
     }
 
@@ -421,11 +444,11 @@ impl<'a> AIChatPlaceholder<'a> {
     /// An open model picker suppresses it for the same reason the footer's
     /// hover does — that dropdown is painted over this row.
     pub fn style_chip_hover_at(&self, rect: Rect, point: Point2D) -> bool {
-        if self.state.is_minimized() || self.model_picker.open || self.style_receipt.is_none() {
+        let minimized = self.state.is_minimized() && !self.composer_only;
+        if minimized || self.model_picker.open || self.style_receipt.is_none() {
             return false;
         }
-        self.chip_row(self.input_rows_rect(rect))
-            .style
+        self.style_chip_rect(rect)
             .is_some_and(|chip| chip.contains(point))
     }
 
@@ -448,7 +471,7 @@ impl<'a> AIChatPlaceholder<'a> {
 
     pub(crate) fn selection_chip_clear_rect(&self, input_rect: Rect) -> Option<Rect> {
         self.selection_chip_rect(input_rect)
-            .map(crate::widgets::ai_chat_chip_row::chip_clear_rect)
+            .map(crate::widgets::ai_chat_composer::chip_clear)
     }
 
     /// Total input-block height, including the attachment row when
@@ -464,6 +487,7 @@ impl<'a> AIChatPlaceholder<'a> {
     ///
     /// [`max_input_lines`]: crate::widgets::ai_chat_input_text::max_input_lines
     pub(crate) fn input_area_height_for_input_width(&self, input_w: f32, panel_h: f32) -> f32 {
+        let _density = self.density_scope();
         let lines = crate::widgets::ai_chat_input_text::visible_input_line_count(
             self.state.input.text(),
             input_w,
@@ -473,30 +497,34 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 
     pub(crate) fn input_area_height_for_width(&self, panel_w: f32, panel_h: f32) -> f32 {
-        let input_w = (panel_w - COMPOSER_MARGIN * 2.0 - COMPOSER_TEXT_INSET * 2.0).max(0.0);
+        let m = self.density.metrics();
+        let input_w = (panel_w - m.chat_dock_margin * 2.0 - m.chat_dock_text_inset * 2.0).max(0.0);
         self.input_area_height_for_input_width(input_w, panel_h)
     }
 
     pub(crate) fn input_height_for_width(&self, panel_w: f32, panel_h: f32) -> f32 {
+        let m = self.density.metrics();
         self.mcp_notice_row_h()
             + self.chip_row_h()
-            + COMPOSER_PAD_TOP
+            + m.chat_dock_pad_top
             + self.input_area_height_for_width(panel_w, panel_h)
-            + INPUT_TOOLBAR_HEIGHT
+            + m.chat_control_row
             + self.attachment_row_h()
-            + COMPOSER_MARGIN
+            + m.chat_dock_margin
     }
 
-    /// The composer card: the text, any staged attachments and the
-    /// "+ · model · send" row, below the notice and chip rows.
+    /// The docked composer: the chips, the text, any staged attachments and
+    /// the "+ · @ · model · send" row, below the notice row.
     pub(crate) fn composer_card(&self, rect: Rect) -> Rect {
+        if self.composer_only {
+            return self.composer_layout(rect).card;
+        }
         let rows = self.input_rows_rect(rect);
-        let top = rows.origin.y + self.chip_row_h();
-        let bottom = rows.origin.y + rows.size.y - COMPOSER_MARGIN;
-        Rect::xywh(rows.origin.x, top, rows.size.x, (bottom - top).max(0.0))
+        let height = (rows.size.y - self.density.metrics().chat_dock_margin).max(0.0);
+        Rect::xywh(rows.origin.x, rows.origin.y, rows.size.x, height)
     }
 
-    /// Top of the "+ · model · send" row inside the composer card.
+    /// Top of the "+ · @ · model · send" row inside the composer card.
     pub(crate) fn toolbar_top(&self, rect: Rect) -> f32 {
         let text = self.input_text_rect(rect);
         text.origin.y + text.size.y + self.attachment_row_h()
@@ -524,7 +552,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// the composer — paint clips to it and pills that do not fully fit
     /// are dropped (see `paint_examples`).
     pub fn empty_state_region(&self, rect: Rect) -> Rect {
-        let top = rect.origin.y + HEADER_HEIGHT + 1.0;
+        let top = rect.origin.y + self.density.metrics().chat_header_height + 1.0;
         let bottom = rect.origin.y + rect.size.y - self.input_height_for_rect(rect);
         Rect {
             origin: Point2D::new(rect.origin.x, top),
@@ -533,7 +561,13 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 
     pub fn body_rect(&self, rect: Rect) -> Rect {
-        let body_top = rect.origin.y + HEADER_HEIGHT + 14.0; // gap before first bubble
+        // The composer shows no transcript, so nothing of it is under a
+        // wheel or a pointer.
+        if self.composer_only {
+            return Rect::ZERO;
+        }
+        let m = self.density.metrics();
+        let body_top = rect.origin.y + m.chat_header_height + m.chat_body_gap;
         let body_bottom =
             rect.origin.y + rect.size.y - self.input_height_for_rect(rect) - PAD - 8.0;
         Rect {
@@ -547,6 +581,7 @@ impl<'a> AIChatPlaceholder<'a> {
     /// wheel handler clamps the stored offset to this and re-pins to the
     /// bottom once it is reached.
     pub fn transcript_scroll_max(&self, rect: Rect) -> f32 {
+        let _density = self.density_scope();
         let body = self.body_rect(rect);
         // Resolve owner-scoped so a rebuild here tags the slot with this panel's
         // owner (rather than clobbering it to UNOWNED), keeping the native
@@ -597,48 +632,44 @@ impl<'a> AIChatPlaceholder<'a> {
         Some(self.model_picker_rect(rect, input_rect))
     }
 
-    /// Height the composer-only card wants at `width`: the composer
-    /// block, plus the slim header that appears once the input has
-    /// focus. Unfocused it is the box alone (the design brief calls for
-    /// nothing but the input until you engage with it).
-    pub fn composer_only_height(&self, width: f32) -> f32 {
-        let composer = self.input_height_for_width(width, COMPOSER_ONLY_PROBE_H);
-        let header = if self.state.focused {
-            COMPOSER_HEADER_HEIGHT
-        } else {
-            0.0
-        };
-        // No extra padding: the composer block already carries its own,
-        // and a second helping left a dead band above the placeholder.
-        composer + header
-    }
-
     pub fn input_rect(&self, rect: Rect) -> Rect {
         let input_h = self.input_height_for_rect(rect);
+        let margin = self.density.metrics().chat_dock_margin;
         Rect {
             origin: Point2D::new(
-                rect.origin.x + COMPOSER_MARGIN,
+                rect.origin.x + margin,
                 rect.origin.y + rect.size.y - input_h,
             ),
-            size: Point2D::new(rect.size.x - COMPOSER_MARGIN * 2.0, input_h),
+            size: Point2D::new(rect.size.x - margin * 2.0, input_h),
         }
     }
 
     pub fn input_text_rect(&self, rect: Rect) -> Rect {
+        if self.composer_only {
+            return self.composer_layout(rect).field;
+        }
         let card = self.composer_card(rect);
+        let m = self.density.metrics();
         Rect {
             origin: Point2D::new(
-                card.origin.x + COMPOSER_TEXT_INSET,
-                card.origin.y + COMPOSER_PAD_TOP,
+                card.origin.x + m.chat_dock_text_inset,
+                card.origin.y + self.chip_row_h() + m.chat_dock_pad_top,
             ),
             size: Point2D::new(
-                (card.size.x - COMPOSER_TEXT_INSET * 2.0).max(0.0),
+                (card.size.x - m.chat_dock_text_inset * 2.0).max(0.0),
                 self.input_area_height_for_rect(rect),
             ),
         }
     }
 
     pub fn input_caret_rect(&self, rect: Rect) -> Rect {
+        if self.composer_only {
+            let mut widths = LabelWidths::cached();
+            return self
+                .composer_text(&self.composer_layout(rect), &mut widths)
+                .caret_rect(self.state, &mut widths);
+        }
+        let _density = self.density_scope();
         let input_text = self.input_text_rect(rect);
         crate::widgets::ai_chat_input_text::input_caret_rect(
             self.state,
@@ -654,6 +685,11 @@ impl<'a> AIChatPlaceholder<'a> {
     /// stored offset — the caret overrides it after any caret motion — so a
     /// wheel must apply its delta to this, not to `chat.input_scroll`.
     pub fn input_scroll_state(&self, rect: Rect) -> (f32, f32) {
+        if self.composer_only {
+            let text = self.composer_text(&self.composer_layout(rect), &mut LabelWidths::cached());
+            return (text.scroll, text.max_scroll);
+        }
+        let _density = self.density_scope();
         let input_text = self.input_text_rect(rect);
         let view = crate::widgets::ai_chat_input_text::measured_input_text_view(
             self.state,
@@ -666,6 +702,12 @@ impl<'a> AIChatPlaceholder<'a> {
     /// Byte offset the caret moves to when it steps one visual line
     /// up / down inside the draft input.
     pub fn input_vertical_caret_offset(&self, rect: Rect, down: bool) -> Option<usize> {
+        if self.composer_only {
+            let mut widths = LabelWidths::cached();
+            let text = self.composer_text(&self.composer_layout(rect), &mut widths);
+            return Some(text.offset_vertical(self.state, down, &mut widths));
+        }
+        let _density = self.density_scope();
         let input_text = self.input_text_rect(rect);
         crate::widgets::ai_chat_input_text::vertical_caret_offset(
             self.state,
@@ -676,43 +718,47 @@ impl<'a> AIChatPlaceholder<'a> {
     }
 }
 
-fn selection_chip_label_for_state(state: &EditorState) -> Option<String> {
+/// The selection chip's label, and whether the one selected node is a
+/// component or an instance of one. Both come from one walk to the node.
+fn selection_chip_for_state(state: &EditorState) -> (Option<String>, bool) {
+    use jian_ops_schema::node::PenNode;
     match state.selection_count() {
-        0 => None,
+        0 => (None, false),
         1 => {
-            let id = state.selection.set.first()?;
-            if !id.is_real() {
-                return None;
-            }
+            let Some(id) = state.selection.set.first().filter(|id| id.is_real()) else {
+                return (None, false);
+            };
             let node = de_editor_core::walkers::find_node(state.active_children(), id);
-            Some(
-                node.and_then(|node| {
-                    node.base()
-                        .name
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|name| !name.is_empty())
-                        .map(str::to_string)
-                })
-                .unwrap_or_else(|| id.as_str().to_string()),
-            )
+            let component = match node {
+                Some(PenNode::Ref(_)) => true,
+                Some(PenNode::Frame(frame)) => frame.reusable == Some(true),
+                _ => false,
+            };
+            let name = node
+                .and_then(|node| node.base().name.as_deref())
+                .map(str::trim)
+                .filter(|name| !name.is_empty());
+            (Some(name.unwrap_or(id.as_str()).to_string()), component)
         }
-        count => Some(
-            de_i18n::translate(state.editor_ui.effective_locale(), "common.selected")
-                .replace("{{count}}", &count.to_string()),
-        ),
+        count => {
+            let label = de_i18n::translate(state.editor_ui.effective_locale(), "common.selected")
+                .replace("{{count}}", &count.to_string());
+            (Some(label), false)
+        }
     }
 }
 
-/// The composer card's bottom row (#26): "+" on the left, then the
-/// "model · provider" chip and the round send / stop button on the right.
+/// The composer card's bottom row (#26): "+" and "@" on the left, then the
+/// model and the round send / stop button on the right.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FooterLayout {
-    /// "+" — opens the menu with attach, library, thinking and agents.
+    /// "+" — opens the menu with attach, library, thinking, agents and the
+    /// context panel.
     pub(crate) plus: Rect,
-    /// The context button (#398) — opens the list of what the turn carries.
-    pub(crate) context: Rect,
-    /// "model · provider" chip, or the "Add a model provider" link.
+    /// "@" — starts a mention in the draft. The pill over the canvas has
+    /// none.
+    pub(crate) mention: Option<Rect>,
+    /// The model's name, or the "Add a model provider" link.
     pub(crate) model: Rect,
     /// Stop — shares the send slot while a turn streams.
     pub(crate) stop: Rect,

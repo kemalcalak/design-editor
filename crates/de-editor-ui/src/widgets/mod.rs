@@ -29,6 +29,7 @@ pub const MIN_RAIL_WIDTH: f32 = 80.0;
 // Phase B primitives.
 pub(crate) mod button;
 pub(crate) mod chrome_buttons;
+pub mod chrome_density;
 pub mod prop_row;
 pub mod tree;
 
@@ -51,6 +52,7 @@ mod layer_panel_paint;
 #[cfg(test)]
 mod layer_panel_tests;
 mod layer_panel_walkers;
+mod layer_panel_widget;
 pub mod path_anchor_context_menu;
 pub mod prompt_center_panel;
 pub use home_surface::{HomeLayout, HomeSurface, HOME_TOPBAR_H};
@@ -79,6 +81,7 @@ mod prompt_center_shared_flow_tests;
 pub mod property_panel;
 pub mod property_panel_action;
 pub mod property_panel_annotation;
+mod property_panel_appearance;
 pub mod property_panel_browser;
 pub mod property_panel_code;
 pub mod property_panel_code_chips;
@@ -86,9 +89,13 @@ pub mod property_panel_commit;
 pub mod property_panel_component_props;
 #[cfg(test)]
 mod property_panel_component_props_tests;
+mod property_panel_component_sections;
 pub mod property_panel_compositing;
 pub mod property_panel_corner;
 pub mod property_panel_corner_smoothing;
+pub mod property_panel_cut_labels;
+#[cfg(test)]
+mod property_panel_density_tests;
 pub mod property_panel_dispatch;
 mod property_panel_dispatch_interactions;
 mod property_panel_dispatch_paint;
@@ -97,6 +104,7 @@ pub mod property_panel_effects;
 pub mod property_panel_export;
 #[cfg(test)]
 mod property_panel_export_tests;
+pub(crate) mod property_panel_field;
 pub mod property_panel_fill;
 mod property_panel_fill_body;
 mod property_panel_fill_image_body;
@@ -106,10 +114,8 @@ mod property_panel_fill_picker;
 #[cfg(test)]
 mod property_panel_fill_tests;
 pub mod property_panel_flex;
-pub mod property_panel_flex_grid;
 #[cfg(test)]
 mod property_panel_flex_grid_tests;
-mod property_panel_flip;
 pub mod property_panel_header;
 pub mod property_panel_icon;
 #[cfg(test)]
@@ -134,8 +140,8 @@ mod property_panel_instance_tests;
 pub mod property_panel_interactions;
 pub mod property_panel_interactions_menu;
 pub(crate) mod property_panel_interactions_overlay;
-pub mod property_panel_layer;
 pub mod property_panel_layout;
+pub mod property_panel_layout_menu;
 pub mod property_panel_layout_ops;
 #[cfg(test)]
 mod property_panel_mesh_lattice_tests;
@@ -148,6 +154,7 @@ mod property_panel_page;
 #[cfg(test)]
 mod property_panel_paint_options_tests;
 mod property_panel_path_ops;
+mod property_panel_position;
 #[cfg(test)]
 mod property_panel_press_tests;
 pub mod property_panel_scale;
@@ -214,6 +221,7 @@ pub mod toolbar;
 // visual primitives (frame fills, rect strokes, text strings).
 pub mod canvas_actions;
 mod canvas_agent_cursor;
+mod canvas_agent_cursor_look;
 mod canvas_agent_cursor_motion;
 #[cfg(test)]
 mod canvas_agent_cursor_motion_tests;
@@ -221,6 +229,8 @@ mod canvas_agent_cursor_motion_tests;
 mod canvas_agent_cursor_presence_tests;
 #[cfg(test)]
 mod canvas_agent_cursor_tests;
+#[cfg(test)]
+mod canvas_agent_scan_gate_tests;
 mod canvas_frame_labels;
 mod canvas_generation_scan;
 #[cfg(test)]
@@ -254,6 +264,8 @@ pub mod canvas_annotation;
 pub mod canvas_browser;
 mod canvas_placeholder;
 pub mod canvas_shader_pointer;
+#[cfg(test)]
+mod canvas_still_overlay_tests;
 pub mod canvas_text_edit;
 // `pub` for the hosts' frame hooks (#208).
 pub mod canvas_text_layout_memo;
@@ -340,8 +352,7 @@ mod agent_settings_caret;
 mod agent_settings_cli_detail;
 #[cfg(test)]
 mod agent_settings_connect_tests;
-#[cfg(test)]
-mod agent_settings_density_tests;
+mod agent_settings_controls;
 mod agent_settings_detail_chrome;
 #[cfg(test)]
 mod agent_settings_embed_tests;
@@ -349,13 +360,14 @@ mod agent_settings_embed_tests;
 mod agent_settings_external_cli_tests;
 mod agent_settings_focus_geometry;
 pub mod agent_settings_fonts;
+pub mod agent_settings_general;
+mod agent_settings_general_memory;
 pub mod agent_settings_i18n;
 pub mod agent_settings_images;
 mod agent_settings_images_parts;
-#[cfg(test)]
-mod agent_settings_images_profile_tests;
 mod agent_settings_install_command;
 pub mod agent_settings_mcp;
+mod agent_settings_mcp_servers;
 mod agent_settings_metrics;
 pub mod agent_settings_panel;
 mod agent_settings_panel_geometry;
@@ -368,13 +380,17 @@ pub mod agent_settings_press_focus;
 #[cfg(test)]
 mod agent_settings_row_layout_tests;
 mod agent_settings_rows;
+mod agent_settings_shortcuts;
 mod agent_settings_switch;
-#[cfg(test)]
-mod agent_settings_switch_style_tests;
-pub mod agent_settings_system;
-mod agent_settings_system_memory;
 pub(crate) mod ai_chat_chip_row;
 pub(crate) mod ai_chat_chrome;
+pub(crate) mod ai_chat_composer;
+pub(crate) mod ai_chat_composer_hit;
+mod ai_chat_composer_paint;
+mod ai_chat_composer_run;
+#[cfg(test)]
+mod ai_chat_composer_tests;
+mod ai_chat_composer_text;
 pub(crate) mod ai_chat_context_panel;
 mod ai_chat_hit;
 pub(crate) mod ai_chat_input_text;
@@ -396,8 +412,8 @@ pub(crate) mod ai_chat_plus_menu;
 pub(crate) mod ai_chat_session_menu;
 pub mod ai_chat_style_card;
 pub(crate) mod ai_chat_style_receipt;
+pub(crate) mod ai_chat_text_size;
 pub(crate) mod ai_chat_thinking_toggle;
-pub(crate) mod ai_chat_tool_icons;
 pub(crate) mod ai_chat_tool_verbs;
 pub mod ai_chat_transcript;
 pub(crate) mod ai_chat_transcript_activity;
@@ -420,6 +436,7 @@ pub(crate) mod ai_chat_transcript_tools;
 pub mod align_toolbar;
 pub mod color_picker;
 pub mod command_palette_flow;
+mod command_palette_icons;
 pub mod command_palette_panel;
 #[cfg(test)]
 mod command_palette_panel_tests;
@@ -478,7 +495,9 @@ pub(crate) mod menu_paint;
 pub mod missing_fonts_flow;
 pub mod missing_fonts_panel;
 mod missing_fonts_row;
+pub mod page_menu;
 pub mod panel_toggle;
+pub mod properties_card;
 pub mod property_panel_color_variables;
 #[cfg(test)]
 mod property_panel_color_variables_tests;
@@ -494,6 +513,7 @@ pub mod slides_panel_flow;
 pub mod slideshow_toolbar;
 pub mod status_bar;
 mod text_input_measured;
+pub mod tool_rail_tooltip;
 pub mod tooltip;
 pub mod update_modal;
 pub mod variables_panel;
@@ -543,6 +563,7 @@ pub use slideshow_toolbar::SlideshowToolbar;
 
 pub use icons::{draw_icon, draw_icon_catalog_entry, draw_icon_data, Icon, IconPathData};
 
+pub use ai_chat_composer_hit::ComposerCursor;
 pub use ai_chat_hit::{AIChatHit, ChatCursorProbe, ChatResizeEdge};
 pub use ai_chat_panel::{
     AIChatPlaceholder, AI_CHAT_HEIGHT, AI_CHAT_MAX_RATIO, AI_CHAT_MIN_HEIGHT, AI_CHAT_MIN_WIDTH,
@@ -588,7 +609,7 @@ pub use window_strip::{paint_window_control_dots, WindowControl, WINDOW_STRIP_H}
 // can size them consistently and route hits.
 pub use layer_panel::{DropPosition, DropTarget, LayerPanelHit, LAYER_PANEL_WIDTH};
 pub use property_panel::PROPERTY_PANEL_WIDTH;
-pub use toolbar::{ToolbarAction, ToolbarHit, TOOLBAR_WIDTH};
+pub use toolbar::{ToolbarAction, ToolbarHit};
 pub use variables_preset_menu::{PresetMenuHit, ThemePresetMenu};
 
 /// Stable identifier assigned by the widget host. Used by accesskit

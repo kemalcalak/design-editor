@@ -29,6 +29,8 @@ pub enum AIChatHit {
     ToggleMaximize,
     /// Click on the plus affordance in the header.
     NewChat,
+    /// Click on the ✕ of the composer's notice of a finished turn.
+    DismissReply,
     /// Click on the session select — opens / closes the list of chats.
     ToggleSessionMenu,
     /// Click on the composer's "+" — opens / closes its menu. The menu's
@@ -89,6 +91,8 @@ pub enum AIChatHit {
     RemoveMention(usize),
     /// The footer's context button — opens / closes the context panel.
     ToggleContextPanel,
+    /// "@" in the docked composer — starts a mention in the draft.
+    InsertMention,
     /// Allow (`true`) or Deny (`false`) on the permission prompt (#398).
     AnswerPermission(bool),
     /// Click on the selected-count chip's clear target — host clears

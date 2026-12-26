@@ -48,6 +48,7 @@ fn host_with(scenario: Option<TemplateScene>) -> WidgetHostNative {
     host.install_imported_state(state);
     // After the install, so it survives whatever the install resets.
     host.editor_state.editor_ui.slides_panel.tab = LeftPanelTab::Slides;
+    host.editor_state.editor_ui.sidebar_open = true;
     host.last_viewport_w = VW;
     host.last_viewport_h = VH;
     host
@@ -108,6 +109,7 @@ fn a_page_with_no_boards_has_nothing_to_list_and_shows_no_tab() {
     let _guard = test_lock();
     let mut empty = WidgetHostNative::new();
     empty.editor_state.editor_ui.slides_panel.tab = LeftPanelTab::Slides;
+    empty.editor_state.editor_ui.sidebar_open = true;
     empty.last_viewport_w = VW;
     empty.last_viewport_h = VH;
     empty.editor_state.active_children_mut().clear();
@@ -156,6 +158,7 @@ fn a_mixed_page_lists_every_board_at_the_same_row_height() {
     let mut host = WidgetHostNative::new();
     host.install_imported_state(EditorState::from_document(document));
     host.editor_state.editor_ui.slides_panel.tab = LeftPanelTab::Slides;
+    host.editor_state.editor_ui.sidebar_open = true;
     host.last_viewport_w = VW;
     host.last_viewport_h = VH;
 

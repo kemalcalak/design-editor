@@ -39,6 +39,14 @@ impl WidgetHostNative {
             let panel =
                 AIChatPlaceholder::from_editor(&self.editor_state).owned_by(self.chat_panel_owner);
             if let Some(hit) = panel.hit_test(chat_rect, Point2D::new(x, y)) {
+                if chat_click_flow::swallows_focusing_double_click(
+                    &mut self.editor_state,
+                    &hit,
+                    (x, y),
+                    self.now_ms,
+                ) {
+                    return Some(true);
+                }
                 // A column pins the chat (workspace dock, or the
                 // professional editor's Chat tab): its floating-state
                 // controls (drag, resize, minimize, maximize) must not
@@ -61,7 +69,12 @@ impl WidgetHostNative {
                     return Some(true);
                 }
                 if let AIChatHit::SelectInputText(anchor) = hit {
-                    self.chat_input_selection_drag = Some(ChatInputSelectionDragState { anchor });
+                    // The press that focuses the pill also widens it, so the
+                    // draft moves under a still pointer: this press places
+                    // the caret, and only one into the settled layout selects.
+                    let settled = pinned || self.editor_state.chat.focused;
+                    self.chat_input_selection_drag =
+                        settled.then_some(ChatInputSelectionDragState { anchor });
                     chat_click_flow::begin_chat_input_selection(
                         &mut self.editor_state,
                         anchor,
@@ -117,6 +130,8 @@ impl WidgetHostNative {
         let toolbar_rect = self.toolbar_rect(viewport_width, viewport_height);
         let toolbar = Toolbar::for_editor(&self.editor_state);
         if (toolbar_rect).contains(Point2D::new(x, y)) {
+            // Whatever the press does, the rail's tooltip has done its job.
+            self.editor_state.editor_ui.toolbar_hover_since_ms = None;
             if let Some(hit) = toolbar.hit_test(toolbar_rect, Point2D::new(x, y)) {
                 match hit {
                     de_editor_ui::widgets::ToolbarHit::Tool(tool) => {
@@ -129,8 +144,8 @@ impl WidgetHostNative {
                         let acted = self.dispatch_toolbar_action(action);
                         return Some(acted || rename_committed || text_edit_committed);
                     }
-                    de_editor_ui::widgets::ToolbarHit::ToggleShapePicker => {
-                        core_press::toggle_shape_picker(&mut self.editor_state.editor_ui);
+                    de_editor_ui::widgets::ToolbarHit::ToggleMenu(slot) => {
+                        core_press::toggle_tool_menu(&mut self.editor_state.editor_ui, slot);
                         self.mark_dirty();
                         return Some(true);
                     }

@@ -132,10 +132,10 @@ pub enum ThemePresetIo {
     Export,
 }
 
-/// Auto-update status surfaced in the settings modal's System tab.
+/// Auto-update status surfaced in the settings modal's General page.
 ///
 /// The desktop host runs a background probe against the GitHub
-/// releases API and writes the outcome here; the System tab paints
+/// releases API and writes the outcome here; the General page paints
 /// from it. `Idle` is the pre-probe state, `Checking` while the
 /// request is in flight. `Available` carries the newer release tag
 /// so the tab can name the version the user can upgrade to.
@@ -183,7 +183,7 @@ pub const RECENT_FILE_CAP: usize = 200;
 /// Most recent files the File menus list (the newest visible ones).
 pub const MENU_RECENT_MAX: usize = 10;
 
-/// Pencil-cursor silhouette variants (Settings > System > Pencil cursor).
+/// Pencil-cursor silhouette variants (Settings > General > Pencil cursor).
 /// `Rounded` is the shipped default (user-picked, 2026-07-12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PencilCursorStyle {
@@ -232,7 +232,7 @@ impl PencilCursorStyle {
 }
 
 /// How strongly the Pencil tool (#88) smooths a freehand stroke — the
-/// curve-fit tolerance (Settings > System > Pencil smoothing). The
+/// curve-fit tolerance (Settings > General > Pencil smoothing). The
 /// tolerance is in screen px and is divided by the zoom at fit time, so a
 /// stroke simplifies the same at every zoom level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -66,7 +66,7 @@ pub fn chat_button_press_target(hit: &AIChatHit) -> Option<ButtonPressTarget> {
     }
     let footer = match hit {
         AIChatHit::TogglePlusMenu => ChatFooterButton::PlusMenu,
-        AIChatHit::ToggleContextPanel => ChatFooterButton::Context,
+        AIChatHit::InsertMention => ChatFooterButton::Mention,
         AIChatHit::ToggleModelPicker => ChatFooterButton::ModelPicker,
         AIChatHit::Send => ChatFooterButton::Send,
         AIChatHit::Stop => ChatFooterButton::Stop,
@@ -94,7 +94,11 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             }
         }
         AIChatHit::FocusInput => {
-            state.chat.focus_input_at_end(now_ms);
+            // Beside the pill's controls a press keeps the focus, and with
+            // it the place the user is writing at.
+            if !(state.chat.focused && state.editor_ui.chat_composer_only()) {
+                state.chat.focus_input_at_end(now_ms);
+            }
             state.chat.transcript_selection = None;
             ChatClickStep::Dirty
         }
@@ -127,12 +131,6 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             if state.editor_ui.chat_pinned() {
                 return ChatClickStep::Dirty;
             }
-            // Same for the composer card's minimize glyph.
-            if state.editor_ui.chat_composer_only() {
-                state.editor_ui.enter_chat_tab();
-                state.editor_ui.close_chat_model_picker();
-                return ChatClickStep::Dirty;
-            }
             let expanding = state.chat.is_minimized();
             state.chat.toggle_minimized();
             // Expanding from the bar hands the user straight to the
@@ -150,18 +148,35 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             if state.editor_ui.chat_pinned() {
                 return ChatClickStep::Dirty;
             }
-            // Composer-only: both glyphs on the card's header mean "open
-            // the conversation", and the conversation's one home is the
-            // rail's Agent tab. There is no floating panel to maximize.
+            // Composer-only: "Open chat" and the running step. The
+            // conversation's one home is the rail's Agent tab; there is no
+            // floating panel to maximize.
             if state.editor_ui.chat_composer_only() {
+                // A notice opens the chat it speaks of, which may not be
+                // the active one.
+                let other = state
+                    .reply_notice()
+                    .map(|notice| notice.tab)
+                    .filter(|tab| *tab != state.chat.active_index());
+                state.dismiss_reply_notice();
                 state.editor_ui.enter_chat_tab();
                 state.editor_ui.close_chat_model_picker();
+                if let Some(tab) = other {
+                    return apply_chat_hit(state, AIChatHit::SwitchTab(tab), now_ms);
+                }
                 return ChatClickStep::Dirty;
             }
             state.chat.maximized = !state.chat.maximized;
             state.chat.expand();
             state.editor_ui.close_chat_model_picker();
             ChatClickStep::Dirty
+        }
+        AIChatHit::DismissReply => {
+            if state.dismiss_reply_notice() {
+                ChatClickStep::Dirty
+            } else {
+                ChatClickStep::Clean
+            }
         }
         AIChatHit::NewChat => {
             // "+" opens a fresh, PRESERVED tab — the old tab keeps its
@@ -175,12 +190,23 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             state.chat.pending_new_chat = true;
             state.editor_ui.close_chat_model_picker();
             state.editor_ui.close_chat_menus();
+            // From the composer over the canvas the next thing is to type,
+            // and the new tab starts without focus.
+            if state.editor_ui.chat_composer_only() {
+                state.chat.focus_input_at_end(now_ms);
+            }
             // Session set mutated: the host rotates the transcript-cache
             // owner NOW so a pre-paint pointer move can't cross-pair the
             // old tab's geometry with the new tab's messages.
             ChatClickStep::RotateChatOwner
         }
         AIChatHit::ToggleSessionMenu => {
+            // The composer's Earlier: the list hangs under the Agent tab's
+            // session row, so go there and open it.
+            if state.editor_ui.chat_composer_only() {
+                state.editor_ui.enter_chat_tab();
+                state.editor_ui.close_chat_menus();
+            }
             state.editor_ui.toggle_chat_session_menu();
             ChatClickStep::Dirty
         }
@@ -312,6 +338,10 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             state.editor_ui.toggle_chat_context_panel();
             ChatClickStep::Dirty
         }
+        AIChatHit::InsertMention => {
+            state.begin_chat_mention(now_ms);
+            ChatClickStep::Dirty
+        }
         AIChatHit::ClearSelection => {
             state.clear_selection();
             ChatClickStep::Dirty
@@ -390,6 +420,38 @@ pub fn apply_chat_hit(state: &mut EditorState, hit: AIChatHit, now_ms: u64) -> C
             ChatClickStep::Dirty
         }
     }
+}
+
+/// Presses this close in time and place are one double-click.
+const DOUBLE_CLICK_MS: u64 = 400;
+const DOUBLE_CLICK_PX: f32 = 4.0;
+
+/// Whether the press at `(x, y)` that hit `hit` is the second one of the
+/// double-click that focused the composer over the canvas, and lands on a
+/// button of the bar above it. Focus widens the pill, so a draft of two
+/// lines becomes one and the bar slides under a still pointer: the user
+/// double-clicked their text, not that button. Hosts ask this for every
+/// chat press, before acting on it.
+pub fn swallows_focusing_double_click(
+    state: &mut EditorState,
+    hit: &AIChatHit,
+    (x, y): (f32, f32),
+    now_ms: u64,
+) -> bool {
+    let over_canvas = state.editor_ui.chat_composer_only();
+    let on_bar = editor_state_ext::chat_header_hover(hit).is_some() || *hit == AIChatHit::Stop;
+    let repeats = state.chat.focusing_press.is_some_and(|(at, px, py)| {
+        now_ms.saturating_sub(at) <= DOUBLE_CLICK_MS
+            && (x - px).abs() <= DOUBLE_CLICK_PX
+            && (y - py).abs() <= DOUBLE_CLICK_PX
+    });
+    let swallows = over_canvas && on_bar && repeats;
+    let focuses = over_canvas
+        && !state.chat.focused
+        && matches!(hit, AIChatHit::FocusInput | AIChatHit::SelectInputText(_));
+    // A triple click is swallowed too, so each press renews the mark.
+    state.chat.focusing_press = (swallows || focuses).then_some((now_ms, x, y));
+    swallows
 }
 
 /// Start an input-text selection drag from a chat press (host stores

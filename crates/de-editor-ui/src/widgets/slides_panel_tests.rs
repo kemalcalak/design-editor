@@ -7,9 +7,6 @@
 
 use super::*;
 
-/// The rail's one gutter: the tab row, the tree and the chat body all
-/// start here.
-const RAIL_GUTTER: f32 = 12.0;
 use crate::widgets::test_capture_backend::CaptureBackend;
 use de_editor_core::LeftPanelTab;
 
@@ -26,6 +23,7 @@ const EN_ROW: SlidesTabRow<'static> = SlidesTabRow {
     slides_label: "Slides",
     chat_available: true,
     slides_available: true,
+    density: de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
 };
 const VI_ROW: SlidesTabRow<'static> = SlidesTabRow {
     chat_label: "Trò chuyện",
@@ -35,15 +33,22 @@ const VI_ROW: SlidesTabRow<'static> = SlidesTabRow {
     slides_label: "Trang chiếu",
     chat_available: true,
     slides_available: true,
+    density: de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
 };
 
 fn tabs_at(width: f32, active: LeftPanelTab, row: &SlidesTabRow<'static>) -> SlidesPanelTabs {
     SlidesPanelTabs::new(rail(width), active, row)
 }
 
+/// The rows above are laid out in Comfortable.
+const ROW_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.panel_tab_row_height;
+
 const PANEL: Rect = Rect {
     origin: Point2D { x: 0.0, y: 48.0 },
-    size: Point2D { x: 240.0, y: 700.0 },
+    size: Point2D {
+        x: LEFT_PANEL_WIDTH,
+        y: 700.0,
+    },
 };
 
 /// A uniform 16:9 deck of `count` boards.
@@ -63,17 +68,17 @@ fn layout_with(aspects: &[f32], offset: f32, actions: SlidesActionState) -> Slid
         offset,
         actions,
     )
-    .expect("a 240x700 rail fits the slides list")
+    .expect("a 288x700 rail fits the slides list")
 }
 
 #[test]
-fn the_tab_row_starts_at_the_rail_gutter_with_the_active_pill() {
+fn the_tab_row_starts_at_its_inset_with_the_active_pill() {
     let tabs = SlidesPanelTabs::new(PANEL, LeftPanelTab::Slides, &EN_ROW);
-    assert_eq!(tabs.row.size.y, SLIDES_TAB_ROW_HEIGHT);
+    assert_eq!(tabs.row.size.y, ROW_HEIGHT);
     assert_eq!(
         tabs.rect_of(LeftPanelTab::Chat).origin.x,
-        PANEL.origin.x + RAIL_GUTTER,
-        "the first tab sits on the rail's gutter"
+        PANEL.origin.x + ChromeMetrics::COMFORTABLE.panel_tab_inset,
+        "the first tab sits at the row's inset"
     );
     // The active tab carries its label, so it is the widest.
     assert!(tabs.rect_of(LeftPanelTab::Slides).size.x > tabs.rect_of(LeftPanelTab::Chat).size.x);
@@ -85,8 +90,8 @@ fn the_tab_row_starts_at_the_rail_gutter_with_the_active_pill() {
 fn the_layers_tree_gets_the_rail_below_the_tab_row() {
     let tabs = SlidesPanelTabs::new(PANEL, LeftPanelTab::Slides, &EN_ROW);
     let content = tabs.content_rect(PANEL);
-    assert_eq!(content.origin.y, PANEL.origin.y + SLIDES_TAB_ROW_HEIGHT);
-    assert_eq!(content.size.y, PANEL.size.y - SLIDES_TAB_ROW_HEIGHT);
+    assert_eq!(content.origin.y, PANEL.origin.y + ROW_HEIGHT);
+    assert_eq!(content.size.y, PANEL.size.y - ROW_HEIGHT);
     assert_eq!(content.size.x, PANEL.size.x);
 }
 
@@ -113,13 +118,13 @@ fn every_row_is_the_same_height_whatever_shape_its_board_is() {
 #[test]
 fn each_board_is_fitted_into_the_row_box_on_its_own_aspect() {
     let mixed = layout_of(&[9.0 / 19.5, DEFAULT_BOARD_ASPECT, 1.0], 0.0);
-    // 240 - (10 rail margin + 10 card padding) * 2 = 200 wide box. Its
+    // 288 - (10 rail margin + 10 card padding) * 2 = 248 wide box. Its
     // height is the constant, which happens to be 16:9 of that width —
     // the reference rail is the shipped default, so a deck fills its
     // card with no bars at all at the width the rail opens at.
-    assert!((mixed.thumb_box.x - 200.0).abs() < 0.01);
+    assert!((mixed.thumb_box.x - 248.0).abs() < 0.01);
     assert!((mixed.thumb_box.y - THUMB_BOX_H).abs() < 0.01);
-    assert!((THUMB_BOX_H - 200.0 / DEFAULT_BOARD_ASPECT).abs() < 0.01);
+    assert!((THUMB_BOX_H - 248.0 / DEFAULT_BOARD_ASPECT).abs() < 0.01);
 
     for (index, aspect) in [(0, 9.0 / 19.5), (1, DEFAULT_BOARD_ASPECT), (2, 1.0)] {
         let thumb = mixed.thumb_rect(index);
@@ -240,7 +245,7 @@ fn the_row_height_is_the_same_at_every_rail_width() {
         .unwrap_or_else(|| panic!("a {width} px rail fits a row"))
     };
     // The rail's own drag limits, plus the default it opens at.
-    let (min, default, max) = (at(180.0), at(240.0), at(480.0));
+    let (min, default, max) = (at(180.0), at(LEFT_PANEL_WIDTH), at(480.0));
     assert!((min.row_height() - default.row_height()).abs() < 0.01);
     assert!((max.row_height() - default.row_height()).abs() < 0.01);
     assert!((default.row_height() - (THUMB_BOX_H + 20.0)).abs() < 0.01);
@@ -407,7 +412,7 @@ fn a_drag_only_counts_once_it_has_travelled() {
 fn a_rail_too_short_for_a_row_lays_nothing_out() {
     let squeezed = Rect {
         origin: Point2D::new(0.0, 48.0),
-        size: Point2D::new(240.0, SLIDES_TAB_ROW_HEIGHT + FOOTER_HEIGHT),
+        size: Point2D::new(240.0, ROW_HEIGHT + FOOTER_HEIGHT),
     };
     assert!(SlidesPanelLayout::new(
         squeezed,

@@ -291,9 +291,9 @@ fn mesh_vertex_swatches_open_the_picker_and_write_the_vertex() {
     // The vertex grid sits under the row and above the next section.
     let stroke_top = rects
         .iter()
-        .find(|(a, _)| matches!(a, PropertyPanelAction::ToggleStrokeModePopover))
+        .find(|(a, _)| matches!(a, PropertyPanelAction::AddStroke))
         .map(|(_, r)| r.origin.y)
-        .expect("stroke gear");
+        .expect("add stroke");
     let last_vertex = reachable(
         &state,
         &PropertyPanelAction::OpenColorPicker(ColorTarget::GradientStop(3)),

@@ -83,6 +83,16 @@ fn axis_rows(
 }
 
 impl EditorState {
+    /// The name of the component set the selected instance is a variant of.
+    pub fn selected_instance_set_name(&self) -> Option<String> {
+        let (_, target) = self.selected_variant_instance()?;
+        let set = super::tree::find(&self.doc, &target.set_id)?;
+        set.base()
+            .name
+            .clone()
+            .filter(|name| !name.trim().is_empty())
+    }
+
     /// The variant rows for the current selection.
     pub fn panel_variants(&self) -> PanelVariants {
         if self.selection_count() > 1 {

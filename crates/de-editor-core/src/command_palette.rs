@@ -3,7 +3,8 @@
 //! One keyboard-first modal with two modes. **Commands** (Cmd+K / Cmd+/)
 //! ranks every editor command (with its chord), the document's pages,
 //! components (insert as an instance), variables and recent files against
-//! what is typed. **Find layers** (Cmd+F) searches every page with
+//! what is typed, in groups (#402): the group with the best match leads.
+//! The last row hands what was typed to the agent's composer. **Find layers** (Cmd+F) searches every page with
 //! [`crate::find_layers`]: Enter selects and frames the highlighted match,
 //! Shift+Enter selects every match on its page, and Tab moves to a replace
 //! field whose Enter rewrites the matched text.
@@ -22,23 +23,23 @@ use std::borrow::Cow;
 use jian_core::scroll::ScrollState;
 use jian_core::text_input::TextInputState;
 
+use crate::chrome_metrics::ChromeMetrics;
 use crate::find_layers::{FindQuery, LayerMatch};
 use crate::{EditorState, NodeId};
 
 pub use commands::PaletteCommand;
 pub use keys::{
-    command_palette_activate, command_palette_backspace, command_palette_caret,
-    command_palette_escape, command_palette_move, command_palette_paste,
+    command_palette_activate, command_palette_ask_agent, command_palette_backspace,
+    command_palette_caret, command_palette_escape, command_palette_move, command_palette_paste,
     command_palette_select_all, command_palette_tab, command_palette_text,
 };
 
-/// Height of one result row, in px. Shared with the panel so keyboard
-/// navigation can keep the highlighted row in view.
-pub const ROW_HEIGHT: f32 = 34.0;
-/// Rows on show before the list scrolls.
-pub const VISIBLE_ROWS: usize = 10;
-/// Rows the Commands mode keeps for a query.
-const MAX_COMMAND_ROWS: usize = 200;
+/// The list's own padding.
+pub const LIST_PAD_TOP: f32 = 2.0;
+pub const LIST_PAD_BOTTOM: f32 = 8.0;
+/// Rows and captions on show before the list scrolls.
+const VISIBLE_ROWS: f32 = 10.0;
+const VISIBLE_CAPTIONS: f32 = 2.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteMode {
@@ -53,6 +54,31 @@ pub enum PaletteField {
     Replace,
 }
 
+/// What a row of the Commands mode is listed under. The order is the one
+/// they are listed in while nothing is typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PaletteGroup {
+    Selection,
+    Insert,
+    View,
+    Edit,
+    File,
+    Agent,
+}
+
+impl PaletteGroup {
+    pub const fn label_key(self) -> &'static str {
+        match self {
+            Self::Selection => "palette.group.selection",
+            Self::Insert => "palette.group.insert",
+            Self::View => "menu.view",
+            Self::Edit => "menu.edit",
+            Self::File => "menu.file",
+            Self::Agent => "palette.group.agent",
+        }
+    }
+}
+
 /// What a row stands for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PaletteItem {
@@ -62,6 +88,8 @@ pub enum PaletteItem {
     Variable(String),
     RecentFile(usize),
     Layer(LayerMatch),
+    /// Hand this request to the agent's composer.
+    AskAgent(String),
 }
 
 /// One result row. Labels are resolved when the results are built, so
@@ -69,10 +97,12 @@ pub enum PaletteItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PaletteRow {
     pub item: PaletteItem,
+    /// `None` in find mode, whose results are one list.
+    pub group: Option<PaletteGroup>,
     pub label: Cow<'static, str>,
     /// Muted text after the label (a text match's content, a file's folder).
     pub secondary: Cow<'static, str>,
-    /// Right-aligned: a command's chord, a row's kind, a match's page.
+    /// Right-aligned: a command's chord, a match's page.
     pub trailing: Cow<'static, str>,
     pub score: u32,
 }
@@ -92,6 +122,10 @@ pub struct CommandPaletteState {
     pub replace: TextInputState,
     pub field: PaletteField,
     pub rows: Vec<PaletteRow>,
+    /// Group captions over the row at each index, that row's own included;
+    /// one more entry than rows. Counted when the rows change, so placing a
+    /// row costs the same wherever it is.
+    captions: Vec<u32>,
     pub highlighted: usize,
     pub scroll: ScrollState,
     pub hover: Option<PaletteHover>,
@@ -110,6 +144,7 @@ impl CommandPaletteState {
             replace: TextInputState::default(),
             field: PaletteField::Query,
             rows: Vec::new(),
+            captions: vec![0],
             highlighted: 0,
             scroll: ScrollState::default(),
             hover: None,
@@ -133,14 +168,58 @@ impl CommandPaletteState {
         }
     }
 
-    /// Keep the highlighted row inside the scrolled window.
-    pub(crate) fn reveal_highlighted(&mut self) {
-        let top = self.highlighted as f32 * ROW_HEIGHT;
-        let window = VISIBLE_ROWS as f32 * ROW_HEIGHT;
+    /// Whether row `index` is the first of its group: its caption is drawn
+    /// over it.
+    pub fn starts_group(&self, index: usize) -> bool {
+        let group = |i: usize| self.rows.get(i).and_then(|row| row.group);
+        group(index).is_some() && (index == 0 || group(index - 1) != group(index))
+    }
+
+    fn count_captions(&mut self) {
+        let mut above = 0;
+        self.captions = (0..=self.rows.len())
+            .map(|index| {
+                above += u32::from(self.starts_group(index));
+                above
+            })
+            .collect();
+    }
+
+    /// Top of row `index` in the unscrolled list; `rows.len()` gives the end
+    /// of the last one.
+    pub fn row_top(&self, index: usize, m: &ChromeMetrics) -> f32 {
+        let captions = self.captions.get(index).copied().unwrap_or_default();
+        LIST_PAD_TOP
+            + index as f32 * m.palette_row_height
+            + captions as f32 * m.palette_group_height
+    }
+
+    pub fn list_height(&self, m: &ChromeMetrics) -> f32 {
+        self.row_top(self.rows.len(), m) + LIST_PAD_BOTTOM
+    }
+
+    /// The part of the list on show.
+    pub fn list_window(&self, m: &ChromeMetrics) -> f32 {
+        let most = VISIBLE_ROWS * m.palette_row_height + VISIBLE_CAPTIONS * m.palette_group_height;
+        self.list_height(m).min(most)
+    }
+
+    /// Keep the highlighted row inside the scrolled window, with the caption
+    /// over it when it has one.
+    pub(crate) fn reveal_highlighted(&mut self, m: &ChromeMetrics) {
+        let row = self.row_top(self.highlighted, m);
+        let caption = if self.starts_group(self.highlighted) {
+            m.palette_group_height
+        } else {
+            0.0
+        };
+        let top = row - caption - LIST_PAD_TOP;
+        let bottom = row + m.palette_row_height + LIST_PAD_BOTTOM;
+        let window = self.list_window(m);
         if top < self.scroll.offset {
             self.scroll.offset = top;
-        } else if top + ROW_HEIGHT > self.scroll.offset + window {
-            self.scroll.offset = top + ROW_HEIGHT - window;
+        } else if bottom > self.scroll.offset + window {
+            self.scroll.offset = bottom - window;
         }
     }
 }
@@ -165,6 +244,8 @@ pub enum PaletteOutcome {
     FitPage,
     /// Show the Variables panel.
     OpenVariables,
+    /// Put this request in the agent's composer.
+    AskAgent(String),
     /// Text was replaced in this many layers; the palette stays open.
     Replaced(usize),
     /// Nothing for the host to do beyond a repaint.
@@ -215,7 +296,12 @@ impl EditorState {
         match palette.mode {
             PaletteMode::Commands => {
                 let mut rows = rows::command_rows(self, palette.input.text());
-                rows.truncate(MAX_COMMAND_ROWS);
+                if let Some(ask) = rows::ask_agent_row(self, palette.input.text()) {
+                    // Last, but never apart from its own group.
+                    let agent = |row: &PaletteRow| row.group == ask.group;
+                    let at = rows.iter().rposition(agent).map_or(rows.len(), |i| i + 1);
+                    rows.insert(at, ask);
+                }
                 palette.rows = rows;
                 palette.summary.clear();
             }
@@ -226,6 +312,7 @@ impl EditorState {
                 palette.summary = summary;
             }
         }
+        palette.count_captions();
         palette.highlighted = 0;
         palette.scroll.offset = 0.0;
         palette.hover = None;

@@ -1,15 +1,14 @@
 //! ACP agent detail presses on the native host (#26): fields, remove and
 //! the connect lifecycle, pressed through `press_hit`.
 
-use super::agent_settings_tests::press_hit;
-use super::WidgetHostNative;
+use super::agent_settings_tests::{agents_host, press_hit};
 use de_editor_core::agent_settings::{AcpAgentField, SettingsFocus};
 use de_editor_core::{AgentSettingsButton, ButtonPressTarget};
 use de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit;
 
 #[test]
 fn acp_agent_command_field_accepts_text_and_commits() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -40,7 +39,7 @@ fn acp_agent_command_field_accepts_text_and_commits() {
 
 #[test]
 fn acp_agent_args_field_commits_comma_separated_args() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -72,7 +71,7 @@ fn acp_agent_args_field_commits_comma_separated_args() {
 
 #[test]
 fn acp_agent_remove_press_deletes_agent_and_clears_focus() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings
@@ -93,7 +92,7 @@ fn acp_agent_remove_press_deletes_agent_and_clears_focus() {
 
 #[test]
 fn acp_agent_connect_press_starts_real_probe_request() {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut()
         .editor_ui
         .agent_settings

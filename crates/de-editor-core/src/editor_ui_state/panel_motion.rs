@@ -44,10 +44,16 @@ impl EditorUiState {
         self.panel_motion.is_some()
     }
 
-    /// Open or close the left panel with the motion.
+    /// Open or close the left panel with the motion. Only the user's own
+    /// controls land here, so this is also what they prefer.
     pub fn toggle_panel_animated(&mut self, now_ms: u64) {
         let from = self.panel_reveal();
         self.sidebar_open = !self.sidebar_open;
+        self.left_panel_preferred_open = self.sidebar_open;
+        if !self.prefs.animations {
+            self.panel_motion = None;
+            return;
+        }
         let to = if self.sidebar_open { 1.0 } else { 0.0 };
         self.panel_motion = Some(PanelMotion {
             started_at_ms: now_ms,
@@ -151,7 +157,10 @@ mod tests {
 
     #[test]
     fn a_direct_open_mid_close_reverses_without_a_jump() {
-        let mut ui = EditorUiState::default();
+        let mut ui = EditorUiState {
+            sidebar_open: true,
+            ..Default::default()
+        };
         ui.toggle_panel_animated(0);
         ui.tick_panel_motion(100);
         let mid = ui.panel_reveal();

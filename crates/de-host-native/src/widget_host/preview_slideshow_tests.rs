@@ -414,6 +414,7 @@ fn a_non_presenting_preview_still_routes_presses_to_the_runtime() {
 fn presenting_takes_the_full_stage_and_gives_it_back_on_exit() {
     let _guard = test_lock();
     let mut host = host_with(THREE_BOARD_DECK, Some(TemplateScene::Slides));
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.last_viewport_w = VW;
     host.last_viewport_h = VH;
     let editing_stage = host.preview_canvas_rect(VW, VH);

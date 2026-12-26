@@ -4,6 +4,7 @@
 //! then delete every character and commit. Regression coverage for the
 //! full press + keyboard ladder, not just the direct state transitions.
 
+use super::agent_settings_tests::agents_host;
 use super::WidgetHostNative;
 use de_editor_core::agent_settings::{BuiltinAgentField, SettingsFocus};
 use de_editor_core::PenNodeExt;
@@ -13,7 +14,7 @@ const VIEWPORT_W: f32 = 1200.0;
 const VIEWPORT_H: f32 = 1000.0;
 
 fn desktop_settings_host() -> WidgetHostNative {
-    let mut host = WidgetHostNative::new();
+    let mut host = agents_host();
     host.editor_state_mut().editor_ui.agent_settings_open = true;
     host.editor_state_mut()
         .editor_ui

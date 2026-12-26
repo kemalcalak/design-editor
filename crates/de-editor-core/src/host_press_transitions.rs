@@ -6,14 +6,17 @@
 
 use crate::editor_ui_state::EditorUiState;
 use crate::state::EditorState;
+use crate::toolbar_state::ToolSlot;
 
 // ─── Toolbar shape-slot dropdown ───────────────────────────────────────
 
-/// Toggle the toolbar's shape-picker dropdown. Opening resets the
-/// scroll so the popup always starts at its first row.
-pub fn toggle_shape_picker(ui: &mut EditorUiState) {
+/// Open `slot`'s menu, or close it when it is the one showing. Opening
+/// resets the scroll so the popup always starts at its first row.
+pub fn toggle_tool_menu(ui: &mut EditorUiState, slot: ToolSlot) {
+    let showing = ui.shape_picker.open && ui.tool_slots.menu == slot;
+    ui.tool_slots.menu = slot;
     let picker = &mut ui.shape_picker;
-    picker.open = !picker.open;
+    picker.open = !showing;
     picker.hover = None;
     picker.pressed = None;
     if picker.open {
@@ -45,6 +48,7 @@ pub fn toggle_locale_picker(ui: &mut EditorUiState) {
     };
     if opened {
         close_export_quick_menu(ui);
+        close_page_menu(ui);
     }
 }
 
@@ -52,6 +56,27 @@ pub fn toggle_locale_picker(ui: &mut EditorUiState) {
 pub fn close_locale_picker(ui: &mut EditorUiState) {
     ui.locale_picker.open = false;
     ui.locale_picker.hover = None;
+}
+
+/// Toggle the file pill's page list.
+pub fn toggle_page_menu(ui: &mut EditorUiState) {
+    let open = !ui.page_menu.open;
+    ui.page_menu = Default::default();
+    ui.page_menu.open = open;
+    if open {
+        close_export_quick_menu(ui);
+        close_locale_picker(ui);
+        ui.file_menu_open = false;
+        ui.file_menu.hover = None;
+        ui.import_menu_open = false;
+        ui.import_menu.open = false;
+        ui.import_menu.hover = None;
+    }
+}
+
+/// Close the page list (row pick + outside dismiss share this).
+pub fn close_page_menu(ui: &mut EditorUiState) {
+    ui.page_menu = Default::default();
 }
 
 /// Toggle the import dropdown — a second click on the button
@@ -63,6 +88,7 @@ pub fn toggle_import_menu(ui: &mut EditorUiState) {
     ui.import_menu.hover = None;
     if open {
         close_export_quick_menu(ui);
+        close_page_menu(ui);
     }
 }
 
@@ -73,6 +99,7 @@ pub fn toggle_file_menu(ui: &mut EditorUiState) {
     ui.file_menu.hover = None;
     if ui.file_menu_open {
         close_export_quick_menu(ui);
+        close_page_menu(ui);
     }
 }
 
@@ -90,6 +117,7 @@ pub fn toggle_export_quick_menu(ui: &mut EditorUiState) {
         ui.import_menu.open = false;
         ui.import_menu.hover = None;
         close_locale_picker(ui);
+        close_page_menu(ui);
     }
 }
 

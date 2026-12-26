@@ -6,18 +6,17 @@
 //! `SlidesPanelTabs` is re-exported from the parent, so every import
 //! path is unchanged.
 //!
-//! The row matches the design: the tab on show is a soft pill with its
-//! glyph and label, every other tab is its glyph alone (named by a hover
-//! tooltip). Which tabs EXIST is the flow's decision ([`SlidesTabRow`]):
+//! The tab on show is a soft pill with its glyph and label, every other
+//! tab is its glyph alone (named by a hover tooltip), and the panel's close
+//! button ends the row (`panel_toggle`). Where the row is tight the label
+//! gives way: every tab stays reachable at the panel's narrowest. Which tabs EXIST is the flow's decision ([`SlidesTabRow`]):
 //! the Chat tab needs an editor-owned conversation, the slides tab needs
 //! boards; Layers, Components and Images are always there.
 
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::{LeftPanelTab, SlidesPanelTarget};
 
-use super::{
-    contains, TAB_FONT, TAB_GAP, TAB_ICON_GAP, TAB_ICON_SIZE, TAB_INSET_X, TAB_INSET_Y, TAB_PAD_X,
-    TAB_RADIUS, TAB_ROW_HEIGHT,
-};
+use super::contains;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics::CHROME_FONT_FAMILY;
@@ -25,7 +24,14 @@ use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout, Theme};
 
 /// Weight of the active tab's label.
-const TAB_WEIGHT: u16 = 600;
+const TAB_WEIGHT: u16 = 700;
+/// Around the active tab's glyph and label.
+const ACTIVE_PAD_X: f32 = 10.0;
+const ICON_LABEL_GAP: f32 = 6.0;
+/// The glyph of a tab that has no label is a little larger.
+const ICON_ONLY_EXTRA: f32 = 1.0;
+/// Below this a cut label says nothing; the pill keeps its glyph.
+const MIN_LABEL_W: f32 = 24.0;
 
 /// Most tabs the row can show.
 const MAX_TABS: usize = 5;
@@ -46,6 +52,7 @@ pub struct SlidesTabRow<'a> {
     /// The slides tab needs boards to list — see the flow's
     /// `slides_tab_available`.
     pub slides_available: bool,
+    pub density: ChromeDensity,
 }
 
 impl SlidesTabRow<'_> {
@@ -106,10 +113,9 @@ pub struct SlidesPanelTabs {
 }
 
 impl SlidesPanelTabs {
-    /// Lay the tab row across the top of `panel`, left to right from the
-    /// rail's inset: the active tab as `[glyph label]`, the rest as their
-    /// glyph. Each tab is capped at what its predecessors left, so even a
-    /// very narrow rail never paints past its edge.
+    /// Lay the tab row across the top of `panel`, left to right: the
+    /// active tab as `[glyph label]`, the rest as their glyph, the close
+    /// button's place kept free at the end.
     ///
     /// Reads the label widths [`paint`](Self::paint) measured, so the
     /// hit-test resolves the painted rects without a backend.
@@ -125,32 +131,49 @@ impl SlidesPanelTabs {
         tabs: &SlidesTabRow<'_>,
         widths: &mut LabelWidths<'_>,
     ) -> Self {
+        let m = tabs.density.metrics();
         let row = Rect {
             origin: panel.origin,
-            size: Point2D::new(panel.size.x, TAB_ROW_HEIGHT),
+            size: Point2D::new(panel.size.x, m.panel_tab_row_height),
         };
-        let inner_w = (row.size.x - TAB_INSET_X * 2.0).max(0.0);
-        let x = row.origin.x + TAB_INSET_X;
-        let y = row.origin.y + TAB_INSET_Y;
-        let h = (row.size.y - TAB_INSET_Y * 2.0).max(0.0);
-        let icon_only_w = TAB_ICON_SIZE + TAB_PAD_X * 2.0;
-        let mut labelled_w = |label: &str| {
-            icon_only_w + TAB_ICON_GAP + widths.chrome_weighted(label, TAB_FONT, TAB_WEIGHT)
+        let y = row.origin.y + (row.size.y - m.panel_tab_size) / 2.0;
+        let shown = tabs.tabs();
+        let step = m.panel_tab_size + m.panel_tab_gap;
+        let others = shown.len().saturating_sub(1) as f32 * step;
+        // Left of the close button, which sits at the same inset.
+        let room = row.size.x - m.panel_tab_inset * 2.0 - step - others;
+        let label_w = widths.chrome_weighted(tabs.label(active), m.panel_tab_text_size, TAB_WEIGHT);
+        let around_label = ACTIVE_PAD_X * 2.0 + m.panel_tab_icon_size + ICON_LABEL_GAP;
+        // A label with no room to say anything leaves the glyph alone.
+        let active_w = if room - around_label < label_w.min(MIN_LABEL_W) {
+            m.panel_tab_size
+        } else {
+            (around_label + label_w).min(room)
         };
         let mut rects = [None; MAX_TABS];
-        let mut cursor = 0.0_f32;
-        for (slot, tab) in rects.iter_mut().zip(tabs.tabs()) {
-            let remaining = (inner_w - cursor).max(0.0);
-            let wanted = if tab == active {
-                labelled_w(tabs.label(tab))
+        let mut x = row.origin.x + m.panel_tab_inset;
+        for (slot, tab) in rects.iter_mut().zip(shown) {
+            let w = if tab == active {
+                active_w
             } else {
-                icon_only_w
+                m.panel_tab_size
             };
-            let w = wanted.min(remaining);
-            *slot = Some((tab, Rect::xywh(x + cursor, y, w, h)));
-            cursor += w + TAB_GAP;
+            *slot = Some((tab, Rect::xywh(x, y, w, m.panel_tab_size)));
+            x += w + m.panel_tab_gap;
         }
         Self { row, rects, active }
+    }
+
+    /// The close button that ends the row of a panel at `panel`.
+    pub fn close_button(panel: Rect, density: ChromeDensity) -> Rect {
+        let m = density.metrics();
+        let size = m.panel_tab_size;
+        Rect::xywh(
+            panel.origin.x + panel.size.x - m.panel_tab_inset - size,
+            panel.origin.y + (m.panel_tab_row_height - size) / 2.0,
+            size,
+            size,
+        )
     }
 
     fn shown(&self) -> impl Iterator<Item = (LeftPanelTab, Rect)> + '_ {
@@ -172,7 +195,7 @@ impl SlidesPanelTabs {
             return None;
         }
         self.shown()
-            .find(|(_, rect)| rect.size.x > 0.0 && contains(*rect, point))
+            .find(|(_, rect)| contains(*rect, point))
             .map(|(tab, _)| tab.target())
     }
 
@@ -204,77 +227,75 @@ impl SlidesPanelTabs {
         hover: Option<SlidesPanelTarget>,
         tabs: &SlidesTabRow<'_>,
     ) {
+        let m = tabs.density.metrics();
+        let font = m.panel_tab_text_size;
         cx.backend.fill_rect(self.row, theme.card);
+        cx.backend.fill_rect(
+            Rect::xywh(
+                self.row.origin.x,
+                self.row.origin.y + self.row.size.y - 1.0,
+                self.row.size.x,
+                1.0,
+            ),
+            theme.border,
+        );
         let mut widths = LabelWidths::measuring(cx.backend);
         for tab in tabs.tabs() {
-            widths.chrome_weighted(tabs.label(tab), TAB_FONT, TAB_WEIGHT);
+            widths.chrome_weighted(tabs.label(tab), font, TAB_WEIGHT);
         }
         let measured = Self::with(self.row, self.active, tabs, &mut widths);
         for (tab, rect) in measured.shown() {
-            if rect.size.x <= 0.0 {
-                continue;
-            }
             let selected = self.active == tab;
-            if selected {
-                cx.backend.fill_round_rect(rect, TAB_RADIUS, theme.muted);
-            } else if hover == Some(tab.target()) {
-                cx.backend
-                    .fill_round_rect(rect, TAB_RADIUS, theme.button_hover);
+            let hovered = hover == Some(tab.target());
+            if selected || hovered {
+                let fill = if selected {
+                    theme.muted
+                } else {
+                    theme.button_hover
+                };
+                cx.backend.fill_round_rect(rect, m.panel_tab_radius, fill);
             }
-            let color = if selected || hover == Some(tab.target()) {
+            let color = if selected || hovered {
                 theme.foreground
             } else {
                 theme.muted_foreground
             };
-            let icon = tab_icon(tab);
-            let icon_y = rect.origin.y + (rect.size.y - TAB_ICON_SIZE) / 2.0;
-            if !selected {
-                // Glyph alone, centred in its square.
-                draw_icon(
-                    cx.backend,
-                    icon,
-                    Point2D::new(rect.origin.x + (rect.size.x - TAB_ICON_SIZE) / 2.0, icon_y),
-                    TAB_ICON_SIZE,
-                    color,
-                    1.6,
-                );
-                continue;
-            }
-            // The one labelled pill: glyph then label, the pair centred
-            // together so the pill does not look left-heavy.
-            let mut widths = LabelWidths::measuring(cx.backend);
-            let label = widths.fit(
-                tabs.label(tab),
-                (rect.size.x - TAB_PAD_X * 2.0 - TAB_ICON_SIZE - TAB_ICON_GAP).max(0.0),
-                TAB_FONT,
-                CHROME_FONT_FAMILY,
-                TAB_WEIGHT,
-            );
-            let label_w = widths.chrome_weighted(&label, TAB_FONT, TAB_WEIGHT);
-            let content_w = TAB_ICON_SIZE + TAB_ICON_GAP + label_w;
-            let icon_x = rect.origin.x + (rect.size.x - content_w) / 2.0;
+            // A glyph alone sits in the middle of its square; the pill reads
+            // from its left edge.
+            let labelled = rect.size.x > m.panel_tab_size;
+            let (size, icon_x) = if labelled {
+                (m.panel_tab_icon_size, rect.origin.x + ACTIVE_PAD_X)
+            } else {
+                let size = m.panel_tab_icon_size + ICON_ONLY_EXTRA;
+                (size, rect.origin.x + (rect.size.x - size) / 2.0)
+            };
             draw_icon(
                 cx.backend,
-                icon,
-                Point2D::new(icon_x, icon_y),
-                TAB_ICON_SIZE,
+                tab_icon(tab),
+                Point2D::new(icon_x, rect.origin.y + (rect.size.y - size) / 2.0),
+                size,
                 color,
                 1.6,
             );
-            if !label.is_empty() {
+            if labelled {
+                let label_x = icon_x + size + ICON_LABEL_GAP;
+                let label = LabelWidths::measuring(cx.backend).fit(
+                    tabs.label(tab),
+                    rect.origin.x + rect.size.x - ACTIVE_PAD_X - label_x,
+                    font,
+                    CHROME_FONT_FAMILY,
+                    TAB_WEIGHT,
+                );
                 cx.backend.draw_text(
                     &TextLayout::single_run(
                         &label,
                         CHROME_FONT_FAMILY,
-                        TAB_FONT,
+                        font,
                         color.to_jian(),
                         Point2D::ZERO,
                     )
                     .with_font_weight(TAB_WEIGHT),
-                    Point2D::new(
-                        icon_x + TAB_ICON_SIZE + TAB_ICON_GAP,
-                        jian_widgets::centered_text_baseline_y(rect, TAB_FONT),
-                    ),
+                    Point2D::new(label_x, jian_widgets::centered_text_baseline_y(rect, font)),
                 );
             }
         }

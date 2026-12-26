@@ -66,7 +66,6 @@ struct RecordingBackend {
     saved_states: Vec<RecordingState>,
     texts: Vec<CapturedText>,
     clips: Vec<Rect>,
-    fill_rects: Vec<Rect>,
     round_fills: Vec<CapturedRoundFill>,
     stroke_svg_paths: Vec<CapturedStroke>,
 }
@@ -92,9 +91,7 @@ impl RenderBackend for RecordingBackend {
 
     fn end_frame(&mut self) {}
 
-    fn fill_rect(&mut self, rect: Rect, _: Color) {
-        self.fill_rects.push(self.translated_rect(rect));
-    }
+    fn fill_rect(&mut self, _: Rect, _: Color) {}
 
     fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
 
@@ -161,12 +158,27 @@ impl RenderBackend for RecordingBackend {
     fn measure_text_family(&mut self, text: &str, _: f32, _: &str) -> f32 {
         text.chars().count() as f32 * MEASURED_CHAR_WIDTH
     }
+
+    fn measure_text_family_styled(
+        &mut self,
+        text: &str,
+        size: f32,
+        family: &str,
+        _: u16,
+        _: bool,
+    ) -> f32 {
+        self.measure_text_family(text, size, family)
+    }
 }
 
 fn fixture_state(hover_brand: bool) -> EditorState {
     let doc: de_editor_core::PenDocument =
         serde_json::from_str(FIXTURE).expect("layer-panel fixture parses");
     let mut state = EditorState::from_document(doc);
+    // The rects below are written out for the wider density.
+    state
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
     state.editor_ui.layer_layers_h_scroll.offset = 28.0;
     if hover_brand {
         state.editor_ui.hovered_layer_id = Some(NodeId::new("brand"));
@@ -300,13 +312,14 @@ fn hovered_row_reserves_the_action_gutter_without_moving_its_label() {
     let row = child_row(&normal_panel);
     assert_eq!(row, Rect::xywh(6.0, 134.0, 168.0, 24.0));
     let trailing_right = row.origin.x + row.size.x - 8.0;
-    let lock_x = trailing_right - 14.0;
-    let eye_x = lock_x - 22.0;
-    let intended_gutter_left = eye_x - 8.0;
+    // Two 22 px slots, 4 px in from the row's edge, each glyph centred.
+    let lock_x = row.origin.x + row.size.x - 4.0 - 11.0 - 6.0;
+    let eye_x = row.origin.x + row.size.x - 4.0 - 33.0 - 6.5;
+    let intended_gutter_left = row.origin.x + row.size.x - 4.0 - 44.0;
     assert!(close(trailing_right, 166.0));
-    assert!(close(lock_x, 152.0));
-    assert!(close(eye_x, 130.0));
-    assert!(close(intended_gutter_left, 122.0));
+    assert!(close(lock_x, 153.0));
+    assert!(close(eye_x, 130.5));
+    assert!(close(intended_gutter_left, 126.0));
 
     let mut normal = paint(&normal_panel);
     let hovered = paint(&hovered_panel);
@@ -327,31 +340,23 @@ fn hovered_row_reserves_the_action_gutter_without_moving_its_label() {
     let hovered_clip = child_content_clip(&hovered, row);
     assert!(close(rect_right(normal_clip), trailing_right));
     assert!(close(rect_right(hovered_clip), intended_gutter_left));
-    let backing = hovered
-        .fill_rects
-        .iter()
-        .copied()
-        .find(|fill| {
-            close(fill.origin.y, row.origin.y)
-                && close(fill.size.y, row.size.y)
-                && close(rect_right(*fill), rect_right(row))
-        })
-        .expect("hover action backing paints");
-
-    let action_y = row.origin.y + 7.0;
-    assert!(has_stroke_at(&hovered, Point2D::new(eye_x, action_y), 12.0));
+    let centre_y = row.origin.y + row.size.y / 2.0;
     assert!(has_stroke_at(
         &hovered,
-        Point2D::new(lock_x, action_y),
+        Point2D::new(eye_x, centre_y - 6.5),
+        13.0
+    ));
+    assert!(has_stroke_at(
+        &hovered,
+        Point2D::new(lock_x, centre_y - 6.0),
         12.0
     ));
-    let action_center_y = action_y + 6.0;
     assert_eq!(
-        hovered_panel.hit_test(PANEL_RECT, Point2D::new(eye_x + 6.0, action_center_y)),
+        hovered_panel.hit_test(PANEL_RECT, Point2D::new(eye_x + 6.0, centre_y)),
         Some(LayerPanelHit::ToggleHidden(brand.clone()))
     );
     assert_eq!(
-        hovered_panel.hit_test(PANEL_RECT, Point2D::new(lock_x + 6.0, action_center_y)),
+        hovered_panel.hit_test(PANEL_RECT, Point2D::new(lock_x + 6.0, centre_y)),
         Some(LayerPanelHit::ToggleLocked(brand))
     );
 
@@ -359,21 +364,19 @@ fn hovered_row_reserves_the_action_gutter_without_moving_its_label() {
     let measured_label_right = hovered_label.origin.x
         + hovered.measure_text_family(&hovered_label.content, ROW_FONT, CHROME_FONT_FAMILY);
     let clip_right = rect_right(hovered_clip);
-    let backing_left = backing.origin.x;
     assert_longest_measured_ellipsis(
         &mut hovered,
         BRAND_LABEL,
         &hovered_label.content,
-        backing_left - hovered_label.origin.x,
+        intended_gutter_left - hovered_label.origin.x,
     );
     let normal_right = normal_label.origin.x
         + normal.measure_text_family(&normal_label.content, ROW_FONT, CHROME_FONT_FAMILY);
     assert!(normal_right <= trailing_right + f32::EPSILON);
     assert!(
-        close(clip_right, backing_left)
-            && close(backing_left, intended_gutter_left)
-            && measured_label_right <= backing_left + f32::EPSILON,
-        "content/action gutter conflict: clip right={clip_right}, backing left={backing_left}, \
+        close(clip_right, intended_gutter_left)
+            && measured_label_right <= intended_gutter_left + f32::EPSILON,
+        "content/action gutter conflict: clip right={clip_right}, \
          intended gutter={intended_gutter_left}, measured label right={measured_label_right}"
     );
 }
@@ -386,18 +389,17 @@ fn drag_ghost_clips_at_the_trailing_edge() {
     let mut panel = LayerPanel::from_editor_with_drag_source(&state, &brand);
     panel.drag_ghost = Some((ghost, 30.0));
 
-    let ghost_row = Rect::xywh(6.0, 16.0, 168.0, 24.0);
+    let ghost_row = Rect::xywh(6.0, 18.0, 168.0, 24.0);
     // The ghost shows no actions, so its name runs to the trailing edge.
     let trailing_edge = 166.0;
     let mut backend = paint(&panel);
     let ghost_label = backend
         .texts
         .iter()
-        .find(|text| close(text.origin.y, 33.0) && text.content.starts_with("Google"))
+        .find(|text| ghost_row.contains(text.origin) && text.content.starts_with("Google"))
         .expect("ghost label paints")
         .clone();
     assert!(ghost_label.content.starts_with("Google"));
-    assert!(close(ghost_label.origin.y, 33.0));
 
     let ghost_clip = backend
         .clips
@@ -410,7 +412,7 @@ fn drag_ghost_clips_at_the_trailing_edge() {
     let ghost_background = backend
         .round_fills
         .iter()
-        .find(|fill| fill.rect == ghost_row && close(fill.radius, 6.0))
+        .find(|fill| fill.rect == ghost_row && close(fill.radius, 8.0))
         .expect("ghost rounded background paints");
     assert_eq!(
         ghost_background.active_clip, None,
@@ -425,7 +427,7 @@ fn drag_ghost_clips_at_the_trailing_edge() {
         .stroke_svg_paths
         .iter()
         .find(|stroke| {
-            point_close(stroke.top_left, Point2D::new(36.0, 22.0)) && close(stroke.size, 14.0)
+            point_close(stroke.top_left, Point2D::new(38.0, 23.0)) && close(stroke.size, 14.0)
         })
         .expect("14px ghost icon paints");
     assert_eq!(

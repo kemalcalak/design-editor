@@ -1,6 +1,6 @@
 //! Size / layout geometry tests — fill + hug sizing keeping their
 //! numeric inputs, the single shorthand padding input, and the
-//! alignment controls living in the Auto layout header popover.
+//! Layout section's alignment grid, menu and sizing modes.
 //!
 //! Split out of `property_panel_tests.rs` to keep both files under
 //! the design-editor 800-line cap.
@@ -86,16 +86,16 @@ fn both_dimensions_fill_keep_the_size_input_row() {
             false,
         )
         .into_iter()
-        .find(|(a, _)| matches!(a, PropertyPanelAction::ToggleSizeFillWidth))
+        .find(|(a, _)| matches!(a, PropertyPanelAction::SetFlexLayout(_)))
         .map(|(_, r)| r.origin.y)
-        .expect("fill-width checkbox rect")
+        .expect("direction segments")
     };
     let one = panel_for("\"fill_container\"", "240");
     let both = panel_for("\"fill_container\"", "\"fill_container\"");
     assert!(one.snapshot.size_fill_width && both.snapshot.size_fill_height);
     assert!(
         (chk_y(&one) - chk_y(&both)).abs() < 0.01,
-        "checkbox rows must not jump when both axes use fill"
+        "the rows below must not jump when both axes use fill"
     );
     let both_inputs = sections::editable_input_rects(
         rect,
@@ -184,148 +184,146 @@ fn padding_is_one_shorthand_input_whatever_the_values() {
     assert_eq!(padding("[8, 24, 32, 4]"), (1, "8 24 32 4".to_string()));
 }
 
-#[test]
-fn alignment_controls_live_in_the_header_popover() {
-    use crate::widgets::property_panel::LayoutJustifyValue;
-    use crate::widgets::property_panel_flex::align_popover_rect_from_button;
-    let mut state = state_from(
-        r##"{ "version": "1.0.0", "children": [
-              {"type":"frame","id":"f","name":"Frame",
+/// A frame laid out by `layout`, selected, with the panel's rects.
+fn layout_panel(layout: &str) -> PropertyPanel {
+    let mut state = state_from(&format!(
+        r##"{{ "version": "1.0.0", "children": [
+              {{"type":"frame","id":"f","name":"Frame",
                "x":40,"y":40,"width":360,"height":240,
-               "layout":"horizontal","gap":0,
-               "children":[]}
-        ]}"##,
-    );
-    state.set_single_selection(NodeId::new("f"));
-    let panel = PropertyPanel::for_selection(&state).expect("frame panel");
-    let rect = Rect {
-        origin: Point2D::new(0.0, 0.0),
-        size: Point2D::new(280.0, 1200.0),
-    };
-    let visible = visible_for(&panel);
-    let actions = |open: bool| {
-        sections::action_button_rects_with_fill_picker(
-            rect,
-            visible,
-            &panel.snapshot.effects,
-            &panel.snapshot.fills,
-            &panel.snapshot.interactions,
-            false,
-            0,
-            false,
-            false,
-            false,
-            false,
-            open,
-        )
-    };
-    let is_alignment = |action: &PropertyPanelAction| {
-        matches!(
-            action,
-            PropertyPanelAction::SetLayoutAlignment { .. }
-                | PropertyPanelAction::SetLayoutAlign(_)
-                | PropertyPanelAction::SetLayoutJustify(_)
-        )
-    };
-    let closed = actions(false);
-    assert!(
-        !closed.iter().any(|(a, _)| is_alignment(a)),
-        "a closed popover leaves no alignment targets in the section"
-    );
-    let button = closed
-        .iter()
-        .find_map(|(a, r)| matches!(a, PropertyPanelAction::ToggleLayoutAlignPopover).then_some(*r))
-        .expect("header alignment button");
-    let popover = align_popover_rect_from_button(button, rect.size.x);
-    let open = actions(true);
-    let targets: Vec<Rect> = open
-        .iter()
-        .filter(|(a, _)| is_alignment(a))
-        .map(|(_, r)| *r)
-        .collect();
-    assert_eq!(targets.len(), 12, "3x3 grid + 3 distribution rows");
-    for r in targets {
-        assert!(
-            r.origin.x >= popover.origin.x
-                && r.origin.y >= popover.origin.y
-                && r.origin.x + r.size.x <= popover.origin.x + popover.size.x
-                && r.origin.y + r.size.y <= popover.origin.y + popover.size.y,
-            "alignment target {r:?} must sit inside the popover {popover:?}"
-        );
-    }
-    assert!(open.iter().any(|(a, _)| matches!(
-        a,
-        PropertyPanelAction::SetLayoutJustify(LayoutJustifyValue::SpaceAround)
-    )));
-}
-
-#[test]
-fn open_alignment_popover_paints_its_distribution_rows() {
-    let mut state = state_from(
-        r##"{ "version": "1.0.0", "children": [
-              {"type":"frame","id":"f","name":"Frame",
-               "x":40,"y":40,"width":360,"height":240,
-               "layout":"vertical","gap":8,"children":[]}
-        ]}"##,
-    );
+               {layout},"children":[]}}
+        ]}}"##
+    ));
     state.set_single_selection(NodeId::new("f"));
     state.editor_ui.locale = de_editor_core::Locale::EnUs;
-    let paints_rows = |state: &de_editor_core::EditorState| {
-        let panel = PropertyPanel::for_selection(state).expect("frame panel");
-        let mut backend = CountingBackend::default();
-        let mut cx = PaintCx {
-            backend: &mut backend,
-        };
-        panel.paint(
-            &mut cx,
-            Rect {
-                origin: Point2D::ZERO,
-                size: Point2D::new(280.0, 1200.0),
-            },
-        );
-        backend.texts.iter().any(|text| text == "Space Between")
+    PropertyPanel::for_selection(&state).expect("frame panel")
+}
+
+const RECT: Rect = Rect {
+    origin: Point2D { x: 0.0, y: 0.0 },
+    size: Point2D {
+        x: 280.0,
+        y: 1200.0,
+    },
+};
+
+#[test]
+fn the_alignment_grid_is_in_the_section_and_every_cell_is_hittable() {
+    let panel = layout_panel(r#""layout":"horizontal","gap":0"#);
+    let cells: Vec<_> = panel
+        .popup_action_rects(RECT)
+        .into_iter()
+        .filter(|(a, _)| matches!(a, PropertyPanelAction::SetLayoutAlignment { .. }))
+        .collect();
+    assert_eq!(cells.len(), 9);
+    for (action, r) in cells {
+        let centre = Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
+        assert_eq!(panel.hit_test_action(RECT, centre), Some(action));
+    }
+    // Spread children have no place along the main axis: only the cross
+    // alignment is left to pick.
+    let spread = layout_panel(r#""layout":"horizontal","justifyContent":"space_between""#);
+    let rects = spread.popup_action_rects(RECT);
+    let count = |want: fn(&PropertyPanelAction) -> bool| {
+        rects.iter().filter(|(action, _)| want(action)).count()
     };
-    assert!(!paints_rows(&state), "closed popover paints nothing");
-    state.editor_ui.layout_align_popover_open = true;
-    assert!(paints_rows(&state), "open popover paints its rows");
+    assert_eq!(
+        count(|a| matches!(a, PropertyPanelAction::SetLayoutAlign(_))),
+        9
+    );
+    assert_eq!(
+        count(|a| matches!(a, PropertyPanelAction::SetLayoutAlignment { .. })),
+        0
+    );
+    // A free layout arranges nothing.
+    let free = layout_panel(r#""layout":"none""#);
+    assert!(!free
+        .popup_action_rects(RECT)
+        .iter()
+        .any(|(a, _)| matches!(a, PropertyPanelAction::SetLayoutAlignment { .. })));
 }
 
 #[test]
-fn open_alignment_popover_rows_win_over_the_sections_beneath() {
-    let mut state = state_from(
-        r##"{ "version": "1.0.0", "children": [
-              {"type":"frame","id":"f","name":"Frame",
-               "x":40,"y":40,"width":360,"height":240,
-               "layout":"vertical","gap":8,"children":[]}
-        ]}"##,
-    );
-    state.set_single_selection(NodeId::new("f"));
-    state.editor_ui.layout_align_popover_open = true;
-    let panel = PropertyPanel::for_selection(&state).expect("frame panel");
-    let rect = Rect {
-        origin: Point2D::ZERO,
-        size: Point2D::new(280.0, 1200.0),
-    };
-    let rows: Vec<(PropertyPanelAction, Rect)> = sections::action_button_rects_with_fill_picker(
-        rect,
-        visible_for(&panel),
-        &panel.snapshot.effects,
-        &panel.snapshot.fills,
-        &panel.snapshot.interactions,
-        false,
-        0,
-        false,
-        false,
-        false,
-        false,
-        true,
-    )
-    .into_iter()
-    .filter(|(a, _)| crate::widgets::property_panel_flex::is_layout_align_popover_row(a))
-    .collect();
-    assert_eq!(rows.len(), 12);
-    for (action, r) in rows {
-        let centre = Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
-        assert_eq!(panel.hit_test_action(rect, centre), Some(action.clone()));
+fn the_layout_menu_lists_what_applies_and_wins_over_the_sections_beneath() {
+    use crate::widgets::property_panel_layout_menu::is_layout_align_popover_row;
+    for (layout, rows) in [
+        (r#""layout":"vertical","gap":8"#, 4),
+        (r#""layout":"horizontal","gap":8"#, 5),
+        (r#""layout":"grid","columns":2"#, 4),
+        (r#""layout":"none""#, 1),
+    ] {
+        let mut panel = layout_panel(layout);
+        let paints = |panel: &PropertyPanel| {
+            let mut backend = CountingBackend::default();
+            let mut cx = PaintCx {
+                backend: &mut backend,
+            };
+            panel.paint(&mut cx, RECT);
+            backend.texts.iter().any(|text| text == "Clip Content")
+        };
+        assert!(!paints(&panel), "{layout}: closed");
+        panel.layout_align_popover_open = true;
+        assert!(paints(&panel), "{layout}: open");
+        let menu = panel.layout_menu_rect(RECT).expect("menu");
+        let targets: Vec<_> = panel
+            .popup_action_rects(RECT)
+            .into_iter()
+            .filter(|(a, _)| is_layout_align_popover_row(a))
+            .collect();
+        assert_eq!(targets.len(), rows, "{layout}");
+        for (action, r) in targets {
+            let centre = Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
+            assert!(menu.contains(centre));
+            assert!(panel.layout_align_popover_contains(RECT, centre));
+            assert_eq!(panel.hit_test_action(RECT, centre), Some(action));
+        }
+    }
+}
+
+#[test]
+fn a_sizing_mode_is_picked_from_the_end_of_its_field() {
+    use crate::widgets::property_panel_action::SizingMode;
+    use crate::widgets::property_panel_interactions::InteractionMenuHit;
+    use de_editor_core::interaction_edit::InteractionMenuTarget;
+    use de_editor_core::PropertyFocus;
+    let mut panel = layout_panel(r#""layout":"vertical""#);
+    for width in [true, false] {
+        let target = InteractionMenuTarget::Sizing { width };
+        let tail = panel
+            .popup_action_rects(RECT)
+            .into_iter()
+            .find(|(a, _)| *a == PropertyPanelAction::ToggleInteractionMenu(target))
+            .map(|(_, r)| r)
+            .expect("mode");
+        // The number stays editable beside it.
+        let focus = if width {
+            PropertyFocus::SizeW
+        } else {
+            PropertyFocus::SizeH
+        };
+        let number = Point2D::new(tail.origin.x - 8.0, tail.origin.y + 10.0);
+        assert_eq!(panel.hit_test(RECT, number), Some(focus));
+        assert_eq!(panel.hit_test_action(RECT, number), None);
+
+        panel.interaction_menu_open = true;
+        panel.interaction_menu_target = target;
+        let menu = crate::widgets::property_panel_interactions::interaction_menu_rect(
+            panel.interaction_menu_anchor_rect(RECT).expect("anchor"),
+            SizingMode::ALL.len(),
+            crate::widgets::property_panel_interactions::interaction_menu_viewport(RECT),
+        );
+        assert!(menu.origin.x >= RECT.origin.x);
+        assert!(menu.origin.x + menu.size.x <= RECT.origin.x + RECT.size.x);
+        let picked: Vec<_> = (0..menu.size.y as usize)
+            .filter_map(|y| {
+                let at = Point2D::new(menu.origin.x + 20.0, menu.origin.y + y as f32);
+                match panel.interaction_menu_hit(RECT, at) {
+                    InteractionMenuHit::Row(action) => Some(action),
+                    _ => None,
+                }
+            })
+            .collect();
+        for mode in SizingMode::ALL {
+            assert!(picked.contains(&PropertyPanelAction::SetSizing { width, mode }));
+        }
     }
 }

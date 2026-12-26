@@ -50,7 +50,9 @@ impl<'a> CanvasViewport<'a> {
                 .as_ref()
                 .map(|id| id.as_str().to_string()),
             starter_ghost: state.editor_ui.starter_ghost,
-            pencil_cursor_style: state.editor_ui.pencil_cursor_style,
+            agent_cursor: crate::widgets::canvas_agent_cursor::AgentCursorLook::of(
+                &state.editor_ui,
+            ),
             pen_cursor_doc: state.ui.pen_cursor_doc.map(|p| Point2D::new(p.x, p.y)),
             pen_dragging_handle: state.ui.pen_dragging_handle,
             pencil_stroke: state
@@ -144,7 +146,7 @@ impl<'a> CanvasViewport<'a> {
             tool: de_editor_core::Tool::Select,
             pen_in_progress: None,
             starter_ghost: None,
-            pencil_cursor_style: Default::default(),
+            agent_cursor: Default::default(),
             pen_cursor_doc: None,
             pen_dragging_handle: false,
             pencil_stroke: Vec::new(),
@@ -202,9 +204,9 @@ impl<'a> CanvasViewport<'a> {
 
 /// Root-frame name labels (TS `drawFrameLabelColored` over
 /// `renderNodes` with an empty clip stack): every named top-level
-/// Frame gets a grey label; reusable components purple; instances
-/// (Ref nodes — expanded to frames in the scene) the indigo
-/// instance tint.
+/// Frame gets a grey label; reusable components and their instances
+/// (Ref nodes, expanded to frames in the scene) the component colour the
+/// layer list and the inspector use.
 fn collect_frame_labels(state: &EditorState) -> Vec<FrameLabel> {
     use de_editor_core::PenNodeExt;
     let theme = theme_for(&state.editor_ui);
@@ -214,18 +216,7 @@ fn collect_frame_labels(state: &EditorState) -> Vec<FrameLabel> {
         b: 0.6,
         a: 1.0,
     }; // #999999
-    const COMPONENT: Color = Color {
-        r: 0.658,
-        g: 0.333,
-        b: 0.969,
-        a: 1.0,
-    }; // #a855f7
-    const INSTANCE: Color = Color {
-        r: 0.573,
-        g: 0.506,
-        b: 0.969,
-        a: 1.0,
-    }; // #9281f7
+    let component = crate::widgets::home_surface::HomePalette::of_theme(&theme).component;
     state
         .active_children()
         .iter()
@@ -245,10 +236,10 @@ fn collect_frame_labels(state: &EditorState) -> Vec<FrameLabel> {
                     PenNode::Frame(f) | PenNode::Script(ScriptNode { frame: f, .. })
                         if f.reusable == Some(true) =>
                     {
-                        COMPONENT
+                        component
                     }
                     PenNode::Frame(_) | PenNode::Script(_) => FRAME_LABEL,
-                    PenNode::Ref(_) => INSTANCE,
+                    PenNode::Ref(_) => component,
                     _ => return None,
                 }
             };

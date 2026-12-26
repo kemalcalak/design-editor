@@ -14,8 +14,8 @@ use crate::theme::Theme;
 use crate::util::format_panel_number;
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    column_gap, input_height, pad_x, paint_input_with_prefix_focused_state, paint_section_divider,
+    paint_section_label, section_bottom, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::PaintCx;
@@ -63,30 +63,40 @@ const ROW_GAP: f32 = 6.0;
 
 /// Section height: title, W / H row, factor row (as tall as the grid).
 pub fn scale_section_height() -> f32 {
-    SECTION_HEADER_HEIGHT + INPUT_HEIGHT + ROW_GAP + GRID.max(INPUT_HEIGHT) + 12.0 + SECTION_GAP
+    section_header_height()
+        + input_height()
+        + ROW_GAP
+        + GRID.max(input_height())
+        + section_bottom()
+        + section_gap()
 }
 
 fn half_w(width: f32) -> f32 {
-    (width - PAD_X * 2.0 - 8.0) / 2.0
+    (width - pad_x() * 2.0 - column_gap()) / 2.0
 }
 
 /// The three inputs at section top `y`.
 fn input_rects(x: f32, y: f32, width: f32) -> [(PropertyFocus, Rect); 3] {
     let half = half_w(width);
-    let row1 = y + SECTION_HEADER_HEIGHT;
-    let row2 = row1 + INPUT_HEIGHT + ROW_GAP;
+    let row1 = y + section_header_height();
+    let row2 = row1 + input_height() + ROW_GAP;
     [
         (
             PropertyFocus::ScaleWidth,
-            Rect::xywh(x + PAD_X, row1, half, INPUT_HEIGHT),
+            Rect::xywh(x + pad_x(), row1, half, input_height()),
         ),
         (
             PropertyFocus::ScaleHeight,
-            Rect::xywh(x + PAD_X + half + 8.0, row1, half, INPUT_HEIGHT),
+            Rect::xywh(
+                x + pad_x() + half + column_gap(),
+                row1,
+                half,
+                input_height(),
+            ),
         ),
         (
             PropertyFocus::ScaleFactor,
-            Rect::xywh(x + PAD_X, row2, half, INPUT_HEIGHT),
+            Rect::xywh(x + pad_x(), row2, half, input_height()),
         ),
     ]
 }
@@ -94,8 +104,8 @@ fn input_rects(x: f32, y: f32, width: f32) -> [(PropertyFocus, Rect); 3] {
 /// The nine anchor cells at section top `y`, right column of row two.
 fn anchor_rects(x: f32, y: f32, width: f32) -> [(ScaleAnchor, Rect); 9] {
     let half = half_w(width);
-    let left = x + PAD_X + half + 8.0;
-    let top = y + SECTION_HEADER_HEIGHT + INPUT_HEIGHT + ROW_GAP;
+    let left = x + pad_x() + half + column_gap();
+    let top = y + section_header_height() + input_height() + ROW_GAP;
     ScaleAnchor::ALL.map(|anchor| {
         let (fx, fy) = anchor.fractions();
         let col = (fx * 2.0) as f32;
@@ -181,9 +191,9 @@ pub(crate) fn paint_scale_section(
             colour,
         );
     }
-    let end = y + scale_section_height() - SECTION_GAP;
+    let end = y + scale_section_height() - section_gap();
     paint_section_divider(cx, theme, x, end, width);
-    end + SECTION_GAP
+    end + section_gap()
 }
 
 /// The draft a Scale field starts from.

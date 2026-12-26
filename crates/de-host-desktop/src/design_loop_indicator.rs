@@ -127,9 +127,10 @@ pub(super) fn pump_indicator(
     indicator: &mut Option<DesignLoopIndicator>,
     current_chat: &Option<de_editor_host_core::chat::ChatSession>,
     state: &mut EditorState,
+    running_tab: Option<usize>,
 ) {
     // Lazy creation when the design loop starts a turn.
-    if state.chat.agents_running.0 > 0 && indicator.is_none() {
+    if state.chat.run_tab_mut(running_tab).agents_running.0 > 0 && indicator.is_none() {
         let epoch = agent_indicators::active_epoch().unwrap_or_else(agent_indicators::begin);
         let identities = assign_agent_identities_seeded(1, identity_seed());
         let id = identities
@@ -142,6 +143,7 @@ pub(super) fn pump_indicator(
         // label — Pencil's transcript reads "• Cosmo", never "Codex CLI".
         if let Some(msg) = state
             .chat
+            .run_tab_mut(running_tab)
             .messages
             .iter_mut()
             .rev()
@@ -168,7 +170,7 @@ pub(super) fn pump_indicator(
             // queued reveals play out before the overlay clears itself.
             let epoch = ind.epoch;
             agent_indicators::finish_if_epoch(epoch);
-            state.chat.agents_running = (0, 0);
+            state.chat.run_tab_mut(running_tab).agents_running = (0, 0);
             *indicator = None;
         }
     }

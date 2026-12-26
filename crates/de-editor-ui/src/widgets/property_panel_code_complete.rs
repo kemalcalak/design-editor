@@ -4,7 +4,7 @@ use crate::theme::Theme;
 use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
-use crate::widgets::property_panel_inputs::{INPUT_RADIUS, PAD_X};
+use crate::widgets::property_panel_inputs::{input_radius, pad_x};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 use de_editor_core::codegen::{CodeSelection, CodegenHover, CodegenState};
@@ -72,7 +72,7 @@ fn action_chip_rects_with(
     strings: CodePanelStrings,
     widths: &mut LabelWidths<'_>,
 ) -> [Rect; 4] {
-    let usable = w - PAD_X * 2.0;
+    let usable = w - pad_x() * 2.0;
     let preferred = [
         action_chip_width(widths, strings.copy()),
         action_chip_width(widths, strings.save()),
@@ -90,9 +90,9 @@ fn action_chip_rects_with(
     };
     let total = widths.iter().sum::<f32>() + ACTION_CHIP_GAP * (widths.len() - 1) as f32;
     let mut cursor = if fits_preferred {
-        x + w - PAD_X - total
+        x + w - pad_x() - total
     } else {
-        x + PAD_X
+        x + pad_x()
     };
     std::array::from_fn(|i| {
         let rect = Rect {
@@ -117,14 +117,14 @@ pub(super) fn paint_complete_body_in_panel(
         let notice = crate::widgets::text_metrics::fit_chrome(
             cx.backend,
             notice,
-            (layout.w - PAD_X * 2.0).max(0.0),
+            (layout.w - pad_x() * 2.0).max(0.0),
             13.0,
         );
         draw_line(
             cx,
             &notice,
             theme.muted_foreground,
-            layout.x + PAD_X,
+            layout.x + pad_x(),
             y + 16.0,
         );
         y += layout.progress_row_h;
@@ -133,7 +133,7 @@ pub(super) fn paint_complete_body_in_panel(
         draw_icon(
             cx.backend,
             Icon::AlertTriangle,
-            Point2D::new(layout.x + PAD_X, y + 4.0),
+            Point2D::new(layout.x + pad_x(), y + 4.0),
             16.0,
             theme.muted_foreground,
             1.6,
@@ -142,7 +142,7 @@ pub(super) fn paint_complete_body_in_panel(
             cx,
             strings.generated_degraded(),
             theme.muted_foreground,
-            layout.x + PAD_X + 22.0,
+            layout.x + pad_x() + 22.0,
             y + 16.0,
         );
         y += layout.progress_row_h;
@@ -153,7 +153,7 @@ pub(super) fn paint_complete_body_in_panel(
             cx,
             &notice,
             theme.muted_foreground,
-            layout.x + PAD_X,
+            layout.x + pad_x(),
             y + 16.0,
         );
         y += layout.progress_row_h;
@@ -245,9 +245,9 @@ fn paint_code_area(
     let scroll = scroll.clamp(0.0, max_scroll_for_code(code, rect));
     let lines = visible_line_spans(code, rect, scroll);
     cx.backend
-        .fill_round_rect(rect, INPUT_RADIUS, code_surface(theme));
+        .fill_round_rect(rect, input_radius(), code_surface(theme));
     cx.backend
-        .stroke_round_rect(rect, INPUT_RADIUS, theme.border, 1.0);
+        .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
     cx.backend.save();
     cx.backend.clip_rect(rect);
     let gutter_right = code_text_x(rect) - CODE_TEXT_GAP;
@@ -434,8 +434,8 @@ fn code_area_height_from_y(code_y: f32, panel_bottom: Option<f32>) -> f32 {
 
 fn code_area_rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new(w - PAD_X * 2.0, h),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new(w - pad_x() * 2.0, h),
     }
 }
 
@@ -714,12 +714,12 @@ fn paint_action_chip(
     hovered: bool,
     pressed: bool,
 ) {
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.card);
+    cx.backend.fill_round_rect(rect, input_radius(), theme.card);
     if hovered || pressed {
-        paint_button_feedback_wash(cx.backend, theme, rect, INPUT_RADIUS, hovered, pressed);
+        paint_button_feedback_wash(cx.backend, theme, rect, input_radius(), hovered, pressed);
     }
     cx.backend
-        .stroke_round_rect(rect, INPUT_RADIUS, theme.border, 1.0);
+        .stroke_round_rect(rect, input_radius(), theme.border, 1.0);
     let cy = rect.origin.y + rect.size.y / 2.0;
     // A row too narrow for every label falls back to equal chips; a label
     // that then outgrows its chip is ellipsized rather than painted past it,

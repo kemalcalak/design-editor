@@ -30,7 +30,6 @@
 
 use crate::theme::Theme;
 use crate::widgets::property_panel_sections as sections;
-use crate::widgets::text_metrics;
 use crate::widgets::WidgetId;
 use crate::{Point2D, Rect};
 use de_editor_core::PropertyFocus;
@@ -41,14 +40,16 @@ use jian_widgets::components::select::SelectState;
 // ceiling. They contribute inherent methods, so every existing call
 // site resolves unchanged.
 mod build;
+mod component;
 mod hit;
 mod menus;
 mod paint;
 
 pub use build::ColorVariableOption;
 
-/// The right rail's default width (#30 design: 272).
-pub const PROPERTY_PANEL_WIDTH: f32 = 272.0;
+/// The right rail's default width.
+pub const PROPERTY_PANEL_WIDTH: f32 =
+    de_editor_core::chrome_metrics::ChromeMetrics::COMPACT.inspector_width;
 
 // `PropertyPanelAction` lives in `property_panel_action.rs` (split
 // out for the 800-line ceiling); re-exported so every existing
@@ -84,6 +85,9 @@ pub struct PropertyPanel {
     pub id: WidgetId,
     pub snapshot: NodeSnapshot,
     pub theme: Theme,
+    /// The density this panel paints and hit-tests in; every method that
+    /// takes a rect enters it ([`PropertyPanel::density_scope`]).
+    pub density: de_editor_core::chrome_metrics::ChromeDensity,
     /// Design-tab page inspector target. It is built only when no
     /// node is selected and uses a dedicated paint / hit-test branch;
     /// node sections never consult the neutral snapshot in this mode.
@@ -113,8 +117,6 @@ pub struct PropertyPanel {
     pub now_ms: u64,
     /// Active flex-layout button.
     pub flex_layout: de_editor_core::FlexLayout,
-    /// 5 size checkboxes — fill / hug / clip.
-    pub size_flags: sections::SizeFlags,
     /// Active fill type — drives the dropdown label + picker.
     pub fill_type: de_editor_core::FillType,
     pub fill_type_picker: SelectState,
@@ -131,6 +133,8 @@ pub struct PropertyPanel {
         std::sync::Arc<[crate::widgets::property_panel_instance::InstanceComponentOption]>,
     /// Current canonical `ref` target of the selected Ref.
     pub instance_component_target: Option<String>,
+    /// Its component's name.
+    pub instance_component_name: Option<String>,
     /// Component-property rows for the selection (#367).
     pub component_props: de_editor_core::component_props::PanelProperties,
     /// Slot rows of the selected instance (#376).
@@ -143,6 +147,8 @@ pub struct PropertyPanel {
     /// Whether the inline component list is expanded for this anchor.
     pub instance_component_picker_open: bool,
     pub corner_expand_open: bool,
+    /// Which of the collapsible rows are open (#402).
+    pub sections_open: de_editor_core::editor_ui_state::InspectorSections,
     /// Whether the Effects "+" add-menu is
     /// open.
     pub effect_add_picker_open: bool,
@@ -203,7 +209,7 @@ pub struct PropertyPanel {
     pub font_weight_picker_pressed: Option<usize>,
     /// Whether the Auto layout alignment popover is open.
     pub layout_align_popover_open: bool,
-    /// Hovered alignment-popover row index (`property_panel_flex::JUSTIFY_ROWS`).
+    /// Hovered alignment-popover row index (`property_panel_layout_menu`).
     pub layout_align_popover_hover: Option<usize>,
     pub stroke_edit_mode: de_editor_core::PaddingEditMode,
     pub stroke_mode_popover_open: bool,
@@ -276,6 +282,12 @@ impl PropertyPanel {
 }
 
 impl PropertyPanel {
+    /// Make the section helpers under this call read the panel's own
+    /// density, so paint and every hit-test measure the same rows.
+    pub(crate) fn density_scope(&self) -> crate::widgets::chrome_density::DensityScope {
+        crate::widgets::chrome_density::enter(self.density)
+    }
+
     /// `self.scroll` clamped to the current content's scrollable
     /// range. The host only re-clamps the stored offset on a wheel
     /// event, so selecting a shorter node (fewer sections / effects)
@@ -283,6 +295,7 @@ impl PropertyPanel {
     /// every paint / hit-test reads through this so the view
     /// self-corrects on the very next frame.
     pub(crate) fn effective_scroll(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         let max = (self.logical_content_height(panel_rect) - panel_rect.size.y).max(0.0);
         self.scroll.clamp(0.0, max)
     }
@@ -292,6 +305,7 @@ impl PropertyPanel {
     /// rect, so the panel scrolls as one piece and clicks stay
     /// aligned with what is drawn.
     pub(crate) fn scrolled_rect(&self, panel_rect: Rect) -> Rect {
+        let _density = self.density_scope();
         Rect {
             origin: Point2D::new(
                 panel_rect.origin.x,
@@ -306,18 +320,44 @@ impl PropertyPanel {
     /// must not fall through to a section row scrolled up
     /// under it (paint clips there; hit-test must agree).
     fn point_in_section_viewport(&self, panel_rect: Rect, point: Point2D) -> bool {
+        let _density = self.density_scope();
         panel_rect.contains(point)
             && point.y
-                >= panel_rect.origin.y + crate::widgets::property_panel_inputs::PANEL_HEADER_HEIGHT
+                >= panel_rect.origin.y
+                    + crate::widgets::property_panel_inputs::panel_header_height()
+    }
+
+    /// The card the panel is drawn on: as tall as its content, down to the
+    /// end of `panel_rect` (#402). `panel_rect` stays the panel's whole slot
+    /// for layout, scrolling and the menus that hang from it.
+    pub fn card_rect(&self, panel_rect: Rect) -> Rect {
+        let height = if matches!(self.tab, de_editor_core::PropertyTab::Code) {
+            panel_rect.size.y
+        } else {
+            self.content_height(panel_rect).min(panel_rect.size.y)
+        };
+        Rect {
+            origin: panel_rect.origin,
+            size: Point2D::new(panel_rect.size.x, height),
+        }
+    }
+
+    /// Whether the pointer at `point` is the panel's: on the card, or on a
+    /// menu that reaches past it. Anything else in the slot is the canvas's.
+    pub fn covers(&self, panel_rect: Rect, point: Point2D) -> bool {
+        panel_rect.contains(point)
+            && (self.card_rect(panel_rect).contains(point) || self.menu_at(panel_rect, point))
     }
 
     /// Total height (px) of the panel's section content — drives the
     /// scroll clamp so the inspector can't scroll past its end.
     pub fn content_height(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         self.logical_content_height(panel_rect)
     }
 
     fn logical_content_height(&self, panel_rect: Rect) -> f32 {
+        let _density = self.density_scope();
         if self.page_only {
             return crate::widgets::property_panel_page::content_height();
         }
@@ -402,10 +442,8 @@ impl PropertyPanel {
             layout_justify: self.snapshot.layout_justify,
             layout_align: self.snapshot.layout_align,
             size_options: caps.size_options,
-            size_fill_width: self.snapshot.size_fill_width,
-            size_fill_height: self.snapshot.size_fill_height,
-            size_hug_width: self.snapshot.size_hug_width,
-            size_hug_height: self.snapshot.size_hug_height,
+            size_modes: self.snapshot.takes_sizing_modes,
+            size_read_only: self.snapshot.sized_by_layers,
             clip_content: self.snapshot.can_clip_content,
             text: caps.text && self.snapshot.text.is_some(),
             icon: self.snapshot.icon.is_some(),
@@ -443,6 +481,11 @@ impl PropertyPanel {
                 &self.snapshot,
             ),
             fill_menu: self.fill_menu_open,
+            appearance_more: self.sections_open.appearance_more
+                || self.snapshot.uses_more_appearance(),
+            appearance_more_button: !self.snapshot.uses_more_appearance(),
+            layout_wrap: self.snapshot.layout_grid.wrap,
+            code_open: self.sections_open.code,
             export_open: self.export_section_open,
             export_scale_row: self.export_format.uses_scale(),
             color_variable_count: self.color_variable_count,
@@ -461,47 +504,14 @@ impl PropertyPanel {
 }
 
 /// L/R padding around a fit-content action-button hover wash (④) so the
-/// highlight isn't flush against the checkbox/icon it hugs.
+/// highlight isn't flush against the icon it hugs.
 const ACTION_WASH_PAD_X: f32 = 6.0;
 
-/// Shrink the hover/press wash for the Size checkboxes and the alignment
-/// segmented buttons to hug their visible content (checkbox + label, or the
-/// centred icon) plus a little L/R padding — instead of washing the full
-/// half-width / full cell the walker rect spans. Every other action keeps its
-/// walker rect. Only the painted highlight shrinks; the hit target (the walker
-/// rect the host hovers + clicks) is unchanged.
-pub(super) fn action_wash_rect(
-    action: &PropertyPanelAction,
-    r: Rect,
-    labels: &sections::PropertyLabels,
-    backend: &mut dyn crate::RenderBackend,
-) -> Rect {
-    let size_label = match action {
-        PropertyPanelAction::ToggleSizeFillWidth => Some(labels.fill_width),
-        PropertyPanelAction::ToggleSizeFillHeight => Some(labels.fill_height),
-        PropertyPanelAction::ToggleSizeHugWidth => Some(labels.hug_width),
-        PropertyPanelAction::ToggleSizeHugHeight => Some(labels.hug_height),
-        PropertyPanelAction::ToggleSizeClipContent => Some(labels.clip_content),
-        _ => None,
-    };
-    if let Some(label) = size_label {
-        // `paint_check_row` paints a compact box at `r.origin.x` then the label
-        // after its shared gutter — so the content runs from the
-        // box's left edge to the label's right edge. The left padding spills
-        // into the gutter / inter-column gap (both empty), but the right edge
-        // is clamped to the cell so a long localized label can't wash over the
-        // adjacent column.
-        let label_x = crate::widgets::property_panel_inputs::size_check_label_offset();
-        let cell_right = r.origin.x + r.size.x;
-        let content_right =
-            r.origin.x + label_x + text_metrics::measure_chrome(backend, label, 12.0);
-        let left = r.origin.x - ACTION_WASH_PAD_X;
-        let right = (content_right + ACTION_WASH_PAD_X).min(cell_right);
-        return Rect {
-            origin: Point2D::new(left, r.origin.y),
-            size: Point2D::new((right - left).max(0.0), r.size.y),
-        };
-    }
+/// Shrink the hover/press wash of the alignment segments to hug their icon
+/// plus a little L/R padding instead of the whole cell. Every other action
+/// keeps its walker rect. Only the painted highlight shrinks; the hit
+/// target (the walker rect the host hovers + clicks) is unchanged.
+pub(super) fn action_wash_rect(action: &PropertyPanelAction, r: Rect) -> Rect {
     if matches!(
         action,
         PropertyPanelAction::SetTextAlign(_) | PropertyPanelAction::SetTextVerticalAlign(_)

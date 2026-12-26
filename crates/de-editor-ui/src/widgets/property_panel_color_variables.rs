@@ -7,9 +7,11 @@
 
 use crate::theme::Theme;
 use crate::util::ellipsize_to_width;
+use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::ColorVariableOption;
-use crate::widgets::property_panel_inputs::INPUT_RADIUS;
+use crate::widgets::property_panel_field as field;
+use crate::widgets::property_panel_inputs::paint_icon_button;
 use crate::widgets::property_panel_layout::{
     COLOR_VARIABLE_MENU_PAD_Y, COLOR_VARIABLE_MENU_ROW_H, COLOR_VARIABLE_MENU_W,
 };
@@ -43,22 +45,37 @@ const SCROLLBAR_W: f32 = 2.0;
 const SCROLLBAR_INSET: f32 = 5.0;
 const SCROLLBAR_MIN_LEN: f32 = 24.0;
 
-pub fn paint_color_variable_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, active: bool) {
-    if active {
-        cx.backend
-            .fill_round_rect(rect, INPUT_RADIUS, theme.row_selected_primary);
-    }
-    draw_icon(
-        cx.backend,
-        Icon::Braces,
-        Point2D::new(rect.origin.x + 6.0, rect.origin.y + 7.0),
-        16.0,
-        if active {
-            theme.primary
-        } else {
-            theme.muted_foreground
-        },
-        1.6,
+/// Side of the braces before a bound variable's name.
+const TOKEN_ICON: f32 = 11.0;
+
+/// The button beside a colour that is not a variable yet.
+pub fn paint_color_variable_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect) {
+    let color = theme.muted_foreground;
+    paint_icon_button(cx, rect, Icon::Braces, 13.0, color);
+}
+
+/// A bound variable in a colour field: braces, then its name.
+pub fn paint_token_name(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, name: &str) {
+    let color = HomePalette::of_theme(theme).accent_ink();
+    let at = Point2D::new(
+        rect.origin.x,
+        rect.origin.y + (rect.size.y - TOKEN_ICON) / 2.0,
+    );
+    draw_icon(cx.backend, Icon::Braces, at, TOKEN_ICON, color, 1.6);
+    let left = TOKEN_ICON + 5.0;
+    let text = Rect::xywh(
+        rect.origin.x + left,
+        rect.origin.y,
+        (rect.size.x - left).max(0.0),
+        rect.size.y,
+    );
+    field::paint_in(
+        cx,
+        name,
+        text,
+        field::VALUE_SIZE,
+        field::VALUE_WEIGHT,
+        color,
     );
 }
 

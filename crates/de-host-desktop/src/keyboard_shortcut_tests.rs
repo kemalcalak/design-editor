@@ -139,3 +139,38 @@ fn shift_h_and_shift_v_flip_the_selection_instead_of_switching_tools() {
         "Shift+H / Shift+V must not switch tools"
     );
 }
+
+/// Settings ▸ General (#402): the arrows move a layer by the user's steps;
+/// a field still steps by 1 and 10.
+#[test]
+fn the_arrows_move_a_layer_by_the_chosen_steps() {
+    use winit::keyboard::NamedKey;
+    let mut app = DesktopApp::new(None);
+    let doc = jian_ops_schema::load_str(
+        r#"{"version":"1.0.0","children":[
+          {"type":"rectangle","id":"box","x":0,"y":0,"width":10,"height":10}
+        ]}"#,
+    )
+    .unwrap()
+    .value;
+    *app.host.editor_state_mut() = de_editor_core::EditorState::from_document(doc);
+    app.host
+        .editor_state_mut()
+        .set_single_selection(de_editor_core::NodeId::new("box"));
+    let place = |app: &DesktopApp| {
+        use de_editor_core::PenNodeExt;
+        let base = app.host.editor_state().active_children()[0].base();
+        (base.x.unwrap_or(0.0), base.y.unwrap_or(0.0))
+    };
+    let press = |app: &mut DesktopApp, key| app.handle_key_pressed(&Key::Named(key), None);
+    press(&mut app, NamedKey::ArrowRight);
+    assert_eq!(place(&app), (1.0, 0.0));
+    let prefs = &mut app.host.editor_state_mut().editor_ui.prefs;
+    (prefs.nudge_px, prefs.nudge_large_px) = (4, 25);
+    press(&mut app, NamedKey::ArrowLeft);
+    press(&mut app, NamedKey::ArrowDown);
+    assert_eq!(place(&app), (-3.0, 4.0));
+    app.shift_modifier = true;
+    press(&mut app, NamedKey::ArrowDown);
+    assert_eq!(place(&app), (-3.0, 29.0));
+}

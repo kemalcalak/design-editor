@@ -120,7 +120,7 @@ fn point_for_focus(host: &WidgetHostNative, want: PropertyFocus) -> Point2D {
 
 fn point_inside_property_panel_without_target(host: &WidgetHostNative) -> Point2D {
     let panel = PropertyPanel::for_selection(host.editor_state()).expect("property panel");
-    let rect = host.property_rect(VIEWPORT_W, VIEWPORT_H);
+    let rect = panel.card_rect(host.property_rect(VIEWPORT_W, VIEWPORT_H));
     let mut y = rect.origin.y + rect.size.y - 12.0;
     while y > rect.origin.y {
         let mut x = rect.origin.x + 12.0;
@@ -163,7 +163,7 @@ fn property_panel_action_press_sets_and_release_clears_pressed_button() {
         .set_single_selection(NodeId::new("n62"));
 
     let point = point_for_action(&host, |action| {
-        matches!(action, PropertyPanelAction::ToggleSizeFillWidth)
+        matches!(action, PropertyPanelAction::ToggleNodeLock)
     });
     let panel = PropertyPanel::for_selection(host.editor_state()).expect("property panel");
     let rect = host.property_rect(VIEWPORT_W, VIEWPORT_H);
@@ -227,7 +227,10 @@ fn disabling_fill_height_freezes_resolved_height_then_numeric_input_resizes_scen
 
     assert_eq!(selected_scene_size(&mut host), (390.0, 616.0));
 
-    host.apply_property_action(PropertyPanelAction::ToggleSizeFillHeight);
+    host.apply_property_action(PropertyPanelAction::SetSizing {
+        width: false,
+        mode: de_editor_ui::widgets::property_panel_action::SizingMode::Fixed,
+    });
 
     let content = de_editor_core::walkers::find_node(
         host.editor_state().active_children(),
@@ -238,7 +241,7 @@ fn disabling_fill_height_freezes_resolved_height_then_numeric_input_resizes_scen
     assert_eq!(
         content_json["height"],
         serde_json::json!(616.0),
-        "turning Fill Height off must freeze the current resolved height"
+        "switching the height to Fixed must freeze the current resolved height"
     );
     assert_eq!(selected_scene_size(&mut host), (390.0, 616.0));
 
@@ -441,7 +444,8 @@ fn fill_menu_blend_trigger_opens_the_blend_picker_under_the_open_menu() {
             PropertyPanelAction::ToggleCompositingPicker(CompositingTarget::FillBlend(0))
         )
     });
-    assert!(host.apply_press(blend.x, blend.y, VIEWPORT_W, VIEWPORT_H));
+    // Off the panel's edge, which resizes it.
+    assert!(host.apply_press(blend.x + 12.0, blend.y, VIEWPORT_W, VIEWPORT_H));
     host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H);
     let ui = &host.editor_state().editor_ui;
     assert!(ui.compositing_picker.open, "the blend picker opens");

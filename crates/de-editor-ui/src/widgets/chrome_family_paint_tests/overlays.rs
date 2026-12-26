@@ -101,7 +101,7 @@ fn shape_picker_and_export_menu_paint_in_the_chrome_family() {
     for locale in Locale::ALL {
         let ui = ui_in(locale);
         let picker = ShapePicker::for_editor_ui(&ui);
-        let rect = Rect::xywh(60.0, 120.0, 220.0, ShapePicker::panel_height());
+        let rect = Rect::xywh(60.0, 120.0, 220.0, picker.panel_height());
         assert_drawn_as_measured(
             &format!("shape picker {locale:?}"),
             &[JIAN_COMPONENT_FAMILY],

@@ -270,12 +270,10 @@ pub struct VisibleSections {
     pub layout_justify: LayoutJustifyValue,
     pub layout_align: LayoutAlignValue,
     pub size_options: bool,
-    /// Per-dimension sizing modes. Numeric W/H editors remain visible
-    /// and show the resolved snapshot size in every mode.
-    pub size_fill_width: bool,
-    pub size_fill_height: bool,
-    pub size_hug_width: bool,
-    pub size_hug_height: bool,
+    /// W and H name their sizing mode: one node, not a mixed selection.
+    pub size_modes: bool,
+    /// W and H only say how large the layers of a group are together.
+    pub size_read_only: bool,
     pub clip_content: bool,
     pub text: bool,
     pub icon: bool,
@@ -306,7 +304,7 @@ pub struct VisibleSections {
     pub corner_radius: bool,
     pub corner_per_corner: bool,
     pub corner_expand: bool,
-    /// The corner smoothing row under the radius row (#389).
+    /// The node stores a corner smoothing (#389).
     pub corner_smoothing: bool,
     pub path_fill_rule: Option<jian_ops_schema::node::path::PathFillRule>,
     pub polygon_sides: bool,
@@ -326,6 +324,14 @@ pub struct VisibleSections {
     pub fill_menu: Option<usize>,
     /// Export section expanded (else just its header and "+").
     pub export_open: bool,
+    /// Appearance shows its smoothing, blend and mask rows.
+    pub appearance_more: bool,
+    /// Something could show there, so its button does.
+    pub appearance_more_button: bool,
+    /// The row wraps, so its Row gap has a field.
+    pub layout_wrap: bool,
+    /// Code section expanded (else just its title).
+    pub code_open: bool,
     /// The Export row shows the scale dropdown: only for the raster
     /// formats (`ExportFormat::uses_scale`, #224); else the format
     /// dropdown takes the whole row.
@@ -348,21 +354,15 @@ pub struct VisibleSections {
 }
 
 impl VisibleSections {
-    /// Position's W / H row (#30): the size inputs live with X / Y now,
-    /// for every node that sizes at all.
-    pub fn position_size_row_h(&self) -> f32 {
-        if self.size_options {
-            crate::widgets::property_panel_inputs::INPUT_HEIGHT + 6.0
-        } else {
-            0.0
-        }
-    }
-
     /// Whether fill row `index` shows the colour-variable button: only
     /// the primary fill (the variable subsystem keys off `fills[0]`),
-    /// and only when there are colour variables or one is bound.
+    /// and only while it is not bound to one: a bound row's name opens the
+    /// same list.
     pub fn fill_row_shows_variable(&self, index: usize) -> bool {
-        index == 0 && (self.color_variable_count > 0 || self.fill_variable_bound)
+        // Only a solid fill can show the name; under a gradient the button
+        // is how a bound solid fill below it is reached.
+        let named = self.fill_variable_bound && self.fill_type == FillType::Solid;
+        index == 0 && !named && (self.color_variable_count > 0 || self.fill_variable_bound)
     }
 
     /// Whether fill row `index` edits its hex in place. A primary fill
@@ -371,18 +371,9 @@ impl VisibleSections {
         !(index == 0 && self.fill_variable_bound)
     }
 
-    /// Height of the component block under the header (instance /
-    /// detach rows; Create lives in the header since #83).
-    pub fn component_block_h(&self) -> f32 {
-        if self.create_component {
-            crate::widgets::property_panel_inputs::create_component_block_height(
-                self.component_button,
-            ) + self.component_props.height()
-                + self.variant_rows.height()
-                + self.slot_rows.height()
-        } else {
-            0.0
-        }
+    /// [`Self::fill_row_shows_variable`] for the stroke's colour.
+    pub fn stroke_shows_variable(&self) -> bool {
+        self.color_variable_count > 0 && !self.stroke_variable_bound
     }
 
     /// Whether the per-corner radius grid is expanded.
@@ -390,59 +381,9 @@ impl VisibleSections {
         self.corner_radius && self.corner_per_corner && self.corner_expand
     }
 
-    /// Height of the corner smoothing row, `0` when it is hidden.
-    pub fn corner_smoothing_row_h(&self) -> f32 {
-        if self.corner_radius && self.corner_smoothing {
-            crate::widgets::property_panel_corner_smoothing::SMOOTHING_ROW_HEIGHT
-        } else {
-            0.0
-        }
-    }
-
-    /// Height of the Position section: X / Y, W / H, rotation / radius
-    /// (plus the expanded corner grid), trailing gap included. Every
-    /// y-walk advances past Position with this.
-    pub fn position_section_h(&self) -> f32 {
-        use crate::widgets::property_panel_inputs::{
-            INPUT_HEIGHT, SECTION_GAP, SECTION_HEADER_HEIGHT,
-        };
-        let corner_grid = if self.corner_grid_expanded() {
-            crate::widgets::property_panel_corner::CORNER_GRID_EXTRA_HEIGHT
-        } else {
-            0.0
-        };
-        SECTION_HEADER_HEIGHT
-            + INPUT_HEIGHT
-            + 6.0
-            + self.position_size_row_h()
-            + INPUT_HEIGHT
-            + corner_grid
-            + self.corner_smoothing_row_h()
-            + 12.0
-            + SECTION_GAP
-    }
-
-    /// Height of the fill / hug / clip boxes block (zero when the node
-    /// does not size), trailing gap included.
-    pub fn size_section_h(&self) -> f32 {
-        if !self.size_options {
-            return 0.0;
-        }
-        let rows = if self.clip_content { 3.0 } else { 2.0 };
-        self.size_section_lead_h()
-            + crate::widgets::property_panel_inputs::size_check_row_height() * rows
-            + 12.0
-            + crate::widgets::property_panel_inputs::SECTION_GAP
-    }
-
-    /// Space above the fill / hug / clip boxes. Under Auto layout they
-    /// read as its last rows and take no title of their own.
-    pub fn size_section_lead_h(&self) -> f32 {
-        if self.flex_layout {
-            0.0
-        } else {
-            crate::widgets::property_panel_inputs::SECTION_HEADER_HEIGHT
-        }
+    /// Whether the corner smoothing row shows.
+    pub fn corner_smoothing_row(&self) -> bool {
+        self.corner_radius && self.corner_smoothing && self.appearance_more
     }
 
     pub const ALL: Self = Self {
@@ -458,10 +399,8 @@ impl VisibleSections {
         layout_justify: LayoutJustifyValue::Start,
         layout_align: LayoutAlignValue::Start,
         size_options: true,
-        size_fill_width: false,
-        size_fill_height: false,
-        size_hug_width: false,
-        size_hug_height: false,
+        size_read_only: false,
+        size_modes: true,
         clip_content: true,
         text: false,
         icon: false,
@@ -491,6 +430,10 @@ impl VisibleSections {
         stroke_style_rows: crate::widgets::property_panel_stroke::StrokeStyleRows::STYLED,
         fill_menu: None,
         export_open: true,
+        appearance_more: false,
+        appearance_more_button: true,
+        layout_wrap: false,
+        code_open: true,
         export_scale_row: true,
         color_variable_count: 0,
         fill_variable_bound: false,

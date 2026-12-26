@@ -173,6 +173,16 @@ impl WidgetHostNative {
         // painted frame. Before the first paint no build exists and this yields
         // the default arrow, which is acceptable.
         if let Some((chat_rect, panel)) = chat_panel.as_ref() {
+            use de_editor_ui::widgets::ComposerCursor;
+            let covered = self.over_topmost_panel(x, y, viewport_w, viewport_h);
+            let composer = (!covered)
+                .then(|| panel.composer_cursor_at(*chat_rect, Point2D::new(x, y)))
+                .flatten();
+            match composer {
+                Some(ComposerCursor::Text) => return CursorHint::Text,
+                Some(ComposerCursor::Pointer) => return CursorHint::Pointer,
+                None => {}
+            }
             if let Some(AIChatHit::SelectInputText(_) | AIChatHit::SelectTranscriptText(_, _)) =
                 panel.hit_test_current_build(*chat_rect, Point2D::new(x, y))
             {

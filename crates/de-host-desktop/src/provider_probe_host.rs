@@ -200,14 +200,12 @@ impl DesktopApp {
     /// as the connection store — the picker mutates state in the widget
     /// layer, which cannot reach the store).
     pub(crate) fn persist_ui_pref_changes(&mut self) {
-        let ui = &self.host.editor_state().editor_ui;
-        let values = crate::ui_prefs::UiPrefValues {
-            pencil_cursor: ui.pencil_cursor_style,
-            pencil_smoothing: ui.pencil_smoothing,
-            live_pages: ui.browser_live.live_pages(),
-            pixel_grid: !ui.canvas_view.pixel_grid_hidden,
-            snap_pixel_grid: !self.host.editor_state().ui.pixel_grid_snap_off,
-        };
+        // The left panel's width changes on every move of its drag; the
+        // release writes it once.
+        if self.host.is_resizing_panel() {
+            return;
+        }
+        let values = crate::ui_prefs::UiPrefValues::of(self.host.editor_state());
         if self.last_saved_ui_prefs == Some(values) {
             return;
         }
@@ -217,6 +215,14 @@ impl DesktopApp {
         }
         crate::ui_prefs::save_ui_prefs(values);
         self.last_saved_ui_prefs = Some(values);
+    }
+
+    /// Commit the Settings field being typed into, then write what it may
+    /// have changed: the settings and the interface preferences.
+    pub(crate) fn flush_settings_on_exit(&mut self) {
+        self.host.flush_settings_input();
+        self.persist_ui_pref_changes();
+        de_host_services::settings_io::save(self.host.editor_state());
     }
 
     /// Seed this session's last-known-good set from `agents.json` before

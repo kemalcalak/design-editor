@@ -40,29 +40,32 @@ pub use config_types::{
 /// Which section of the settings modal is active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentSettingsTab {
+    General,
     Agents,
     Mcp,
     Images,
     Fonts,
-    System,
+    Shortcuts,
 }
 
 impl AgentSettingsTab {
-    pub const ALL: [AgentSettingsTab; 5] = [
+    pub const ALL: [AgentSettingsTab; 6] = [
+        AgentSettingsTab::General,
         AgentSettingsTab::Agents,
         AgentSettingsTab::Mcp,
         AgentSettingsTab::Images,
         AgentSettingsTab::Fonts,
-        AgentSettingsTab::System,
+        AgentSettingsTab::Shortcuts,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            AgentSettingsTab::General => "General",
             AgentSettingsTab::Agents => "Agents",
             AgentSettingsTab::Mcp => "MCP",
             AgentSettingsTab::Images => "Images",
             AgentSettingsTab::Fonts => "Fonts",
-            AgentSettingsTab::System => "System",
+            AgentSettingsTab::Shortcuts => "Shortcuts",
         }
     }
 }
@@ -216,6 +219,10 @@ pub enum AcpAgentField {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsFocus {
     McpPort,
+    /// An arrow-key step on the General page.
+    Nudge {
+        large: bool,
+    },
     ImageSearch(ImageSearchField),
     BuiltinAgent {
         index: usize,
@@ -288,6 +295,14 @@ pub struct AgentSettings {
     /// the neutral state rather than as "not installed".
     pub acp_preset_installed: BTreeMap<String, bool>,
     pub scroll_y: jian_core::scroll::ScrollState,
+    /// The button under the cursor, for the ones without a field of their
+    /// own.
+    pub hover_button: Option<crate::AgentSettingsButton>,
+    /// The MCP servers the built-in agent can use, in the user's order.
+    pub agent_mcp_servers: Vec<crate::agent_mcp_servers::AgentMcpServer>,
+    pub agent_mcp_ui: crate::agent_mcp_servers::AgentMcpUi,
+    /// General page: the open Language list.
+    pub language_menu: jian_widgets::components::select::SelectState,
     pub mcp_server: McpServer,
     pub mcp_cli_enabled: [bool; 13],
     pub mcp_client_config_copied_at_ms: Option<u64>,
@@ -302,7 +317,6 @@ pub struct AgentSettings {
     /// not show a stale acknowledgement.
     pub install_command_copied: Option<(String, u64)>,
     pub hover_agent_settings_close: bool,
-    pub hover_mcp_server_button: bool,
     pub hover_mcp_client_config_copy: bool,
     pub images_advanced_open: bool,
     pub images_search_ready: bool,
@@ -330,7 +344,7 @@ pub struct AgentSettings {
     /// the property-panel Widget section). Off by default.
     pub experimental_features_enabled: bool,
     /// Ask before the agent deletes or overwrites something (#398):
-    /// Settings ▸ System. Off by default. See `agent_permission`.
+    /// Settings ▸ General. Off by default. See `agent_permission`.
     pub confirm_destructive_agent_actions: bool,
     /// Currently-focused editable input on the modal.
     pub focus: Option<SettingsFocus>,
@@ -356,7 +370,7 @@ pub struct AgentSettings {
 impl Default for AgentSettings {
     fn default() -> Self {
         Self {
-            tab: AgentSettingsTab::Agents,
+            tab: AgentSettingsTab::General,
             connected: [false; 7],
             embed_mcp_url: None,
             provider_connection: Default::default(),
@@ -380,6 +394,10 @@ impl Default for AgentSettings {
             acp_agent_connection: BTreeMap::new(),
             acp_preset_installed: BTreeMap::new(),
             scroll_y: Default::default(),
+            agent_mcp_servers: Vec::new(),
+            agent_mcp_ui: Default::default(),
+            hover_button: None,
+            language_menu: Default::default(),
             mcp_server: McpServer::default(),
             mcp_cli_enabled: [false; 13],
             mcp_client_config_copied_at_ms: None,
@@ -388,7 +406,6 @@ impl Default for AgentSettings {
             mcp_snippet_copied_at_ms: None,
             install_command_copied: None,
             hover_agent_settings_close: false,
-            hover_mcp_server_button: false,
             hover_mcp_client_config_copy: false,
             images_advanced_open: false,
             images_search_ready: true,

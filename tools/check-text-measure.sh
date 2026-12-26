@@ -301,7 +301,7 @@ R4_ALLOWED=(
   'property_panel_code_chips\.rs:[0-9]+: s\.chars\(\)\.count\(\) as f32 \* CHIP_FONT \* 0\.6'
   'ai_chat_transcript_tools\.rs:[0-9]+: \(source\.chars\(\)\.count\(\) as f32 \* 5\.5'
   # Drives the chat's wrapping and selection offsets, not only a box.
-  'ai_chat_transcript\.rs:[0-9]+: const CHAR_UNIT_PX: f32 = 6\.3;'
+  'ai_chat_text_size\.rs:[0-9]+: const CHAR_UNIT_PX: f32 = 6\.3;'
   'variables_panel/geometry\.rs:[0-9]+: is_ascii\(\) \{ size \* 0\.55 \} else \{ size \}'
   'layer_panel_metrics\.rs:[0-9]+: const TEXT_WIDTH_FACTOR: f32 = 0\.56;'
   'layer_panel_paint\.rs:[0-9]+: s\.chars\(\)\.count\(\) as f32 \* font_size \* TEXT_WIDTH_FACTOR'

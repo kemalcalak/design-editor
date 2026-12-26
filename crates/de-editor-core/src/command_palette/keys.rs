@@ -94,6 +94,7 @@ pub fn command_palette_select_all(state: &mut EditorState) -> Option<bool> {
 
 /// Up / Down: move the highlight, wrapping at either end.
 pub fn command_palette_move(state: &mut EditorState, delta: i32) -> Option<bool> {
+    let metrics = state.editor_ui.chrome_density.metrics();
     let palette = state.editor_ui.command_palette.as_mut()?;
     let count = palette.rows.len();
     if count == 0 {
@@ -104,7 +105,7 @@ pub fn command_palette_move(state: &mut EditorState, delta: i32) -> Option<bool>
         return Some(false);
     }
     palette.highlighted = next;
-    palette.reveal_highlighted();
+    palette.reveal_highlighted(metrics);
     Some(true)
 }
 
@@ -140,6 +141,16 @@ pub fn command_palette_activate(state: &mut EditorState, all: bool) -> Option<Pa
     Some(state.activate_command_palette_row(index, all))
 }
 
+/// Cmd/Ctrl+Enter: the Ask the agent row, wherever the highlight is.
+pub fn command_palette_ask_agent(state: &mut EditorState) -> Option<PaletteOutcome> {
+    let palette = state.editor_ui.command_palette.as_ref()?;
+    let asks = |row: &super::PaletteRow| matches!(row.item, PaletteItem::AskAgent(_));
+    Some(match palette.rows.iter().rposition(asks) {
+        Some(index) => state.activate_command_palette_row(index, false),
+        None => PaletteOutcome::Nothing,
+    })
+}
+
 impl EditorState {
     /// Run row `index` (a click, or Enter on the highlight). `all` selects
     /// every find match on the row's page instead of the row alone.
@@ -166,6 +177,7 @@ impl EditorState {
                 Some(recent) => PaletteOutcome::OpenRecent(recent.path.clone()),
                 None => PaletteOutcome::Nothing,
             },
+            PaletteItem::AskAgent(request) => PaletteOutcome::AskAgent(request),
             PaletteItem::Variable(_) => PaletteOutcome::OpenVariables,
             PaletteItem::Page(page) => {
                 if page != self.ui.active_page_index && self.set_active_page(page) {

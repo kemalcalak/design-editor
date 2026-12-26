@@ -339,7 +339,7 @@ fn ordinary_chat_surface_wins_when_overlapping_variables_panel() {
     // composer card at the canvas floor, under a VariablesPanel the
     // user stretched tall. The point is derived from BOTH live rects.
     host.editor_state_mut().editor_ui.variables_panel_open = true;
-    host.editor_state_mut().editor_ui.variables_panel_size = Some((744.0, 760.0));
+    host.editor_state_mut().editor_ui.variables_panel_size = Some((744.0, 900.0));
     let variables_rect = host
         .variables_panel_rect(viewport_w, viewport_h)
         .expect("variables panel rect");
@@ -348,10 +348,7 @@ fn ordinary_chat_surface_wins_when_overlapping_variables_panel() {
         .expect("composer card");
     host.editor_state_mut().editor_ui.variables_panel_hover =
         Some(de_editor_core::VariablesPanelButton::Close);
-    let point = Point2D::new(
-        card.origin.x + card.size.x / 2.0,
-        (variables_rect.origin.y + variables_rect.size.y + card.origin.y) / 2.0,
-    );
+    let point = Point2D::new(card.origin.x + card.size.x / 2.0, card.origin.y + 4.0);
 
     assert!(
         variables_rect.contains(point),

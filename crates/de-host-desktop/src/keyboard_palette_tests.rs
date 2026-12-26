@@ -94,3 +94,18 @@ fn a_runner_command_is_drained_after_the_event() {
     assert_eq!(app.host.editor_state().chat.tabs().len(), tabs_before + 1);
     assert!(!app.drain_palette_request());
 }
+
+#[test]
+fn cmd_enter_hands_the_text_to_the_agent() {
+    let mut app = app();
+    chord(&mut app, "k");
+    for ch in "group these".chars() {
+        let s = ch.to_string();
+        press(&mut app, Key::Character(s.as_str().into()), Some(&s));
+    }
+    app.zoom_modifier = true;
+    press(&mut app, Key::Named(NamedKey::Enter), Some("\r"));
+    app.zoom_modifier = false;
+    assert_eq!(mode(&app), None);
+    assert_eq!(app.host.editor_state().chat.input.text(), "group these");
+}

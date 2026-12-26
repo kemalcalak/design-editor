@@ -472,7 +472,8 @@ pub(super) fn finish_design_error(messages: &mut [ChatMessage], raw: &str, local
         messages[index].streaming = false;
     }
     let primary_message = &mut messages[primary];
-    primary_message.content = match friendly_quota_error(raw) {
+    primary_message.failed = true;
+    let reason = match friendly_quota_error(raw) {
         Some(friendly) => {
             primary_message.thinking.push_str("\n\n");
             primary_message.thinking.push_str(raw);
@@ -480,6 +481,7 @@ pub(super) fn finish_design_error(messages: &mut [ChatMessage], raw: &str, local
         }
         None => format!("error: {raw}"),
     };
+    primary_message.replace_content(reason);
     true
 }
 
@@ -501,6 +503,7 @@ pub(super) fn finish_disconnected_design_messages(
             )
         });
         mark_active_activities_error(&mut messages[index], detail);
+        messages[index].failed |= had_active_activity;
         // A manual retry closes its channel after sending SubtaskDone/Failed
         // instead of a whole-turn summary. In that normal path the row is
         // already terminal, so merely stop streaming; only an abrupt

@@ -17,13 +17,8 @@ use jian_core::scroll::ScrollState;
 
 use super::EditorUiState;
 
-/// Width the rail is raised to the FIRST time the Chat tab is shown in
-/// a session: the chat's transcript needs more column than the Layers
-/// tree's 240 px default. Afterwards the user's own drag wins and is
-/// never overridden.
-pub const CHAT_TAB_MIN_WIDTH: f32 = 320.0;
-/// Drag range for `layer_panel_width` — the rail is the chat's column
-/// now, so it may run wider than the old Layers-only limits.
+/// Drag range for `layer_panel_width`: every tab, the conversation too,
+/// is laid out for the default width and works down to the narrow end.
 pub const LAYER_PANEL_MIN_WIDTH: f32 = 240.0;
 pub const LAYER_PANEL_MAX_WIDTH: f32 = 440.0;
 
@@ -203,14 +198,9 @@ impl EditorUiState {
         changed
     }
 
-    /// Show the Agent conversation in the left rail: select the Chat
-    /// tab and apply the one-time width bump (see
-    /// [`CHAT_TAB_MIN_WIDTH`]). Returns whether anything changed.
-    ///
-    /// The bump is armed the FIRST time the tab becomes active in a
-    /// session, whether or not the width was below the bar — afterwards
-    /// the user's own drag is the only thing that moves the width.
-    /// A host that owns the chat never takes the tab.
+    /// Show the Agent conversation in the left rail. Returns whether
+    /// anything changed. Only the user's own drag moves the width. A host
+    /// that owns the chat never takes the tab.
     pub fn enter_chat_tab(&mut self) -> bool {
         if !self.chat_tab_available() {
             return false;
@@ -227,13 +217,9 @@ impl EditorUiState {
             self.slides_panel.clear_pointer();
             changed = true;
         }
-        if !self.chat_tab_width_bumped {
-            self.chat_tab_width_bumped = true;
-            if self.layer_panel_width < CHAT_TAB_MIN_WIDTH {
-                self.layer_panel_width = CHAT_TAB_MIN_WIDTH;
-                changed = true;
-            }
-        }
+        // The Components tab's search box is off screen now.
+        self.component_browser_search_focused = false;
+        self.component_browser_select_all = false;
         changed
     }
 
@@ -318,33 +304,18 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_tab_bumps_a_narrow_rail_once_and_never_again() {
-        let mut ui = EditorUiState::default();
-        assert_eq!(ui.layer_panel_width, 240.0);
-        assert!(ui.enter_chat_tab());
-        assert_eq!(ui.slides_panel.tab, LeftPanelTab::Chat);
-        assert_eq!(ui.layer_panel_width, CHAT_TAB_MIN_WIDTH);
-
-        // The user drags the rail narrower; a later visit to the Chat
-        // tab must not override their choice.
-        ui.set_layer_panel_width(300.0);
-        assert!(!ui.enter_chat_tab(), "already showing, already bumped");
-        assert_eq!(ui.layer_panel_width, 300.0);
-    }
-
-    #[test]
-    fn a_rail_already_wide_enough_consumes_its_one_bump_without_changing() {
-        let mut ui = EditorUiState {
-            layer_panel_width: 404.0,
-            ..EditorUiState::default()
-        };
-        assert!(ui.enter_chat_tab());
-        assert_eq!(ui.layer_panel_width, 404.0, "nothing to raise");
-        // ...and the bump is spent: a later narrow rail stays narrow.
-        ui.layer_panel_width = 260.0;
-        ui.slides_panel.tab = LeftPanelTab::Layers;
-        assert!(ui.enter_chat_tab());
-        assert_eq!(ui.layer_panel_width, 260.0);
+    fn opening_the_chat_never_moves_the_width() {
+        for width in [LAYER_PANEL_MIN_WIDTH, 288.0, 404.0] {
+            let mut ui = EditorUiState {
+                layer_panel_width: width,
+                ..EditorUiState::default()
+            };
+            assert!(ui.enter_chat_tab());
+            assert!(ui.sidebar_open);
+            assert_eq!(ui.slides_panel.tab, LeftPanelTab::Chat);
+            assert_eq!(ui.layer_panel_width, width);
+            assert!(!ui.enter_chat_tab(), "already there");
+        }
     }
 
     #[test]

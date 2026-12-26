@@ -32,6 +32,7 @@ fn a_real_deck_fills_the_rail_with_rendered_thumbnails() {
     state.editor_ui.scenario = Some(TemplateScene::Slides);
     host.install_imported_state(state);
     host.editor_state_mut().editor_ui.slides_panel.tab = LeftPanelTab::Slides;
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.editor_state_mut().editor_ui.slide_thumbnails_supported = true;
 
     let mut backend = NativeBackend::with_dpi(1.0);

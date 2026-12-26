@@ -65,6 +65,20 @@ pub fn aggregate_bounds(node: &PenNode) -> DocRect {
     union_of(children.iter().map(aggregate_bounds))
 }
 
+/// Whether `node` is a group that only wraps its layers, as Cmd+G makes: no
+/// size, no auto layout. Its layers keep the coordinates they had, so a width
+/// or height written on it would put its box at the origin, over none of them.
+pub fn is_sized_by_layers(node: &PenNode) -> bool {
+    use jian_ops_schema::node::{BooleanNode, LayoutMode};
+    let (PenNode::Group(group) | PenNode::Boolean(BooleanNode { group, .. })) = node else {
+        return false;
+    };
+    let container = &group.container;
+    container.width.is_none()
+        && container.height.is_none()
+        && matches!(container.layout, None | Some(LayoutMode::None))
+}
+
 /// Union of an iterator of rects, skipping empty ones. `ZERO` when
 /// every rect is empty.
 pub fn union_of(rects: impl Iterator<Item = DocRect>) -> DocRect {

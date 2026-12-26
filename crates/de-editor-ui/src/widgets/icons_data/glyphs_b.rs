@@ -468,3 +468,16 @@ pub(crate) const BRAIN: &[&str] = &[
 
 /// Lucide `code` — the canvas action group's Code-view toggle.
 pub const CODE: &[&str] = &["m16 18 6-6-6-6", "m8 6-6 6 6 6"];
+
+/// Lucide `locate-fixed`: go to an instance's component.
+pub const LOCATE_FIXED: &[&str] = &[
+    "M2 12h3",
+    "M19 12h3",
+    "M12 2v3",
+    "M12 19v3",
+    "M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
+    "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+];
+
+/// Lucide `chevrons-up-down`: a control that swaps its value.
+pub const CHEVRONS_UP_DOWN: &[&str] = &["m7 15 5 5 5-5", "m7 9 5-5 5 5"];

@@ -212,8 +212,10 @@ pub(crate) fn builtin_provider_with_design_tools(
     let provider = ConfiguredBuiltinProvider::from_builtin_agent(&config)?
         .with_usage_meter(Arc::clone(&meter));
     let (executor, tool_rx) = chat_tool_channel();
+    let (defs, executor) =
+        crate::mcp_runtime::agent_mcp_host::tools().extend(design_tool_defs(), executor);
     let provider = provider
-        .with_canvas_tools(design_tool_defs(), Arc::new(executor))
+        .with_canvas_tools(defs, executor)
         .with_loop_finalize();
     Some((Box::new(provider), tool_rx, meter))
 }
@@ -272,6 +274,7 @@ pub(super) fn launch_design_loop_turn(
     let Some((provider, tool_rx, usage_meter)) = builtin_provider_with_design_tools(host) else {
         return false;
     };
+    crate::mcp_runtime::agent_mcp_host::turn_started();
     // Finalize-lifecycle invariant (0718-1-k3-1 postmortem) — see
     // `chat_session::finalize_design_session_if_needed`'s doc comment.
     crate::chat_session::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");

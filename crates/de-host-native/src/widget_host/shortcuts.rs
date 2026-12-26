@@ -282,6 +282,20 @@ impl WidgetHostNative {
         false
     }
 
+    /// Whether Settings is open, over the editor or over Home.
+    pub fn settings_open(&self) -> bool {
+        self.editor_state.editor_ui.agent_settings_open
+    }
+
+    /// Whether a text field of the open Settings window takes the keys: one
+    /// of its own, the servers' JSON or the font picker over it.
+    pub fn settings_field_focused(&self) -> bool {
+        self.settings_open()
+            && (self.settings_focus_active()
+                || self.shader_source_editor_focused()
+                || self.editor_state.editor_ui.font_picker.open)
+    }
+
     /// Cmd-Z — undo the last transactional change. Allowed during
     /// text-edit so the user can roll back a typing burst without
     /// exiting edit mode (each pause-bounded burst is its own
@@ -394,7 +408,7 @@ impl WidgetHostNative {
         if self.editor_state.chat.focused {
             self.editor_state.chat.blur_input(self.now_ms);
         } else {
-            self.editor_state.chat.focus_input_at_end(self.now_ms);
+            self.give_chat_the_keyboard();
         }
         self.mark_dirty();
         true
@@ -433,6 +447,7 @@ impl WidgetHostNative {
         ) {
             return false;
         }
+        self.release_hidden_fields();
         self.mark_dirty();
         true
     }
@@ -444,6 +459,7 @@ impl WidgetHostNative {
         self.close_image_popovers_for_higher_overlay();
         self.blur_text_inputs_on_blank_press();
         self.editor_state.editor_ui.open_components_tab();
+        self.release_hidden_fields();
         self.mark_dirty();
         true
     }
@@ -546,6 +562,8 @@ impl WidgetHostNative {
             ) {
                 ui.close_font_picker();
             }
+            ui.close_mcp_servers_editor();
+            ui.agent_settings.close_page_menus();
             ui.agent_settings_open = false;
             ui.agent_settings_drag = None;
             ui.ime_preedit = None;
@@ -577,6 +595,8 @@ impl WidgetHostNative {
             ui.component_browser_hover = None;
             ui.layer_context_menu = None;
             ui.agent_settings_open = true;
+            ui.close_mcp_servers_editor();
+            ui.agent_settings.close_page_menus();
             ui.agent_settings.tab = tab;
             ui.agent_settings.scroll_y.offset = 0.0;
             ui.agent_settings_drag = None;

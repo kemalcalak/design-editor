@@ -136,12 +136,18 @@ pub fn property_base_hover(
             state.editor_ui.property_action_hover = new_action_hover;
             changed = true;
         }
+        let cut_label = panel.cut_label_at(property_rect, point);
+        if cut_label != state.editor_ui.inspector_sections.cut_label_hover {
+            state.editor_ui.inspector_sections.cut_label_hover = cut_label;
+            changed = true;
+        }
     } else {
         let ui = &mut state.editor_ui;
         changed |= std::mem::take(&mut ui.property_close_hover);
         changed |= ui.fill_type_picker.hover.take().is_some();
         changed |= ui.compositing_picker.hover.take().is_some();
         changed |= ui.property_action_hover.take().is_some();
+        changed |= ui.inspector_sections.cut_label_hover.take().is_some();
     }
     changed
 }

@@ -7,6 +7,7 @@ use super::layout::{CARD_THUMB_H, LIST_HEADER_H};
 use super::paint::{baseline, caption, draw_text, draw_text_weighted};
 use super::{HomeLayout, HomeRecent, HomeSurface, SANS};
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics::fit_in_family;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
@@ -17,12 +18,14 @@ const EDITED_W: f32 = 140.0;
 
 pub(super) fn paint_recent(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
     let header = layout.recent_header;
-    caption(
+    draw_text_weighted(
         cx,
-        surface,
         tr(surface.locale, "home.recent.title"),
-        header.origin.x,
-        baseline(header, 11.0),
+        SANS,
+        14.0,
+        surface.palette.text,
+        700,
+        Point2D::new(header.origin.x, baseline(header, 14.0)),
     );
     if surface.recent.is_empty() {
         paint_empty(surface, cx, layout.recent_frame);
@@ -44,13 +47,15 @@ pub(super) fn paint_recent(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layo
 
 fn paint_view_toggle(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
     let p = surface.palette;
+    let grid = layout.view_grid;
+    let list_right = layout.view_list.origin.x + layout.view_list.size.x;
     let frame = Rect::xywh(
-        layout.view_grid.origin.x - 2.0,
-        layout.view_grid.origin.y - 2.0,
-        52.0,
-        27.0,
+        grid.origin.x - 2.0,
+        grid.origin.y - 2.0,
+        list_right - grid.origin.x + 4.0,
+        grid.size.y + 4.0,
     );
-    cx.backend.stroke_round_rect(frame, 7.0, p.border, 1.0);
+    cx.backend.fill_round_rect(frame, 7.0, p.control());
     for (rect, view, glyph) in [
         (
             layout.view_grid,
@@ -61,16 +66,23 @@ fn paint_view_toggle(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &H
     ] {
         let selected = surface.state.recent_view == view;
         let hovered = surface.state.hover == Some(HomeHit::RecentView(view));
-        if selected || hovered {
-            cx.backend.fill_round_rect(rect, 5.0, p.subtle);
+        if selected {
+            cx.backend.fill_round_rect(rect, 5.0, p.segment());
         }
         draw_glyph(
             cx.backend,
             glyph,
-            Point2D::new(rect.origin.x + 5.0, rect.origin.y + 5.0),
-            13.0,
-            if selected { p.text } else { p.text_3 },
-            1.7,
+            Point2D::new(
+                rect.origin.x + (rect.size.x - 14.0) / 2.0,
+                rect.origin.y + (rect.size.y - 14.0) / 2.0,
+            ),
+            14.0,
+            if selected || hovered {
+                p.text
+            } else {
+                p.text_2
+            },
+            1.75,
         );
     }
 }
@@ -98,13 +110,13 @@ fn paint_pager(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLay
         ),
     ] {
         if enabled && surface.state.hover == Some(hit) {
-            cx.backend.fill_round_rect(rect, 5.0, p.subtle);
+            cx.backend.fill_round_rect(rect, 7.0, p.control());
         }
         draw_icon(
             cx.backend,
             icon,
-            Point2D::new(rect.origin.x + 5.0, rect.origin.y + 5.0),
-            13.0,
+            Point2D::new(rect.origin.x + 7.0, rect.origin.y + 7.0),
+            14.0,
             if enabled { p.text } else { p.text_3 },
             1.7,
         );
@@ -144,11 +156,10 @@ fn paint_card(
 ) {
     let p = surface.palette;
     let hovered = surface.state.hover == Some(HomeHit::Recent(index));
-    cx.backend.save();
-    cx.backend.clip_round_rect(rect, 10.0);
-    cx.backend.fill_rect(rect, p.surface);
     let thumb = Rect::xywh(rect.origin.x, rect.origin.y, rect.size.x, CARD_THUMB_H);
-    cx.backend.fill_rect(thumb, p.subtle);
+    cx.backend.save();
+    cx.backend.clip_round_rect(thumb, 10.0);
+    cx.backend.fill_rect(thumb, p.control());
     if !paint_thumbnail(cx, entry, thumb, CARD_THUMB_PAD) {
         draw_glyph(
             cx.backend,
@@ -162,43 +173,41 @@ fn paint_card(
             1.5,
         );
     }
-    cx.backend.fill_rect(
-        Rect::xywh(
-            rect.origin.x,
-            thumb.origin.y + thumb.size.y,
-            rect.size.x,
-            1.0,
-        ),
-        p.border,
-    );
     cx.backend.restore();
-    cx.backend
-        .stroke_round_rect(rect, 10.0, if hovered { p.text_3 } else { p.border }, 1.0);
-    let x = rect.origin.x + 12.0;
-    let text_w = rect.size.x - 24.0;
-    let name = fit_in_family(cx.backend, &entry.name, text_w, 13.0, SANS);
+    if hovered {
+        cx.backend.stroke_round_rect(thumb, 10.0, p.text_3, 1.0);
+    }
+    let font = surface.ui.chrome_density.metrics().home_text_size;
+    let x = rect.origin.x + 2.0;
+    let room = rect.size.x - 4.0;
+    let line = |top: f32| Rect::xywh(x, thumb.origin.y + thumb.size.y + top, room, 16.0);
+    let mut widths = LabelWidths::measuring(cx.backend);
+    let name = widths.fit(&entry.name, room, font, SANS, 600);
+    let age = age(surface, entry);
+    let edited = if age.is_empty() {
+        String::new()
+    } else {
+        edited_label(surface.locale, &age)
+    };
+    let edited = widths.fit(&edited, room, font - 1.0, SANS, 500);
     draw_text_weighted(
         cx,
         &name,
         SANS,
-        13.0,
+        font,
         p.text,
-        500,
-        Point2D::new(x, thumb.origin.y + thumb.size.y + 24.0),
+        600,
+        Point2D::new(x, baseline(line(8.0), font)),
     );
-    let age = age(surface, entry);
-    if !age.is_empty() {
-        let label = edited_label(surface.locale, &age);
-        let label = fit_in_family(cx.backend, &label, text_w, 12.0, SANS);
-        draw_text(
-            cx,
-            &label,
-            SANS,
-            12.0,
-            p.text_3,
-            Point2D::new(x, thumb.origin.y + thumb.size.y + 44.0),
-        );
-    }
+    draw_text_weighted(
+        cx,
+        &edited,
+        SANS,
+        font - 1.0,
+        p.text_2,
+        500,
+        Point2D::new(x, baseline(line(25.0), font - 1.0)),
+    );
 }
 
 /// Space kept clear around the preview inside the card's thumbnail area.

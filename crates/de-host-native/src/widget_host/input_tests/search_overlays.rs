@@ -99,6 +99,7 @@ fn cmd_shift_k_opens_the_components_tab_with_search_focused() {
 fn a_hidden_layer_tree_takes_no_clicks_under_the_components_tab() {
     let mut host = WidgetHostNative::new();
     host.editor_state_mut().editor_ui.home.hide();
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     assert!(host.layers_panel_visible(), "Layers is the default body");
     host.editor_state_mut().editor_ui.open_components_tab();
     assert!(

@@ -9,7 +9,7 @@ use super::WidgetHostNative;
 use crate::backend::NativeFrameBackend;
 use de_editor_ui::widgets::shader_source_editor as editor;
 use de_editor_ui::widgets::PaintCx;
-use de_editor_ui::Point2D;
+use de_editor_ui::{Point2D, RenderBackend};
 
 impl WidgetHostNative {
     fn shader_editor_layout(
@@ -17,6 +17,9 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> editor::EditorLayout {
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            return editor::centred_layout(viewport_width, viewport_height);
+        }
         editor::layout(
             self.property_rect(viewport_width, viewport_height),
             viewport_width,
@@ -57,6 +60,26 @@ impl WidgetHostNative {
         consumed
     }
 
+    /// The servers' JSON over the Settings window (#402) is modal: a press
+    /// beside it changes nothing, and it keeps the keyboard.
+    pub(in crate::widget_host) fn press_mcp_servers_editor(
+        &mut self,
+        x: f32,
+        y: f32,
+        viewport_width: f32,
+        viewport_height: f32,
+    ) -> bool {
+        if !self.editor_state.editor_ui.editing_mcp_servers() {
+            return false;
+        }
+        self.press_shader_source_editor(x, y, viewport_width, viewport_height);
+        if let Some(open) = self.editor_state.editor_ui.shader_editing.editor.as_mut() {
+            open.focused = true;
+        }
+        self.mark_dirty();
+        true
+    }
+
     /// Wheel over the open source editor scrolls its code.
     pub(in crate::widget_host) fn wheel_shader_source_editor(
         &mut self,
@@ -87,14 +110,15 @@ impl WidgetHostNative {
             return;
         };
         let layout = self.shader_editor_layout(viewport_width, viewport_height);
-        let check = self
-            .editor_state
-            .editor_ui
-            .shader_editing
-            .checks
-            .status(open.input.text());
+        let status = editor::draft_status(&self.editor_state.editor_ui, open);
         let theme =
             de_editor_ui::widgets::editor_state_ext::theme_for(&self.editor_state.editor_ui);
+        // The servers' JSON lies over the Settings window, not the canvas.
+        if self.editor_state.editor_ui.editing_mcp_servers() {
+            let scrim = de_editor_ui::widgets::agent_settings_panel::window_scrim(&theme);
+            let window = de_editor_ui::Rect::xywh(0.0, 0.0, viewport_width, viewport_height);
+            frame.fill_rect(window, scrim);
+        }
         let mut cx = PaintCx {
             backend: &mut *frame,
         };
@@ -104,7 +128,7 @@ impl WidgetHostNative {
             self.editor_state.editor_ui.locale,
             &layout,
             open,
-            &check,
+            &status,
             self.now_ms,
         );
     }

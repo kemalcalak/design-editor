@@ -112,6 +112,13 @@ pub struct ChatMessage {
     /// What the provider reported this assistant turn used (#398), written
     /// when the turn ends; `None` when it reported nothing (some CLI agents).
     pub usage: Option<TurnUsage>,
+    /// Where in `content` the words after the last tool call start. Kept for
+    /// every turn, unlike the calls' own offsets, which only a turn whose
+    /// transcript interleaves them has; the transcript ignores it.
+    pub answer_from: u32,
+    /// The turn itself failed and `content` says why, in words rather than
+    /// as `error: …`.
+    pub failed: bool,
 }
 
 /// One turn's provider-reported usage and, for a priced model, its cost.
@@ -165,6 +172,8 @@ impl ChatMessage {
             design_request_json_for_retry: None,
             failed_subtasks: Vec::new(),
             usage: None,
+            answer_from: 0,
+            failed: false,
         }
     }
 
@@ -194,6 +203,22 @@ impl ChatMessage {
             design_request_json_for_retry: None,
             failed_subtasks: Vec::new(),
             usage: None,
+            answer_from: 0,
+            failed: false,
+        }
+    }
+
+    /// Put `content` in place of what the message said. Positions into the
+    /// old words mean nothing in the new ones, so what stood between them
+    /// now comes after the text.
+    pub fn replace_content(&mut self, content: String) {
+        self.content = content;
+        self.answer_from = 0;
+        let end = u32::try_from(self.content.len()).unwrap_or(u32::MAX);
+        let calls = self.tool_calls.iter_mut().map(|c| &mut c.content_offset);
+        let steps = self.activities.iter_mut().map(|a| &mut a.content_offset);
+        for offset in calls.chain(steps).flatten() {
+            *offset = end;
         }
     }
 

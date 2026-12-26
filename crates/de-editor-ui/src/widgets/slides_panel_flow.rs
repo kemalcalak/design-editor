@@ -130,6 +130,7 @@ pub fn tab_row_desc(state: &EditorState) -> SlidesTabRow<'static> {
         slides_label: translate(ui, slides_tab_label_key(state)),
         chat_available: ui.chat_tab_available(),
         slides_available: slides_tab_available(state),
+        density: ui.chrome_density,
     }
 }
 

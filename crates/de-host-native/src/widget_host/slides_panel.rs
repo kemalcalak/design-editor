@@ -381,6 +381,7 @@ impl WidgetHostNative {
             // The rail's two tabs are different heights of layer rows;
             // a scroll offset from the other tab would strand the tree.
             self.force_rotate_layer_panel_owner();
+            self.release_hidden_fields();
         }
     }
 

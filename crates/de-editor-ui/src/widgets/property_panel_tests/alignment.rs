@@ -29,7 +29,8 @@ fn select(json: &str, id: &str) -> EditorState {
 /// painted "React" label sitting inside the walker's React chip proves
 /// paint and the action walker agree on every section above it.
 fn assert_code_chips_aligned(state: &EditorState, case: &str) {
-    let panel = PropertyPanel::for_selection(state).expect(case);
+    let mut panel = PropertyPanel::for_selection(state).expect(case);
+    panel.sections_open.code = true;
     let rect = tall_rect();
     let chip = sections::action_button_rects(
         rect,
@@ -125,7 +126,7 @@ fn text_anchor_walk_matches_the_action_walker() {
     let from_anchor_walk = crate::widgets::property_panel_text::text_action_rects(
         rect.origin.x,
         text_top,
-        rect.size.x - crate::widgets::property_panel_inputs::PAD_X * 2.0,
+        rect.size.x - crate::widgets::property_panel_inputs::pad_x() * 2.0,
     )
     .into_iter()
     .find_map(|(a, r)| matches!(a, PropertyPanelAction::ToggleFontWeightPicker).then_some(r))

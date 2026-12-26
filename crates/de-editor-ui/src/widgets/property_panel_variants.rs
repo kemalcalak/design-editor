@@ -1,4 +1,4 @@
-//! Variant rows in the property panel's component block (#368).
+//! Variant rows of the property panel's Component section (#368).
 //!
 //! - An instance of a variant: one dropdown per axis at the top of the
 //!   block (the shared Interactions popover lists the axis's values), plus
@@ -9,7 +9,7 @@
 //!   "Add variant" and "Add axis".
 //! - Several masters outside any set: "Combine as variants".
 //!
-//! The rows sit above the component-property rows; [`VariantRowsLayout`]
+//! The rows close the section; [`VariantRowsLayout`]
 //! is the copyable shape the layout walkers share with paint.
 
 use de_editor_core::component_set::PanelVariants;
@@ -17,17 +17,15 @@ use de_editor_core::interaction_edit::InteractionMenuTarget;
 use de_editor_core::PropertyFocus;
 
 use crate::theme::Theme;
-use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::icons::Icon;
 use crate::widgets::property_panel_action::PropertyPanelAction;
-use crate::widgets::property_panel_component_props::{self as props, PROP_ROW_STEP};
-use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, CREATE_COMPONENT_ICON, INSTANCE_ACCENT,
-};
+use crate::widgets::property_panel_component_props::{self as props};
+use crate::widgets::property_panel_field as field;
+use crate::widgets::property_panel_inputs::paint_dropdown;
+use crate::widgets::property_panel_instance::paint_row;
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
-use crate::widgets::property_panel_visibility::{ComponentButtonState, VisibleSections};
-use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Color, Point2D, Rect, TextLayout};
+use crate::Rect;
 
 /// What a variant row does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,33 +105,6 @@ impl VariantRowsLayout {
         let note = matches!(self, Self::Instance { fallback: true, .. }) as usize;
         self.axes() + note + self.buttons().len()
     }
-
-    /// Height the rows add to the component block.
-    pub fn height(&self) -> f32 {
-        self.rows() as f32 * PROP_ROW_STEP
-    }
-}
-
-/// Where the variant rows start in the component block whose top is `y`.
-pub fn rows_top(visible: &VisibleSections, y: f32) -> f32 {
-    props::rows_top(visible.component_button, y)
-}
-
-/// Where the component-property rows start: below the variant rows.
-pub fn props_top(visible: &VisibleSections, y: f32) -> f32 {
-    rows_top(visible, y) + visible.variant_rows.height()
-}
-
-/// Where the block's own buttons start: an instance's move below its
-/// variant, property and slot rows.
-pub fn buttons_y(visible: &VisibleSections, y: f32) -> f32 {
-    let base = props::buttons_y(visible.component_button, visible.component_props, y);
-    match visible.component_button {
-        ComponentButtonState::Instance { .. } => {
-            base + visible.variant_rows.height() + visible.slot_rows.height()
-        }
-        _ => base,
-    }
 }
 
 /// Whether `action` is one of the variant actions.
@@ -186,11 +157,7 @@ fn row(x: f32, top: f32, width: f32, index: usize) -> Rect {
 
 /// The right part of a row, after its name.
 fn control_rect(row: Rect) -> Rect {
-    let name_w = (row.size.x * 0.4).floor();
-    Rect {
-        origin: Point2D::new(row.origin.x + name_w, row.origin.y),
-        size: Point2D::new(row.size.x - name_w, row.size.y),
-    }
+    props::name_and_control(row).1
 }
 
 fn button_action(button: ButtonRow) -> PropertyPanelAction {
@@ -275,64 +242,29 @@ pub fn paint(
     width: f32,
 ) {
     let layout = VariantRowsLayout::of(variants);
-    let axes = variants.axes();
-    for (index, axis) in axes.iter().take(MAX_AXIS_ROWS).enumerate() {
+    for (index, axis) in variants.axes().iter().take(MAX_AXIS_ROWS).enumerate() {
         let rect = row(x, top, width, index);
+        let focus = PropertyFocus::VariantText(index);
         match variants {
             PanelVariants::Instance { .. } => {
-                paint_label(cx, &axis.name, theme.foreground, name_rect(rect), 0.0);
-                let control = control_rect(rect);
-                cx.backend.fill_round_rect(control, 8.0, theme.muted);
-                cx.backend
-                    .stroke_round_rect(control, 8.0, theme.border, 1.0);
-                paint_label(cx, &axis.current, theme.foreground, control, 10.0);
-                let icon_y = control.origin.y + (control.size.y - CREATE_COMPONENT_ICON) / 2.0;
-                draw_icon(
-                    cx.backend,
-                    Icon::ChevronDown,
-                    Point2D::new(
-                        control.origin.x + control.size.x - CREATE_COMPONENT_ICON - 8.0,
-                        icon_y,
-                    ),
-                    CREATE_COMPONENT_ICON,
-                    theme.muted_foreground,
-                    1.3,
-                );
+                props::paint_name(cx, theme, &axis.name, rect);
+                paint_dropdown(cx, theme, control_rect(rect), &axis.current);
             }
-            PanelVariants::Master { .. } | PanelVariants::Set { .. } => {
-                let focus = PropertyFocus::VariantText(index);
-                let (field, shown, prefix) = match variants {
-                    PanelVariants::Master { .. } => {
-                        paint_label(cx, &axis.name, theme.foreground, name_rect(rect), 0.0);
-                        (control_rect(rect), axis.current.as_str(), "")
-                    }
-                    _ => (rect, axis.name.as_str(), "⇄"),
-                };
-                paint_input_with_prefix_focused_state(
-                    cx,
-                    theme,
-                    field,
-                    prefix,
-                    edit.value_for(focus, shown),
-                    edit.focus == Some(focus),
-                    edit.caret_at(focus),
-                    edit.select_all_at(focus),
-                    edit.input_at(focus),
-                    edit.now_ms,
-                );
+            PanelVariants::Master { .. } => {
+                props::paint_name(cx, theme, &axis.name, rect);
+                let field = control_rect(rect);
+                edit.paint_labeled(cx, theme, focus, field, "", &axis.current, None);
+            }
+            PanelVariants::Set { .. } => {
+                edit.paint_labeled(cx, theme, focus, rect, "⇄", &axis.name, None);
             }
             _ => {}
         }
     }
     if matches!(layout, VariantRowsLayout::Instance { fallback: true, .. }) {
         let rect = row(x, top, width, layout.axes());
-        paint_label(
-            cx,
-            labels.nearest_variant,
-            theme.muted_foreground,
-            rect,
-            0.0,
-        );
+        let color = theme.muted_foreground;
+        field::paint_in(cx, labels.nearest_variant, rect, 11.0, 400, color);
     }
     for (offset, button) in layout.buttons().iter().enumerate() {
         let rect = row(x, top, width, layout.axes() + offset);
@@ -341,44 +273,7 @@ pub fn paint(
             ButtonRow::AddAxis => labels.add_variant_axis,
             ButtonRow::Combine => labels.combine_variants,
         };
-        cx.backend.fill_round_rect(rect, 8.0, theme.muted);
-        cx.backend.stroke_round_rect(rect, 8.0, theme.border, 1.0);
-        let icon_y = rect.origin.y + (rect.size.y - CREATE_COMPONENT_ICON) / 2.0;
-        draw_icon(
-            cx.backend,
-            Icon::Plus,
-            Point2D::new(rect.origin.x + 12.0, icon_y),
-            CREATE_COMPONENT_ICON,
-            INSTANCE_ACCENT,
-            1.3,
-        );
-        paint_label(cx, label, INSTANCE_ACCENT, rect, 36.0);
+        let accent = matches!(button, ButtonRow::Combine);
+        paint_row(cx, theme, rect, label, Icon::Plus, accent, None);
     }
-}
-
-fn name_rect(rect: Rect) -> Rect {
-    Rect {
-        origin: rect.origin,
-        size: Point2D::new(rect.size.x - control_rect(rect).size.x - 6.0, rect.size.y),
-    }
-}
-
-/// One line of 12px chrome text, fitted inside `rect` after `inset`.
-fn paint_label(cx: &mut PaintCx<'_>, text: &str, color: Color, rect: Rect, inset: f32) {
-    let budget = (rect.size.x - inset - 28.0).max(0.0);
-    let fitted = text_metrics::fit_chrome(cx.backend, text, budget, 12.0);
-    let layout = TextLayout::single_run(
-        &fitted,
-        text_metrics::CHROME_FONT_FAMILY,
-        12.0,
-        color.to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
-        Point2D::new(
-            rect.origin.x + inset,
-            rect.origin.y + rect.size.y / 2.0 + 4.0,
-        ),
-    );
 }

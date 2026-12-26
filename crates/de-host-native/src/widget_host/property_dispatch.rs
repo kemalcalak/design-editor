@@ -58,16 +58,13 @@ impl WidgetHostNative {
         }
         // A sizing keyword toggle may temporarily swap an instance's merged
         // display node into the document below. Capture the real canvas size
-        // before that scope starts so turning Fill/Hug off freezes exactly
+        // before that scope starts so switching to Fixed freezes exactly
         // what the user sees, without rebuilding a scene from the temporary
         // instance-write representation.
         let resolved_sizing_fallback = match action {
-            A::ToggleSizeFillWidth | A::ToggleSizeHugWidth => {
-                self.resolved_selected_sizing_axis(true)
-            }
-            A::ToggleSizeFillHeight | A::ToggleSizeHugHeight => {
-                self.resolved_selected_sizing_axis(false)
-            }
+            A::SetSizing { .. } => self
+                .resolved_selected_sizing_axis(true)
+                .zip(self.resolved_selected_sizing_axis(false)),
             _ => None,
         };
         // CHOKE POINT (GAP #10): when the anchor is a Ref, swap in

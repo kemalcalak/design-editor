@@ -3,7 +3,10 @@
 use super::helpers::{AICHAT_INSET_BOTTOM, AICHAT_INSET_LEFT};
 use super::WidgetHostNative;
 use de_editor_core::ChatAnchor;
-use de_editor_ui::widgets::{AI_CHAT_MINIMIZED_HEIGHT, AI_CHAT_MIN_HEIGHT, AI_CHAT_MIN_WIDTH};
+use de_editor_ui::widgets::label_widths::LabelWidths;
+use de_editor_ui::widgets::{
+    AIChatPlaceholder, AI_CHAT_MINIMIZED_HEIGHT, AI_CHAT_MIN_HEIGHT, AI_CHAT_MIN_WIDTH,
+};
 use de_editor_ui::{Point2D, Rect};
 
 impl WidgetHostNative {
@@ -11,8 +14,26 @@ impl WidgetHostNative {
     /// laid out — where a dropped file becomes a chat attachment (#398)
     /// instead of a canvas import.
     pub fn chat_panel_contains(&self, x: f32, y: f32) -> bool {
-        self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h)
-            .is_some_and(|rect| rect.contains(Point2D::new(x, y)))
+        self.chat_covers(
+            Point2D::new(x, y),
+            self.last_viewport_w,
+            self.last_viewport_h,
+        )
+    }
+
+    /// Whether the chat paints something at `point`. The composer's rect is
+    /// the box around its pill and the narrower bar above, so the rect
+    /// alone would also claim the canvas beside the bar.
+    pub(in crate::widget_host) fn chat_covers(
+        &self,
+        point: Point2D,
+        viewport_w: f32,
+        viewport_h: f32,
+    ) -> bool {
+        self.ai_chat_rect(viewport_w, viewport_h)
+            .is_some_and(|rect| {
+                AIChatPlaceholder::from_editor(&self.editor_state).surface_contains(rect, point)
+            })
     }
 
     /// The panel's width in BOTH states — minimizing changes the height
@@ -48,15 +69,21 @@ impl WidgetHostNative {
             Some(PinnedChat::At(rect)) => return Some(rect),
             Some(PinnedChat::Closed) => return None,
             Some(PinnedChat::Composer { x, bottom, width }) => {
-                // Composer-only: the card's height follows the draft, the
-                // chip rows and whether the input has focus, so the
-                // widget resolves it and the card grows UPWARD from the
-                // canvas floor.
-                let panel = de_editor_ui::widgets::AIChatPlaceholder::from_editor_at(
-                    &self.editor_state,
-                    self.now_ms,
-                );
-                let height = panel.composer_only_height(width);
+                // Composer-only: the height follows the draft, the bar and
+                // the band above it, so the widget resolves it and grows
+                // UPWARD from the canvas floor. Whether a draft still fits
+                // on the pill's line depends on real widths, and this runs
+                // before paint has measured the newest character.
+                let panel = AIChatPlaceholder::from_editor_at(&self.editor_state, self.now_ms);
+                let height = if self.editor_state.chat.input.text().is_empty()
+                    && self.editor_state.chat.input.composition().is_none()
+                {
+                    panel.composer_only_height(width)
+                } else {
+                    self.with_measure_only(|backend| {
+                        panel.composer_only_height_with(width, &mut LabelWidths::measuring(backend))
+                    })
+                };
                 return Some(Rect {
                     origin: Point2D::new(x, bottom - height),
                     size: Point2D::new(width, height),

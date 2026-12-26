@@ -34,6 +34,8 @@ fn state_with_both_chips() -> EditorState {
     let imported =
         de_ai_skills::style_guide::import_design_md(STYLE_MD, "d.md").expect("guide imports");
     let mut state = EditorState::new();
+    // The panel's own rows, which the composer over the canvas does without.
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.pinned_style_guide = Some(imported.id.clone());
     state.selection.set = (0..4)
         .map(|idx| de_editor_core::NodeId::new(format!("n{idx}")))
@@ -81,7 +83,7 @@ fn the_row_is_no_taller_than_one_chip_plus_its_padding() {
     let row_h = panel.chip_row_h();
 
     assert!(
-        row_h <= CHIP_H + CHIP_ROW_PAD_Y * 2.0,
+        row_h <= chip_h() + metrics().chat_chip_inset,
         "two chips must not cost two rows: {row_h}"
     );
     let chip = panel
@@ -89,7 +91,7 @@ fn the_row_is_no_taller_than_one_chip_plus_its_padding() {
         .style
         .expect("a chip");
     assert!(
-        chip.size.y <= CHIP_H,
+        chip.size.y <= chip_h(),
         "the chip itself must stay small: {}",
         chip.size.y
     );
@@ -97,7 +99,8 @@ fn the_row_is_no_taller_than_one_chip_plus_its_padding() {
 
 #[test]
 fn no_chip_means_the_row_takes_no_height_and_no_rects() {
-    let state = EditorState::new();
+    let mut state = EditorState::new();
+    state.editor_ui.enter_chat_tab();
     let panel = AIChatPlaceholder::from_editor(&state);
     let input_rect = panel.input_rect(PANEL);
 
@@ -122,7 +125,7 @@ fn one_live_chip_still_starts_at_the_left_edge() {
 
     assert!(row.style.is_none());
     let chip = row.selection.expect("a selection shows its chip");
-    assert_eq!(chip.origin.x, input_rect.origin.x);
+    assert_eq!(chip.origin.x, input_rect.origin.x + ROW_INSET_X);
 }
 
 #[test]
@@ -206,6 +209,6 @@ fn a_row_too_narrow_for_two_keeps_the_one_carrying_an_action() {
         "the receipt is a readout — it yields first"
     );
     let selection = row.selection.expect("the actionable chip survives");
-    assert_eq!(selection.origin.x, 0.0);
+    assert_eq!(selection.origin.x, ROW_INSET_X);
     assert!(selection.size.x <= cramped.size.x);
 }

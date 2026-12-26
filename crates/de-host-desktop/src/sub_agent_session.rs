@@ -211,6 +211,7 @@ pub(crate) fn launch_sub_agents(
     host: &mut WidgetHostNative,
     specs: Vec<SpawnSpec>,
     run_baseline: Option<de_editor_core::write_scope::WriteBaseline>,
+    running_tab: Option<usize>,
 ) -> Vec<SubAgentSession> {
     let run_baseline = run_baseline.unwrap_or_else(|| {
         de_editor_core::write_scope::WriteBaseline::capture(host.editor_state())
@@ -264,8 +265,16 @@ pub(crate) fn launch_sub_agents(
     }
 
     let n = subs.len();
-    host.editor_state_mut().chat.agents_running = (n, n);
+    run_tab(host, running_tab).agents_running = (n, n);
     subs
+}
+
+/// The chat the run belongs to, which need not be the one on show.
+fn run_tab(
+    host: &mut WidgetHostNative,
+    running_tab: Option<usize>,
+) -> &mut de_editor_core::ChatState {
+    host.editor_state_mut().chat.run_tab_mut(running_tab)
 }
 
 fn canvas_has_mobile_screen(state: &de_editor_core::EditorState) -> bool {
@@ -407,9 +416,9 @@ pub(crate) fn pump_sub_agents(
             }
             *active += 1;
             // Reflect one fewer running agent in the N/M header.
-            let total = host.editor_state().chat.agents_running.1;
             let remaining = subs.len().saturating_sub(*active);
-            host.editor_state_mut().chat.agents_running = (remaining, total);
+            let chat = run_tab(host, running_tab);
+            chat.agents_running = (remaining, chat.agents_running.1);
             changed = true;
         }
     }
@@ -418,7 +427,7 @@ pub(crate) fn pump_sub_agents(
     if *active >= subs.len() {
         subs.clear();
         *active = 0;
-        host.editor_state_mut().chat.agents_running = (0, 0);
+        run_tab(host, running_tab).agents_running = (0, 0);
         changed = true;
     }
 

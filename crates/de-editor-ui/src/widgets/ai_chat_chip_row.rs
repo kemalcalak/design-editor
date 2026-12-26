@@ -1,4 +1,4 @@
-//! The context-chip row directly above the chat input.
+//! The context chips at the top of the docked composer.
 //!
 //! Two chips can be live at once — the pinned-style receipt ("what the next
 //! turn will look like") and the selection chip ("what it will be pointed
@@ -13,31 +13,36 @@
 //! only agreed because they were reading the same constants.
 
 use crate::theme::Theme;
+use crate::widgets::ai_chat_composer::{
+    self as composer, chip_clear, SelectionChip, CHIP_CLEAR, CHIP_ICON, CHIP_PAD, LABEL_WEIGHT,
+};
 use crate::widgets::ai_chat_panel::AIChatPlaceholder;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
 
-/// Chip height. Small enough that the row reads as an annotation on the
-/// input rather than another band of chrome.
-pub(crate) const CHIP_H: f32 = 22.0;
-/// Breathing room above and below the chips inside the row.
-pub(crate) const CHIP_ROW_PAD_Y: f32 = 3.0;
-/// Height the input block reserves when at least one chip is live.
-pub(crate) const CHIP_ROW_HEIGHT: f32 = CHIP_H + CHIP_ROW_PAD_Y * 2.0;
+/// Chip height and text size: those of the chips in the composer over the
+/// canvas, so a selection reads the same in both places.
+pub(crate) fn chip_h() -> f32 {
+    metrics().composer_chip_height
+}
+
+pub(crate) fn chip_font() -> f32 {
+    metrics().composer_label_size
+}
+
+/// From the dock's sides to its chips.
+const ROW_INSET_X: f32 = 10.0;
 /// Space between the two chips.
 pub(crate) const CHIP_GAP: f32 = 6.0;
 /// Horizontal inset from a chip's edge to its label.
 pub(crate) const CHIP_PAD_X: f32 = 8.0;
-/// One step below the 11 px the chips used to paint at.
-pub(crate) const CHIP_FONT: f32 = 10.5;
 /// Width of the trailing ✕ column. Also the ✕ hit target's width, which is
 /// why it is 16 rather than the ~10 px the glyph needs: a clear button that
 /// is hard to hit is worse than one that is slightly wider than it looks.
 pub(crate) const CHIP_CLEAR_W: f32 = 16.0;
-/// Corner radius — full pill, tied to the height so the two cannot drift.
-pub(crate) const CHIP_RADIUS: f32 = CHIP_H / 2.0;
 /// Narrowest a chip may be squeezed to before the row drops one instead.
 const CHIP_MIN_W: f32 = 44.0;
 
@@ -61,7 +66,8 @@ pub(crate) fn chip_clear_rect(chip: Rect) -> Rect {
     }
 }
 
-/// Place the live chips left-to-right across the top of `input_rect`.
+/// Place the live chips left-to-right inside the top of the dock, whose
+/// top edge is `input_rect`'s.
 ///
 /// `style_w` / `selection_w` are the widths each chip would like. They are
 /// honoured whenever both fit; past that the row shrinks them toward
@@ -73,13 +79,13 @@ pub(crate) fn chip_row_layout(
     selection_w: Option<f32>,
     input_rect: Rect,
 ) -> ChipRowLayout {
-    let avail = input_rect.size.x.max(0.0);
-    let top = input_rect.origin.y + CHIP_ROW_PAD_Y;
+    let avail = (input_rect.size.x - ROW_INSET_X * 2.0).max(0.0);
+    let top = input_rect.origin.y + metrics().chat_chip_inset;
     let at = |x: f32, w: f32| Rect {
         origin: Point2D::new(x, top),
-        size: Point2D::new(w, CHIP_H),
+        size: Point2D::new(w, chip_h()),
     };
-    let left = input_rect.origin.x;
+    let left = input_rect.origin.x + ROW_INSET_X;
 
     match (style_w, selection_w) {
         (None, None) => ChipRowLayout::default(),
@@ -142,30 +148,29 @@ pub(crate) fn paint_chip_row(
     ) {
         crate::widgets::ai_chat_style_receipt::paint_style_chip(cx, theme, receipt, &label, chip);
     }
-    if let Some(chip) = layout.selection {
-        paint_selection_chip(cx, theme, &widget.selection_chip_label(), chip);
+    if let Some(rect) = layout.selection {
+        widget.paint_selection(
+            cx,
+            SelectionChip {
+                rect,
+                labelled: true,
+                clear: Some(chip_clear(rect)),
+            },
+        );
     }
-}
-
-/// The selection chip: label plus a ✕ that clears the canvas selection.
-fn paint_selection_chip(cx: &mut PaintCx<'_>, theme: &Theme, label: &str, chip: Rect) {
-    fill_chip(cx, theme, chip);
-    let label_max = (chip.size.x - CHIP_PAD_X - CHIP_CLEAR_W).max(0.0);
-    let fitted = LabelWidths::measuring(&mut *cx.backend).fit_chrome(label, label_max, CHIP_FONT);
-    draw_chip_text(cx, theme, &fitted, chip.origin.x + CHIP_PAD_X, chip);
-    draw_chip_clear(cx, theme, chip);
 }
 
 /// The chip's background. Shared so both chips cannot drift in radius or
 /// fill the way two separately-written painters would.
 pub(crate) fn fill_chip(cx: &mut PaintCx<'_>, theme: &Theme, chip: Rect) {
-    cx.backend.fill_round_rect(chip, CHIP_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(chip, chip_h() / 2.0, theme.muted);
 }
 
 /// A chip's ✕, centred in the clear column.
 pub(crate) fn draw_chip_clear(cx: &mut PaintCx<'_>, theme: &Theme, chip: Rect) {
     let clear = chip_clear_rect(chip);
-    let x = text_metrics::centered_text_x(cx.backend, "×", CHIP_FONT, clear);
+    let x = text_metrics::centered_text_x(cx.backend, "×", chip_font(), clear);
     draw_chip_text(cx, theme, "×", x, chip);
 }
 
@@ -174,20 +179,21 @@ pub(crate) fn draw_chip_text(cx: &mut PaintCx<'_>, theme: &Theme, text: &str, x:
     let layout = TextLayout::single_run(
         text,
         text_metrics::CHROME_FONT_FAMILY,
-        CHIP_FONT,
+        chip_font(),
         (theme.muted_foreground).to_jian(),
         Point2D::new(0.0, 0.0),
     );
     cx.backend.draw_text(
         &layout,
-        Point2D::new(x, jian_widgets::centered_text_baseline_y(chip, CHIP_FONT)),
+        Point2D::new(x, jian_widgets::centered_text_baseline_y(chip, chip_font())),
     );
 }
 
-/// Natural width of a chip holding `label` plus a trailing ✕: the label as
-/// painted (chrome face, [`CHIP_FONT`]), read through `widths`.
-pub(crate) fn label_chip_width(widths: &mut LabelWidths<'_>, label: &str) -> f32 {
-    CHIP_PAD_X + widths.chrome(label, CHIP_FONT) + 4.0 + CHIP_CLEAR_W
+/// Natural width of the selection chip: glyph, name and ✕, as
+/// `AIChatPlaceholder::paint_selection` lays them out.
+pub(crate) fn selection_chip_width(widths: &mut LabelWidths<'_>, label: &str) -> f32 {
+    let name = widths.chrome_weighted(label, chip_font(), LABEL_WEIGHT);
+    CHIP_PAD * 2.0 + CHIP_ICON + CHIP_CLEAR + 2.0 * composer::CHIP_GAP + name
 }
 
 #[cfg(test)]

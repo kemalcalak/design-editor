@@ -9,7 +9,7 @@ use super::{action_hovered, origin};
 use crate::theme::Theme;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::CodegenAction;
-use crate::widgets::property_panel_inputs::{INPUT_HEIGHT, PAD_X};
+use crate::widgets::property_panel_inputs::{input_height, pad_x};
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -62,8 +62,8 @@ pub(super) fn error_action_rects(
     w: f32,
 ) -> Vec<(CodegenAction, Rect)> {
     let row = Rect {
-        origin: Point2D::new(x + PAD_X, action_y(state, y)),
-        size: Point2D::new((w - PAD_X * 2.0).max(0.0), INPUT_HEIGHT),
+        origin: Point2D::new(x + pad_x(), action_y(state, y)),
+        size: Point2D::new((w - pad_x() * 2.0).max(0.0), input_height()),
     };
     if state.code.is_empty() {
         return vec![(CodegenAction::Regenerate, row)];
@@ -99,8 +99,8 @@ pub(super) fn paint_error_body(
     w: f32,
 ) -> f32 {
     let card = Rect {
-        origin: Point2D::new(x + PAD_X, y),
-        size: Point2D::new((w - PAD_X * 2.0).max(0.0), card_height(state)),
+        origin: Point2D::new(x + pad_x(), y),
+        size: Point2D::new((w - pad_x() * 2.0).max(0.0), card_height(state)),
     };
     cx.backend.fill_round_rect(card, CARD_RADIUS, theme.muted);
     cx.backend

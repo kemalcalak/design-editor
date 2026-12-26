@@ -3,8 +3,8 @@
 //! answer, and the geometry of the chat model picker opened above it.
 
 use super::copy::tr;
-use super::layout::MODEL_FONT;
-use super::paint::{draw_text, draw_text_weighted};
+use super::layout::{MODEL_FONT, MODEL_WEIGHT};
+use super::paint::draw_text_weighted;
 use super::{HomeLayout, HomeSurface, SANS};
 use crate::widgets::ai_chat_model_picker::picker_view_height;
 use crate::widgets::icons::{draw_icon, Icon};
@@ -18,14 +18,15 @@ pub const HOME_MODEL_PICKER_W: f32 = 300.0;
 pub const HOME_MODEL_PICKER_GAP: f32 = 8.0;
 
 /// The label the model button shows: the selected model and the
-/// provider that serves it. Empty when no agent can answer (the slot
+/// provider that serves it, or the agent alone while it lists no model.
+/// Empty when no agent can answer (the slot
 /// shows the provider link instead).
 pub fn model_chip_label(state: &EditorState) -> String {
     if !state.has_usable_chat_agent() {
         return String::new();
     }
     let Some(entry) = state.chat.selected_model_entry() else {
-        return String::new();
+        return state.answering_agent_name().unwrap_or_default().to_string();
     };
     let provider = entry
         .builtin_provider_display_name
@@ -68,7 +69,7 @@ pub(super) fn paint_model_slot(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, 
             label,
             SANS,
             MODEL_FONT,
-            if hovered { p.text } else { p.accent },
+            if hovered { p.text } else { p.accent_ink() },
             500,
             Point2D::new(rect.origin.x + 4.0, baseline),
         );
@@ -80,7 +81,7 @@ pub(super) fn paint_model_slot(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, 
                 rect.origin.y + (rect.size.y - 12.0) / 2.0,
             ),
             12.0,
-            p.accent,
+            p.accent_ink(),
             1.8,
         );
         return;
@@ -96,12 +97,13 @@ pub(super) fn paint_model_slot(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, 
         rect.size.x - 20.0,
         rect.size.y,
     ));
-    draw_text(
+    draw_text_weighted(
         cx,
         &surface.chip_label,
         SANS,
         MODEL_FONT,
         if hovered { p.text } else { p.text_2 },
+        MODEL_WEIGHT,
         Point2D::new(rect.origin.x + 8.0, baseline),
     );
     cx.backend.restore();

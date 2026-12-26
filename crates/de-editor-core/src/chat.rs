@@ -160,6 +160,10 @@ pub struct ChatState {
     /// Text input state for the chat textarea draft.
     pub input: TextInputState,
     pub focused: bool,
+    /// Where and when the press that focused the composer over the canvas
+    /// landed: `(ms, x, y)`. Focus moves the pill's boxes, so the next press
+    /// of the same double-click must not reach what slid under it.
+    pub focusing_press: Option<(u64, f32, f32)>,
     /// Text selection inside a visible transcript user message.
     pub transcript_selection: Option<ChatTranscriptSelection>,
     /// Which canvas corner the floating chat panel snaps to.
@@ -215,6 +219,11 @@ pub struct ChatState {
     /// Raised when the user clicks a transcript copy affordance; hosts
     /// drain this into the platform clipboard.
     pub pending_copy_text: Option<String>,
+    /// A turn ran in this chat while it was not on show, and the user has
+    /// not dealt with how it ended (`chat_reply_notice`).
+    pub reply_unseen: bool,
+    /// That ending as `EditorState::sync_reply_notice` read it.
+    pub reply_outcome: Option<crate::chat_reply_notice::ReplyOutcome>,
     /// Which pipeline the next drained `pending_send` must take. Home and
     /// the 成品视图's restyle set [`LaunchRoute::Orchestrator`] because
     /// their briefs are whole-design requests that reasoning-tuned models
@@ -328,6 +337,7 @@ impl Default for ChatState {
             title: DEFAULT_CHAT_TITLE.to_string(),
             input: TextInputState::default(),
             focused: false,
+            focusing_press: None,
             transcript_selection: None,
             anchor: ChatAnchor::BottomLeft,
             panel_width: DEFAULT_CHAT_PANEL_WIDTH,
@@ -342,6 +352,8 @@ impl Default for ChatState {
             pending_new_chat: false,
             pending_stop_chat: false,
             pending_copy_text: None,
+            reply_unseen: false,
+            reply_outcome: None,
             launch_route: LaunchRoute::Auto,
             discovered_models: Vec::new(),
             available_models: Vec::new(),

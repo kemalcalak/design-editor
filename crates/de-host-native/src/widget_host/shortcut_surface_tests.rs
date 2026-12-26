@@ -170,11 +170,11 @@ fn opening_a_specific_settings_tab_reveals_it_and_commits_prior_input() {
         ui.open_icon_picker(false);
     }
 
-    assert!(host.apply_open_agent_settings_tab(AgentSettingsTab::System));
+    assert!(host.apply_open_agent_settings_tab(AgentSettingsTab::General));
 
     let ui = &host.editor_state().editor_ui;
     assert!(ui.agent_settings_open);
-    assert_eq!(ui.agent_settings.tab, AgentSettingsTab::System);
+    assert_eq!(ui.agent_settings.tab, AgentSettingsTab::General);
     assert_eq!(ui.agent_settings.scroll_y.offset, 0.0);
     assert!(ui.agent_settings.focus.is_none());
     assert_eq!(ui.agent_settings.mcp_server.port, 4321);

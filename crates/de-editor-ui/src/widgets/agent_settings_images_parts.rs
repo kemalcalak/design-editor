@@ -1,140 +1,116 @@
-//! Small drawing/hit-test helpers for the Images settings tab.
+//! The Images page's form parts: a labelled field, the provider select with
+//! its list, and what a Test came back with.
 
 use crate::theme::Theme;
 use crate::widgets::agent_settings_caret::{paint_settings_input_view, settings_input_text};
+use crate::widgets::agent_settings_controls::paint_field;
+use crate::widgets::agent_settings_i18n::t as t_settings;
+use crate::widgets::agent_settings_images::{
+    profile_provider_menu_rect, profile_provider_option_rect_for_ui, test_status_text,
+};
+use crate::widgets::agent_settings_rows::{
+    fit_text, measure_settings_text, paint_row_label, paint_run,
+};
 use crate::widgets::button::paint_button_feedback_wash;
-use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
-use crate::{Point2D, Rect, TextLayout};
+use crate::{Point2D, Rect};
 use de_editor_core::agent_settings::{
     AgentSettings, ImageGenField, ImageGenProfile, ImageGenProvider, ImageSearchField,
     ImageTestStatus, SettingsFocus,
 };
 use de_editor_core::editor_ui_state::EditorUiState;
+use jian_widgets::centered_text_baseline_y;
 
-const INPUT_TEXT_INSET_X: f32 = 12.0;
-const FOCUSED_PLACEHOLDER_GAP: f32 = 8.0;
-const PROVIDER_OPTION_PAD_X: f32 = 4.0;
-const PROVIDER_OPTION_PAD_Y: f32 = 1.0;
+pub(super) const FIELD_FONT: f32 = 12.0;
+pub(super) const FIELD_PAD_X: f32 = 10.0;
+/// A stored secret is never shown, only that there is one.
+const STORED_SECRET: &str = "••••••••";
 
+/// A field with its live caret, its value, or its placeholder.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn paint_search_input_row(
+fn paint_input(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     settings: &AgentSettings,
     ui: &EditorUiState,
-    field_kind: ImageSearchField,
-    label: &str,
+    focus: SettingsFocus,
+    input: Rect,
+    value: &str,
     placeholder: &str,
-    label_rect: Rect,
-    field: Rect,
     now_ms: u64,
 ) {
-    let font_size = 13.0;
-    let label_size = 13.0;
-    let label_lay = TextLayout::single_run(
-        label,
-        text_metrics::CHROME_FONT_FAMILY,
-        label_size,
-        (theme.muted_foreground).to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &label_lay,
-        Point2D::new(
-            label_rect.origin.x,
-            label_rect.origin.y + label_rect.size.y / 2.0 + 5.0,
-        ),
-    );
-    let radius = 6.0;
-    cx.backend.fill_round_rect(field, radius, theme.background);
-    let focus = SettingsFocus::ImageSearch(field_kind);
     let focused = settings.focus == Some(focus);
-    cx.backend.stroke_round_rect(
-        field,
-        radius,
-        if focused { theme.primary } else { theme.border },
-        1.0,
-    );
-    let stored = match field_kind {
-        ImageSearchField::ClientId => settings.openverse_client_id.as_str(),
-        ImageSearchField::ClientSecret => settings.openverse_client_secret.as_str(),
-    };
-    let fallback = if matches!(field_kind, ImageSearchField::ClientSecret) && !stored.is_empty() {
-        "********"
-    } else {
-        stored
-    };
-    let text = settings_input_text(settings, ui, focus, fallback);
-    let showing_placeholder = text.is_empty();
-    let value = if showing_placeholder {
-        placeholder
-    } else {
-        text
-    };
-    let text_x = field.origin.x + INPUT_TEXT_INSET_X;
-    let placeholder_offset = if focused && showing_placeholder {
-        FOCUSED_PLACEHOLDER_GAP
-    } else {
-        0.0
-    };
+    paint_field(cx, theme, input, focused);
+    let baseline = centered_text_baseline_y(input, FIELD_FONT);
     if focused {
-        let input_placeholder = if showing_placeholder { "" } else { placeholder };
         paint_settings_input_view(
             cx,
             theme,
             ui,
-            field,
-            font_size,
-            text_x - field.origin.x,
-            field.origin.y + field.size.y / 2.0 + 5.0,
+            input,
+            FIELD_FONT,
+            FIELD_PAD_X,
+            baseline,
             now_ms,
-            input_placeholder,
+            placeholder,
         );
-        if showing_placeholder {
-            let lay = TextLayout::single_run(
-                placeholder,
-                text_metrics::CHROME_FONT_FAMILY,
-                font_size,
-                theme.muted_foreground.to_jian(),
-                Point2D::new(0.0, 0.0),
-            );
-            cx.backend.draw_text(
-                &lay,
-                Point2D::new(
-                    text_x + placeholder_offset,
-                    field.origin.y + field.size.y / 2.0 + 5.0,
-                ),
-            );
-        }
-    } else {
-        let value = ellipsize(
-            cx,
-            value,
-            field.size.x - INPUT_TEXT_INSET_X * 2.0 - placeholder_offset,
-            font_size,
-        );
-        let lay = TextLayout::single_run(
-            &value,
-            text_metrics::CHROME_FONT_FAMILY,
-            font_size,
-            (if showing_placeholder {
-                theme.muted_foreground
-            } else {
-                theme.foreground
-            })
-            .to_jian(),
-            Point2D::new(0.0, 0.0),
-        );
-        cx.backend.draw_text(
-            &lay,
-            Point2D::new(
-                text_x + placeholder_offset,
-                field.origin.y + field.size.y / 2.0 + 5.0,
-            ),
-        );
+        return;
     }
+    let (text, ink) = if value.is_empty() {
+        (placeholder, theme.muted_subtle)
+    } else {
+        (value, theme.foreground)
+    };
+    let text = fit_text(cx, text, input.size.x - 2.0 * FIELD_PAD_X, FIELD_FONT);
+    paint_run(
+        cx,
+        &text,
+        FIELD_FONT,
+        400,
+        ink,
+        Point2D::new(input.origin.x + FIELD_PAD_X, baseline),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_search_field(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    settings: &AgentSettings,
+    ui: &EditorUiState,
+    field: ImageSearchField,
+    row: Rect,
+    input: Rect,
+    now_ms: u64,
+) {
+    let (label, placeholder, stored) = match field {
+        ImageSearchField::ClientId => (
+            "settings.images.clientId",
+            "settings.images.clientIdPlaceholder",
+            settings.openverse_client_id.as_str(),
+        ),
+        ImageSearchField::ClientSecret => (
+            "settings.images.clientSecret",
+            "settings.images.clientSecretPlaceholder",
+            if settings.openverse_client_secret.is_empty() {
+                ""
+            } else {
+                STORED_SECRET
+            },
+        ),
+    };
+    paint_row_label(cx, theme, row, t_settings(ui, label), None, input.size.x);
+    paint_input(
+        cx,
+        theme,
+        settings,
+        ui,
+        SettingsFocus::ImageSearch(field),
+        input,
+        stored,
+        t_settings(ui, placeholder),
+        now_ms,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -146,264 +122,94 @@ pub(super) fn paint_profile_field(
     profile: &ImageGenProfile,
     index: usize,
     field: ImageGenField,
+    row: Rect,
     input: Rect,
-    label_rect: Rect,
     now_ms: u64,
 ) {
-    let font_size = 11.0;
-    let label_size = 11.0;
+    let (label, stored) = match field {
+        ImageGenField::Name => ("builtin.displayName", profile.name.as_str()),
+        ImageGenField::ApiKey if profile.api_key.is_empty() => ("builtin.apiKey", ""),
+        ImageGenField::ApiKey => ("builtin.apiKey", STORED_SECRET),
+        ImageGenField::Model => ("builtin.model", profile.model.as_str()),
+        ImageGenField::BaseUrl => (
+            "builtin.baseUrl",
+            profile.base_url.as_deref().unwrap_or_default(),
+        ),
+    };
     let focus = SettingsFocus::ImageGenProfile { index, field };
-    let focused = settings.focus == Some(focus);
-    let fallback = match field {
-        ImageGenField::Name => profile.name.as_str(),
-        ImageGenField::ApiKey if !profile.api_key.is_empty() => "********",
-        ImageGenField::ApiKey => "",
-        ImageGenField::Model => profile.model.as_str(),
-        ImageGenField::BaseUrl => profile.base_url.as_deref().unwrap_or(""),
-    };
-    let value = settings_input_text(settings, ui, focus, fallback);
-    let label = match field {
-        ImageGenField::Name => crate::widgets::agent_settings_i18n::t(ui, "builtin.displayName"),
-        ImageGenField::ApiKey => crate::widgets::agent_settings_i18n::t(ui, "builtin.apiKey"),
-        ImageGenField::Model => crate::widgets::agent_settings_i18n::t(ui, "builtin.model"),
-        ImageGenField::BaseUrl => crate::widgets::agent_settings_i18n::t(ui, "builtin.baseUrl"),
-    };
-    let label_lay = TextLayout::single_run(
-        label,
-        text_metrics::CHROME_FONT_FAMILY,
-        label_size,
-        (theme.muted_foreground).to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &label_lay,
-        Point2D::new(label_rect.origin.x, input.origin.y + 16.0),
-    );
-    let radius = 6.0;
-    cx.backend.fill_round_rect(
-        input,
-        radius,
-        if focused {
-            theme.background
-        } else {
-            theme.card
-        },
-    );
-    cx.backend.stroke_round_rect(
-        input,
-        radius,
-        if focused { theme.primary } else { theme.border },
-        1.0,
-    );
-    let text_x = input.origin.x + 6.0;
-    if focused {
-        paint_settings_input_view(
-            cx,
-            theme,
-            ui,
-            input,
-            font_size,
-            text_x - input.origin.x,
-            input.origin.y + 16.0,
-            now_ms,
-            "",
-        );
-    } else {
-        let clipped = ellipsize(cx, value, input.size.x - 12.0, font_size);
-        let value_lay = TextLayout::single_run(
-            &clipped,
-            text_metrics::CHROME_FONT_FAMILY,
-            font_size,
-            (theme.foreground).to_jian(),
-            Point2D::new(0.0, 0.0),
-        );
-        cx.backend
-            .draw_text(&value_lay, Point2D::new(text_x, input.origin.y + 16.0));
-    }
+    let value = settings_input_text(settings, ui, focus, stored);
+    let reserved = row.origin.x + row.size.x - input.origin.x;
+    paint_row_label(cx, theme, row, t_settings(ui, label), None, reserved);
+    paint_input(cx, theme, settings, ui, focus, input, value, "", now_ms);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn paint_profile_test_button(
+/// What a Test came back with, left of its button.
+pub(super) fn paint_test_status(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     ui: &EditorUiState,
-    profile: &ImageGenProfile,
+    status: ImageTestStatus,
     btn: Rect,
-    hovered: bool,
-    pressed: bool,
 ) {
-    let enabled =
-        !profile.api_key.trim().is_empty() && profile.test_status != ImageTestStatus::Testing;
-    paint_profile_test_status(cx, theme, profile, btn);
-    let radius = 6.0;
-    let font_size = 11.0;
-    cx.backend.fill_round_rect(btn, radius, theme.muted);
-    crate::widgets::button::paint_ghost_button_feedback(cx.backend, theme, btn, hovered, pressed);
-    cx.backend.stroke_round_rect(btn, radius, theme.border, 1.0);
-    let label = crate::widgets::agent_settings_i18n::t(ui, "settings.images.test");
-    let label_w = text_metrics::measure_chrome(cx.backend, label, font_size);
-    let layout = TextLayout::single_run(
-        label,
-        text_metrics::CHROME_FONT_FAMILY,
-        font_size,
-        (if enabled {
-            theme.foreground
-        } else {
-            theme.muted_foreground
-        })
-        .to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &layout,
+    let Some(text) = test_status_text(ui, status) else {
+        return;
+    };
+    let ink = match status {
+        ImageTestStatus::Valid => theme.status_success,
+        ImageTestStatus::Invalid => theme.destructive,
+        _ => theme.muted_foreground,
+    };
+    let w = measure_settings_text(cx, text, FIELD_FONT, 500);
+    paint_run(
+        cx,
+        text,
+        FIELD_FONT,
+        500,
+        ink,
         Point2D::new(
-            btn.origin.x + (btn.size.x - label_w) / 2.0,
-            btn.origin.y + btn.size.y / 2.0 + 4.0,
+            btn.origin.x - 10.0 - w,
+            centered_text_baseline_y(btn, FIELD_FONT),
         ),
     );
 }
 
-fn paint_profile_test_status(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    profile: &ImageGenProfile,
-    btn: Rect,
-) {
-    let icon_size = 11.0;
-    let icon_y = btn.origin.y + 7.0;
-    let icon_x = btn.origin.x - 20.0;
-    match profile.test_status {
-        ImageTestStatus::Idle => {}
-        ImageTestStatus::Testing => draw_icon(
-            cx.backend,
-            Icon::Loader,
-            Point2D::new(icon_x, icon_y),
-            icon_size,
-            theme.muted_foreground,
-            1.5,
-        ),
-        ImageTestStatus::Valid => draw_icon(
-            cx.backend,
-            Icon::Check,
-            Point2D::new(icon_x, icon_y),
-            icon_size,
-            theme.primary,
-            1.8,
-        ),
-        ImageTestStatus::Invalid => {
-            let label = "Invalid";
-            let layout = TextLayout::single_run(
-                label,
-                text_metrics::CHROME_FONT_FAMILY,
-                10.0,
-                (theme.destructive).to_jian(),
-                Point2D::new(0.0, 0.0),
-            );
-            cx.backend.draw_text(
-                &layout,
-                Point2D::new(btn.origin.x - 44.0, btn.origin.y + 17.0),
-            );
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn paint_provider_field(
-    cx: &mut PaintCx<'_>,
-    theme: &Theme,
-    profile: &ImageGenProfile,
-    input: Rect,
-    label_rect: Rect,
-    label: &str,
-    hovered: bool,
-    pressed: bool,
-) {
-    let label_lay = TextLayout::single_run(
-        label,
-        text_metrics::CHROME_FONT_FAMILY,
-        11.0,
-        (theme.muted_foreground).to_jian(),
-        Point2D::new(0.0, 0.0),
-    );
-    cx.backend.draw_text(
-        &label_lay,
-        Point2D::new(label_rect.origin.x, input.origin.y + 16.0),
-    );
-    jian_widgets::components::select_trigger::SelectTrigger {
-        icon_paths: None,
-        label: profile.provider.label(),
-        placeholder: "",
-        hovered,
-        pressed,
-        enabled: true,
-        font_size: 11.0,
-        bordered: true,
-    }
-    .paint(
-        cx.backend,
-        input,
-        &crate::widgets::button::tokens_from_theme(theme),
-    );
-}
-
+/// The provider list under the select of the profile at `row`.
 pub(super) fn paint_provider_menu(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
-    input: Rect,
+    row: Rect,
     selected: ImageGenProvider,
     hovered: Option<ImageGenProvider>,
     pressed: Option<ImageGenProvider>,
 ) {
-    let option_h = 24.0;
-    let menu = Rect {
-        origin: Point2D::new(input.origin.x, input.origin.y + input.size.y),
-        size: Point2D::new(input.size.x, option_h * ImageGenProvider::ALL.len() as f32),
-    };
-    cx.backend.fill_round_rect(menu, 6.0, theme.card);
-    cx.backend.stroke_round_rect(menu, 6.0, theme.border, 1.0);
+    let menu = profile_provider_menu_rect(row);
+    cx.backend.fill_round_rect(menu, 8.0, theme.popover);
+    cx.backend.stroke_round_rect(menu, 8.0, theme.border, 1.0);
     for (index, provider) in ImageGenProvider::ALL.iter().enumerate() {
-        let option_y = menu.origin.y + index as f32 * option_h;
-        let option_rect = Rect {
-            origin: Point2D::new(
-                menu.origin.x + PROVIDER_OPTION_PAD_X,
-                option_y + PROVIDER_OPTION_PAD_Y,
-            ),
-            size: Point2D::new(
-                menu.size.x - PROVIDER_OPTION_PAD_X * 2.0,
-                option_h - PROVIDER_OPTION_PAD_Y * 2.0,
-            ),
-        };
+        let option = profile_provider_option_rect_for_ui(row, index);
+        let fill = Rect::xywh(
+            option.origin.x + 4.0,
+            option.origin.y + 2.0,
+            option.size.x - 8.0,
+            option.size.y - 4.0,
+        );
         if *provider == selected {
-            cx.backend.fill_round_rect(option_rect, 5.0, theme.muted);
+            cx.backend.fill_round_rect(fill, 5.0, theme.muted);
         }
-        let is_hovered = hovered == Some(*provider);
-        let is_pressed = pressed == Some(*provider);
-        if is_hovered || is_pressed {
-            paint_button_feedback_wash(cx.backend, theme, option_rect, 5.0, is_hovered, is_pressed);
+        let (over, down) = (hovered == Some(*provider), pressed == Some(*provider));
+        if over || down {
+            paint_button_feedback_wash(cx.backend, theme, fill, 5.0, over, down);
         }
-        let label = TextLayout::single_run(
+        paint_run(
+            cx,
             provider.label(),
-            text_metrics::CHROME_FONT_FAMILY,
-            11.0,
-            (theme.foreground).to_jian(),
-            Point2D::new(0.0, 0.0),
+            FIELD_FONT,
+            500,
+            theme.foreground,
+            Point2D::new(
+                option.origin.x + FIELD_PAD_X,
+                centered_text_baseline_y(option, FIELD_FONT),
+            ),
         );
-        cx.backend.draw_text(
-            &label,
-            Point2D::new(menu.origin.x + 8.0, option_y + option_h / 2.0 + 4.0),
-        );
     }
-}
-
-pub(super) fn ellipsize(cx: &mut PaintCx<'_>, value: &str, max_w: f32, size: f32) -> String {
-    if text_metrics::measure_chrome(cx.backend, value, size) <= max_w {
-        return value.to_string();
-    }
-    let mut out = value.to_string();
-    while !out.is_empty()
-        && text_metrics::measure_chrome(cx.backend, &format!("{out}..."), size) > max_w
-    {
-        out.pop();
-    }
-    format!("{out}...")
 }

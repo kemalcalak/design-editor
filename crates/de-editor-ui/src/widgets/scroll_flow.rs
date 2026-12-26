@@ -144,38 +144,78 @@ pub fn scroll_prompt_center(
     Some(changed)
 }
 
-/// Scroll the chat panel's *draft input* when the wheel lands over the
-/// text area of a prompt too long to fit.
+/// What a wheel at a point means to the chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatWheel {
+    /// The chat took it; `true` when something moved.
+    Scrolled(bool),
+    /// Over the composer on the canvas, or its menu, with nothing there to
+    /// scroll: whatever floats above it may still use the event, the canvas
+    /// behind may not.
+    Keep,
+    Pass,
+}
+
+/// Scroll the draft (a prompt too long for its box) or the message list
+/// under `point`. Everything is read off one panel: over the canvas its
+/// layout follows the draft, so building it costs a text layout.
 ///
-/// Swallows the event whenever the pointer is over the input, overflow or
-/// not, so a wheel aimed at a one-line box can never zoom the canvas
-/// underneath it. `chat_rect` is the panel rect the host laid out.
-pub fn scroll_chat_input(
+/// A wheel over either never reaches the canvas, overflow or not.
+/// `chat_rect` is the panel rect the host laid out, `owner` its transcript
+/// cache owner.
+pub fn scroll_chat(
     state: &mut EditorState,
     chat_rect: Option<Rect>,
     now_ms: u64,
+    owner: u64,
     point: Point2D,
     delta_y: f32,
-) -> Option<bool> {
+) -> ChatWheel {
     use crate::widgets::AIChatPlaceholder;
-    let chat_rect = chat_rect?;
-    if state.chat.is_minimized() {
-        return None;
-    }
-    let (input_rect, current, max) = {
-        let panel = AIChatPlaceholder::from_editor_at(state, now_ms);
-        let input_rect = panel.input_text_rect(chat_rect);
-        let (current, max) = panel.input_scroll_state(chat_rect);
-        (input_rect, current, max)
+    let Some(chat_rect) = chat_rect else {
+        return ChatWheel::Pass;
     };
-    if !input_rect.contains(point) {
-        return None;
+    let over_canvas = state.editor_ui.chat_composer_only();
+    let panel = AIChatPlaceholder::from_editor_at(state, now_ms).owned_by(owner);
+    // The minimized bar has no input to scroll; the pill is no such bar,
+    // whatever the chat's own form was when it left the rail.
+    let has_input = over_canvas || !state.chat.is_minimized();
+    if has_input && panel.input_text_rect(chat_rect).contains(point) {
+        let (current, max) = panel.input_scroll_state(chat_rect);
+        drop(panel);
+        let next = (current - delta_y).clamp(0.0, max.max(0.0));
+        return ChatWheel::Scrolled(max > 0.0 && state.chat.set_input_scroll(next));
     }
-    if max <= 0.0 {
-        return Some(false);
+    if !state.chat.messages.is_empty() && panel.body_rect(chat_rect).contains(point) {
+        let max = panel.transcript_scroll_max(chat_rect);
+        drop(panel);
+        return ChatWheel::Scrolled(scroll_transcript(&mut state.chat, max, delta_y));
     }
+    let keeps = over_canvas
+        && (panel.surface_contains(chat_rect, point) || panel.menu_contains(chat_rect, point));
+    if keeps {
+        ChatWheel::Keep
+    } else {
+        ChatWheel::Pass
+    }
+}
+
+/// Move the message list; reaching the bottom pins it there again, so it
+/// follows a streaming reply.
+fn scroll_transcript(chat: &mut de_editor_core::ChatState, max: f32, delta_y: f32) -> bool {
+    let max = max.max(0.0);
+    let current = if chat.transcript_pinned {
+        max
+    } else {
+        chat.transcript_scroll.offset.clamp(0.0, max)
+    };
     let next = (current - delta_y).clamp(0.0, max);
-    Some(state.chat.set_input_scroll(next))
+    let pinned = next >= max - 0.5;
+    let moved = (next - chat.transcript_scroll.offset).abs() > f32::EPSILON
+        || chat.transcript_pinned != pinned;
+    chat.transcript_scroll.offset = next;
+    chat.transcript_pinned = pinned;
+    moved
 }
 
 /// Scroll the right-rail PropertyPanel body once the hosts' own
@@ -204,9 +244,11 @@ pub fn scroll_property_panel_body_2d(
     delta_y: f32,
 ) -> Option<bool> {
     use crate::widgets::property_panel_code;
-    if !property_rect.contains(point) {
+    if !panel.covers(property_rect, point) {
         return None;
     }
+    // The Code view's bands are measured by free helpers here.
+    let _density = panel.density_scope();
     if matches!(
         state.editor_ui.property_tab,
         de_editor_core::PropertyTab::Code

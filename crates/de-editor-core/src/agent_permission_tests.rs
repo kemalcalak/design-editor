@@ -407,3 +407,49 @@ fn stop_and_send_leave_an_external_agents_prompt_alone() {
     state.chat.stop_streaming();
     assert!(state.chat.permission_prompt.is_none());
 }
+
+/// A server's own tool says nothing about what it will do: the prompt shows
+/// what it is called with, short enough for one line, every name visible.
+#[test]
+fn an_outside_tool_shows_what_it_is_called_with() {
+    let state = asking();
+    let prompt = |tool, action, args: &str| PermissionPrompt::new(&state, 1, tool, action, args);
+    let shown = |args: &str| {
+        let action = DestructiveAction::ExternalTool;
+        prompt("mcp__github__create_issue", action, args).details
+    };
+    assert_eq!(
+        shown(r#"{"repo":"me/site","draft":true,"labels":["a","b"]}"#),
+        r#"repo: me/site, draft: true, labels: ["a","b"]"#
+    );
+    let long = "x".repeat(5_000);
+    let details = shown(&format!(r#"{{"body":"{long}","repo":"me/site"}}"#));
+    assert!(details.contains("x…x"), "{details}");
+    assert!(details.ends_with(", repo: me/site"), "{details}");
+    // How a path ends is not hidden by its length.
+    let path = format!("/Users/me/{}/secrets.env", "deep/".repeat(40));
+    let args = format!(r#"{{"path":"{path}"}}"#);
+    let details = shown(&args);
+    assert!(details.starts_with("path: /Users/me/"), "{details}");
+    assert!(details.ends_with("/secrets.env"), "{details}");
+    assert!(details.chars().count() <= 6 + 48, "{details}");
+    let action = DestructiveAction::ExternalTool;
+    let full = prompt("mcp__files__write", action, &args).full_details;
+    assert_eq!(full, format!("files · write\npath: {path}"));
+    // One line, whatever is in it, and no character that reorders it.
+    assert_eq!(
+        shown(r#"{"body":"one\n\ttwo \u202Ethree"}"#),
+        "body: one two three"
+    );
+    let many: Vec<_> = (0..200).map(|n| format!(r#""k{n}":{n}"#)).collect();
+    assert!(shown(&format!("{{{}}}", many.join(","))).chars().count() <= 241);
+    assert_eq!(shown("{}"), "");
+    assert_eq!(shown("not json"), "");
+    // The editor's own tools say it in the sentence.
+    let own = prompt(
+        "delete_node",
+        DestructiveAction::DeleteLayer,
+        r#"{"nodeId":"n1"}"#,
+    );
+    assert_eq!(own.details, "");
+}

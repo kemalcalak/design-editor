@@ -65,6 +65,10 @@ mod chat_design_hover_tests;
 mod chat_input_caret_tests;
 mod chat_mentions_keys;
 #[cfg(test)]
+mod composer_draft_tests;
+#[cfg(test)]
+mod composer_tests;
+#[cfg(test)]
 mod nesting_refusal_tests;
 pub use chat_mentions_keys::SCAN_LIMITED_TOAST;
 mod chat_model_picker_caret;
@@ -176,6 +180,7 @@ mod mode_transition_host;
 #[cfg(test)]
 mod overlay_cursor_tests;
 mod overlay_rects;
+mod page_menu_host;
 #[cfg(test)]
 mod page_switch_center_tests;
 mod paint;

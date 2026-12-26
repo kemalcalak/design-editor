@@ -164,6 +164,9 @@ struct CanonicalKey {
     body_w: u32,
     body_h: u32,
     locale: de_editor_core::Locale,
+    /// The one size of the density in effect the layout reads.
+    step_h: u32,
+    text_size: de_editor_core::editor_prefs::ChatTextSize,
 }
 
 impl CanonicalKey {
@@ -176,6 +179,8 @@ impl CanonicalKey {
             body_w: body.size.x.to_bits(),
             body_h: body.size.y.to_bits(),
             locale,
+            step_h: super::ai_chat_transcript::step_row_h().to_bits(),
+            text_size: super::ai_chat_text_size::current(),
         }
     }
 }

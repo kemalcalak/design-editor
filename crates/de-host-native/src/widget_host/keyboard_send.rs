@@ -257,16 +257,16 @@ impl WidgetHostNative {
         if self.editor_state.chat.available_models.is_empty() {
             return false;
         }
+        // The pill rests over the canvas with whatever was typed into it;
+        // Enter is its key only while it has the keyboard.
+        if self.editor_state.editor_ui.chat_composer_only() && !self.editor_state.chat.focused {
+            return false;
+        }
         // `begin_send` itself gates on (text OR staged attachments) —
         // an attachment-only turn is valid, so don't short-circuit on
         // empty text here.
-        // Same as the click path: a send from the composer-only card
-        // moves the user to the rail's Agent tab, where the reply is.
-        if self.editor_state.editor_ui.chat_composer_only() {
-            self.editor_state.editor_ui.enter_chat_tab();
-        }
         // Real provider turn — raises `chat.pending_send`.
-        let sent = self.editor_state.chat.begin_send();
+        let sent = self.editor_state.send_chat_draft(self.now_ms);
         if sent {
             self.mark_dirty();
         }

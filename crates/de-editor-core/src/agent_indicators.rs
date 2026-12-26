@@ -20,7 +20,7 @@ use std::sync::{LazyLock, Mutex};
 mod wake;
 pub use wake::{
     next_generation_scan_deadline_ms, next_reveal_deadline_ms, reveal_wake, set_burst_smoothing,
-    RevealWake,
+    settle_reveals, RevealWake,
 };
 
 /// Window after a reveal starts during which the entrance animation

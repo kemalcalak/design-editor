@@ -21,6 +21,7 @@ fn seed(host: &mut WidgetHostNative, json: &str) {
         .expect("fixture JSON parses")
         .value;
     *host.editor_state_mut() = de_editor_core::EditorState::from_document(doc);
+    host.editor_state_mut().editor_ui.sidebar_open = true;
     host.mark_paint_dirty_for_test();
 }
 

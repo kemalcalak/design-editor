@@ -46,6 +46,7 @@ const FIRST_PARTY_ICONS: &[(&str, Icon)] = &[
     ("minimize-2", Icon::Minimize),
     ("hash", Icon::Hash),
     ("panel-left", Icon::PanelLeft),
+    ("panel-left-close", Icon::PanelLeftClose),
     ("folder-open", Icon::FolderOpen),
     ("git-branch", Icon::GitBranch),
     ("history", Icon::History),

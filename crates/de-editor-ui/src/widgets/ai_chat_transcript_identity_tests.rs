@@ -1,4 +1,4 @@
-use super::ai_chat_transcript::{paint_transcript, transcript_content_height, LINE_H};
+use super::ai_chat_transcript::{line_h, paint_transcript, transcript_content_height};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use de_editor_core::{ChatMessage, ChatToolCall};
@@ -55,7 +55,11 @@ fn agent_identity_adds_height_while_absence_preserves_prior_geometry() {
         body(),
         de_editor_core::Locale::EnUs,
     );
-    assert_eq!(prior_height, LINE_H, "identity None keeps the prior height");
+    assert_eq!(
+        prior_height,
+        line_h(),
+        "identity None keeps the prior height"
+    );
 
     let mut with_identity = without_identity;
     with_identity.agent_name = Some("Kiki".into());

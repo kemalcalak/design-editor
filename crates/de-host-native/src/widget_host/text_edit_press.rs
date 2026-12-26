@@ -183,6 +183,7 @@ impl WidgetHostNative {
             || eui.export_quick_menu_open
             || eui.locale_picker.open
             || eui.shape_picker.open
+            || eui.page_menu.open
             || eui.layer_context_menu.is_some()
             || self.editor_state.ui.color_picker.is_some()
         {

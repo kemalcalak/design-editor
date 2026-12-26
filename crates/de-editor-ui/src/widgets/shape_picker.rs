@@ -1,41 +1,38 @@
-//! `ShapePicker` — the shape menu a right-click on the tool rail's
-//! Rectangle slot opens (#30): Rectangle, Polygon, Star, Line, Icon.
+//! `ShapePicker` — the menu of a rail slot (#30, #402): the shapes
+//! (Rectangle, Ellipse, Polygon, Star, Line, the icon picker, Browser), or
+//! Pen and Pencil.
 //!
-//! Ellipse, Pen and image import have their own rail buttons, so the
-//! menu carries only what the rail does not. Anchored to the right of
-//! the slot when `EditorUiState::shape_picker.open == true`. Picking a
-//! shape sets `ui.shape_tool` (drives the slot's icon), sets the active
-//! tool, and closes the menu; `Icon` opens the icon picker.
+//! Anchored to the right of the slot `editor_ui.tool_slots.menu` names
+//! while `EditorUiState::shape_picker.open`. Picking a tool makes the slot
+//! carry it, sets the active tool, and closes the menu; `Icon` opens the
+//! icon picker.
 
 use crate::theme::Theme;
 use crate::widgets::button::paint_button_feedback_wash;
 use crate::widgets::editor_state_ext::{theme_for, translate};
 use crate::widgets::icons::{draw_icon, Icon};
+use crate::widgets::toolbar::icon_for_tool;
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect, TextLayout};
 use de_editor_core::editor_ui_state::EditorUiState;
-use de_editor_core::Tool;
+use de_editor_core::{chrome_metrics::ChromeMetrics, Tool, ToolSlot};
 pub use jian_widgets::components::select::SelectHit;
 use jian_widgets::components::select::SelectState;
 
-pub const SHAPE_PICKER_WIDTH: f32 = 220.0;
-const ROW_HEIGHT: f32 = 36.0;
+pub const SHAPE_PICKER_WIDTH: f32 = 200.0;
 const ROW_PAD_X: f32 = 12.0;
-const ICON_SIZE: f32 = 16.0;
-const ROW_COUNT: usize = 6;
 /// Top + bottom padding inside the panel, so the first / last rows don't sit
 /// flush against the rounded panel edge. Hit-testing accounts for it (see
 /// `hit_popup`), so paint + hit stay aligned.
 const PANEL_PAD_Y: f32 = 6.0;
 /// Vertical inset of the selected / hover highlight within its row slot, so the
 /// wash has a little breathing room top + bottom within each (taller) row.
-const ROW_HL_INSET_Y: f32 = 4.0;
+const ROW_HL_INSET_Y: f32 = 1.0;
 
 /// What the user picked from the dropdown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShapeChoice {
-    /// Pick a shape tool (Rect / Polygon / Star / Line) or the Browser
-    /// tool (#20).
+    /// Pick one of the slot's tools.
     Tool(Tool),
     /// Open the icon picker (host concern; this widget only
     /// reports the intent).
@@ -45,104 +42,73 @@ pub enum ShapeChoice {
     ImportImageOrSvg,
 }
 
-/// Localised row strings — looked up once at panel construction.
-struct PickerLabels {
-    rectangle: String,
-    polygon: String,
-    star: String,
-    line: String,
-    icon: String,
-    browser: String,
-}
-
-impl PickerLabels {
-    fn for_editor_ui(ui: &EditorUiState) -> Self {
-        let pick = |key: &'static str, fallback: &'static str| -> String {
-            let translated = translate(ui, key);
-            if translated == key {
-                fallback.to_string()
-            } else {
-                translated.to_string()
-            }
-        };
-        Self {
-            rectangle: pick("shapes.rectangle", "Rectangle"),
-            polygon: pick("shapes.polygon", "Polygon"),
-            star: pick("shapes.star", "Star"),
-            line: pick("shapes.line", "Line"),
-            icon: pick("shapes.icon", "Icon"),
-            browser: pick("shapes.browser", "Browser"),
-        }
-    }
-}
-
 struct PickerRow {
     icon: Icon,
-    label: String,
+    label: &'static str,
     choice: ShapeChoice,
 }
 
 pub struct ShapePicker {
     pub id: WidgetId,
     pub theme: Theme,
-    pub current_shape: Tool,
+    /// The tool the slot carries.
+    pub current: Tool,
+    pub slot: ToolSlot,
+    metrics: &'static ChromeMetrics,
     pub state: SelectState,
     rows: Vec<PickerRow>,
 }
 
 impl ShapePicker {
     pub fn for_editor_ui(ui: &EditorUiState) -> Self {
-        let labels = PickerLabels::for_editor_ui(ui);
-        let rows = vec![
-            PickerRow {
-                icon: Icon::Square,
-                label: labels.rectangle,
-                choice: ShapeChoice::Tool(Tool::Rect),
-            },
-            PickerRow {
-                icon: Icon::Triangle,
-                label: labels.polygon,
-                choice: ShapeChoice::Tool(Tool::Polygon),
-            },
-            PickerRow {
-                icon: Icon::Star,
-                label: labels.star,
-                choice: ShapeChoice::Tool(Tool::Star),
-            },
-            PickerRow {
-                icon: Icon::Minus,
-                label: labels.line,
-                choice: ShapeChoice::Tool(Tool::Line),
-            },
-            PickerRow {
-                icon: Icon::Sparkles,
-                label: labels.icon,
-                choice: ShapeChoice::OpenIconPicker,
-            },
-            PickerRow {
-                icon: Icon::Globe,
-                label: labels.browser,
-                choice: ShapeChoice::Tool(Tool::Browser),
-            },
-        ];
+        let slot = ui.tool_slots.menu;
+        let tool = |tool: Tool, key: &'static str| PickerRow {
+            icon: icon_for_tool(tool),
+            label: translate(ui, key),
+            choice: ShapeChoice::Tool(tool),
+        };
+        let rows = match slot {
+            ToolSlot::Shapes => vec![
+                tool(Tool::Rect, "shapes.rectangle"),
+                tool(Tool::Ellipse, "shapes.ellipse"),
+                tool(Tool::Polygon, "shapes.polygon"),
+                tool(Tool::Star, "shapes.star"),
+                tool(Tool::Line, "shapes.line"),
+                PickerRow {
+                    icon: Icon::Sparkles,
+                    label: translate(ui, "shapes.icon"),
+                    choice: ShapeChoice::OpenIconPicker,
+                },
+                tool(Tool::Browser, "shapes.browser"),
+            ],
+            ToolSlot::Draw => vec![
+                tool(Tool::Pen, "shapes.pen"),
+                tool(Tool::Pencil, "shapes.pencil"),
+            ],
+        };
         Self {
             id: WidgetId::new(5200),
             theme: theme_for(ui),
-            current_shape: ui.shape_tool,
+            current: ui.tool_slots.tool(slot),
+            slot,
+            metrics: ui.chrome_density.metrics(),
             state: ui.shape_picker.clone(),
             rows,
         }
     }
 
+    fn row_height(&self) -> f32 {
+        self.metrics.tool_menu_row_height
+    }
+
     /// Total panel height: top + bottom padding plus the row slots.
-    pub fn panel_height() -> f32 {
-        PANEL_PAD_Y * 2.0 + ROW_HEIGHT * ROW_COUNT as f32
+    pub fn panel_height(&self) -> f32 {
+        PANEL_PAD_Y * 2.0 + self.row_height() * self.rows.len() as f32
     }
 
     /// Map a point to a row, accounting for the panel's top/bottom padding so
     /// hit-testing stays aligned with `paint`. Own math (not `Select::hit`)
-    /// because the shared Select has no padding concept and uses the density
-    /// row height, which would desync from this picker's `ROW_HEIGHT`.
+    /// because the shared Select has no padding concept.
     pub fn hit_popup(&self, panel_rect: Rect, point: Point2D) -> SelectHit {
         if !panel_rect.contains(point) {
             return SelectHit::Outside;
@@ -151,7 +117,7 @@ impl ShapePicker {
         if local_y < 0.0 {
             return SelectHit::Inside; // top padding
         }
-        let idx = (local_y / ROW_HEIGHT) as usize;
+        let idx = (local_y / self.row_height()) as usize;
         if idx < self.rows.len() {
             SelectHit::Row(idx)
         } else {
@@ -182,7 +148,7 @@ impl Widget for ShapePicker {
         LayoutBox {
             rect: Rect {
                 origin: Point2D::new(0.0, 0.0),
-                size: Point2D::new(SHAPE_PICKER_WIDTH, Self::panel_height()),
+                size: Point2D::new(SHAPE_PICKER_WIDTH, self.panel_height()),
             },
         }
     }
@@ -192,16 +158,17 @@ impl Widget for ShapePicker {
         cx.backend
             .stroke_round_rect(rect, 8.0, self.theme.border, 1.0);
 
+        let (row_h, icon_size) = (self.row_height(), self.metrics.tool_icon_size);
         for (idx, row) in self.rows.iter().enumerate() {
-            let row_y = rect.origin.y + PANEL_PAD_Y + idx as f32 * ROW_HEIGHT;
+            let row_y = rect.origin.y + PANEL_PAD_Y + idx as f32 * row_h;
             // Highlight rect only — inset vertically for top/bottom breathing
             // room. Icon + label below use `row_y` (the slot top), so they stay
-            // centered in the full ROW_HEIGHT slot.
+            // centered in the whole slot.
             let row_rect = Rect {
                 origin: Point2D::new(rect.origin.x + 4.0, row_y + ROW_HL_INSET_Y),
-                size: Point2D::new(rect.size.x - 8.0, ROW_HEIGHT - 2.0 * ROW_HL_INSET_Y),
+                size: Point2D::new(rect.size.x - 8.0, row_h - 2.0 * ROW_HL_INSET_Y),
             };
-            let active = matches!(row.choice, ShapeChoice::Tool(t) if t == self.current_shape);
+            let active = matches!(row.choice, ShapeChoice::Tool(t) if t == self.current);
             let hovered = !active && self.state.hover == Some(idx);
             let pressed = !active && self.state.pressed == Some(idx);
             if active {
@@ -227,14 +194,14 @@ impl Widget for ShapePicker {
                 row.icon,
                 Point2D::new(
                     row_rect.origin.x + ROW_PAD_X,
-                    row_y + (ROW_HEIGHT - ICON_SIZE) / 2.0,
+                    row_y + (row_h - icon_size) / 2.0,
                 ),
-                ICON_SIZE,
+                icon_size,
                 icon_color,
                 1.4,
             );
             let label = TextLayout::single_run(
-                &row.label,
+                row.label,
                 crate::widgets::text_metrics::CHROME_FONT_FAMILY,
                 13.0,
                 (if active {
@@ -248,9 +215,9 @@ impl Widget for ShapePicker {
             cx.backend.draw_text(
                 &label,
                 Point2D::new(
-                    row_rect.origin.x + ROW_PAD_X + ICON_SIZE + 12.0,
+                    row_rect.origin.x + ROW_PAD_X + icon_size + 12.0,
                     // Baseline centered in the row slot (13px label).
-                    row_y + ROW_HEIGHT / 2.0 + 4.5,
+                    row_y + row_h / 2.0 + 4.5,
                 ),
             );
         }
@@ -303,21 +270,13 @@ mod tests {
     }
 
     #[test]
-    fn panel_height_covers_every_row() {
-        assert_eq!(
-            ShapePicker::panel_height(),
-            PANEL_PAD_Y * 2.0 + ROW_HEIGHT * ROW_COUNT as f32
-        );
-    }
-
-    #[test]
     fn hit_select_uses_shared_outside_protocol() {
         let mut ui = de_editor_core::editor_ui_state::EditorUiState::new();
         ui.shape_picker.open = true;
         let picker = ShapePicker::for_editor_ui(&ui);
         let panel_rect = Rect {
             origin: Point2D::new(100.0, 50.0),
-            size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
+            size: Point2D::new(SHAPE_PICKER_WIDTH, picker.panel_height()),
         };
 
         assert_eq!(
@@ -337,7 +296,7 @@ mod tests {
         let picker = ShapePicker::for_editor_ui(&ui);
         let panel_rect = Rect {
             origin: Point2D::new(100.0, 50.0),
-            size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
+            size: Point2D::new(SHAPE_PICKER_WIDTH, picker.panel_height()),
         };
         let hit = picker.hit_test(panel_rect, Point2D::new(150.0, 50.0 + 10.0));
         assert_eq!(hit, Some(ShapeChoice::Tool(Tool::Rect)));
@@ -350,9 +309,9 @@ mod tests {
         let picker = ShapePicker::for_editor_ui(&ui);
         let panel_rect = Rect {
             origin: Point2D::new(0.0, 0.0),
-            size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
+            size: Point2D::new(SHAPE_PICKER_WIDTH, picker.panel_height()),
         };
-        let star_y = PANEL_PAD_Y + 2.5 * ROW_HEIGHT;
+        let star_y = PANEL_PAD_Y + 3.5 * picker.row_height();
         let hit = picker.hit_test(panel_rect, Point2D::new(50.0, star_y));
         assert_eq!(hit, Some(ShapeChoice::Tool(Tool::Star)));
     }
@@ -364,12 +323,12 @@ mod tests {
         let picker = ShapePicker::for_editor_ui(&ui);
         let panel_rect = Rect {
             origin: Point2D::new(0.0, 0.0),
-            size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
+            size: Point2D::new(SHAPE_PICKER_WIDTH, picker.panel_height()),
         };
-        let icon_y = (ROW_COUNT as f32 - 1.5) * ROW_HEIGHT;
+        let icon_y = PANEL_PAD_Y + 5.5 * picker.row_height();
         let hit = picker.hit_test(panel_rect, Point2D::new(50.0, icon_y));
         assert_eq!(hit, Some(ShapeChoice::OpenIconPicker));
-        let last_y = (ROW_COUNT as f32 - 0.5) * ROW_HEIGHT;
+        let last_y = PANEL_PAD_Y + 6.5 * picker.row_height();
         let hit = picker.hit_test(panel_rect, Point2D::new(50.0, last_y));
         assert_eq!(hit, Some(ShapeChoice::Tool(Tool::Browser)));
     }
@@ -382,14 +341,17 @@ mod tests {
         let picker = ShapePicker::for_editor_ui(&ui);
         let panel_rect = Rect {
             origin: Point2D::new(100.0, 50.0),
-            size: Point2D::new(SHAPE_PICKER_WIDTH, ShapePicker::panel_height()),
+            size: Point2D::new(SHAPE_PICKER_WIDTH, picker.panel_height()),
         };
         // Row index 1's highlight wash mirrors paint(): slot top at
-        // PANEL_PAD_Y + idx*ROW_HEIGHT, then inset vertically by ROW_HL_INSET_Y.
-        let row_y = panel_rect.origin.y + PANEL_PAD_Y + ROW_HEIGHT;
+        // PANEL_PAD_Y + idx*picker.row_height(), then inset vertically by ROW_HL_INSET_Y.
+        let row_y = panel_rect.origin.y + PANEL_PAD_Y + picker.row_height();
         let pressed_row = Rect {
             origin: Point2D::new(panel_rect.origin.x + 4.0, row_y + ROW_HL_INSET_Y),
-            size: Point2D::new(panel_rect.size.x - 8.0, ROW_HEIGHT - 2.0 * ROW_HL_INSET_Y),
+            size: Point2D::new(
+                panel_rect.size.x - 8.0,
+                picker.row_height() - 2.0 * ROW_HL_INSET_Y,
+            ),
         };
         let expected = picker
             .theme

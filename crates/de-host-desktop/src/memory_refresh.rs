@@ -3,7 +3,7 @@
 //!
 //! Runs from `new_events`, never from paint. The process footprint and the
 //! host's cache lines are cheap (no line walks the document), so they are
-//! taken on the UI thread: every [`VISIBLE_PERIOD`] while the System tab
+//! taken on the UI thread: every [`VISIBLE_PERIOD`] while the General page
 //! shows the row in a visible window, else at most every [`HIDDEN_PERIOD`]
 //! when the loop is awake anyway (no wake of its own). The undo history's
 //! estimate walks every shared node (seconds on #412's document), so a
@@ -36,7 +36,7 @@ const HISTORY_POLL: Duration = Duration::from_millis(250);
 /// What the refresher may do now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct View {
-    /// Settings ▸ System, which shows the row, is open.
+    /// Settings ▸ General, which shows the row, is open.
     pub row_open: bool,
     /// The window is hidden or minimized: nothing is on screen.
     pub window_hidden: bool,

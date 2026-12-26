@@ -166,8 +166,8 @@ impl WidgetHostNative {
                 de_editor_ui::widgets::ToolbarHit::Action(action) => {
                     return self.dispatch_toolbar_action(action);
                 }
-                de_editor_ui::widgets::ToolbarHit::ToggleShapePicker => {
-                    core_press::toggle_shape_picker(&mut self.editor_state.editor_ui);
+                de_editor_ui::widgets::ToolbarHit::ToggleMenu(slot) => {
+                    core_press::toggle_tool_menu(&mut self.editor_state.editor_ui, slot);
                     self.mark_dirty();
                     return true;
                 }
@@ -199,6 +199,10 @@ impl WidgetHostNative {
                 // Native repaints off the consumed press alone (the web
                 // host additionally marks dirty here — see its wrapper).
                 LayerPanelClick::SelectionChanged => true,
+                LayerPanelClick::FindLayers => {
+                    use de_editor_core::command_palette::PaletteMode;
+                    self.apply_toggle_command_palette(PaletteMode::FindLayers)
+                }
             };
         }
         // Click hit no chrome — repaint if focus changed.
@@ -240,14 +244,7 @@ impl WidgetHostNative {
                 true
             }
             ChatClickStep::Host(ChatHostAction::Send) => {
-                // A send from the composer-only card starts a
-                // conversation, and a conversation lives in the rail's
-                // Agent tab — hand the user there so the reply is not
-                // streaming somewhere they cannot see.
-                if self.editor_state.editor_ui.chat_composer_only() {
-                    self.editor_state.editor_ui.enter_chat_tab();
-                }
-                self.editor_state.chat.begin_send();
+                self.editor_state.send_chat_draft(self.now_ms);
                 self.mark_dirty();
                 true
             }
@@ -272,3 +269,17 @@ impl WidgetHostNative {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "left_panel_tests.rs"]
+mod left_panel_tests;
+
+#[cfg(test)]
+#[path = "inspector_card_tests.rs"]
+mod inspector_card_tests;
+#[cfg(test)]
+#[path = "inspector_tests.rs"]
+mod inspector_tests;
+#[cfg(test)]
+#[path = "inspector_values_tests.rs"]
+mod inspector_values_tests;

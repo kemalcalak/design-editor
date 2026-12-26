@@ -226,30 +226,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // replay probes themselves wait until the user opens the chat
         // model picker or Settings → Agents (`start_cli_probes_on_demand`).
         self.load_remembered_connections();
-        let prefs = crate::ui_prefs::load_ui_prefs();
-        if let Some(on) = prefs.pixel_grid {
-            self.host
-                .editor_state_mut()
-                .editor_ui
-                .canvas_view
-                .pixel_grid_hidden = !on;
-        }
-        if let Some(on) = prefs.snap_pixel_grid {
-            self.host.editor_state_mut().ui.pixel_grid_snap_off = !on;
-        }
-        if let Some(on) = prefs.live_pages {
-            self.host
-                .editor_state_mut()
-                .editor_ui
-                .browser_live
-                .set_live_pages(on);
-        }
-        if let Some(style) = prefs.pencil_cursor {
-            self.host.editor_state_mut().editor_ui.pencil_cursor_style = style;
-        }
-        if let Some(level) = prefs.pencil_smoothing {
-            self.host.editor_state_mut().editor_ui.pencil_smoothing = level;
-        }
+        crate::ui_prefs::load_ui_prefs().apply(self.host.editor_state_mut());
+        self.follow_system_theme();
 
         if let Some(window) = self.window.as_ref() {
             let size = window.inner_size();
@@ -433,7 +411,8 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: DesktopEvent) {
         match event {
             DesktopEvent::McpWake => {
-                if self.poll_mcp_server() {
+                let servers_changed = self.reconcile_agent_mcp();
+                if self.poll_mcp_server() || servers_changed {
                     self.request_redraw(true);
                 }
                 if self.mcp_shutdown_requested() {
@@ -641,6 +620,10 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         if self.reconcile_mcp_cli_integrations(mcp_cli_before) {
             self.request_redraw(true);
         }
+        // The system's own theme change arrives here as an event too.
+        if self.reconcile_agent_mcp() | self.follow_system_theme() {
+            self.request_redraw(true);
+        }
         if let Some(before) = settings_before {
             de_host_services::settings_io::save_if_changed(self.host.editor_state(), before);
         }
@@ -682,11 +665,11 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // to a worker that outlives the window (#398).
         self.host.editor_state_mut().decline_all_agent_permissions();
         self.current_chat = None;
+        crate::mcp_runtime::agent_mcp_host::shutdown();
         // macOS Cmd+Q / Alt+F4 / WM-close can deliver `exiting` without
         // `CloseRequested`; flush MCP port draft before snapshotting so
         // a focused-but-uncommitted edit isn't silently dropped.
-        self.host.flush_settings_input();
-        de_host_services::settings_io::save(self.host.editor_state());
+        self.flush_settings_on_exit();
         crate::prompt_center_store::flush_user_prompts_if_dirty(&mut self.host);
         self.browser_live.shutdown();
         self.browser_renders.shutdown();

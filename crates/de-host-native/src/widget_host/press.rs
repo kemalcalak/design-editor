@@ -140,7 +140,7 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        self.apply_press_inner(x, y, viewport_width, viewport_height)
+        self.apply_press_checked(x, y, viewport_width, viewport_height)
     }
 
     /// Timestamped press variant: `t_ms` is the event's factual
@@ -163,9 +163,28 @@ impl WidgetHostNative {
         t_ms: u64,
     ) -> bool {
         let previous = self.preview_event_time_ms.replace(t_ms);
-        let changed = self.apply_press_inner(x, y, viewport_width, viewport_height);
+        let changed = self.apply_press_checked(x, y, viewport_width, viewport_height);
         self.preview_event_time_ms = previous;
         changed
+    }
+
+    /// A press can shut the left panel or change its tab from many places
+    /// inside the ladder; its fields let go of the keyboard here for all.
+    fn apply_press_checked(&mut self, x: f32, y: f32, w: f32, h: f32) -> bool {
+        let shown = |host: &Self| {
+            let ui = &host.editor_state.editor_ui;
+            (ui.sidebar_open, ui.slides_panel.tab)
+        };
+        let before = shown(self);
+        let chat_had_the_keys = self.editor_state.chat.focused;
+        let consumed = self.apply_press_inner(x, y, w, h);
+        if shown(self) != before {
+            self.release_hidden_fields();
+        }
+        if self.editor_state.chat.focused && !chat_had_the_keys {
+            self.release_other_fields();
+        }
+        consumed
     }
 
     fn apply_press_inner(
@@ -249,10 +268,12 @@ impl WidgetHostNative {
         if self.editor_state.ui.property_focus.is_some() {
             // A press anywhere off the properties card commits (#86: the
             // card floats, so "left of its edge" is no longer the test).
-            let on_card = self.editor_state.property_panel_visible()
-                && self
-                    .property_rect(viewport_width, viewport_height)
-                    .contains(Point2D::new(x, y));
+            let on_card = de_editor_ui::widgets::floating_panels::over_right_card(
+                &self.editor_state,
+                viewport_width,
+                viewport_height,
+                Point2D::new(x, y),
+            );
             if !on_card {
                 self.commit_property_focus_if_any();
             }

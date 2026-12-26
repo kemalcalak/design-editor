@@ -17,6 +17,8 @@ const PANEL: Rect = Rect {
 
 fn state_with_antigravity(mcp_on: bool) -> EditorState {
     let mut state = EditorState::default();
+    // The panel's own rows, which the composer over the canvas does without.
+    state.editor_ui.enter_chat_tab();
     state.editor_ui.chat_selected_agent = AgentProvider::ALL
         .iter()
         .position(|candidate| *candidate == AgentProvider::Antigravity)

@@ -4,7 +4,6 @@
 
 use super::property_panel::{PropertyPanel, PropertyPanelAction};
 use super::property_panel_component_props::BindOffer;
-use super::property_panel_inputs::PANEL_HEADER_HEIGHT;
 use super::property_panel_slots::{self as slots, SlotAction};
 use super::property_panel_test_support::{state_from, CountingBackend};
 use crate::widgets::property_panel_dispatch::apply_instance_lifecycle_action;
@@ -84,7 +83,7 @@ fn open_rows(state: &EditorState) -> Vec<(PropertyPanelAction, String)> {
 /// test.
 fn actions(panel: &PropertyPanel) -> Vec<PropertyPanelAction> {
     let visible = panel.visible_sections();
-    let top = slots::rows_top(&visible, PANEL_HEADER_HEIGHT);
+    let top = super::property_panel_component_sections::rows_top(panel.section_tops(PANEL).slots);
     slots::action_rects(visible.slot_rows, 0.0, top, PANEL.size.x)
         .into_iter()
         .map(|(action, rect)| {
@@ -107,16 +106,9 @@ fn each_slot_adds_from_its_list_and_resets() {
     let panel = panel_for(&state);
     assert_eq!(actions(&panel), [list(0), list(1)]);
     let shown = texts(&state);
-    for expected in [
-        "actions",
-        "body",
-        "Default content",
-        "Add preferred component",
-        "Add component",
-    ] {
+    for expected in ["actions", "body", "Default content", "Slots"] {
         assert!(shown.iter().any(|t| t == expected), "{expected}: {shown:?}");
     }
-    assert!(!shown.iter().any(|t| t == "Reset to default"));
 
     // The list names the preferred components, and picking one adds it.
     state.editor_ui.interaction_menu_open = true;
@@ -133,7 +125,6 @@ fn each_slot_adds_from_its_list_and_resets() {
     let reset = PropertyPanelAction::Slot(SlotAction::Reset { slot: 0 });
     assert_eq!(actions(&panel), [list(0), reset.clone(), list(1)]);
     let shown = texts(&state);
-    assert!(shown.iter().any(|t| t == "Reset to default"), "{shown:?}");
     assert!(shown.iter().any(|t| t == "Link"), "{shown:?}");
 
     apply_instance_lifecycle_action(&mut state, &reset);
@@ -160,11 +151,10 @@ fn one_choice_adds_without_a_list() {
 fn the_rows_push_the_sections_below_them() {
     let state = selected("c1");
     let mut visible = panel_for(&state).visible_sections();
-    let with = visible.component_block_h();
-    let rows = visible.slot_rows.height();
-    assert!(rows > 0.0);
+    use super::property_panel_component_sections::slots_height;
+    assert!(slots_height(&visible) > visible.slot_rows.height());
     visible.slot_rows = slots::SlotRowsLayout::EMPTY;
-    assert_eq!(with - visible.component_block_h(), rows);
+    assert_eq!(slots_height(&visible), 0.0);
     assert!(panel_for(&selected("btn")).slots.is_empty());
 }
 
@@ -204,8 +194,27 @@ fn the_labels_follow_the_language() {
         state.editor_ui.locale = locale;
         let action = PropertyPanelAction::Slot(SlotAction::Add { slot: 0, choice: 0 });
         apply_instance_lifecycle_action(&mut state, &action);
-        let shown = texts(&state);
-        for expected in [add, reset] {
+        // The buttons are icons: their labels show under the pointer.
+        for (expected, button) in [
+            (add, action),
+            (
+                reset,
+                PropertyPanelAction::Slot(SlotAction::Reset { slot: 0 }),
+            ),
+        ] {
+            let mut panel = panel_for(&state);
+            let (_, rect) = panel
+                .popup_action_rects(PANEL)
+                .into_iter()
+                .find(|(action, _)| *action == button)
+                .unwrap_or_else(|| panic!("{locale:?} {button:?}"));
+            panel.action_hover = panel.action_hover_index(PANEL, center(rect));
+            let mut backend = CountingBackend::default();
+            let mut cx = PaintCx {
+                backend: &mut backend,
+            };
+            panel.paint(&mut cx, PANEL);
+            let shown = backend.texts;
             assert!(
                 shown.iter().any(|t| t == expected),
                 "{locale:?} {expected}: {shown:?}"

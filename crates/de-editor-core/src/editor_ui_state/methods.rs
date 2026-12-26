@@ -64,6 +64,45 @@ impl EditorUiState {
         true
     }
 
+    /// Record which rail item the cursor rests on, with the tooltip clock of
+    /// [`set_chrome_button_hover`](Self::set_chrome_button_hover). Returns
+    /// whether anything changed.
+    pub fn set_toolbar_hover(
+        &mut self,
+        next: Option<crate::toolbar_state::ToolbarHover>,
+        now_ms: u64,
+    ) -> bool {
+        if self.toolbar_hover == next {
+            return false;
+        }
+        if self.toolbar_hover.is_none() {
+            self.toolbar_hover_since_ms = Some(now_ms);
+        }
+        self.toolbar_hover = next;
+        true
+    }
+
+    /// Record which chat button the cursor rests on, with the tooltip clock
+    /// of [`set_chrome_button_hover`](Self::set_chrome_button_hover): it
+    /// starts on entry and keeps running from one button to the next.
+    /// Returns whether anything changed.
+    pub fn set_chat_button_hover(
+        &mut self,
+        header: Option<crate::chat_button_state::ChatHeaderButton>,
+        footer: Option<crate::chat_button_state::ChatFooterButton>,
+        now_ms: u64,
+    ) -> bool {
+        if (self.chat_header_hover, self.chat_footer_hover) == (header, footer) {
+            return false;
+        }
+        if self.chat_header_hover.is_none() && self.chat_footer_hover.is_none() {
+            self.chat_button_hover_since_ms = Some(now_ms);
+        }
+        self.chat_header_hover = header;
+        self.chat_footer_hover = footer;
+        true
+    }
+
     /// Record whether the cursor rests on the pinned-style chip, starting or
     /// stopping its detail card's dwell clock. Returns whether anything
     /// changed — hosts use that as their repaint signal.
@@ -99,6 +138,8 @@ impl EditorUiState {
     /// knows to build a fresh runtime. Idempotent.
     pub fn enter_preview(&mut self) {
         self.preview.mode = true;
+        // The running session plays the page it was started on.
+        self.page_menu = Default::default();
         self.preview.warnings.clear();
     }
 

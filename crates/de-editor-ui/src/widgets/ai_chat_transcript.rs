@@ -12,6 +12,7 @@
 //! hit-test compute identical rects without sharing a backend.
 
 use crate::theme::Theme;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect, TextLayout};
@@ -44,10 +45,7 @@ use super::ai_chat_transcript_tools::{
     build_tool_panel, paint_tool_panel, ToolPanel, ToolPanelLayout,
 };
 
-/// Body text size used throughout the transcript (#26: Manrope 13).
-pub(crate) const BODY_FONT: f32 = 13.0;
-/// Height of one wrapped text line.
-pub(crate) const LINE_H: f32 = 20.0;
+pub(crate) use super::ai_chat_text_size::{body_font, char_unit_px, line_baseline, line_h};
 /// Inner padding inside a collapsible block box (thinking / tool body).
 pub(crate) const BUBBLE_PAD: f32 = 8.0;
 /// Inner padding for user message bubbles (#26 frames: 9 x 12).
@@ -61,25 +59,27 @@ pub(crate) const HEADER_H: f32 = 22.0;
 pub(crate) const MSG_GAP: f32 = 16.0;
 /// Vertical gap between sub-blocks within one message.
 const SUB_GAP: f32 = 8.0;
-/// Height of one design activity row. Matches the compact built-in tool
-/// rows so CLI and in-process design turns share one reading rhythm.
-pub(crate) const ACTION_STEP_H: f32 = 30.0;
+/// Height of one design activity row, which built-in tool rows share so CLI
+/// and in-process design turns keep one reading rhythm. Layout reads the
+/// density in effect; paint and hit-test read the rect it laid out.
+pub(crate) fn step_row_h() -> f32 {
+    metrics().chat_step_height
+}
 /// Height of one detail line under a progress step.
 pub(crate) const ACTION_DETAIL_LINE_H: f32 = 16.0;
 /// Gap between the progress title row and detail lines.
 pub(crate) const ACTION_DETAIL_GAP: f32 = 4.0;
-/// Vertical gap between design-progress rows: none — consecutive rows
-/// share one bordered list (#26).
+/// Vertical gap between design-progress rows: consecutive rows read as one
+/// list.
 pub(crate) const ACTION_STEP_GAP: f32 = 0.0;
 /// Side length of an image thumbnail box.
 const IMG_THUMB: f32 = 60.0;
 /// Gap between image thumbnails.
 const IMG_GAP: f32 = 4.0;
-/// Approximate device px per wrap *unit* at [`BODY_FONT`]. Drives the
-/// unit budget handed to [`wrap_units`].
-pub(crate) const CHAR_UNIT_PX: f32 = 6.3;
 /// Maximum user bubble width as a fraction of the transcript body width.
 const USER_BUBBLE_MAX_FRAC: f32 = 0.78;
+const USER_BUBBLE_STEP: f32 = 28.0;
+const USER_BUBBLE_NARROW_W: f32 = 260.0;
 /// Minimum user bubble width so very short prompts still read as a chip.
 const USER_BUBBLE_MIN_W: f32 = 56.0;
 
@@ -102,6 +102,8 @@ pub(crate) struct Collapsible {
 /// step treatment rather than dumping progress into reasoning text.
 pub(crate) struct ActionStep {
     pub rect: Rect,
+    /// The row itself, above any detail lines.
+    pub header: Rect,
     /// Stable slot in the message's combined legacy/activity override list.
     pub source_index: usize,
     pub label: String,
@@ -156,11 +158,11 @@ pub(crate) struct TranscriptItem {
 
 /// Wrap-unit budget for an inner text width.
 fn unit_budget(inner_w: f32) -> u32 {
-    (inner_w / CHAR_UNIT_PX).floor().max(1.0) as u32
+    (inner_w / char_unit_px()).floor().max(1.0) as u32
 }
 
 fn text_unit_width(text: &str) -> f32 {
-    text.chars().map(char_display_units).sum::<u32>() as f32 * CHAR_UNIT_PX
+    text.chars().map(char_display_units).sum::<u32>() as f32 * char_unit_px()
 }
 
 /// Place one message starting at `top`. Returns the item and the
@@ -238,7 +240,10 @@ pub(crate) fn build_item(
     // "Pencil it out" checklist already shows live progress, so this
     // duplicate card was removed (user directive 2026-06-22).
     let mut user_bubble_lines = if is_user && !visible_content.is_empty() {
-        let max_w = body.size.x * USER_BUBBLE_MAX_FRAC;
+        // A narrow panel keeps a fixed step at the left instead: a share of
+        // it would break lines there is room for.
+        let max_w = (body.size.x * USER_BUBBLE_MAX_FRAC)
+            .max((body.size.x - USER_BUBBLE_STEP).min(USER_BUBBLE_NARROW_W));
         let max_budget = unit_budget(max_w - 2.0 * USER_BUBBLE_PAD);
         let lines = wrap_units(&visible_content, max_budget);
         let content_w = lines
@@ -276,7 +281,7 @@ pub(crate) fn build_item(
             (Rect::xywh(x, *y, bubble_w, 0.0), Vec::new())
         } else {
             let lines = lines_fn();
-            let h = lines.len() as f32 * LINE_H + 2.0 * BUBBLE_PAD;
+            let h = lines.len() as f32 * line_h() + 2.0 * BUBBLE_PAD;
             let r = Rect::xywh(x, *y, bubble_w, h);
             *y += h;
             (r, lines)
@@ -329,6 +334,7 @@ pub(crate) fn build_item(
                 .is_some_and(|a| msg.failed_subtasks.iter().any(|p| p.subtask_id == a.id));
         steps.push(ActionStep {
             rect: Rect::xywh(x, y, bubble_w, step_h),
+            header: Rect::xywh(x, y, bubble_w, step_row_h()),
             source_index: i,
             label: step.title.clone(),
             details,
@@ -341,6 +347,9 @@ pub(crate) fn build_item(
             retryable,
         });
         y += step_h + ACTION_STEP_GAP;
+    }
+    if !steps.is_empty() {
+        y += SUB_GAP;
     }
 
     let thinking = build_collapsible(
@@ -415,7 +424,7 @@ pub(crate) fn build_item(
         && !tool_interleave;
     let bubble = if automated_placeholder {
         let lines = vec![AUTOMATED_ACTION_LABEL.to_string()];
-        let r = Rect::xywh(x, y, bubble_w, LINE_H);
+        let r = Rect::xywh(x, y, bubble_w, line_h());
         y += r.size.y;
         Some(TextBubble {
             rect: r,
@@ -430,7 +439,7 @@ pub(crate) fn build_item(
                 .take()
                 .unwrap_or_else(|| wrap_units(&visible_content, budget));
             // #27 restyle: generous 14px padding for the user bubble.
-            let h = lines.len() as f32 * LINE_H + 2.0 * USER_BUBBLE_PAD;
+            let h = lines.len() as f32 * line_h() + 2.0 * USER_BUBBLE_PAD;
             (lines, Vec::new(), h)
         } else {
             let rich = layout_rich(&visible_content, budget);
@@ -506,9 +515,9 @@ pub(crate) fn build_item(
 
 pub(crate) fn action_step_height(expanded: bool, detail_count: usize) -> f32 {
     if !expanded || detail_count == 0 {
-        ACTION_STEP_H
+        step_row_h()
     } else {
-        ACTION_STEP_H + ACTION_DETAIL_GAP + detail_count as f32 * ACTION_DETAIL_LINE_H
+        step_row_h() + ACTION_DETAIL_GAP + detail_count as f32 * ACTION_DETAIL_LINE_H
     }
 }
 
@@ -595,7 +604,6 @@ pub(crate) fn paint_transcript_with_selection(
         if let Some(identity) = &item.agent_identity {
             paint_agent_identity(cx, theme, identity);
         }
-        super::ai_chat_transcript_status::paint_step_lists(cx, theme, &item.steps);
         for step in &item.steps {
             paint_action_step(cx, theme, step, now_ms);
         }
@@ -618,7 +626,7 @@ pub(crate) fn paint_transcript_with_selection(
             // assistant text = plain (no bubble background).
             let (bg, fg) = match item.role {
                 ChatRole::User => (theme.user_bubble, theme.user_bubble_foreground),
-                ChatRole::Assistant => (theme.muted, theme.muted_foreground),
+                ChatRole::Assistant => (theme.muted, theme.foreground),
             };
             {
                 // Clip to the bubble — over-long tokens stay inside.
@@ -645,15 +653,15 @@ pub(crate) fn paint_transcript_with_selection(
                 };
                 let mut baseline = bubble.rect.origin.y
                     + match item.role {
-                        ChatRole::User => USER_BUBBLE_PAD + 11.0,
-                        ChatRole::Assistant => 11.0,
+                        ChatRole::User => USER_BUBBLE_PAD + line_baseline(),
+                        ChatRole::Assistant => line_baseline(),
                     };
                 // The assistant's narration paints as typed markdown; the
                 // user's own words stay plain.
                 if bubble.rich.is_empty() {
                     for line in &bubble.lines {
-                        draw_line(cx, line, text_x, baseline, BODY_FONT, fg);
-                        baseline += LINE_H;
+                        draw_line(cx, line, text_x, baseline, body_font(), fg);
+                        baseline += line_h();
                     }
                 } else {
                     paint_rich(
@@ -662,20 +670,20 @@ pub(crate) fn paint_transcript_with_selection(
                         &bubble.rich,
                         Point2D::new(text_x, bubble.rect.origin.y),
                     );
-                    baseline += bubble.rich.len() as f32 * LINE_H;
+                    baseline += bubble.rich.len() as f32 * line_h();
                 }
                 // Streaming caret — a blinking bar after the last line's end.
                 if item.streaming && streaming_caret_visible(now_ms) {
                     let caret_x = if bubble.rich.is_empty() {
                         let last = bubble.lines.last().map(String::as_str).unwrap_or("");
                         let units: u32 = last.chars().map(char_display_units).sum();
-                        text_x + units as f32 * CHAR_UNIT_PX
+                        text_x + units as f32 * char_unit_px()
                     } else {
                         text_x + bubble.rich.last().map(rich_line_width).unwrap_or(0.0)
                     };
-                    let caret_y = baseline - LINE_H - 9.0;
+                    let caret_y = baseline - line_h() - line_baseline() + 2.0;
                     cx.backend
-                        .fill_rect(Rect::xywh(caret_x, caret_y, 2.0, 13.0), fg);
+                        .fill_rect(Rect::xywh(caret_x, caret_y, 2.0, body_font()), fg);
                 }
                 cx.backend.restore();
             }

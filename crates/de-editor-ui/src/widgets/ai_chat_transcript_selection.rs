@@ -1,4 +1,6 @@
-use super::ai_chat_transcript::{TextBubble, BODY_FONT, CHAR_UNIT_PX, LINE_H, USER_BUBBLE_PAD};
+use super::ai_chat_transcript::{
+    body_font, char_unit_px, line_baseline, line_h, TextBubble, USER_BUBBLE_PAD,
+};
 use super::ai_chat_transcript_cache::CanonicalTranscript;
 use super::ai_chat_transcript_text::char_display_units;
 use crate::theme::Theme;
@@ -51,7 +53,7 @@ pub(crate) fn transcript_text_offset_at(
         }
         // User bubble text starts at USER_BUBBLE_PAD (14px) inset (#27 restyle).
         let text_top = bubble.rect.origin.y + USER_BUBBLE_PAD;
-        let line_idx = ((p.y - text_top).max(0.0) / LINE_H)
+        let line_idx = ((p.y - text_top).max(0.0) / line_h())
             .floor()
             .clamp(0.0, (bubble.lines.len() - 1) as f32) as usize;
         let line = &bubble.lines[line_idx];
@@ -86,7 +88,7 @@ pub(crate) fn paint_user_bubble_selection(
     let offsets = line_start_offsets(text, &bubble.lines);
     // #27 restyle: user bubble text uses USER_BUBBLE_PAD (14px) inset.
     let text_x = bubble.rect.origin.x + USER_BUBBLE_PAD;
-    let mut baseline = bubble.rect.origin.y + USER_BUBBLE_PAD + 11.0;
+    let mut baseline = bubble.rect.origin.y + USER_BUBBLE_PAD + line_baseline();
     for (i, line) in bubble.lines.iter().enumerate() {
         let line_start = *offsets.get(i).unwrap_or(&0);
         let line_end = (line_start + line.len()).min(text.len());
@@ -101,16 +103,16 @@ pub(crate) fn paint_user_bubble_selection(
                 cx.backend.fill_round_rect(
                     Rect::xywh(
                         x0 - 2.0,
-                        baseline - BODY_FONT - 2.0,
+                        baseline - body_font() - 2.0,
                         x1 - x0 + 4.0,
-                        BODY_FONT + 6.0,
+                        body_font() + 6.0,
                     ),
                     3.0,
                     crate::widgets::text_selection::selection_color(theme),
                 );
             }
         }
-        baseline += LINE_H;
+        baseline += line_h();
     }
 }
 
@@ -138,7 +140,7 @@ fn line_offset_at_x(line: &str, x: f32) -> usize {
     }
     let mut px = 0.0;
     for (idx, ch) in line.char_indices() {
-        let w = char_display_units(ch) as f32 * CHAR_UNIT_PX;
+        let w = char_display_units(ch) as f32 * char_unit_px();
         if x < px + w / 2.0 {
             return idx;
         }
@@ -150,6 +152,6 @@ fn line_offset_at_x(line: &str, x: f32) -> usize {
 fn line_x_at_offset(line: &str, offset: usize) -> f32 {
     line.char_indices()
         .take_while(|(idx, _)| *idx < offset)
-        .map(|(_, ch)| char_display_units(ch) as f32 * CHAR_UNIT_PX)
+        .map(|(_, ch)| char_display_units(ch) as f32 * char_unit_px())
         .sum()
 }

@@ -13,6 +13,10 @@ fn center(rect: Rect) -> Point2D {
     )
 }
 
+fn action(row: Rect) -> Rect {
+    action_rect(row, &mut LabelWidths::cached(), false, Locale::EnUs)
+}
+
 #[test]
 fn the_collapsed_list_shows_six_agents_then_every_agent() {
     let mut settings = AgentSettings::default();
@@ -30,7 +34,12 @@ fn rows_route_set_up_expand_and_copy() {
     let rows = agent_rows(content(), &settings);
     let codex = rows[1];
     assert_eq!(
-        hit_test(content(), &settings, Locale::EnUs, center(codex.action)),
+        hit_test(
+            content(),
+            &settings,
+            Locale::EnUs,
+            center(action(codex.row))
+        ),
         McpHit::ToggleCli(codex.cli)
     );
     assert_eq!(
@@ -47,7 +56,7 @@ fn rows_route_set_up_expand_and_copy() {
             content(),
             &settings,
             Locale::EnUs,
-            center(snippet_copy_rect(open.snippet, Locale::EnUs))
+            center(snippet_copy_rect(open.snippet))
         ),
         McpHit::CopySnippet(open.cli)
     );
@@ -55,130 +64,52 @@ fn rows_route_set_up_expand_and_copy() {
     assert!(rows[2].row.origin.y >= open.snippet.origin.y + open.snippet.size.y);
 }
 
+/// The endpoint's well holds its whole address beside the copy button.
 #[test]
-fn the_server_card_routes_its_controls() {
-    let mut settings = AgentSettings::default();
-    assert_eq!(
-        hit_test(
-            content(),
-            &settings,
-            Locale::EnUs,
-            center(server_button_rect(content()))
-        ),
-        McpHit::ToggleServer
-    );
-    assert_eq!(
-        hit_test(
-            content(),
-            &settings,
-            Locale::EnUs,
-            center(client_config_copy_button_rect(
-                content(),
-                &settings,
-                Locale::EnUs
-            ))
-        ),
-        McpHit::CopyClientConfig
-    );
-    assert_eq!(
-        hit_test(
-            content(),
-            &settings,
-            Locale::EnUs,
-            center(port_field_rect(content()))
-        ),
-        McpHit::FocusPort
-    );
-    settings.mcp_server.running = true;
-    assert_ne!(
-        hit_test(
-            content(),
-            &settings,
-            Locale::EnUs,
-            center(port_field_rect(content()))
-        ),
-        McpHit::FocusPort,
-        "the port is read-only while the server runs"
-    );
+fn the_endpoint_fits_its_well_in_a_narrow_window() {
+    let settings = AgentSettings::default();
+    let url = settings.mcp_endpoint_url();
+    for width in [330.0, 620.0] {
+        let content = Rect::xywh(300.0, 150.0, width, 600.0);
+        let well = endpoint_field_rect(content, &url);
+        assert!(well.origin.x > content.origin.x);
+        assert!(well.origin.x + well.size.x <= endpoint_copy_rect(content).origin.x);
+    }
 }
 
 #[test]
-fn content_height_grows_with_the_full_list() {
+fn content_height_grows_with_the_full_list_and_an_open_snippet() {
     let mut settings = AgentSettings::default();
-    let collapsed = content_height(&settings);
+    let collapsed = content_height_at(&settings, 620.0);
+    settings.mcp_expanded_agent = Some(McpCli::DISPLAY[0]);
+    let open = content_height_at(&settings, 620.0);
+    assert!(open > collapsed);
+    assert!(content_height_at(&settings, 340.0) > open, "it wraps more");
     settings.mcp_show_all_agents = true;
-    assert!(content_height(&settings) > collapsed);
+    assert!(content_height_at(&settings, 620.0) > open);
 }
 
-/// The wider Copy-chip label in `locale`, measured in the face and weight
-/// the chip paints it in, under the family-aware test backend.
-fn label_w(locale: Locale) -> f32 {
-    let mut backend = crate::widgets::test_family_gap_backend::FamilyGapBackend::default();
-    let mut w = |key| {
-        crate::widgets::text_metrics::measure_in_family_weighted(
-            &mut backend,
-            de_i18n::translate(locale, key),
-            COPY_CHIP_FONT,
-            SETTINGS_FONT_FAMILY,
-            COPY_CHIP_WEIGHT,
-        )
-    };
-    w("home.mcp.copy").max(w("home.mcp.copied"))
-}
-
-/// Measure the chips the way the tab's paint does.
-fn painted() {
-    crate::widgets::label_widths::reset();
-    measure_copy_chips(&mut crate::widgets::test_family_gap_backend::FamilyGapBackend::default());
-}
-
-fn label_run(locale: Locale) -> f32 {
-    COPY_CHIP_PAD + COPY_CHIP_ICON + COPY_CHIP_GAP + label_w(locale) + COPY_CHIP_PAD
-}
-
+/// Set up and Remove are as wide as their word, and end where the row does.
 #[test]
-fn the_copy_chip_fits_its_label_in_every_locale() {
-    painted();
-    let settings = AgentSettings::default();
+fn an_agents_action_fits_its_label_in_every_locale() {
+    use crate::widgets::label_fit_test_support::fresh_backend;
+    use crate::widgets::text_metrics::measure_chrome_weighted;
+    let mut backend = fresh_backend();
+    let row = server_row_rect(content(), 0);
     for locale in Locale::ALL {
-        let chip = client_config_copy_button_rect(content(), &settings, locale);
-        assert!(
-            chip.size.x >= label_run(locale),
-            "{locale:?}: chip {} < label run {}",
-            chip.size.x,
-            label_run(locale)
-        );
-        // The chip sits inside its endpoint field, which stays in the card.
-        let field = endpoint_field_rect(content(), &settings.mcp_endpoint_url(), locale);
-        assert!(chip.origin.x >= field.origin.x);
-        assert!(chip.origin.x + chip.size.x <= field.origin.x + field.size.x);
-        let card = server_card_rect(content());
-        assert!(field.origin.x + field.size.x <= card.origin.x + card.size.x);
+        for (enabled, key) in [(false, "home.mcp.setUp"), (true, "home.mcp.remove")] {
+            let label = de_i18n::translate(locale, key);
+            let need = measure_chrome_weighted(&mut backend, label, 12.0, 600);
+            let rect = action_rect(
+                row,
+                &mut LabelWidths::measuring(&mut backend),
+                enabled,
+                locale,
+            );
+            assert!(rect.size.x >= need + 16.0, "{locale:?} {label}");
+            assert_eq!(rect.origin.x + rect.size.x, row.origin.x + row.size.x);
+            let pressed = action_rect(row, &mut LabelWidths::cached(), enabled, locale);
+            assert_eq!(pressed, rect, "pressed where it is painted");
+        }
     }
-}
-
-#[test]
-fn the_longest_locale_label_fits_and_turkish_no_longer_overflows() {
-    painted();
-    let longest = Locale::ALL
-        .into_iter()
-        .max_by(|a, b| label_w(*a).total_cmp(&label_w(*b)))
-        .expect("locales");
-    let settings = AgentSettings::default();
-    for locale in [longest, Locale::Tr] {
-        let chip = client_config_copy_button_rect(content(), &settings, locale);
-        assert!(chip.size.x >= label_run(locale));
-        // The snippet chip uses the same width, and the snippet box
-        // reserves room for the widest one.
-        let snippet = Rect::xywh(0.0, 0.0, 400.0, 40.0);
-        assert_eq!(snippet_copy_rect(snippet, locale).size.x, chip.size.x);
-        assert!(copy_chip_reserve() >= chip.size.x);
-    }
-    // "Kopyala" ran past the old fixed 58 px chip.
-    assert!(
-        client_config_copy_button_rect(content(), &settings, Locale::Tr)
-            .size
-            .x
-            > 58.0
-    );
 }

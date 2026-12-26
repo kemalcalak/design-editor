@@ -234,8 +234,11 @@ fn paint_draws_every_state_without_panicking() {
             };
             home.paint(&mut cx, Rect::xywh(0.0, 0.0, w, H));
             assert!(!backend.round_fills.is_empty());
-            assert!(backend.texts.iter().any(|(text, _)| text == "RECENT"));
-            assert!(backend.texts.iter().any(|(text, _)| text == "Home"));
+            assert!(backend.texts.iter().any(|(text, _)| text == "Recent"));
+            assert!(backend
+                .texts
+                .iter()
+                .any(|(text, _)| text == "What are you designing?"));
         }
     }
 }

@@ -331,7 +331,7 @@ pub fn press_shape_picker(
 
 // ─── Tool rail secondary press ─────────────────────────────────────────
 
-/// A right press on the tool rail's shape slot toggles the shape menu.
+/// A right press on one of the tool rail's slots toggles its menu.
 /// Returns whether the press landed there (the host then marks dirty and
 /// consumes it); any other right press on the rail falls through.
 pub fn press_toolbar_secondary(
@@ -347,10 +347,10 @@ pub fn press_toolbar_secondary(
     }
     let rect = toolbar_rect_for(state, viewport_w, viewport_h);
     let hit = crate::widgets::Toolbar::for_editor(state).secondary_hit_test(rect, point);
-    if hit != Some(crate::widgets::ToolbarHit::ToggleShapePicker) {
+    let Some(crate::widgets::ToolbarHit::ToggleMenu(slot)) = hit else {
         return false;
-    }
-    core_press::toggle_shape_picker(&mut state.editor_ui);
+    };
+    core_press::toggle_tool_menu(&mut state.editor_ui, slot);
     true
 }
 
@@ -390,6 +390,11 @@ pub fn apply_shared_chrome_hit(
         ChromeHit::ToggleFileMenu => {
             core_press::toggle_file_menu(ui);
             ChromePress::FileMenuToggled
+        }
+        ChromeHit::TogglePageMenu => {
+            core_press::toggle_page_menu(ui);
+            super::page_menu::reveal_active(state);
+            ChromePress::Handled
         }
         ChromeHit::Save => {
             ui.pending_file_action = Some(FileAction::Save);
@@ -500,6 +505,7 @@ fn apply_file_menu_tool(state: &mut EditorState, tool: FileMenuTool, now_ms: u64
         }
         FileMenuTool::ToggleTheme => {
             ui.theme_mode = ui.theme_mode.flipped();
+            ui.prefs.theme_follows_system = false;
             FileMenuStep::Handled
         }
         FileMenuTool::Language => {
@@ -531,6 +537,8 @@ pub enum LayerPanelClick {
     /// The row selection changed. Native repaints off the consumed
     /// press; the web host additionally marks dirty (see its wrapper).
     SelectionChanged,
+    /// Host opens the Find layers palette.
+    FindLayers,
 }
 
 /// LayerPanel click dispatch — double-click rename detection, page
@@ -616,6 +624,7 @@ pub fn apply_layer_panel_click(
                 LayerPanelClick::Consumed
             }
         }
+        LayerPanelHit::Search => LayerPanelClick::FindLayers,
         LayerPanelHit::DeletePage(idx) => {
             // TS removePage pushes history after its last-page guard
             // (document-store-pages.ts:51-63) — `with_doc_history` skips

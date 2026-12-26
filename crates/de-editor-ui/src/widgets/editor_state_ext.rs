@@ -63,6 +63,7 @@ pub fn toolbar_action(a: crate::widgets::toolbar::ToolbarAction) -> de_editor_co
         W::ToggleVariablesPanel => O::ToggleVariablesPanel,
         W::ToggleDesignPanel => O::ToggleDesignPanel,
         W::ImportImage => O::ImportImage,
+        W::OpenCommandPalette => O::OpenCommandPalette,
     }
 }
 
@@ -75,7 +76,7 @@ pub fn toolbar_hover(hit: crate::widgets::toolbar::ToolbarHit) -> de_editor_core
     match hit {
         W::Tool(t) => O::Tool(t),
         W::Action(a) => O::Action(toolbar_action(a)),
-        W::ToggleShapePicker => O::ShapeSlot,
+        W::ToggleMenu(slot) => O::Slot(slot),
     }
 }
 
@@ -114,8 +115,11 @@ pub fn agent_settings_button(
         W::ToggleAcpConnected(index) => Some(O::AcpConnection(index)),
         W::SaveAcpAgentDraft => Some(O::AcpSaveDraft),
         W::CancelAcpAgentDraft => Some(O::AcpCancelDraft),
+        W::ToggleLanguageMenu => Some(O::Language),
+        W::UpdateButton | W::CheckUpdatesButton => Some(O::Update),
         W::ToggleMcpServer => Some(O::McpServer),
         W::CopyMcpClientConfig => Some(O::McpClientConfigCopy),
+        W::AgentMcp(action) => Some(O::AgentMcp(action)),
         W::TestImageSearch => Some(O::ImageSearchTest),
         W::AddGenConfig => Some(O::ImageGenAdd),
         W::ToggleGenConfigEditor(index) => Some(O::ImageProfileHeader(index)),
@@ -249,6 +253,7 @@ pub fn chat_header_hover(
         W::ToggleMaximize => Some(O::ToggleMaximize),
         W::NewChat => Some(O::NewChat),
         W::ToggleSessionMenu => Some(O::SessionMenu),
+        W::DismissReply => Some(O::DismissReply),
         _ => None,
     }
 }

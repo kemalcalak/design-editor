@@ -134,6 +134,12 @@ impl ChatState {
         self.pending_send.is_some() || self.messages.iter().any(|msg| msg.streaming)
     }
 
+    /// Whether a turn is still at work here. Between two sub-agents no
+    /// bubble streams, yet the turn goes on.
+    pub fn is_working(&self) -> bool {
+        self.has_streaming_turn() || self.agents_running.0 > 0
+    }
+
     /// Whether the panel is showing its compact input bar. Reads the
     /// legacy [`collapsed`] flag too so pre-split state resolves to the
     /// bar instead of a panel form that no longer exists.
@@ -175,6 +181,8 @@ impl ChatState {
     pub fn stop_streaming(&mut self) -> bool {
         // Stop drops the turn, and with it the call that was waiting.
         self.drop_turn_permission();
+        // Whoever pressed Stop knows how the turn ended.
+        self.reply_unseen = false;
         let had_pending = self.pending_send.take().is_some();
         let mut had_streaming = false;
         for msg in &mut self.messages {
@@ -201,6 +209,7 @@ impl ChatState {
         self.pending_stop_chat = false;
         self.pending_copy_text = None;
         self.launch_route = LaunchRoute::Auto;
+        self.reply_unseen = false;
         self.transcript_selection = None;
         self.transcript_pinned = true;
         self.transcript_scroll.offset = 0.0;

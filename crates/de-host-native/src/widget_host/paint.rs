@@ -9,8 +9,7 @@ use de_editor_ui::widgets::editor_state_ext::theme_for;
 use de_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use de_editor_ui::widgets::{
     variables_panel::VariablesPanel, AIChatPlaceholder, AlignToolbar, CanvasViewport, GitPanel,
-    HomeSurface, LayoutCx, LocalePicker, PaintCx, PropertyPanel, ShapePicker, StatusBar, Toolbar,
-    Widget, TOOLBAR_WIDTH,
+    HomeSurface, LocalePicker, PaintCx, PropertyPanel, ShapePicker, StatusBar, Toolbar, Widget,
 };
 use de_editor_ui::{Point2D, Rect, RenderBackend};
 
@@ -48,6 +47,8 @@ impl WidgetHostNative {
         // The left card's open / close motion (#86) advances once per
         // frame, before anything below reads its rects.
         self.editor_state.editor_ui.tick_panel_motion(self.now_ms);
+        // Which running turns the user can see, for the composer's notice.
+        self.editor_state.sync_reply_notice();
         // 1. Background fill so previous-frame pixels never bleed.
         frame.fill_rect(
             Rect {
@@ -334,14 +335,12 @@ impl WidgetHostNative {
             !presenting && !workspace_visible && !self.editor_state.editor_ui.preview.mode
         }) {
             let property_rect = self.property_rect(viewport_width, viewport_height);
-            de_editor_ui::widgets::floating_panels::paint_card(
+            de_editor_ui::widgets::properties_card::paint(
                 &mut *frame,
                 &self.theme,
+                &self.editor_state,
+                panel,
                 property_rect,
-                |backend| {
-                    let mut cx = PaintCx { backend };
-                    panel.paint(&mut cx, property_rect);
-                },
             );
         }
 
@@ -373,19 +372,11 @@ impl WidgetHostNative {
 
         // 6. Toolbar — floating column.
         let toolbar = Toolbar::for_editor(&self.editor_state);
-        let toolbar_h = toolbar
-            .layout(&LayoutCx {
-                available_width: TOOLBAR_WIDTH,
-                dpi,
-            })
-            .rect
-            .size
-            .y;
         let toolbar_rect = canvas_geometry::toolbar_rect(
             &self.editor_state,
             viewport_width,
             viewport_height,
-            toolbar_h,
+            toolbar.size().y,
         );
         if canvas_geometry::toolbar_fits(canvas_w) && !presenting && !workspace_visible {
             let mut cx = PaintCx {
@@ -584,6 +575,8 @@ impl WidgetHostNative {
             picker.paint(&mut cx, picker_rect);
         }
 
+        self.paint_page_menu(frame, viewport_width, viewport_height);
+
         // 10b. Chrome dropdowns — the File menu and the export quick menu
         //      (bodies in `paint_chrome_menus.rs`). Only one is open at a
         //      time; the file menu paints first so a stale flag can never
@@ -639,7 +632,9 @@ impl WidgetHostNative {
 
         // 9z. Shader source editor (#164) — floats left of the properties
         //     card, under the modals and the colour picker.
-        self.paint_shader_source_editor(frame, viewport_width, viewport_height);
+        if !self.editor_state.editor_ui.editing_mcp_servers() {
+            self.paint_shader_source_editor(frame, viewport_width, viewport_height);
+        }
 
         // 10a. Agent-settings modal — top-most overlay when open.
         self.paint_agent_settings_modal_overlay(frame, viewport_width, viewport_height);
@@ -695,7 +690,7 @@ impl WidgetHostNative {
                 &mut *frame,
                 &self.theme,
                 self.editor_state.editor_ui.effective_locale(),
-                chat_rect,
+                AIChatPlaceholder::from_editor(&self.editor_state).drop_target(chat_rect),
             );
         } else if self.editor_state.editor_ui.file_drop_active {
             let drop_rect =

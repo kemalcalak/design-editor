@@ -1,6 +1,6 @@
 //! Ask before destructive agent actions (#398).
 //!
-//! With Settings ▸ System ▸ "Ask before destructive agent actions" on (off
+//! With Settings ▸ General ▸ "Ask before destructive agent actions" on (off
 //! by default, `AgentSettings::confirm_destructive_agent_actions`), a tool
 //! call that deletes a layer (also the selection, or by cutting it), page,
 //! component or variable, replaces a layer or all variables, deletes or
@@ -8,7 +8,8 @@
 //! replace or write files (`batch_design` scripts the host expands are
 //! counted; `execute` scripts the host dry-runs on the document), or writes a file
 //! (an output path, a save, or a write aimed at another `.de` through
-//! `filePath`) waits for the user: the chat shows a prompt with Allow /
+//! `filePath`), or calls any tool of an MCP server the user added, waits for
+//! the user: the chat shows a prompt with Allow /
 //! Deny, and the agent gets the tool's result or "the user declined" once
 //! they answer. The in-app chat and design-agent loops and the live MCP
 //! server (CLI and ACP agents) all go through
@@ -51,6 +52,9 @@ pub enum DestructiveAction {
     WriteFile,
     /// `set_variables` with `replace`: every variable not in the call goes.
     ReplaceVariables,
+    /// Any tool of an MCP server the user added (#402). A server may mark a
+    /// tool as only reading, but that is its own word, so it is not used.
+    ExternalTool,
 }
 
 impl DestructiveAction {
@@ -66,6 +70,7 @@ impl DestructiveAction {
             DestructiveAction::ScriptedBatch => "chat.permission.batchScript",
             DestructiveAction::WriteFile => "chat.permission.writeFile",
             DestructiveAction::ReplaceVariables => "chat.permission.replaceVariables",
+            DestructiveAction::ExternalTool => "chat.permission.externalTool",
         }
     }
 }
@@ -220,6 +225,12 @@ pub struct PermissionPrompt {
     /// The sentence in `locale`, made once so painting the prompt allocates
     /// nothing ([`PermissionPrompt::sentence_in`]).
     pub sentence: String,
+    /// What an outside tool is called with, shortened for one line; empty
+    /// for the editor's own tools, whose sentence says what they do.
+    pub details: String,
+    /// The tool and each of its arguments on a line of its own, near enough
+    /// whole, for a pointer resting on the prompt; empty like `details`.
+    pub full_details: String,
     pub locale: de_i18n::Locale,
 }
 
@@ -227,6 +238,87 @@ fn first_str<'a>(args: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter()
         .find_map(|key| args.get(*key).and_then(Value::as_str))
         .filter(|s| !s.trim().is_empty())
+}
+
+/// Characters of one argument, and of the whole summary, a prompt shows.
+const MAX_ARGUMENT_CHARS: usize = 48;
+const MAX_SUMMARY_CHARS: usize = 240;
+/// The same in the full text, and how many arguments it lists.
+const MAX_FULL_ARGUMENT_CHARS: usize = 600;
+const MAX_FULL_ARGUMENTS: usize = 24;
+
+/// `text` on one line. Control and direction characters go: they could make
+/// the line read as something else.
+fn one_line(text: &str) -> String {
+    let shown = |c: &char| {
+        !c.is_control()
+            && !matches!(*c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+    };
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    words.chars().filter(shown).collect()
+}
+
+/// `text` on one line, its end cut past `max` characters.
+fn shortened(text: &str, max: usize) -> String {
+    let line = one_line(text);
+    match line.char_indices().nth(max) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    }
+}
+
+/// `text` on one line, its middle cut past `max` characters: how a path or an
+/// address ends says as much as how it starts.
+fn shortened_inside(text: &str, max: usize) -> String {
+    let line = one_line(text);
+    let count = line.chars().count();
+    if count <= max {
+        return line;
+    }
+    let tail = max / 2;
+    let head = max - tail - 1;
+    let start: String = line.chars().take(head).collect();
+    let end: String = line.chars().skip(count - tail).collect();
+    format!("{start}…{end}")
+}
+
+fn argument_value(value: &Value, max: usize) -> String {
+    match value {
+        Value::String(text) => shortened_inside(text, max),
+        other => shortened_inside(&other.to_string(), max),
+    }
+}
+
+/// `tool` and every argument, a line each.
+fn full_arguments(tool: &str, args: &Value) -> String {
+    let mut lines = vec![one_line(tool)];
+    if let Value::Object(map) = args {
+        for (name, value) in map.iter().take(MAX_FULL_ARGUMENTS) {
+            let name = shortened(name, MAX_ARGUMENT_CHARS);
+            let value = argument_value(value, MAX_FULL_ARGUMENT_CHARS);
+            lines.push(format!("{name}: {value}"));
+        }
+        if map.len() > MAX_FULL_ARGUMENTS {
+            lines.push(format!("… +{}", map.len() - MAX_FULL_ARGUMENTS));
+        }
+    }
+    lines.join("\n")
+}
+
+/// The arguments as `name: value, …`. Each value is cut on its own, so a long
+/// one never hides the names after it.
+fn argument_summary(args: &Value) -> String {
+    let value = |value: &Value| argument_value(value, MAX_ARGUMENT_CHARS);
+    let summary = match args {
+        Value::Null => String::new(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(name, arg)| format!("{}: {}", shortened(name, MAX_ARGUMENT_CHARS), value(arg)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        other => value(other),
+    };
+    shortened(&summary, MAX_SUMMARY_CHARS)
 }
 
 impl PermissionPrompt {
@@ -294,12 +386,22 @@ impl PermissionPrompt {
                 first_str(&args, &["outputPath", "outputDir", "filePath", "path"])
                     .map(str::to_string)
             }
+            // `mcp__server__tool`, as `server · tool`.
+            DestructiveAction::ExternalTool => {
+                Some(tool.trim_start_matches("mcp__").replacen("__", " · ", 1))
+            }
             DestructiveAction::DeleteInBatch { .. }
             | DestructiveAction::ScriptedBatch
             | DestructiveAction::ReplaceVariables => None,
         }
         .unwrap_or_default();
         let locale = state.editor_ui.effective_locale();
+        let (details, full_details) = match &action {
+            DestructiveAction::ExternalTool => {
+                (argument_summary(&args), full_arguments(&target, &args))
+            }
+            _ => Default::default(),
+        };
         let mut prompt = Self {
             call_id,
             tool: tool.to_string(),
@@ -308,6 +410,8 @@ impl PermissionPrompt {
             target,
             decision: None,
             sentence: String::new(),
+            details,
+            full_details,
             locale,
         };
         prompt.sentence = prompt.sentence(locale);

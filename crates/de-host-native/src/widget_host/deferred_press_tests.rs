@@ -1,3 +1,4 @@
+use super::agent_settings_tests::press_hit;
 use super::WidgetHostNative;
 use de_editor_core::agent_settings::{
     AgentSettingsTab, ImageGenField, ImageGenProvider, SettingsFocus,
@@ -6,7 +7,7 @@ use de_editor_core::chat::{AgentProvider, ModelEntry};
 use de_editor_core::{
     AgentSettingsButton, ButtonPressTarget, GitCandidateFile, GitOverflowView, GitPanelState,
 };
-use de_editor_ui::widgets::agent_settings_panel::AgentSettingsPanel;
+use de_editor_ui::widgets::agent_settings_panel::AgentSettingsHit;
 use de_editor_ui::widgets::{
     ai_chat_model_picker, AIChatPlaceholder, GitPanel, LayerPanel, LayerPanelHit, PropertyPanel,
     PropertyPanelAction, WINDOW_STRIP_H,
@@ -277,10 +278,9 @@ fn right_press_on_model_picker_does_not_open_covered_layer_context_menu() {
 /// search. The chevron is gone from desktop; the composer card carries
 /// the same cleanup in two reachable steps: the open picker is modal
 /// over the card (any press on the card dismisses it AND its search),
-/// and once it is gone the header's glyphs — both of them — mean
-/// "open the Agent tab".
+/// and once it is gone the bar's Open chat means "open the Agent tab".
 #[test]
-fn the_composer_card_header_opens_the_agent_tab_and_closes_the_model_picker() {
+fn the_composer_bar_opens_the_agent_tab_and_closes_the_model_picker() {
     let mut host = WidgetHostNative::new();
     seed_two_chat_models(&mut host);
     host.editor_state_mut().editor_ui.chat_model_picker.open = true;
@@ -288,7 +288,7 @@ fn the_composer_card_header_opens_the_agent_tab_and_closes_the_model_picker() {
         .editor_ui
         .chat_model_picker_input
         .set_text("gpt");
-    // The card's slim header only exists while the input is focused.
+    // The bar only exists while the input is focused.
     host.editor_state_mut().chat.focused = true;
     let card = host.ai_chat_rect(1200.0, 800.0).unwrap();
 
@@ -313,18 +313,23 @@ fn the_composer_card_header_opens_the_agent_tab_and_closes_the_model_picker() {
         "dismissing the picker stays on this tab"
     );
 
-    // Step 2: with the picker gone the header is reachable — anywhere
-    // on the 30 px strip, both glyphs route the same way.
-    assert!(host.apply_click(
-        card.origin.x + card.size.x / 2.0,
-        card.origin.y + 15.0,
-        1200.0,
-        800.0
-    ));
+    // Step 2: with the picker gone the bar is reachable. Its first button
+    // is found by asking for it, not by a copied coordinate.
+    host.editor_state_mut().chat.focused = true;
+    let bar_y = card.origin.y + 15.0;
+    let open_chat = (0..card.size.x as usize)
+        .map(|dx| Point2D::new(card.origin.x + dx as f32, bar_y))
+        .find(|point| {
+            de_editor_ui::widgets::AIChatPlaceholder::from_editor(host.editor_state())
+                .hit_test(card, *point)
+                == Some(de_editor_ui::widgets::AIChatHit::ToggleMaximize)
+        })
+        .expect("the bar offers Open chat");
+    assert!(host.apply_click(open_chat.x + 8.0, open_chat.y, 1200.0, 800.0));
     assert_eq!(
         host.editor_state().editor_ui.slides_panel.tab,
         de_editor_core::LeftPanelTab::Chat,
-        "the glyphs' one meaning is: the conversation lives in the Agent tab"
+        "the conversation lives in the Agent tab"
     );
     assert!(!host.editor_state().editor_ui.chat_model_picker.open);
 }
@@ -396,32 +401,15 @@ fn image_provider_option_press_defers_selection_until_release() {
         field: ImageGenField::Name,
     });
 
-    let panel = AgentSettingsPanel::for_editor(host.editor_state());
-    let rect = panel.rect(1200.0, 800.0);
-    let content_x = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .x;
-    let content_y = de_editor_ui::widgets::agent_settings_panel::secondary_tab_body(rect)
-        .origin
-        .y;
-    let gen_top = content_y + 36.0 + 24.0 + 28.0;
-    let row_y = gen_top + 36.0 + 8.0;
-    let provider_y = row_y + 32.0 + 8.0 + 36.0;
-
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 12.0,
-        1200.0,
-        800.0
+    assert!(press_hit(
+        &mut host,
+        AgentSettingsHit::ToggleGenProviderMenu(0)
     ));
     assert!(host.apply_release_with_viewport(1200.0, 800.0));
 
-    assert!(host.dispatch_agent_settings_press(
-        content_x + 110.0 + 20.0,
-        provider_y + 60.0,
-        1200.0,
-        800.0
-    ));
+    let (index, provider) = (0, ImageGenProvider::Gemini);
+    let gemini = AgentSettingsHit::SelectGenProvider { index, provider };
+    assert!(press_hit(&mut host, gemini));
 
     let settings = &host.editor_state().editor_ui.agent_settings;
     assert_eq!(

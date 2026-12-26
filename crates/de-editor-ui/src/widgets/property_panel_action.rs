@@ -113,6 +113,32 @@ impl FontWeightChoice {
     }
 }
 
+/// How one side of a node's box is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SizingMode {
+    /// A number.
+    #[default]
+    Fixed,
+    /// Takes the room its container has.
+    Fill,
+    /// Wraps its content.
+    Hug,
+}
+
+impl SizingMode {
+    pub const ALL: [Self; 3] = [Self::Fixed, Self::Fill, Self::Hug];
+
+    /// The schema keyword; a fixed side has none.
+    pub fn keyword(self) -> Option<jian_ops_schema::sizing::SizingKeyword> {
+        use jian_ops_schema::sizing::SizingKeyword as K;
+        match self {
+            Self::Fixed => None,
+            Self::Fill => Some(K::FillContainer),
+            Self::Hug => Some(K::FitContent),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayoutAlignValue {
     Start,
@@ -188,10 +214,21 @@ pub enum PropertyPanelAction {
         index: usize,
         mode: Option<jian_ops_schema::style::BlendMode>,
     },
-    ToggleSizeFillWidth,
-    ToggleSizeFillHeight,
-    ToggleSizeHugWidth,
-    ToggleSizeHugHeight,
+    /// Pick how the width (`width: true`) or the height is set, from the
+    /// mode menu inside that size field (#402).
+    SetSizing {
+        width: bool,
+        mode: SizingMode,
+    },
+    /// Lock or unlock the selected node.
+    ToggleNodeLock,
+    /// Show or hide Appearance's blend, mask and smoothing rows.
+    ToggleAppearanceMore,
+    /// Give a node without a stroke one, or take its stroke away.
+    AddStroke,
+    RemoveStroke,
+    /// Show or hide the Code section's framework chips.
+    ToggleCodeSection,
     ToggleSizeClipContent,
     SetLayoutAlign(LayoutAlignValue),
     SetLayoutJustify(LayoutJustifyValue),

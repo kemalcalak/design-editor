@@ -61,6 +61,7 @@ fn has_text(capture: &TextCapture, needle: &str) -> bool {
 fn codex_state(phase: ProviderConnectPhase) -> EditorState {
     let mut state = EditorState::default();
     let settings = &mut state.editor_ui.agent_settings;
+    settings.tab = de_editor_core::AgentSettingsTab::Agents;
     settings.select_agents_entry(AgentsEntry::Cli(AgentProvider::CodexCli));
     settings.provider_connection[AgentProvider::CodexCli.index()].phase = phase;
     state

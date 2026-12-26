@@ -17,8 +17,8 @@
 use crate::theme::Theme;
 use crate::widgets::property_panel::{NodeSnapshot, PropertyPanelAction, WidgetKind};
 use crate::widgets::property_panel_inputs::{
-    paint_input_with_prefix_focused_state, paint_section_divider, paint_section_label,
-    INPUT_HEIGHT, INPUT_RADIUS, PAD_X, SECTION_GAP, SECTION_HEADER_HEIGHT,
+    input_height, input_radius, pad_x, paint_input_with_prefix_focused_state,
+    paint_section_divider, paint_section_label, section_bottom, section_gap, section_header_height,
 };
 use crate::widgets::property_panel_sections::EditContext;
 use crate::widgets::text_metrics;
@@ -27,7 +27,9 @@ use crate::{Point2D, Rect, TextLayout};
 use de_editor_core::PropertyFocus;
 
 /// One editable row's vertical advance (input + gap).
-const ROW_ADVANCE: f32 = INPUT_HEIGHT + 6.0;
+fn row_advance() -> f32 {
+    input_height() + 6.0
+}
 
 /// The ordered list of text-input rows a widget kind exposes, each
 /// paired with its `PropertyFocus`. Drives paint + the input-rect
@@ -68,19 +70,19 @@ fn list_row_label(kind: WidgetKind) -> Option<&'static str> {
 /// gap. Paint, both walkers, and the content-height clamp all read
 /// this so the y-math stays in lockstep.
 pub fn widget_section_height(kind: WidgetKind) -> f32 {
-    let mut h = SECTION_HEADER_HEIGHT;
-    h += text_rows(kind).len() as f32 * ROW_ADVANCE;
+    let mut h = section_header_height();
+    h += text_rows(kind).len() as f32 * row_advance();
     if kind.has_checked() {
-        h += ROW_ADVANCE;
+        h += row_advance();
     }
     if kind.has_range() {
         // min / max / step share one row.
-        h += ROW_ADVANCE;
+        h += row_advance();
     }
     if list_row_label(kind).is_some() {
-        h += ROW_ADVANCE;
+        h += row_advance();
     }
-    h += 12.0;
+    h += section_bottom();
     h
 }
 
@@ -94,22 +96,22 @@ pub fn push_widget_input_rects(
     y: f32,
     usable_w: f32,
 ) {
-    let mut y = y + SECTION_HEADER_HEIGHT;
+    let mut y = y + section_header_height();
     for (focus, _) in text_rows(kind) {
         rects.push((
             focus,
             Rect {
-                origin: Point2D::new(x0 + PAD_X, y),
-                size: Point2D::new(usable_w, INPUT_HEIGHT),
+                origin: Point2D::new(x0 + pad_x(), y),
+                size: Point2D::new(usable_w, input_height()),
             },
         ));
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     if kind.has_checked() {
         // The checked toggle is an action rect, not an input — it is
         // emitted by `push_widget_action_rects`. Still advance past
         // its row so range/list inputs below line up.
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     if kind.has_range() {
         let col_w = (usable_w - 12.0) / 3.0;
@@ -124,8 +126,8 @@ pub fn push_widget_input_rects(
             rects.push((
                 focus,
                 Rect {
-                    origin: Point2D::new(x0 + PAD_X + i as f32 * (col_w + 6.0), y),
-                    size: Point2D::new(col_w, INPUT_HEIGHT),
+                    origin: Point2D::new(x0 + pad_x() + i as f32 * (col_w + 6.0), y),
+                    size: Point2D::new(col_w, input_height()),
                 },
             ));
         }
@@ -145,15 +147,15 @@ pub fn push_widget_action_rects(
     y: f32,
     usable_w: f32,
 ) {
-    let mut y = y + SECTION_HEADER_HEIGHT;
-    y += text_rows(kind).len() as f32 * ROW_ADVANCE;
+    let mut y = y + section_header_height();
+    y += text_rows(kind).len() as f32 * row_advance();
     if kind.has_checked() {
         // Whole row toggles the value (box + label).
         out.push((
             PropertyPanelAction::ToggleWidgetChecked(!checked),
             Rect {
-                origin: Point2D::new(x0 + PAD_X, y),
-                size: Point2D::new(usable_w, INPUT_HEIGHT),
+                origin: Point2D::new(x0 + pad_x(), y),
+                size: Point2D::new(usable_w, input_height()),
             },
         ));
     }
@@ -175,7 +177,7 @@ pub fn paint_widget_section(
         return y;
     };
     let kind = summary.kind;
-    let usable_w = width - PAD_X * 2.0;
+    let usable_w = width - pad_x() * 2.0;
     let mut y = paint_section_label(
         cx,
         theme,
@@ -187,8 +189,8 @@ pub fn paint_widget_section(
     // Text-input rows (placeholder / value / label).
     for (focus, prefix) in text_rows(kind) {
         let rect = Rect {
-            origin: Point2D::new(x + PAD_X, y),
-            size: Point2D::new(usable_w, INPUT_HEIGHT),
+            origin: Point2D::new(x + pad_x(), y),
+            size: Point2D::new(usable_w, input_height()),
         };
         let fallback = match focus {
             PropertyFocus::WidgetPlaceholder => summary.placeholder.as_str(),
@@ -212,19 +214,19 @@ pub fn paint_widget_section(
             edit.input_at(focus),
             edit.now_ms,
         );
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     // Checked toggle row.
     if kind.has_checked() {
         paint_check_row(
             cx,
             theme,
-            x + PAD_X,
+            x + pad_x(),
             y,
             translate(locale, "widget.checked", "Checked"),
             summary.checked,
         );
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     // Min / max / step numeric row (Slider / NumberInput).
     if kind.has_range() {
@@ -236,8 +238,8 @@ pub fn paint_widget_section(
         ];
         for (i, (focus, prefix, fallback)) in cols.into_iter().enumerate() {
             let rect = Rect {
-                origin: Point2D::new(x + PAD_X + i as f32 * (col_w + 6.0), y),
-                size: Point2D::new(col_w, INPUT_HEIGHT),
+                origin: Point2D::new(x + pad_x() + i as f32 * (col_w + 6.0), y),
+                size: Point2D::new(col_w, input_height()),
             };
             let value = edit.value_for(focus, fallback);
             paint_input_with_prefix_focused_state(
@@ -253,7 +255,7 @@ pub fn paint_widget_section(
                 edit.now_ms,
             );
         }
-        y += ROW_ADVANCE;
+        y += row_advance();
     }
     // Read-only list count (options / tabs) — the row editor is a
     // deferred follow-up; the count tells the user what is authored.
@@ -262,15 +264,15 @@ pub fn paint_widget_section(
             WidgetKind::Tabs => summary.tab_count,
             _ => summary.option_count,
         };
-        paint_list_count_row(cx, theme, x + PAD_X, y, usable_w, label, count);
-        y += ROW_ADVANCE;
+        paint_list_count_row(cx, theme, x + pad_x(), y, usable_w, label, count);
+        y += row_advance();
     }
-    y += 12.0;
+    y += section_bottom();
     paint_section_divider(cx, theme, x, y, width);
     // Section gap is added by the caller (mirrors the text-section
     // convention: `widget_section_height` excludes the gap; callers
-    // `+= SECTION_GAP` after this section's height/return).
-    y + SECTION_GAP
+    // `+= section_gap()` after this section's height/return).
+    y + section_gap()
 }
 
 /// Paint a full-width checkbox row (box + label) for the `checked`
@@ -284,7 +286,7 @@ fn paint_check_row(
     checked: bool,
 ) {
     let box_rect = Rect {
-        origin: Point2D::new(x, y + 7.0),
+        origin: Point2D::new(x, y + input_height() / 2.0 - 7.0),
         size: Point2D::new(16.0, 16.0),
     };
     jian_widgets::components::checkbox::Checkbox {
@@ -304,7 +306,7 @@ fn paint_check_row(
         Point2D::new(0.0, 0.0),
     );
     cx.backend
-        .draw_text(&lbl, Point2D::new(x + 22.0, y + INPUT_HEIGHT / 2.0 + 4.0));
+        .draw_text(&lbl, Point2D::new(x + 22.0, y + input_height() / 2.0 + 4.0));
 }
 
 /// Paint the read-only options / tabs count pill (`Options    3`).
@@ -319,9 +321,10 @@ fn paint_list_count_row(
 ) {
     let rect = Rect {
         origin: Point2D::new(x, y),
-        size: Point2D::new(usable_w, INPUT_HEIGHT),
+        size: Point2D::new(usable_w, input_height()),
     };
-    cx.backend.fill_round_rect(rect, INPUT_RADIUS, theme.muted);
+    cx.backend
+        .fill_round_rect(rect, input_radius(), theme.muted);
     let baseline_y = rect.origin.y + rect.size.y / 2.0 + 4.0;
     let label_layout = TextLayout::single_run(
         label,

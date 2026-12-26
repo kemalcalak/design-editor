@@ -551,3 +551,33 @@ fn tool_executor_forwards_request_and_waits_for_ack() {
     assert_eq!(result.content, r#"{"success":true}"#);
     assert!(!result.is_error);
 }
+
+#[test]
+fn every_turn_remembers_where_its_answer_starts() {
+    for design_loop in [false, true] {
+        let mut message = ChatMessage::assistant_streaming();
+        let mut poll = |text: &str, calls: usize, error: Option<&str>| {
+            let call = ChatToolCall {
+                name: "get_screenshot".into(),
+                args: "{}".into(),
+                content_offset: None,
+            };
+            apply_poll_to_message_with(
+                &mut message,
+                &ChatPoll {
+                    text: text.into(),
+                    thinking: String::new(),
+                    tool_calls: vec![call; calls],
+                    error: error.map(Into::into),
+                    finished: false,
+                },
+                design_loop,
+            );
+            message.content[message.answer_from as usize..].to_owned()
+        };
+        assert_eq!(poll("Looking. ", 1, None), "");
+        assert_eq!(poll("Closer. ", 2, None), "");
+        assert_eq!(poll("It is blue.", 0, None), "It is blue.");
+        assert_eq!(poll("", 0, Some("boom")), "error: boom");
+    }
+}

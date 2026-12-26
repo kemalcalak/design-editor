@@ -162,3 +162,169 @@ fn cmd_a_from_the_menu_selects_the_palette_field() {
         "canvas untouched"
     );
 }
+
+fn at_size(density: de_editor_core::chrome_metrics::ChromeDensity) -> WidgetHostNative {
+    let mut host = host();
+    host.last_viewport_w = 1200.0;
+    host.last_viewport_h = 800.0;
+    host.editor_state_mut()
+        .editor_ui
+        .set_chrome_density(density);
+    host
+}
+
+/// The centre of the row for `command`, scrolled into view.
+fn row_of(host: &mut WidgetHostNative, wanted: &str) -> Point2D {
+    for _ in 0..100 {
+        let ui = &host.editor_state().editor_ui;
+        let palette = ui.command_palette.as_ref().unwrap();
+        if palette.rows[palette.highlighted].label == wanted {
+            let index = palette.highlighted;
+            let panel = CommandPalettePanel::for_editor(host.editor_state()).unwrap();
+            let row = panel.row_rect(panel.rect(1200.0, 800.0), index);
+            return Point2D::new(row.origin.x + 60.0, row.origin.y + row.size.y / 2.0);
+        }
+        host.palette_move(1);
+    }
+    panic!("no row {wanted}");
+}
+
+/// A press on a row runs it: the same commands as before, and the ones the
+/// drawing adds (#402).
+#[test]
+fn a_pressed_row_runs_its_command_at_both_densities() {
+    use de_editor_core::Tool;
+    for density in de_editor_core::chrome_metrics::ChromeDensity::ALL {
+        let mut host = at_size(density);
+        for (label, tool) in [("Star", Tool::Star), ("Browser", Tool::Browser)] {
+            host.apply_toggle_command_palette(PaletteMode::Commands);
+            let at = row_of(&mut host, label);
+            host.apply_cursor_move(at.x, at.y);
+            assert!(host.apply_press(at.x, at.y, 1200.0, 800.0));
+            host.apply_release();
+            assert!(!host.command_palette_open(), "{density:?} {label}");
+            assert_eq!(host.editor_state().tool, tool);
+        }
+        host.apply_toggle_command_palette(PaletteMode::Commands);
+        let at = row_of(&mut host, "Import Image or SVG\u{2026}");
+        assert!(host.apply_press(at.x, at.y, 1200.0, 800.0));
+        assert!(host.editor_state().editor_ui.pending_file_action.is_some());
+    }
+}
+
+#[test]
+fn two_masters_can_be_combined_from_the_palette() {
+    let mut host = at_size(Default::default());
+    let doc = serde_json::json!({"version": "1.0.0", "children": [
+        {"type": "frame", "id": "a", "name": "Button, small", "width": 80, "height": 30, "reusable": true, "children": []},
+        {"type": "frame", "id": "b", "name": "Button, large", "x": 200, "width": 120, "height": 40, "reusable": true, "children": []}
+    ]});
+    *host.editor_state_mut() = de_editor_core::EditorState::from_document(
+        jian_ops_schema::load_str(&doc.to_string()).unwrap().value,
+    );
+    host.editor_state_mut().editor_ui.home.hide();
+    let listed = |host: &mut WidgetHostNative| {
+        host.apply_toggle_command_palette(PaletteMode::Commands);
+        type_text(host, "variants");
+        let ui = &host.editor_state().editor_ui;
+        let rows = &ui.command_palette.as_ref().unwrap().rows;
+        rows.iter().any(|row| row.label == "Combine as variants")
+    };
+    assert!(!listed(&mut host), "nothing to combine yet");
+    host.apply_escape();
+    host.apply_select_all();
+    assert!(listed(&mut host));
+    assert!(host.apply_send());
+    let page = host.editor_state().active_children();
+    assert_eq!(page.len(), 1, "one set holds both");
+}
+
+/// The request lands in the composer, unsent; a draft keeps its own chat.
+#[test]
+fn a_request_goes_to_the_agents_composer() {
+    let mut host = at_size(Default::default());
+    host.apply_toggle_command_palette(PaletteMode::Commands);
+    type_text(&mut host, "add a price table");
+    assert!(host.palette_ask_agent());
+    assert!(!host.command_palette_open());
+    let chat = &host.editor_state().chat;
+    assert_eq!(chat.input.text(), "add a price table");
+    assert!(chat.focused && chat.messages.is_empty());
+    host.apply_text('s');
+    assert_eq!(host.editor_state().chat.input.text(), "add a price tables");
+
+    let tabs = host.editor_state().chat.tabs().len();
+    host.apply_toggle_command_palette(PaletteMode::Commands);
+    type_text(&mut host, "zzqx");
+    let at = row_of(&mut host, "\u{201c}zzqx\u{201d}");
+    assert!(host.apply_press(at.x, at.y, 1200.0, 800.0));
+    let chat = &host.editor_state().chat;
+    assert_eq!(chat.input.text(), "zzqx");
+    assert_eq!(chat.tabs().len(), tabs + 1);
+}
+
+/// No room for the composer over the canvas: the Agent tab takes the text.
+#[test]
+fn a_request_is_never_typed_out_of_sight() {
+    let mut host = at_size(Default::default());
+    host.last_viewport_w = 300.0;
+    host.apply_toggle_command_palette(PaletteMode::Commands);
+    type_text(&mut host, "zzqx");
+    assert!(host.palette_ask_agent());
+    assert!(
+        host.ai_chat_rect(300.0, 800.0).is_some() || host.editor_state().editor_ui.sidebar_open
+    );
+}
+
+/// Whatever held the keyboard, the letters after Cmd+J or a request handed
+/// over from the palette go to the composer.
+#[test]
+fn every_field_lets_go_when_the_chat_takes_the_keyboard() {
+    type Open = fn(&mut WidgetHostNative);
+    let fields: [(&str, Open); 9] = [
+        ("git commit", |h| {
+            h.editor_state.editor_ui.git_panel.commit_focused = true
+        }),
+        ("git remote", |h| {
+            h.editor_state.editor_ui.git_panel.remote_focused = true
+        }),
+        ("variables search", |h| {
+            h.editor_state.editor_ui.variables_panel_open = true;
+            h.editor_state.editor_ui.variables_search_focus = true;
+        }),
+        ("layer rename", |h| {
+            assert!(h.editor_state.start_rename_layer(NodeId::new("board")));
+        }),
+        ("font picker", |h| {
+            h.editor_state.editor_ui.font_picker.open = true
+        }),
+        ("icon picker", |h| {
+            h.editor_state.editor_ui.open_icon_picker(false)
+        }),
+        ("model picker", |h| {
+            assert!(h.editor_state.editor_ui.toggle_chat_model_picker());
+        }),
+        ("canvas text", |h| {
+            assert!(h.editor_state.start_text_edit(NodeId::new("title")));
+        }),
+        ("component search", |h| {
+            h.editor_state.editor_ui.component_browser_search_focused = true
+        }),
+    ];
+    for (name, open) in fields {
+        for from_palette in [false, true] {
+            let mut host = at_size(Default::default());
+            open(&mut host);
+            if from_palette {
+                host.apply_toggle_command_palette(PaletteMode::Commands);
+                type_text(&mut host, "hi");
+                assert!(host.palette_ask_agent());
+            } else {
+                assert!(host.apply_toggle_chat());
+                type_text(&mut host, "hi");
+            }
+            assert!(host.apply_text('z'), "{name}");
+            assert_eq!(host.editor_state().chat.input.text(), "hiz", "{name}");
+        }
+    }
+}

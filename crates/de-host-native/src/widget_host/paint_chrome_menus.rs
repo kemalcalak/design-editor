@@ -37,7 +37,7 @@ impl WidgetHostNative {
             backend: &mut *frame,
         };
         if let Some(layout) = chrome.file_pill {
-            FilePill::for_editor_ui(ui).paint_layout(&mut cx, &layout);
+            FilePill::for_editor(&self.editor_state).paint_layout(&mut cx, &layout);
         }
         if let Some(layout) = chrome.actions {
             CanvasActions::for_editor_ui(ui).paint_layout(&mut cx, &layout);
@@ -68,6 +68,13 @@ impl WidgetHostNative {
             backend: &mut *frame,
         };
         de_editor_ui::widgets::chrome_tooltip::paint_chrome_tooltip(
+            &mut cx,
+            &self.editor_state,
+            viewport_width,
+            viewport_height,
+            self.now_ms,
+        );
+        de_editor_ui::widgets::tool_rail_tooltip::paint_tool_rail_tooltip(
             &mut cx,
             &self.editor_state,
             viewport_width,

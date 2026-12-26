@@ -2,6 +2,7 @@
 //! canvas region, the chrome's press actions, and the deck strip.
 
 use super::WidgetHostNative;
+use de_editor_core::chrome_metrics::LEFT_PANEL_WIDTH;
 use de_editor_core::{EntrySurface, HomeFamily, Tool, WorkspacePhase, WorkspaceView};
 use de_editor_ui::Point2D;
 
@@ -44,8 +45,7 @@ fn host_with_boards_preserving(
         editor.tool = Tool::Hand;
         tune(editor);
         // The same entry the Home send takes: the workspace opens with
-        // the LEFT PANEL open on the Chat tab, whose one-time bump takes
-        // the column from the 240 default to 320.
+        // the LEFT PANEL open on the Chat tab.
         editor.editor_ui.open_workspace_for_generation(
             family,
             "取餐预约，3 个页面",
@@ -65,8 +65,8 @@ fn the_chat_panel_pins_into_the_dock_rect() {
     assert_eq!(rect.origin.x, 0.0);
     assert_eq!(rect.origin.y, 64.0);
     assert_eq!(
-        rect.size.x, 320.0,
-        "the dock width is the bumped rail width"
+        rect.size.x, LEFT_PANEL_WIDTH,
+        "the dock is the left panel, at its width"
     );
     assert_eq!(rect.size.y, H - 64.0);
 
@@ -88,12 +88,15 @@ fn the_chat_tab_pins_the_chat_into_the_left_rail() {
         .editor_ui
         .workspace
         .enter_professional();
-    // 专业编辑 kept the panel open on the Chat tab at the bumped width.
+    // 专业编辑 kept the panel open on the Chat tab at its own width.
     assert_eq!(
         host.editor_state().editor_ui.slides_panel.tab,
         de_editor_core::LeftPanelTab::Chat
     );
-    assert_eq!(host.editor_state().editor_ui.layer_panel_width, 320.0);
+    assert_eq!(
+        host.editor_state().editor_ui.layer_panel_width,
+        LEFT_PANEL_WIDTH
+    );
 
     let rect = host.ai_chat_rect(W, H).expect("the rail owns the chat");
     // The left card floats (#86): inset from the window, under the chrome.
@@ -102,7 +105,7 @@ fn the_chat_tab_pins_the_chat_into_the_left_rail() {
     let tab_row = de_editor_ui::widgets::SLIDES_TAB_ROW_HEIGHT;
     assert_eq!(rect.origin.x, card.origin.x);
     assert_eq!(rect.origin.y, card.origin.y + tab_row, "below the tab row");
-    assert_eq!(rect.size.x, 320.0);
+    assert_eq!(rect.size.x, LEFT_PANEL_WIDTH);
     assert_eq!(rect.size.y, card.size.y - tab_row);
 
     // Closing the left panel no longer removes the chat — the composer
@@ -113,7 +116,12 @@ fn the_chat_tab_pins_the_chat_into_the_left_rail() {
     let card = host
         .ai_chat_rect(W, H)
         .expect("composer card, never a floating panel");
-    let width = de_editor_ui::widgets::host_canvas_geometry::COMPOSER_CARD_W;
+    let width = host
+        .editor_state()
+        .editor_ui
+        .chrome_density
+        .metrics()
+        .composer_width;
     let height = de_editor_ui::widgets::AIChatPlaceholder::from_editor(host.editor_state())
         .composer_only_height(width);
     assert!(
@@ -137,11 +145,14 @@ fn the_chat_tab_pins_the_chat_into_the_left_rail() {
 fn the_canvas_region_starts_at_the_dock() {
     let host = host_with_boards(HomeFamily::MobileApp, 3);
     let (x, y, w, h) = host.canvas_region(W, H);
-    assert_eq!((x, y, w, h), (320.0, 108.0, 1120.0, 792.0));
+    assert_eq!(
+        (x, y, w, h),
+        (LEFT_PANEL_WIDTH, 108.0, W - LEFT_PANEL_WIDTH, 792.0)
+    );
 
     let deck = host_with_boards(HomeFamily::Slides, 3);
     let (x, y, _, h) = deck.canvas_region(W, H);
-    assert_eq!((x, y), (320.0, 108.0));
+    assert_eq!((x, y), (LEFT_PANEL_WIDTH, 108.0));
     assert_eq!(h, 682.0, "the deck strip reserves the bottom 110 px");
 
     let mut collapsed = host_with_boards(HomeFamily::MobileApp, 3);
@@ -259,8 +270,8 @@ fn the_dock_handle_drag_clamps_the_width() {
     host.apply_cursor_move(-2_000.0, 500.0);
     assert_eq!(host.editor_state().editor_ui.layer_panel_width, 240.0);
     host.apply_cursor_move(330.0, 500.0);
-    // Press landed 2 px inside the 5 px handle: start_x = 317, so the
-    // width tracks the press-relative delta (320 + 13).
+    // Press landed 2 px inside the 5 px handle: start_x = 285, so the
+    // width tracks the press-relative delta (288 + 45).
     assert_eq!(host.editor_state().editor_ui.layer_panel_width, 333.0);
     host.apply_release();
     // After release, moves no longer resize.

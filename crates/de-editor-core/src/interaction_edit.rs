@@ -143,6 +143,9 @@ pub enum InteractionMenuTarget {
     /// The width profiles of the Stroke section's Width dropdown on a line
     /// or path (#389).
     StrokeProfile,
+    /// Fixed / Fill / Hug for the width (`width: true`) or the height, from
+    /// the mode shown inside that size field (#402).
+    Sizing { width: bool },
 }
 
 /// The action an Interactions edit writes.

@@ -7,7 +7,7 @@ use crate::agent_settings_builtin_presets::{builtin_agent_preset, BuiltinAgentPr
 #[test]
 fn default_settings_are_quiescent() {
     let s = AgentSettings::default();
-    assert_eq!(s.tab, AgentSettingsTab::Agents);
+    assert_eq!(s.tab, AgentSettingsTab::General);
     assert_eq!(s.connected, [false; 7]);
     assert!(s.builtin_agents.is_empty());
     assert!(s.builtin_agent_draft.is_none());
@@ -28,7 +28,7 @@ fn default_settings_are_quiescent() {
 
 #[test]
 fn tab_and_cli_arrays_cover_all_variants() {
-    assert_eq!(AgentSettingsTab::ALL.len(), 5);
+    assert_eq!(AgentSettingsTab::ALL.len(), 6);
     assert_eq!(McpCli::ALL.len(), 13);
     assert_eq!(
         AgentSettings::default().mcp_cli_enabled.len(),
@@ -130,13 +130,14 @@ fn display_order_is_a_permutation_of_all_with_dsh_third() {
 }
 
 #[test]
-fn settings_tab_fallback_labels_match_ts_order() {
+fn settings_tab_labels_follow_the_sidebar() {
     let labels: Vec<_> = AgentSettingsTab::ALL
         .iter()
         .map(|tab| tab.label())
         .collect();
 
-    assert_eq!(labels, vec!["Agents", "MCP", "Images", "Fonts", "System"]);
+    let expected = ["General", "Agents", "MCP", "Images", "Fonts", "Shortcuts"];
+    assert_eq!(labels, expected);
 }
 
 #[test]

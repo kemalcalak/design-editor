@@ -267,7 +267,7 @@ fn fill_type_picker_hit_anchors_to_instance_toggle_action_rect() {
     let rect = panel_rect();
     let visible = visible_for(&panel);
     assert!(
-        visible.create_component && visible.size_fill_width && visible.size_fill_height,
+        visible.create_component && visible.size_options && visible.flex_layout,
         "fixture must exercise pre-Fill sections that can shift the fill row"
     );
     let toggle_rect = sections::action_button_rects(
@@ -337,12 +337,9 @@ fn stacked_fills_emit_add_and_per_index_remove_actions() {
     assert!(closed.contains(&PropertyPanelAction::AddFill));
     assert!(closed.contains(&PropertyPanelAction::ToggleFillMenu(0)));
     assert!(closed.contains(&PropertyPanelAction::ToggleFillMenu(1)));
-    assert!(
-        !closed
-            .iter()
-            .any(|a| matches!(a, PropertyPanelAction::RemoveFill(_))),
-        "remove lives in the closed `⋯` menu"
-    );
+    // Each row removes itself (#402); its `⋯` menu still offers it too.
+    assert!(closed.contains(&PropertyPanelAction::RemoveFill(0)));
+    assert!(closed.contains(&PropertyPanelAction::RemoveFill(1)));
     for index in 0..2 {
         let open = actions_with_fill_menu(&mut panel, index);
         assert!(open

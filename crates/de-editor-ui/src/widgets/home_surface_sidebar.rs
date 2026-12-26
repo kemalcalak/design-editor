@@ -1,35 +1,32 @@
-//! The Home sidebar: brand, navigation, the TEMPLATES group, the MCP
-//! status card and Settings. In a narrow window it is a 64 px icon rail.
+//! The Home sidebar: brand, navigation, and the MCP status line at its
+//! foot. In a narrow window it is a 64 px icon rail.
 
 use super::copy::tr;
 use super::icons::{draw_glyph, HomeGlyph};
-use super::paint::{baseline, caption, draw_text, draw_text_weighted};
-use super::{HomeLayout, HomeSurface, MONO, SANS};
+use super::layout::NAV_PAD;
+use super::paint::{baseline, draw_text_weighted};
+use super::{HomeLayout, HomeSurface, SANS};
 use crate::widgets::icons::Icon;
+use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
 use de_editor_core::HomeHit;
 
-const NAV: [(HomeHit, HomeGlyph, &str); 5] = [
+pub(super) const NAV: [(HomeHit, HomeGlyph, &str); 4] = [
     (
         HomeHit::NavRecents,
-        HomeGlyph::Shared(Icon::History),
+        HomeGlyph::Shared(Icon::Clock),
         "home.nav.recents",
     ),
     (
-        HomeHit::NavOpenFile,
-        HomeGlyph::Shared(Icon::FolderOpen),
-        "home.nav.openFile",
+        HomeHit::NavSceneTemplates,
+        HomeGlyph::Shared(Icon::LayoutGrid),
+        "home.nav.templates",
     ),
     (
         HomeHit::NavDesignSystems,
-        HomeGlyph::SwatchBook,
+        HomeGlyph::Shared(Icon::Component),
         "home.nav.designSystems",
-    ),
-    (
-        HomeHit::NavSceneTemplates,
-        HomeGlyph::LayoutTemplate,
-        "home.nav.sceneTemplates",
     ),
     (
         HomeHit::NavSettings,
@@ -37,10 +34,15 @@ const NAV: [(HomeHit, HomeGlyph, &str); 5] = [
         "home.nav.settings",
     ),
 ];
+const NAV_ICON: f32 = 15.0;
+const NAV_TEXT_X: f32 = NAV_PAD + NAV_ICON + 9.0;
+const DOT: f32 = 7.0;
 
 pub(super) fn paint_sidebar(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
     let p = surface.palette;
     let side = layout.sidebar;
+    let font = surface.ui.chrome_density.metrics().home_text_size;
+    let brand_font = font + 0.5;
     cx.backend.fill_rect(side, p.surface);
     cx.backend.fill_rect(
         Rect::xywh(side.origin.x + side.size.x - 1.0, 0.0, 1.0, side.size.y),
@@ -59,134 +61,96 @@ pub(super) fn paint_sidebar(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, lay
             cx,
             "Design Editor",
             SANS,
-            15.0,
+            brand_font,
             p.text,
-            600,
+            700,
             Point2D::new(
-                layout.brand_mark.origin.x + 28.0,
-                baseline(layout.brand_mark, 15.0),
+                layout.brand_mark.origin.x + 31.0,
+                baseline(layout.brand_mark, brand_font),
             ),
         );
     }
 
-    for (index, (hit, glyph, key)) in NAV.into_iter().enumerate() {
-        let rect = layout.nav[index];
+    for (rect, (hit, glyph, key)) in layout.nav.into_iter().zip(NAV) {
         // Recents is where Home already is.
         let selected = hit == HomeHit::NavRecents;
-        let hovered = surface.state.hover == Some(hit);
-        if selected || hovered {
+        if selected {
+            cx.backend.fill_round_rect(rect, 8.0, p.control());
+        } else if surface.state.hover == Some(hit) {
             cx.backend.fill_round_rect(rect, 8.0, p.subtle);
         }
         let color = if selected { p.text } else { p.text_2 };
         let icon_x = if layout.rail {
-            rect.origin.x + (rect.size.x - 16.0) / 2.0
+            rect.origin.x + (rect.size.x - NAV_ICON) / 2.0
         } else {
-            rect.origin.x + 10.0
+            rect.origin.x + NAV_PAD
         };
         draw_glyph(
             cx.backend,
             glyph,
-            Point2D::new(icon_x, rect.origin.y + 9.0),
-            16.0,
+            Point2D::new(icon_x, rect.origin.y + (rect.size.y - NAV_ICON) / 2.0),
+            NAV_ICON,
             color,
-            1.6,
+            1.75,
         );
         if !layout.rail {
             draw_text_weighted(
                 cx,
                 tr(surface.locale, key),
                 SANS,
-                13.0,
+                font,
                 color,
-                if selected { 600 } else { 400 },
-                Point2D::new(rect.origin.x + 36.0, baseline(rect, 13.0)),
+                if selected { 700 } else { 500 },
+                Point2D::new(rect.origin.x + NAV_TEXT_X, baseline(rect, font)),
             );
         }
     }
-    if layout.rail {
-        cx.backend.fill_rect(layout.rail_divider, p.border);
-    } else {
-        let label = layout.templates_label;
-        caption(
-            cx,
-            surface,
-            tr(surface.locale, "home.nav.templates"),
-            label.origin.x,
-            label.origin.y + 31.0,
-        );
-    }
-    paint_mcp_card(surface, cx, layout);
+    paint_mcp_status(surface, cx, layout, font - 1.0);
 }
 
-fn paint_mcp_card(surface: &HomeSurface<'_>, cx: &mut PaintCx<'_>, layout: &HomeLayout) {
+/// "● Claude Code connected": who is on the other end while the server runs,
+/// else what the server does. The address and the setup are in the popover
+/// it opens.
+fn paint_mcp_status(
+    surface: &HomeSurface<'_>,
+    cx: &mut PaintCx<'_>,
+    layout: &HomeLayout,
+    font: f32,
+) {
     let p = surface.palette;
-    let card = layout.mcp_card;
+    let row = layout.mcp_card;
     let active = surface.state.mcp_popover_open || surface.state.hover == Some(HomeHit::McpCard);
+    if active {
+        cx.backend.fill_round_rect(row, 8.0, p.subtle);
+    }
+    let dot_x = if layout.rail {
+        row.origin.x + (row.size.x - DOT) / 2.0
+    } else {
+        row.origin.x + NAV_PAD
+    };
+    let dot = Rect::xywh(dot_x, row.origin.y + (row.size.y - DOT) / 2.0, DOT, DOT);
     cx.backend
-        .fill_round_rect(card, 9.0, if active { p.subtle } else { p.surface });
-    cx.backend
-        .stroke_round_rect(card, 9.0, if active { p.text_3 } else { p.border }, 1.0);
-    let dot = if surface.mcp.running { p.ok } else { p.text_3 };
+        .fill_oval(dot, if surface.mcp.running { p.ok } else { p.text_3 });
     if layout.rail {
-        let d = 8.0;
-        cx.backend.fill_oval(
-            Rect::xywh(
-                card.origin.x + (card.size.x - d) / 2.0,
-                card.origin.y + (card.size.y - d) / 2.0,
-                d,
-                d,
-            ),
-            dot,
-        );
         return;
     }
-    let x = card.origin.x + 12.0;
-    cx.backend
-        .fill_oval(Rect::xywh(x, card.origin.y + 17.0, 7.0, 7.0), dot);
-    let state_key = if surface.mcp.running {
-        "home.mcp.running"
-    } else {
-        "home.mcp.stopped"
+    let label = match &surface.mcp.client {
+        Some(name) if surface.mcp.running => {
+            tr(surface.locale, "home.mcp.connected").replace("{{name}}", name)
+        }
+        _ if surface.mcp.running => tr(surface.locale, "home.mcp.running").to_string(),
+        _ => tr(surface.locale, "home.mcp.stopped").to_string(),
     };
+    let x = dot_x + DOT + 7.0;
+    let room = row.origin.x + row.size.x - NAV_PAD - x;
+    let label = LabelWidths::measuring(cx.backend).fit(&label, room, font, SANS, 600);
     draw_text_weighted(
         cx,
-        tr(surface.locale, state_key),
+        &label,
         SANS,
-        12.5,
-        p.text,
+        font,
+        if active { p.text } else { p.text_2 },
         600,
-        Point2D::new(x + 14.0, card.origin.y + 25.0),
+        Point2D::new(x, baseline(row, font)),
     );
-    draw_text(
-        cx,
-        surface
-            .mcp
-            .endpoint
-            .trim_start_matches("http://")
-            .trim_start_matches("https://"),
-        MONO,
-        11.0,
-        p.text_2,
-        Point2D::new(x, card.origin.y + 46.0),
-    );
-    let agent = match &surface.mcp.client {
-        Some(name) => tr(surface.locale, "home.mcp.connected").replace("{{name}}", name),
-        None => tr(surface.locale, "home.mcp.noAgent").to_string(),
-    };
-    cx.backend.save();
-    cx.backend.clip_rect(Rect::xywh(
-        x,
-        card.origin.y,
-        card.size.x - 24.0,
-        card.size.y,
-    ));
-    draw_text(
-        cx,
-        &agent,
-        SANS,
-        11.5,
-        p.text_2,
-        Point2D::new(x, card.origin.y + 67.0),
-    );
-    cx.backend.restore();
 }

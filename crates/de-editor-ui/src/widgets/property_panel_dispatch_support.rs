@@ -62,6 +62,7 @@ pub fn apply_codegen_action(
 ) -> CodegenFollowUp {
     use de_editor_core::codegen::CodegenPhase;
     let property_panel_width = state.editor_ui.property_panel_width;
+    let density = state.editor_ui.chrome_density;
     let ui = &mut state.editor_ui;
     let cg = &mut state.codegen;
     match action {
@@ -109,6 +110,7 @@ pub fn apply_codegen_action(
         CodegenAction::Download => CodegenFollowUp::Download,
         CodegenAction::ExportBundle => CodegenFollowUp::ExportBundle,
         CodegenAction::ScrollFrameworksLeft | CodegenAction::ScrollFrameworksRight => {
+            let _density = crate::widgets::chrome_density::enter(density);
             let max =
                 crate::widgets::property_panel_code::framework_row_overflow(property_panel_width);
             let step = 100.0;
