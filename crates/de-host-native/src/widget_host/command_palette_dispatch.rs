@@ -169,15 +169,6 @@ impl WidgetHostNative {
         chat.input.set_text(request.to_string());
         chat.expand();
         self.give_chat_the_keyboard();
-        // A window with no room for the composer shows the Agent tab instead.
-        if self
-            .ai_chat_rect(self.last_viewport_w, self.last_viewport_h)
-            .is_none()
-        {
-            let ui = &mut self.editor_state.editor_ui;
-            ui.slides_panel.tab = de_editor_core::LeftPanelTab::Chat;
-            ui.sidebar_open = true;
-        }
     }
 
     /// Run a command the way its shortcut does. `false` when it did

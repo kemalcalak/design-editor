@@ -123,3 +123,36 @@ fn sliding_along_the_group_swaps_labels_without_waiting_again() {
         "a settled tooltip must follow the cursor along the group, not restart its wait"
     );
 }
+
+/// The composer's buttons and the style chip answer to the same runner: a
+/// pointer that rests in an idle app still earns their read-out.
+#[test]
+fn the_composers_read_outs_keep_their_wake_too() {
+    use de_editor_core::ChatFooterButton;
+    let mut host = hosted();
+    host.set_now_ms(1_000);
+    let rect = host
+        .ai_chat_rect(VIEWPORT_W, VIEWPORT_H)
+        .expect("a composer");
+    let over_plus = (0..rect.size.x as usize).find(|x| {
+        let y = rect.origin.y + rect.size.y / 2.0;
+        host.apply_cursor_move(rect.origin.x + *x as f32, y);
+        host.editor_state().editor_ui.chat_footer_hover == Some(ChatFooterButton::PlusMenu)
+    });
+    assert!(over_plus.is_some(), "the pointer reaches the button");
+    let due = 1_000 + TOOLTIP_DWELL_MS;
+    assert_eq!(host.next_animation_deadline_ms(), Some(due));
+    assert!(!host.chrome_tooltip_showing());
+    host.set_now_ms(due);
+    assert_eq!(host.next_animation_deadline_ms(), None);
+    assert!(host.chrome_tooltip_showing());
+
+    host.apply_cursor_move(VIEWPORT_W / 2.0, 300.0);
+    assert!(!host.chrome_tooltip_showing());
+    host.editor_state_mut()
+        .editor_ui
+        .chat_style_chip_hover_since_ms = Some(due);
+    assert!(!host.chrome_tooltip_showing());
+    host.set_now_ms(due + TOOLTIP_DWELL_MS);
+    assert!(host.chrome_tooltip_showing(), "the style card");
+}

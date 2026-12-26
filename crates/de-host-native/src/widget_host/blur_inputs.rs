@@ -58,9 +58,36 @@ impl WidgetHostNative {
 
     /// Put the keyboard in the chat's composer. Every other field lets go of
     /// it first, the way it does on a press elsewhere: most of them are asked
-    /// for a typed letter before the composer is.
+    /// for a typed letter before the composer is. A window with no room for
+    /// the composer shows the Agent tab instead: the keys must not go to a
+    /// field nobody sees.
     pub(in crate::widget_host) fn give_chat_the_keyboard(&mut self) {
         self.blur_text_inputs_on_blank_press();
+        self.release_other_fields();
+        self.editor_state.chat.focus_input_at_end(self.now_ms);
+        if !self.chat_has_room() {
+            let ui = &mut self.editor_state.editor_ui;
+            ui.slides_panel.tab = de_editor_core::LeftPanelTab::Chat;
+            ui.sidebar_open = true;
+        }
+    }
+
+    /// Whether the chat is on screen once everything has settled: where it
+    /// ends up, not where it is while a panel slides. The next letter comes
+    /// long before the slide lands.
+    fn chat_has_room(&mut self) -> bool {
+        let motion = self.editor_state.editor_ui.panel_motion.take();
+        let rect = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
+        self.editor_state.editor_ui.panel_motion = motion;
+        rect.is_some()
+    }
+
+    /// Every field but the chat's lets go of the keyboard, committing what
+    /// it holds the way it does on a press elsewhere. Most of them are asked
+    /// for a typed letter before the chat is, so one left focused would take
+    /// what is typed into the composer.
+    pub(in crate::widget_host) fn release_other_fields(&mut self) {
+        self.release_chrome_fields();
         self.editor_state.rename_commit();
         self.editor_state.text_edit_commit();
         self.editor_state.color_picker_blur_hex();
@@ -71,17 +98,6 @@ impl WidgetHostNative {
         let ui = &mut self.editor_state.editor_ui;
         ui.close_icon_picker();
         ui.component_browser_select_all = false;
-        self.editor_state.chat.focus_input_at_end(self.now_ms);
-    }
-
-    /// The chat input has the keyboard alone: the Components tab's search box
-    /// would get the letters first.
-    pub(in crate::widget_host) fn chat_takes_the_keyboard(&mut self) {
-        if self.editor_state.chat.focused {
-            let ui = &mut self.editor_state.editor_ui;
-            ui.component_browser_search_focused = false;
-            ui.component_browser_select_all = false;
-        }
     }
 
     /// The open panel or a narrow window can leave the chat pill no room.
@@ -89,21 +105,28 @@ impl WidgetHostNative {
         if !self.editor_state.chat.focused {
             return;
         }
-        // Where the pill ends up, not where it is while the panel slides:
-        // the next letter comes long before the slide lands.
-        let motion = self.editor_state.editor_ui.panel_motion.take();
-        let room = self.ai_chat_rect(self.last_viewport_w, self.last_viewport_h);
-        self.editor_state.editor_ui.panel_motion = motion;
-        if room.is_none() {
+        if !self.chat_has_room() {
             self.editor_state.chat.blur_input(self.now_ms);
         }
     }
 
     /// Commit + defocus every chrome text input. Returns `true` when
     /// any input was focused (or the chat model-picker popover was
-    /// open) so blank-press callers can report a visible change.
+    /// open; it closes with the chat's input) so blank-press callers can report a visible change.
     pub(in crate::widget_host) fn blur_text_inputs_on_blank_press(&mut self) -> bool {
         let was_focused = self.any_text_input_focused();
+        self.release_chrome_fields();
+        self.editor_state.editor_ui.close_chat_model_picker();
+        self.editor_state.chat.blur_input(self.now_ms);
+        if was_focused {
+            self.mark_dirty();
+        }
+        was_focused
+    }
+
+    /// The fields of the panels and dialogs commit or keep their draft, and
+    /// let go of the keyboard.
+    fn release_chrome_fields(&mut self) {
         // Property-panel family — chains the variables-header,
         // variable-row, and effect-param commits ahead of the
         // property-focus commit itself.
@@ -112,8 +135,6 @@ impl WidgetHostNative {
         self.commit_settings_focus_if_any();
         // Git-panel inputs — focus flags drop, drafts persist.
         let _ = self.editor_state.editor_ui.git_panel.defocus_text_inputs();
-        // Chat input + its model-picker popover (mirrors the
-        // outside-click block in `click.rs`).
         let eui = &mut self.editor_state.editor_ui;
         // #20: the preset-name input discards on blur (TS closes the
         // popover's input on outside mousedown without saving).
@@ -123,11 +144,5 @@ impl WidgetHostNative {
         eui.variables_search_focus = false;
         // The Components tab's search box lets go; its filter persists.
         eui.component_browser_search_focused = false;
-        eui.close_chat_model_picker();
-        self.editor_state.chat.blur_input(self.now_ms);
-        if was_focused {
-            self.mark_dirty();
-        }
-        was_focused
     }
 }

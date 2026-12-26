@@ -11,6 +11,12 @@
 use super::EditorUiState;
 
 impl EditorUiState {
+    /// Whether Home's prompt takes the keys. Settings opened over Home has
+    /// fields of its own, and nothing behind it may answer a key.
+    pub fn home_owns_keys(&self) -> bool {
+        self.home.visible && !self.agent_settings_open
+    }
+
     /// Whether a modal dialog (one painted over a full-window scrim) is on
     /// screen. Popovers and dropdowns are not modal: they close on an
     /// outside press and leave hover below them alone.

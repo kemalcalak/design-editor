@@ -119,6 +119,15 @@ pub fn fold_preview_deadline(
 /// Frame step of a Present slide transition (#158), ~60 Hz.
 const SLIDE_TRANSITION_FRAME_MS: u64 = 16;
 
+/// Whether something the resting pointer earned over the chat is due: a
+/// composer or docked chat button's tooltip, or the style chip's card. Their
+/// deadline is gone the moment it is reached, so a runner that asks only for
+/// deadlines would wake for it and paint nothing.
+pub fn chat_hover_read_out_due(ui: &de_editor_core::EditorUiState, now_ms: u64) -> bool {
+    crate::widgets::ai_chat_composer_hit::tooltip_due(ui, now_ms)
+        || crate::widgets::ai_chat_style_card::due(ui, now_ms)
+}
+
 /// The platform-independent part of the next animation wake-up: agent
 /// reveal + generation-scan indicators, the canvas layout transition,
 /// the focused text input's caret blink, and the two hover dwells (the

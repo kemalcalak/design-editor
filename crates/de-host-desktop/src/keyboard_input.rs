@@ -50,10 +50,10 @@ impl DesktopApp {
         // document behind it.
         let rename_layers_open = self.host.rename_layers_open();
         let home_visible = self.host.home_visible();
-        let home_takes_arrows = home_visible
-            && !self.zoom_modifier
-            && !settings_focused
-            && !self.host.shader_source_editor_focused();
+        // Settings opened over Home has the keys then, not the prompt or the
+        // Recent list behind it.
+        let home_owns_keys = self.host.home_owns_keys();
+        let home_takes_arrows = home_owns_keys && !self.zoom_modifier && !settings_focused;
         match logical_key {
             // Named-key shortcuts fire only when no Cmd/Ctrl is held.
             Key::Named(NamedKey::Backspace) if !self.zoom_modifier => {
@@ -109,7 +109,7 @@ impl DesktopApp {
             }
             // Home's Recent pager (#487): PageUp / PageDown turn the page.
             Key::Named(NamedKey::PageUp | NamedKey::PageDown)
-                if home_visible && !self.zoom_modifier =>
+                if home_owns_keys && !self.zoom_modifier =>
             {
                 self.host.step_home_recent_page(
                     if matches!(logical_key, Key::Named(NamedKey::PageUp)) {
@@ -120,7 +120,14 @@ impl DesktopApp {
                 );
                 consumed = true;
             }
-            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if home_visible => {
+            // No arrow over Home reaches the editor under it; the servers'
+            // JSON and a focused Settings field take theirs further down.
+            Key::Named(
+                NamedKey::ArrowUp
+                | NamedKey::ArrowDown
+                | NamedKey::ArrowLeft
+                | NamedKey::ArrowRight,
+            ) if home_visible && !settings_focused && !self.host.shader_source_editor_focused() => {
                 consumed = true;
             }
             Key::Named(NamedKey::Space) if !self.zoom_modifier && !self.host.input_active_pub() => {
@@ -522,3 +529,7 @@ impl DesktopApp {
 #[cfg(test)]
 #[path = "keyboard_input_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "keyboard_settings_tests.rs"]
+mod settings_tests;

@@ -187,7 +187,7 @@ impl StyleCard {
 }
 
 /// Whether a card is due to be on screen at `now_ms`.
-fn due(ui: &EditorUiState, now_ms: u64) -> bool {
+pub(crate) fn due(ui: &EditorUiState, now_ms: u64) -> bool {
     ui.chat_style_chip_hover_since_ms
         .is_some_and(|since| now_ms >= since.saturating_add(STYLE_CARD_DWELL_MS))
 }

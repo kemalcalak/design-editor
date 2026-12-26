@@ -176,11 +176,14 @@ impl WidgetHostNative {
             (ui.sidebar_open, ui.slides_panel.tab)
         };
         let before = shown(self);
+        let chat_had_the_keys = self.editor_state.chat.focused;
         let consumed = self.apply_press_inner(x, y, w, h);
         if shown(self) != before {
             self.release_hidden_fields();
         }
-        self.chat_takes_the_keyboard();
+        if self.editor_state.chat.focused && !chat_had_the_keys {
+            self.release_other_fields();
+        }
         consumed
     }
 

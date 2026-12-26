@@ -629,7 +629,10 @@ pub fn delete_owned_by_chrome_input(state: &EditorState) -> bool {
     // reordering the arms cannot reopen the node-destroying
     // fall-through — a Delete while the API-key field is focused used
     // to silently remove the selected node behind the modal.
-    state.editor_ui.agent_settings.focus.is_some()
+    // The open window counts too: with no field focused the layer is just
+    // as much behind it.
+    state.editor_ui.agent_settings_open
+        || state.editor_ui.agent_settings.focus.is_some()
         || state.ui.property_focus.is_some()
         || state.editor_ui.effect_param_focus.is_some()
         || state.editor_ui.variable_row_focus.is_some()

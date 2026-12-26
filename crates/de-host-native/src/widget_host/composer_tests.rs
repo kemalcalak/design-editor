@@ -417,3 +417,57 @@ fn a_permission_question_is_answered_on_the_pill() {
     assert_eq!(decision, Some(true));
     assert!(!state.editor_ui.sidebar_open);
 }
+
+/// Cmd+J in the smallest window with the left panel open: the composer has no
+/// room, so the keys go to the Agent tab instead of a field nobody sees.
+#[test]
+fn the_chat_chord_always_ends_in_a_field_on_screen() {
+    let window = (640.0, 400.0);
+    for density in ChromeDensity::ALL {
+        for selected in [false, true] {
+            for sidebar in [false, true] {
+                let what = format!("{density:?} selected {selected} sidebar {sidebar}");
+                let mut host = host(density);
+                host.publish_viewport_geometry(window.0, window.1);
+                let state = host.editor_state_mut();
+                state.editor_ui.sidebar_open = sidebar;
+                state.editor_ui.slides_panel.tab = LeftPanelTab::Layers;
+                if selected {
+                    state.set_single_selection(NodeId::new("box"));
+                }
+                assert!(host.apply_toggle_chat());
+                assert!(host.editor_state().chat.focused, "{what}");
+                assert!(host.ai_chat_rect(window.0, window.1).is_some(), "{what}");
+                assert!(host.apply_text('a'));
+                assert_eq!(host.editor_state().chat.input.text(), "a", "{what}");
+            }
+        }
+    }
+}
+
+/// A click on the composer takes the keys from whichever field had them.
+#[test]
+fn a_click_on_the_composer_takes_the_keys_from_any_field() {
+    let window = (1600.0, 1000.0);
+    for field in ["variables search", "commit message", "component search"] {
+        let mut host = host(ChromeDensity::Compact);
+        let ui = &mut host.editor_state_mut().editor_ui;
+        match field {
+            "variables search" => {
+                ui.variables_panel_open = true;
+                ui.variables_search_focus = true;
+            }
+            "commit message" => {
+                ui.git_panel.open = true;
+                ui.git_panel.commit_focused = true;
+            }
+            _ => ui.component_browser_search_focused = true,
+        }
+        let text = point_in_window(&host, window, &AIChatHit::FocusInput).expect("on screen");
+        host.apply_press(text.x, text.y, window.0, window.1);
+        host.apply_click(text.x, text.y, window.0, window.1);
+        assert!(host.editor_state().chat.focused, "{field}");
+        assert!(host.apply_text('a'));
+        assert_eq!(host.editor_state().chat.input.text(), "a", "{field}");
+    }
+}

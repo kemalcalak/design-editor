@@ -282,12 +282,19 @@ impl WidgetHostNative {
         false
     }
 
+    /// Settings (and the servers' JSON over it) stand over the document: a
+    /// chord meant for a field there must not change what is behind.
+    fn settings_cover_the_document(&self) -> bool {
+        self.editor_state.editor_ui.agent_settings_open
+    }
+
     /// Cmd-Z — undo the last transactional change. Allowed during
     /// text-edit so the user can roll back a typing burst without
     /// exiting edit mode (each pause-bounded burst is its own
     /// history entry).
     pub fn apply_undo(&mut self) -> bool {
-        if self.editor_state.editor_ui.image_panel.search_open
+        if self.settings_cover_the_document()
+            || self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -309,7 +316,8 @@ impl WidgetHostNative {
     }
 
     pub fn apply_redo(&mut self) -> bool {
-        if self.editor_state.editor_ui.image_panel.search_open
+        if self.settings_cover_the_document()
+            || self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -331,7 +339,8 @@ impl WidgetHostNative {
 
     /// Cmd+G — wrap the current selection in a new Group node.
     pub fn apply_group(&mut self) -> bool {
-        if self.editor_state.editor_ui.image_panel.search_open
+        if self.settings_cover_the_document()
+            || self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -361,7 +370,8 @@ impl WidgetHostNative {
 
     /// Cmd+Shift+G — unwrap a Group selection (children replace it).
     pub fn apply_ungroup(&mut self) -> bool {
-        if self.editor_state.editor_ui.image_panel.search_open
+        if self.settings_cover_the_document()
+            || self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;

@@ -366,7 +366,7 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn home_backspace(&mut self) -> Option<bool> {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return None;
         }
         self.editor_state.editor_ui.home.backspace(self.now_ms);
@@ -374,10 +374,9 @@ impl WidgetHostNative {
         Some(true)
     }
 
-    /// Whether Home's prompt takes the keys: Settings opened over Home has
-    /// fields of its own.
-    pub(in crate::widget_host) fn home_owns_keys(&self) -> bool {
-        self.home_visible() && !self.editor_state.editor_ui.agent_settings_open
+    /// See [`de_editor_core::EditorUiState::home_owns_keys`].
+    pub fn home_owns_keys(&self) -> bool {
+        self.editor_state.editor_ui.home_owns_keys()
     }
 
     pub(in crate::widget_host) fn home_delete(&mut self) -> Option<bool> {
@@ -390,7 +389,7 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn home_caret(&mut self, forward: bool, extend: bool) -> bool {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return false;
         }
         self.editor_state
@@ -415,7 +414,7 @@ impl WidgetHostNative {
         text: &str,
         cursor: Option<(usize, usize)>,
     ) -> bool {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return false;
         }
         let input = &mut self.editor_state.editor_ui.home.input;
@@ -430,7 +429,7 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn home_ime_commit(&mut self, text: &str) -> bool {
-        if !self.home_visible() {
+        if !self.home_owns_keys() {
             return false;
         }
         if !text.is_empty() {
