@@ -522,6 +522,13 @@ impl<'a> AIChatPlaceholder<'a> {
         if self.state.is_minimized() || self.model_picker.open {
             return None;
         }
+        if self.permission.is_some()
+            && self
+                .mcp_notice_row(rect)
+                .is_some_and(|band| band.contains(point))
+        {
+            return Some(de_editor_core::ChatFooterButton::Permission);
+        }
         if point.y < self.toolbar_top(rect) || !self.composer_card(rect).contains(point) {
             return None;
         }

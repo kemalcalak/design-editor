@@ -167,6 +167,10 @@ impl AIChatPlaceholder<'_> {
         rect: Rect,
         point: Point2D,
     ) -> Option<ChatFooterButton> {
+        let band = self.composer_layout(rect).band;
+        if self.permission.is_some() && band.is_some_and(|band| band.contains(point)) {
+            return Some(ChatFooterButton::Permission);
+        }
         Some(match self.composer_hit(rect, point)? {
             AIChatHit::TogglePlusMenu => ChatFooterButton::PlusMenu,
             AIChatHit::OpenProviderSettings | AIChatHit::ToggleModelPicker => {
@@ -205,9 +209,25 @@ impl AIChatPlaceholder<'_> {
         self.button_tooltip_due && !menu_open
     }
 
+    /// The whole call of the prompt in `band` a pointer rests on, above it
+    /// and not past `ceiling`.
+    pub(crate) fn paint_permission_card(&self, cx: &mut PaintCx<'_>, band: Rect, ceiling: f32) {
+        let resting = self.footer_hover == Some(ChatFooterButton::Permission);
+        if let Some(view) = self.permission.as_ref().filter(|_| resting) {
+            if self.tooltip_shows() {
+                super::ai_chat_permission_prompt::paint_permission_details(
+                    cx, band, ceiling, self.theme, view.full,
+                );
+            }
+        }
+    }
+
     /// Name the docked chat's button under a resting pointer: its glyph
     /// buttons, and the model with the provider its button leaves out.
     pub(crate) fn paint_panel_tooltip(&self, cx: &mut PaintCx<'_>, rect: Rect) {
+        if let Some(band) = self.mcp_notice_row(rect) {
+            self.paint_permission_card(cx, band, rect.origin.y);
+        }
         let Some(control) = hovered(self.header_hover, self.footer_hover) else {
             return;
         };

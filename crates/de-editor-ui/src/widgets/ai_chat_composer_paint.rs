@@ -118,6 +118,9 @@ impl AIChatPlaceholder<'_> {
         };
         text.paint(cx, p, self.state, placeholder, self.now_ms);
 
+        if let Some(band) = layout.band {
+            self.paint_permission_card(cx, band, 0.0);
+        }
         if let Some((anchor, label)) = self.composer_tooltip(layout) {
             // The window's far edge is unknown here; the composer never
             // reaches it, so its own rect bounds the bubble.

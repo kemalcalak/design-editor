@@ -19,8 +19,11 @@ const BUTTON_PAD_X: f32 = 10.0;
 const FONT_SIZE: f32 = 11.0;
 const BUTTON_FONT: f32 = 11.5;
 const RADIUS: f32 = 6.0;
-/// One line of text above the buttons' middle, another below it.
 const DETAIL_ROW_H: f32 = 16.0;
+/// Lines the arguments may take in the docked chat and over the canvas: a
+/// value kept short by the core fits them, its end included.
+const DOCKED_DETAIL_ROWS: usize = 3;
+const COMPOSER_DETAIL_ROWS: usize = 2;
 /// Space over the text and under the buttons of a stacked prompt.
 const STACK_PAD_Y: f32 = 7.0;
 
@@ -32,26 +35,29 @@ pub(crate) struct PermissionView<'a> {
     pub(crate) sentence: std::borrow::Cow<'a, str>,
     /// What an outside tool is called with; empty for one line only.
     pub(crate) details: &'a str,
-    /// The buttons sit under the text: the docked chat is narrow, and beside
-    /// them the name of an outside tool would be cut off.
-    pub(crate) stacked: bool,
+    /// The whole call, for the card a resting pointer earns.
+    pub(crate) full: &'a str,
+    pub(crate) detail_rows: usize,
     pub(crate) allow: &'static str,
     pub(crate) deny: &'static str,
 }
 
 impl PermissionView<'_> {
-    /// Height of the band: one row, and one more for the details. Stacked,
-    /// the sentence has two lines.
+    /// With details the buttons sit under the text: beside them the name of
+    /// an outside tool, or how a path ends, would be cut off.
+    fn stacked(&self) -> bool {
+        !self.details.is_empty()
+    }
+
+    /// Height of the band: one row, or two lines of sentence, the details
+    /// and the buttons.
     pub(crate) fn height(&self) -> f32 {
-        if self.stacked {
-            return STACK_PAD_Y * 2.0 + DETAIL_ROW_H * 3.0 + GAP + BUTTON_H;
-        }
-        let details = if self.details.is_empty() {
-            0.0
+        if self.stacked() {
+            let lines = (2 + self.detail_rows) as f32 * DETAIL_ROW_H;
+            STACK_PAD_Y * 2.0 + lines + GAP + BUTTON_H
         } else {
-            DETAIL_ROW_H
-        };
-        super::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT + details
+            super::ai_chat_mcp_notice::MCP_NOTICE_ROW_HEIGHT
+        }
     }
 }
 
@@ -67,7 +73,12 @@ pub(crate) fn permission_view(state: &de_editor_core::EditorState) -> Option<Per
     Some(PermissionView {
         sentence: prompt.sentence_in(locale),
         details: &prompt.details,
-        stacked: !prompt.details.is_empty() && !state.editor_ui.chat_composer_only(),
+        full: &prompt.full_details,
+        detail_rows: if state.editor_ui.chat_composer_only() {
+            COMPOSER_DETAIL_ROWS
+        } else {
+            DOCKED_DETAIL_ROWS
+        },
         allow: de_i18n::translate(locale, "chat.permission.allow"),
         deny: de_i18n::translate(locale, "chat.permission.deny"),
     })
@@ -93,7 +104,7 @@ pub(crate) fn permission_layout_with(
     };
     let allow_w = button(view.allow, widths);
     let deny_w = button(view.deny, widths);
-    let y = if view.stacked {
+    let y = if view.stacked() {
         row.origin.y + row.size.y - STACK_PAD_Y - BUTTON_H
     } else {
         row.origin.y + (row.size.y - BUTTON_H) / 2.0
@@ -104,7 +115,7 @@ pub(crate) fn permission_layout_with(
     PermissionLayout {
         allow,
         deny,
-        text_right: if view.stacked {
+        text_right: if view.stacked() {
             right
         } else {
             deny.origin.x - GAP
@@ -138,11 +149,19 @@ fn label(cx: &mut PaintCx<'_>, text: &str, size: f32, color: crate::Color, x: f3
     );
 }
 
-/// One line of the text, cut to `room`.
-fn line(cx: &mut PaintCx<'_>, text: &str, room: f32, color: crate::Color, row: Rect) {
+/// `text` in at most `rows` lines of `room`, the last one cut when there is
+/// more.
+fn wrapped(cx: &mut PaintCx<'_>, text: &str, room: f32, rows: usize) -> Vec<String> {
     let family = text_metrics::CHROME_FONT_FAMILY;
-    let text = LabelWidths::measuring(&mut *cx.backend).fit(text, room, FONT_SIZE, family, 400);
-    label(cx, &text, FONT_SIZE, color, row.origin.x + PAD_X, row);
+    let mut widths = LabelWidths::measuring(&mut *cx.backend);
+    let lines = widths.wrap(text, room, FONT_SIZE, family, 400);
+    let mut shown: Vec<String> = lines.iter().take(rows).cloned().collect();
+    if lines.len() > rows {
+        let rest = lines[rows - 1..].join(" ");
+        let cut = widths.fit(&rest, room, FONT_SIZE, family, 400).to_string();
+        shown[rows - 1] = cut;
+    }
+    shown
 }
 
 /// Paint the band: the sentence on an accent-tinted surface, Deny as an
@@ -163,49 +182,30 @@ pub(crate) fn paint_permission_prompt(
         .stroke_round_rect(row, RADIUS, theme.accent.with_alpha(0.45), 1.0);
     let text_x = row.origin.x + PAD_X;
     let room = (layout.text_right - text_x).max(0.0);
-    if view.stacked {
-        let lines = LabelWidths::measuring(&mut *cx.backend).wrap(
-            &view.sentence,
-            room,
-            FONT_SIZE,
-            text_metrics::CHROME_FONT_FAMILY,
-            400,
+    let sentence_rows = if view.stacked() { 2 } else { 1 };
+    let mut lines: Vec<_> = wrapped(cx, &view.sentence, room, sentence_rows)
+        .into_iter()
+        .map(|line| (line, theme.foreground))
+        .collect();
+    if !view.details.is_empty() {
+        let details = wrapped(cx, view.details, room, view.detail_rows);
+        lines.extend(
+            details
+                .into_iter()
+                .map(|line| (line, theme.muted_foreground)),
         );
-        // Two lines at most, the second one cut when there is more; a
-        // sentence that needs one keeps the text centred over the buttons.
-        let rest = lines.get(1..).unwrap_or_default().join(" ");
-        let first = if rest.is_empty() { 0.5 } else { 0.0 };
-        let at = |n: f32| {
-            let y = row.origin.y + STACK_PAD_Y + (first + n) * DETAIL_ROW_H;
-            Rect::xywh(row.origin.x, y, row.size.x, DETAIL_ROW_H)
-        };
-        line(
-            cx,
-            lines.first().map_or("", String::as_str),
-            room,
-            theme.foreground,
-            at(0.0),
-        );
-        let mut next = 1.0;
-        if !rest.is_empty() {
-            line(cx, &rest, room, theme.foreground, at(1.0));
-            next = 2.0;
-        }
-        line(cx, view.details, room, theme.muted_foreground, at(next));
-    } else if view.details.is_empty() {
-        line(cx, &view.sentence, room, theme.foreground, row);
+    }
+    // Centred over the buttons, or beside them when there is only a line.
+    let bottom = if view.stacked() {
+        layout.allow.origin.y - GAP + STACK_PAD_Y
     } else {
-        let top = row.origin.y + row.size.y / 2.0 - DETAIL_ROW_H;
-        let at = |n: f32| {
-            Rect::xywh(
-                row.origin.x,
-                top + n * DETAIL_ROW_H,
-                row.size.x,
-                DETAIL_ROW_H,
-            )
-        };
-        line(cx, &view.sentence, room, theme.foreground, at(0.0));
-        line(cx, view.details, room, theme.muted_foreground, at(1.0));
+        row.origin.y + row.size.y
+    };
+    let top = (row.origin.y + bottom - lines.len() as f32 * DETAIL_ROW_H) / 2.0;
+    for (n, (text, color)) in lines.iter().enumerate() {
+        let y = top + n as f32 * DETAIL_ROW_H;
+        let line = Rect::xywh(row.origin.x, y, row.size.x, DETAIL_ROW_H);
+        label(cx, text, FONT_SIZE, *color, text_x, line);
     }
 
     cx.backend
@@ -233,6 +233,45 @@ pub(crate) fn paint_permission_prompt(
     );
 }
 
+/// The whole call on a card above the band, as wide as it, for a pointer
+/// resting there. It grows up to `ceiling`; what does not fit ends in "…".
+pub(crate) fn paint_permission_details(
+    cx: &mut PaintCx<'_>,
+    band: Rect,
+    ceiling: f32,
+    theme: Theme,
+    full: &str,
+) {
+    let room = band.size.x - PAD_X * 2.0;
+    let bottom = band.origin.y - GAP;
+    let rows = ((bottom - ceiling - PAD_X * 2.0) / DETAIL_ROW_H).floor();
+    if full.is_empty() || rows < 1.0 || room <= 0.0 {
+        return;
+    }
+    let mut lines = Vec::new();
+    for line in full.lines() {
+        let left = (rows as usize).saturating_sub(lines.len());
+        if left == 0 {
+            if let Some(last) = lines.last_mut() {
+                *last = "…".to_string();
+            }
+            break;
+        }
+        lines.extend(wrapped(cx, line, room, left));
+    }
+    let height = lines.len() as f32 * DETAIL_ROW_H + PAD_X * 2.0;
+    let card = Rect::xywh(band.origin.x, bottom - height, band.size.x, height);
+    cx.backend.fill_round_rect(card, RADIUS, theme.popover);
+    cx.backend
+        .stroke_round_rect(card, RADIUS, theme.border, 1.0);
+    for (n, line) in lines.iter().enumerate() {
+        let y = card.origin.y + PAD_X + n as f32 * DETAIL_ROW_H;
+        let row = Rect::xywh(card.origin.x, y, card.size.x, DETAIL_ROW_H);
+        let color = theme.popover_foreground;
+        label(cx, line, FONT_SIZE, color, card.origin.x + PAD_X, row);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,7 +281,8 @@ mod tests {
         PermissionView {
             sentence: "Let the agent delete layer “Hero”?".into(),
             details: "",
-            stacked: false,
+            full: "",
+            detail_rows: DOCKED_DETAIL_ROWS,
             allow: "Allow",
             deny: "Deny",
         }
@@ -274,10 +314,10 @@ mod tests {
         assert!(painted.deny.origin.x + painted.deny.size.x < painted.allow.origin.x);
     }
 
-    /// The arguments get a line of their own: over the buttons' height, and
-    /// never under them.
+    /// The arguments get lines of their own, between the sentence and the
+    /// buttons.
     #[test]
-    fn the_arguments_take_a_second_line_inside_the_band() {
+    fn the_arguments_stand_between_the_sentence_and_the_buttons() {
         crate::widgets::label_widths::reset();
         let args = "body: a long text that has to be cut, repo: me/site, title: Something";
         let view = PermissionView {
@@ -303,7 +343,7 @@ mod tests {
         };
         let (sentence, details) = (painted("Let the"), painted("body: a"));
         assert!(details.origin.y > sentence.origin.y + FONT_SIZE);
-        assert!(details.origin.y < row.origin.y + row.size.y - 3.0);
+        assert!(details.origin.y < layout.allow.origin.y);
         for run in [sentence, details] {
             assert!(run.right_edge() <= layout.text_right + 0.5, "{}", run.text);
         }
@@ -347,9 +387,72 @@ mod tests {
             assert!(runs.iter().all(|run| run.right_edge() <= row.size.x));
             assert!(layout.allow.origin.y + BUTTON_H < row.size.y);
         }
+    }
 
-        // The composer over the canvas is wide enough for one block.
-        state.editor_ui.slides_panel.tab = de_editor_core::LeftPanelTab::Layers;
-        assert!(!permission_view(&state).expect("a call waits").stacked);
+    /// The end of a long path is on the prompt, and a resting pointer gets
+    /// all of it, docked and over the canvas.
+    #[test]
+    fn a_long_path_shows_its_end_and_the_rest_on_hover() {
+        use crate::widgets::ai_chat_composer_hit::next_deadline_ms;
+        use crate::widgets::{AIChatPlaceholder, Widget};
+        use de_editor_core::agent_permission::{DestructiveAction, PermissionPrompt};
+        let path = format!("/Users/me/{}secrets.env", "projects/".repeat(12));
+        for tab in [
+            de_editor_core::LeftPanelTab::Chat,
+            de_editor_core::LeftPanelTab::Layers,
+        ] {
+            let mut state = de_editor_core::EditorState::sample();
+            state.editor_ui.home.hide();
+            state.editor_ui.sidebar_open = true;
+            state.editor_ui.slides_panel.tab = tab;
+            let tool = "mcp__files__write_file";
+            let args = format!(r#"{{"path":"{path}"}}"#);
+            let action = DestructiveAction::ExternalTool;
+            state.chat.permission_prompt =
+                Some(PermissionPrompt::new(&state, 1, tool, action, &args));
+            let rect = Rect::xywh(0.0, 0.0, 460.0, 700.0);
+            let paint = |state: &de_editor_core::EditorState, now_ms| {
+                let mut backend = FamilyGapBackend::default();
+                let mut cx = PaintCx {
+                    backend: &mut backend,
+                };
+                AIChatPlaceholder::from_editor_at(state, now_ms).paint(&mut cx, rect);
+                let texts = backend.runs.iter().map(|run| run.text.as_str());
+                texts.collect::<String>()
+            };
+            let shown = paint(&state, 0);
+            assert!(shown.contains("secrets.env"), "{tab:?}: {shown}");
+            assert!(!shown.contains(&path), "{tab:?}");
+
+            // Rest on the band: one wake, then the card.
+            let panel = AIChatPlaceholder::from_editor(&state);
+            let band = (0..700).map(|y| Point2D::new(230.0, y as f32)).find(|at| {
+                panel.footer_hover_at(rect, *at)
+                    == Some(de_editor_core::ChatFooterButton::Permission)
+            });
+            assert!(band.is_some(), "{tab:?}: the band is hovered");
+            let hover = Some(de_editor_core::ChatFooterButton::Permission);
+            state.editor_ui.set_chat_button_hover(None, hover, 0);
+            let due = next_deadline_ms(&state.editor_ui, 0).expect("a wake");
+            assert!(!paint(&state, due - 1).contains(&path));
+            assert!(paint(&state, due).contains(&path), "{tab:?}: all of it");
+        }
+    }
+
+    /// A call too long for the room above ends in "…" inside the card.
+    #[test]
+    fn a_card_without_room_for_the_call_says_that_there_is_more() {
+        let full = (0..40)
+            .map(|n| format!("arg{n}: {n}\n"))
+            .collect::<String>();
+        let mut backend = FamilyGapBackend::default();
+        let mut cx = PaintCx {
+            backend: &mut backend,
+        };
+        let band = Rect::xywh(0.0, 200.0, 300.0, 60.0);
+        paint_permission_details(&mut cx, band, 0.0, Theme::dark(), &full);
+        assert_eq!(backend.runs.last().expect("painted").text, "…");
+        assert!(backend.runs.iter().all(|run| run.origin.y > 0.0));
+        assert!(backend.runs.iter().all(|run| run.origin.y < 200.0));
     }
 }

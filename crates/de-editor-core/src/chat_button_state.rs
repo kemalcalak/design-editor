@@ -39,4 +39,7 @@ pub enum ChatFooterButton {
     Send,
     /// Stop button shown while a response streams.
     Stop,
+    /// The permission prompt above the draft: resting on it shows the whole
+    /// call. Its own buttons take the presses.
+    Permission,
 }

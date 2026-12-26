@@ -228,6 +228,9 @@ pub struct PermissionPrompt {
     /// What an outside tool is called with, shortened for one line; empty
     /// for the editor's own tools, whose sentence says what they do.
     pub details: String,
+    /// The tool and each of its arguments on a line of its own, near enough
+    /// whole, for a pointer resting on the prompt; empty like `details`.
+    pub full_details: String,
     pub locale: de_i18n::Locale,
 }
 
@@ -240,30 +243,72 @@ fn first_str<'a>(args: &'a Value, keys: &[&str]) -> Option<&'a str> {
 /// Characters of one argument, and of the whole summary, a prompt shows.
 const MAX_ARGUMENT_CHARS: usize = 48;
 const MAX_SUMMARY_CHARS: usize = 240;
+/// The same in the full text, and how many arguments it lists.
+const MAX_FULL_ARGUMENT_CHARS: usize = 600;
+const MAX_FULL_ARGUMENTS: usize = 24;
 
-/// `text` on one line, cut to `max` characters. Control and direction
-/// characters go: they could make the line read as something else.
-fn shortened(text: &str, max: usize) -> String {
+/// `text` on one line. Control and direction characters go: they could make
+/// the line read as something else.
+fn one_line(text: &str) -> String {
     let shown = |c: &char| {
         !c.is_control()
             && !matches!(*c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
     };
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut chars = words.chars().filter(shown);
-    let mut out: String = chars.by_ref().take(max).collect();
-    if chars.next().is_some() {
-        out.push('…');
+    words.chars().filter(shown).collect()
+}
+
+/// `text` on one line, its end cut past `max` characters.
+fn shortened(text: &str, max: usize) -> String {
+    let line = one_line(text);
+    match line.char_indices().nth(max) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
     }
-    out
+}
+
+/// `text` on one line, its middle cut past `max` characters: how a path or an
+/// address ends says as much as how it starts.
+fn shortened_inside(text: &str, max: usize) -> String {
+    let line = one_line(text);
+    let count = line.chars().count();
+    if count <= max {
+        return line;
+    }
+    let tail = max / 2;
+    let head = max - tail - 1;
+    let start: String = line.chars().take(head).collect();
+    let end: String = line.chars().skip(count - tail).collect();
+    format!("{start}…{end}")
+}
+
+fn argument_value(value: &Value, max: usize) -> String {
+    match value {
+        Value::String(text) => shortened_inside(text, max),
+        other => shortened_inside(&other.to_string(), max),
+    }
+}
+
+/// `tool` and every argument, a line each.
+fn full_arguments(tool: &str, args: &Value) -> String {
+    let mut lines = vec![one_line(tool)];
+    if let Value::Object(map) = args {
+        for (name, value) in map.iter().take(MAX_FULL_ARGUMENTS) {
+            let name = shortened(name, MAX_ARGUMENT_CHARS);
+            let value = argument_value(value, MAX_FULL_ARGUMENT_CHARS);
+            lines.push(format!("{name}: {value}"));
+        }
+        if map.len() > MAX_FULL_ARGUMENTS {
+            lines.push(format!("… +{}", map.len() - MAX_FULL_ARGUMENTS));
+        }
+    }
+    lines.join("\n")
 }
 
 /// The arguments as `name: value, …`. Each value is cut on its own, so a long
 /// one never hides the names after it.
 fn argument_summary(args: &Value) -> String {
-    let value = |value: &Value| match value {
-        Value::String(text) => shortened(text, MAX_ARGUMENT_CHARS),
-        other => shortened(&other.to_string(), MAX_ARGUMENT_CHARS),
-    };
+    let value = |value: &Value| argument_value(value, MAX_ARGUMENT_CHARS);
     let summary = match args {
         Value::Null => String::new(),
         Value::Object(map) => map
@@ -351,9 +396,11 @@ impl PermissionPrompt {
         }
         .unwrap_or_default();
         let locale = state.editor_ui.effective_locale();
-        let details = match &action {
-            DestructiveAction::ExternalTool => argument_summary(&args),
-            _ => String::new(),
+        let (details, full_details) = match &action {
+            DestructiveAction::ExternalTool => {
+                (argument_summary(&args), full_arguments(&target, &args))
+            }
+            _ => Default::default(),
         };
         let mut prompt = Self {
             call_id,
@@ -364,6 +411,7 @@ impl PermissionPrompt {
             decision: None,
             sentence: String::new(),
             details,
+            full_details,
             locale,
         };
         prompt.sentence = prompt.sentence(locale);

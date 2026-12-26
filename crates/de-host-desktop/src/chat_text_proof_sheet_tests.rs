@@ -102,6 +102,28 @@ fn chat_text_proof_sheets() {
                 h.editor_state_mut().editor_ui.locale = locale;
                 shoot_at(&mut h, &format!("ask-agent-tab-{locale:?}-{tail}"), W, H);
             }
+            // A long path, and the card for the pointer resting on it.
+            for docked in [false, true] {
+                let mut h = board(theme, density);
+                let path = format!("/Users/me/{}secrets.env", "projects/".repeat(12));
+                let args = format!(r#"{{"path":"{path}","content":"TOKEN=1","overwrite":true}}"#);
+                let action = DestructiveAction::ExternalTool;
+                let state = h.editor_state_mut();
+                let prompt =
+                    PermissionPrompt::new(state, 1, "mcp__files__write_file", action, &args);
+                state.chat.permission_prompt = Some(prompt);
+                if docked {
+                    dock(&mut h);
+                }
+                let place = if docked { "agent-tab" } else { "composer" };
+                shoot_at(&mut h, &format!("ask-path-{place}-{tail}"), W, H);
+                let hover = Some(de_editor_core::ChatFooterButton::Permission);
+                let now = h.now_ms();
+                let ui = &mut h.editor_state_mut().editor_ui;
+                ui.set_chat_button_hover(None, hover, now);
+                h.set_now_ms(now + 2_000);
+                shoot_at(&mut h, &format!("ask-path-hover-{place}-{tail}"), W, H);
+            }
             for id in ["wrap", "lost"] {
                 let mut h = board(theme, density);
                 h.editor_state_mut().set_single_selection(NodeId::new(id));

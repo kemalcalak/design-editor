@@ -424,7 +424,18 @@ fn an_outside_tool_shows_what_it_is_called_with() {
     );
     let long = "x".repeat(5_000);
     let details = shown(&format!(r#"{{"body":"{long}","repo":"me/site"}}"#));
-    assert!(details.contains("…, repo: me/site"), "{details}");
+    assert!(details.contains("x…x"), "{details}");
+    assert!(details.ends_with(", repo: me/site"), "{details}");
+    // How a path ends is not hidden by its length.
+    let path = format!("/Users/me/{}/secrets.env", "deep/".repeat(40));
+    let args = format!(r#"{{"path":"{path}"}}"#);
+    let details = shown(&args);
+    assert!(details.starts_with("path: /Users/me/"), "{details}");
+    assert!(details.ends_with("/secrets.env"), "{details}");
+    assert!(details.chars().count() <= 6 + 48, "{details}");
+    let action = DestructiveAction::ExternalTool;
+    let full = prompt("mcp__files__write", action, &args).full_details;
+    assert_eq!(full, format!("files · write\npath: {path}"));
     // One line, whatever is in it, and no character that reorders it.
     assert_eq!(
         shown(r#"{"body":"one\n\ttwo \u202Ethree"}"#),
