@@ -452,8 +452,8 @@ fn execute_tool_requests(
         use de_editor_core::agent_permission::ToolGate;
         let gate =
             state.gate_agent_tool_with(running_tab, req.id, &req.name, &req.args_json, || {
-                // It gets here only when its server does not call it a
-                // read; what it does is not known.
+                // Every tool of an added server asks: that one only reads
+                // is the server's own word.
                 if external {
                     return Some(de_editor_core::agent_permission::DestructiveAction::ExternalTool);
                 }

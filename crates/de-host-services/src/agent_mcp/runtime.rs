@@ -98,9 +98,10 @@ impl AgentMcpRuntime {
         }
     }
 
-    /// Start the servers that failed again, for the turn that begins. Called
-    /// once per turn, so one that keeps failing costs one start each. Returns
-    /// at once: this turn goes without them unless they are quick.
+    /// Start the servers that failed again, as a turn begins. Called once per
+    /// turn, so one that keeps failing costs one start each. Returns at once,
+    /// and the turn has already taken its tools then: the first to get the
+    /// new ones are a sub-agent it starts later, or the next turn.
     pub fn retry_failed(&mut self) {
         let failed: Vec<String> = self
             .running
