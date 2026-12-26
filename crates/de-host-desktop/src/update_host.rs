@@ -112,7 +112,7 @@ impl DesktopApp {
                 // update back, so leave for certain after a grace period.
                 std::thread::spawn(|| {
                     std::thread::sleep(EXIT_GRACE);
-                    std::process::exit(0);
+                    crate::leave_process::leave_process(0);
                 });
                 event_loop.exit();
             }
