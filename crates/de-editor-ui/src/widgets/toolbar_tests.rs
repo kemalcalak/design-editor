@@ -12,7 +12,7 @@ fn rail(toolbar: &Toolbar) -> Rect {
 fn presses(toolbar: &Toolbar) -> Vec<Option<ToolbarHit>> {
     let rect = rail(toolbar);
     toolbar
-        .item_rects(rect.origin)
+        .item_rects(rect)
         .filter(|(item, _)| **item != ToolbarItem::Divider)
         .map(|(_, r)| {
             let centre = Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
@@ -151,4 +151,48 @@ fn access_node_advertises_toolbar_role() {
     let node = Toolbar::default_set().access_node();
     assert_eq!(node.role(), accesskit::Role::Toolbar);
     assert_eq!(node.label(), Some("Toolbar"));
+}
+
+/// The smallest window is shorter than the Comfortable rail: every button
+/// stays inside it, apart from its neighbours and in reach of a press.
+#[test]
+fn the_rail_fits_the_smallest_window() {
+    use crate::widgets::host_canvas_geometry::{pinned_chat, toolbar_rect_for, PinnedChat};
+    for density in ChromeDensity::ALL {
+        for sidebar in [false, true] {
+            let mut state = state(density);
+            state.editor_ui.sidebar_open = sidebar;
+            let toolbar = Toolbar::for_editor(&state);
+            let rail = toolbar_rect_for(&state, 640.0, 400.0);
+            assert!(rail.origin.y + rail.size.y <= 400.0, "{density:?}");
+            let mut bottom = rail.origin.y;
+            for (item, at) in toolbar.item_rects(rail) {
+                assert!(at.origin.y >= bottom, "{density:?} {item:?}");
+                bottom = at.origin.y + at.size.y;
+                assert!(at.size.y >= 24.0 || *item == ToolbarItem::Divider);
+            }
+            assert!(bottom <= rail.origin.y + rail.size.y, "{density:?}");
+            let last = Point2D::new(rail.origin.x + rail.size.x / 2.0, bottom - 2.0);
+            let palette = ToolbarHit::Action(ToolbarAction::OpenCommandPalette);
+            assert_eq!(toolbar.hit_test(rail, last), Some(palette));
+            // A window with room keeps the density's own button.
+            let tall = toolbar_rect_for(&state, 1200.0, 800.0);
+            assert_eq!(tall.size, toolbar.size());
+            // The composer never lies over the rail's last button.
+            for (w, h) in [(640.0, 400.0), (900.0, 520.0), (1200.0, 800.0)] {
+                for focused in [false, true] {
+                    state.chat.focused = focused;
+                    let rail = toolbar_rect_for(&state, w, h);
+                    let Some(PinnedChat::Composer { x, bottom, .. }) = pinned_chat(&state, w, h)
+                    else {
+                        assert!(sidebar, "{w}x{h}");
+                        continue;
+                    };
+                    let beside = x >= rail.origin.x + rail.size.x;
+                    let below = rail.origin.y + rail.size.y <= bottom - 90.0;
+                    assert!(beside || below, "{density:?} {w}x{h} {focused}");
+                }
+            }
+        }
+    }
 }

@@ -195,8 +195,9 @@ impl DesktopApp {
                 && !overlay_open
             {
                 // The ladder is skipped over the layer panel, so tell
-                // pointer-reactive shaders the pointer left the canvas.
-                self.host.apply_cursor_left()
+                // pointer-reactive shaders and every hover beside it that
+                // the pointer has gone.
+                self.host.apply_cursor_over_layer_panel()
             } else {
                 self.host.apply_cursor_move(cx, cy)
             };

@@ -69,6 +69,7 @@ fn consumed_press_dirties_existing_cursor_redraw_without_second_request() {
 #[test]
 fn cursor_redraw_still_paints_when_layer_hover_changes() {
     let mut app = DesktopApp::new(None);
+    app.host.editor_state_mut().editor_ui.sidebar_open = true;
     app.redraw_pending = true;
     // Measured from where the tree actually starts, not from the top
     // bar: a page with top-level frames — which the starter document is
@@ -87,6 +88,9 @@ fn cursor_redraw_still_paints_when_layer_hover_changes() {
     app.pending_cursor_move = Some((20.0, rows_top + 8.0 + 28.0 + 16.0));
 
     assert!(app.prepare_redraw());
+    let ui = &app.host.editor_state().editor_ui;
+    let row = ui.hovered_layer_id.is_some() || ui.hovered_page_index.is_some();
+    assert!(row, "a row of the panel is under the pointer");
 }
 
 #[test]
@@ -316,6 +320,36 @@ fn panel_resize_drag_continues_inside_left_layer_panel() {
         app.host.editor_state().editor_ui.layer_panel_width < start_width,
         "in-flight panel resize must keep receiving cursor moves after the cursor enters the left panel"
     );
+}
+
+/// The rail's tooltip and the chat's hovers go when the pointer slides onto
+/// the layers: the panel has its own hover pass, which skips theirs.
+#[test]
+fn hovers_beside_the_layer_panel_end_on_it() {
+    use de_editor_core::{ChatFooterButton, Tool, ToolbarHover};
+    let mut app = DesktopApp::new(None);
+    let ui = &mut app.host.editor_state_mut().editor_ui;
+    ui.home.hide();
+    ui.sidebar_open = true;
+    ui.set_toolbar_hover(Some(ToolbarHover::Tool(Tool::Select)), 1);
+    ui.set_chrome_button_hover(Some(de_editor_core::ChromeButton::Home), 1);
+    ui.chat_footer_hover = Some(ChatFooterButton::PlusMenu);
+    let layers = de_editor_ui::widgets::host_canvas_geometry::layer_panel_rect(
+        app.host.editor_state(),
+        app.viewport_height,
+    );
+    let over = (
+        layers.origin.x + 60.0,
+        layers.origin.y + layers.size.y - 20.0,
+    );
+    app.pending_cursor_move = Some(over);
+    assert!(app.drain_pending_cursor_move(), "the frame has to change");
+    let ui = &app.host.editor_state().editor_ui;
+    assert_eq!(ui.toolbar_hover, None);
+    assert_eq!(ui.chrome_button_hover, None);
+    assert_eq!(ui.chat_footer_hover, None);
+    app.pending_cursor_move = Some(over);
+    assert!(!app.drain_pending_cursor_move(), "and then rests");
 }
 
 #[test]

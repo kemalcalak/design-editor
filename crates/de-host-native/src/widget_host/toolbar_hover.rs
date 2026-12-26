@@ -58,4 +58,21 @@ impl WidgetHostNative {
             false
         }
     }
+
+    /// The pointer went onto the left panel, whose rows are hovered by their
+    /// own pass: what it rested on beside the panel is left behind.
+    pub fn apply_cursor_over_layer_panel(&mut self) -> bool {
+        let mut changed = self.apply_cursor_left();
+        let ui = &mut self.editor_state.editor_ui;
+        let mut left = ui.toolbar_hover.take().is_some();
+        left |= ui.chrome_button_hover.take().is_some();
+        left |= ui.chat_header_hover.take().is_some();
+        left |= ui.chat_footer_hover.take().is_some();
+        left |= ui.clear_chat_style_chip_hover();
+        if left {
+            self.mark_dirty();
+        }
+        changed |= left;
+        changed
+    }
 }

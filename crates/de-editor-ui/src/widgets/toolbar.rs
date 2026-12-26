@@ -157,24 +157,51 @@ impl Toolbar {
         }
     }
 
-    /// Every item with its rect, from `(x, y)` down.
-    fn item_rects(&self, origin: Point2D) -> impl Iterator<Item = (&ToolbarItem, Rect)> {
-        let button = self.metrics.tool_button_size;
+    /// Every item with its rect inside `rail`. A rail shorter than its
+    /// [`size`](Self::size) takes the difference from its buttons' heights.
+    fn item_rects(&self, rail: Rect) -> impl Iterator<Item = (&ToolbarItem, Rect)> {
+        let natural = self.metrics.tool_button_size;
+        let short = (self.height(natural) - rail.size.y).max(0.0);
+        self.rects_with(rail.origin, natural - short / self.button_count())
+    }
+
+    /// The buttons that can get lower. The panel toggle is drawn by the
+    /// floating chrome at its own size and keeps its place.
+    fn button_count(&self) -> f32 {
+        let buttons = self
+            .items
+            .iter()
+            .filter(|item| !matches!(item, ToolbarItem::Divider | ToolbarItem::PanelToggle));
+        buttons.count().max(1) as f32
+    }
+
+    fn height(&self, button: f32) -> f32 {
+        let last = self.rects_with(Point2D::ZERO, button).last();
+        last.map_or(0.0, |(_, last)| last.origin.y + last.size.y) + self.metrics.tool_rail_pad
+    }
+
+    fn rects_with(
+        &self,
+        origin: Point2D,
+        button: f32,
+    ) -> impl Iterator<Item = (&ToolbarItem, Rect)> {
+        let width = self.metrics.tool_button_size;
         let pad = self.metrics.tool_rail_pad;
         let mut y = origin.y + pad;
         // While the panel slides, the toggle is already in its tab row; only
         // the room it leaves on the rail closes with the motion.
         let toggle_gone = self.toggle_share < 1.0;
         if toggle_gone {
-            y += (button + DIVIDER_BAND + GAP * 2.0) * self.toggle_share;
+            y += (width + DIVIDER_BAND + GAP * 2.0) * self.toggle_share;
         }
         let skip = if toggle_gone { 2 } else { 0 };
         self.items.iter().skip(skip).map(move |item| {
             let height = match item {
                 ToolbarItem::Divider => DIVIDER_BAND,
+                ToolbarItem::PanelToggle => width,
                 _ => button,
             };
-            let rect = Rect::xywh(origin.x + pad, y, button, height);
+            let rect = Rect::xywh(origin.x + pad, y, width, height);
             y += height + GAP;
             (item, rect)
         })
@@ -182,19 +209,15 @@ impl Toolbar {
 
     /// The rail's size at the editor's density.
     pub fn size(&self) -> Point2D {
-        let bottom = self
-            .item_rects(Point2D::ZERO)
-            .last()
-            .map_or(0.0, |(_, last)| last.origin.y + last.size.y);
         Point2D::new(
             self.metrics.tool_rail_width(),
-            bottom + self.metrics.tool_rail_pad,
+            self.height(self.metrics.tool_button_size),
         )
     }
 
     /// On-screen rect of `slot` — its menu's anchor.
     pub fn slot_rect(&self, rail: Rect, slot: ToolSlot) -> Option<Rect> {
-        self.item_rects(rail.origin)
+        self.item_rects(rail)
             .find(|(item, _)| **item == ToolbarItem::Slot(slot))
             .map(|(_, r)| r)
     }
@@ -206,7 +229,7 @@ impl Toolbar {
         hover: de_editor_core::ToolbarHover,
     ) -> Option<(ToolbarItem, Rect)> {
         use de_editor_core::ToolbarHover as H;
-        self.item_rects(rail.origin)
+        self.item_rects(rail)
             .find(|(item, _)| match (item, hover) {
                 (ToolbarItem::Action(action, _), H::Action(a)) => {
                     a == crate::widgets::editor_state_ext::toolbar_action(*action)
@@ -224,9 +247,7 @@ impl Toolbar {
         if !rect.contains(point) {
             return None;
         }
-        let (item, _) = self
-            .item_rects(rect.origin)
-            .find(|(_, r)| r.contains(point))?;
+        let (item, _) = self.item_rects(rect).find(|(_, r)| r.contains(point))?;
         match item {
             ToolbarItem::Tool(tool, _) => Some(ToolbarHit::Tool(*tool)),
             // The slot is on already: what a press can still ask for is
@@ -246,7 +267,7 @@ impl Toolbar {
         if !rect.contains(point) {
             return None;
         }
-        self.item_rects(rect.origin)
+        self.item_rects(rect)
             .find(|(_, r)| r.contains(point))
             .and_then(|(item, _)| match item {
                 ToolbarItem::Slot(slot) => Some(ToolbarHit::ToggleMenu(*slot)),
@@ -289,7 +310,7 @@ impl Widget for Toolbar {
         cx.backend.fill_round_rect(rect, RADIUS, theme.card);
         cx.backend
             .stroke_round_rect(rect, RADIUS, theme.border, 1.0);
-        for (item, at) in self.item_rects(rect.origin) {
+        for (item, at) in self.item_rects(rect) {
             let paths = match item {
                 ToolbarItem::PanelToggle => continue,
                 ToolbarItem::Divider => {

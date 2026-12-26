@@ -189,13 +189,21 @@ fn composer_pill(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Optio
         let card = floating_panels::left_card_rect(state, viewport_h);
         card.origin.x + card.size.x + AICHAT_INSET_LEFT
     });
-    let left_edge = card_edge.unwrap_or(0.0).max(cx0 + AICHAT_INSET_LEFT);
+    let mut left_edge = card_edge.unwrap_or(0.0).max(cx0 + AICHAT_INSET_LEFT);
+    // In a short window the tool rail reaches down to the pill and the bar
+    // above it; the pill then starts beside the rail, not over its buttons.
+    let sizes = state.editor_ui.chrome_density.metrics();
+    let pill_bottom = cy0 + ch - AICHAT_INSET_BOTTOM;
+    let pill_top = pill_bottom - sizes.composer_bar_height - sizes.composer_run_height;
+    let rail = toolbar_rect_for(state, viewport_w, viewport_h);
+    if rail.origin.y + rail.size.y > pill_top - AICHAT_INSET_LEFT {
+        left_edge = left_edge.max(rail.origin.x + rail.size.x + AICHAT_INSET_LEFT);
+    }
     let mut right_edge = cx0 + cw - STATUS_BAR_WIDTH - STATUS_INSET * 2.0;
     if state.right_rail_visible() {
         let card = floating_panels::right_card_rect(state, viewport_w, viewport_h);
         right_edge = right_edge.min(card.origin.x - AICHAT_INSET_LEFT);
     }
-    let sizes = state.editor_ui.chrome_density.metrics();
     let wanted = if state.chat.focused {
         sizes.composer_focus_width
     } else {
@@ -207,7 +215,6 @@ fn composer_pill(state: &EditorState, viewport_w: f32, viewport_h: f32) -> Optio
     }
     let centred = cx0 + (cw - width) / 2.0;
     let pill_x = centred.clamp(left_edge, (right_edge - width).max(left_edge));
-    let pill_bottom = cy0 + ch - AICHAT_INSET_BOTTOM;
     if !state.editor_ui.panel_motion_active() || !slides_panel_flow::chat_tab_active(state) {
         return Some(PinnedChat::Composer {
             x: pill_x,
@@ -504,11 +511,15 @@ pub fn toolbar_rect(state: &EditorState, viewport_w: f32, viewport_h: f32, toolb
         canvas_region(state, viewport_w, viewport_h);
     let toolbar_w = state.editor_ui.chrome_density.metrics().tool_rail_width();
     if !workspace_docked(state) {
+        // In a short window its buttons get lower, down to where the cards
+        // end, so the last one stays in reach.
+        let top = canvas_top + floating_panels::CARD_TOP;
+        let room = viewport_h - floating_panels::CARD_INSET - top;
         return Rect::xywh(
             floating_panels::tool_column_x(state),
-            canvas_top + floating_panels::CARD_TOP,
+            top,
             toolbar_w,
-            toolbar_h,
+            toolbar_h.min(room.max(0.0)),
         );
     }
     let centred = canvas_top + (canvas_h - toolbar_h) / 2.0;
