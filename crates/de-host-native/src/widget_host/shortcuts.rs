@@ -282,10 +282,18 @@ impl WidgetHostNative {
         false
     }
 
-    /// Settings (and the servers' JSON over it) stand over the document: a
-    /// chord meant for a field there must not change what is behind.
-    fn settings_cover_the_document(&self) -> bool {
+    /// Whether Settings is open, over the editor or over Home.
+    pub fn settings_open(&self) -> bool {
         self.editor_state.editor_ui.agent_settings_open
+    }
+
+    /// Whether a text field of the open Settings window takes the keys: one
+    /// of its own, the servers' JSON or the font picker over it.
+    pub fn settings_field_focused(&self) -> bool {
+        self.settings_open()
+            && (self.settings_focus_active()
+                || self.shader_source_editor_focused()
+                || self.editor_state.editor_ui.font_picker.open)
     }
 
     /// Cmd-Z — undo the last transactional change. Allowed during
@@ -293,8 +301,7 @@ impl WidgetHostNative {
     /// exiting edit mode (each pause-bounded burst is its own
     /// history entry).
     pub fn apply_undo(&mut self) -> bool {
-        if self.settings_cover_the_document()
-            || self.editor_state.editor_ui.image_panel.search_open
+        if self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -316,8 +323,7 @@ impl WidgetHostNative {
     }
 
     pub fn apply_redo(&mut self) -> bool {
-        if self.settings_cover_the_document()
-            || self.editor_state.editor_ui.image_panel.search_open
+        if self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -339,8 +345,7 @@ impl WidgetHostNative {
 
     /// Cmd+G — wrap the current selection in a new Group node.
     pub fn apply_group(&mut self) -> bool {
-        if self.settings_cover_the_document()
-            || self.editor_state.editor_ui.image_panel.search_open
+        if self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;
@@ -370,8 +375,7 @@ impl WidgetHostNative {
 
     /// Cmd+Shift+G — unwrap a Group selection (children replace it).
     pub fn apply_ungroup(&mut self) -> bool {
-        if self.settings_cover_the_document()
-            || self.editor_state.editor_ui.image_panel.search_open
+        if self.editor_state.editor_ui.image_panel.search_open
             || self.editor_state.editor_ui.image_panel.generate_open
         {
             return false;

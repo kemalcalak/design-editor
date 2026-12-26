@@ -17,6 +17,10 @@ impl DesktopApp {
     /// `KeyboardInput` event in `app_handler.rs`.
     pub(crate) fn handle_key_pressed(&mut self, logical_key: &Key, text: Option<&str>) {
         use de_editor_core::ReorderDirection;
+        // Settings covers everything below, a presentation included.
+        if self.settings_blocks_key(logical_key) {
+            return;
+        }
         // A presentation claims its keys before the editor table below —
         // several of them (Backspace, Enter, Home, End, Space) have an
         // earlier arm there that would otherwise win. See
@@ -525,6 +529,9 @@ impl DesktopApp {
         }
     }
 }
+
+#[path = "keyboard_over_settings.rs"]
+mod over_settings;
 
 #[cfg(test)]
 #[path = "keyboard_input_tests.rs"]

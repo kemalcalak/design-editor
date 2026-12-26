@@ -205,6 +205,10 @@ impl DesktopApp {
     }
 
     pub(super) fn on_hovered_file(&mut self, path: &std::path::Path) {
+        // Settings covers the canvas and the chat: nothing there takes a file.
+        if self.host.settings_open() {
+            return;
+        }
         // A file is being dragged over the window — show the
         // full-canvas drop overlay so the target is obvious.
         if !self.host.editor_state().editor_ui.file_drop_active {
@@ -235,7 +239,7 @@ impl DesktopApp {
         }
     }
 
-    pub(super) fn on_dropped_file(&mut self, path: PathBuf) {
+    pub(crate) fn on_dropped_file(&mut self, path: PathBuf) {
         // Resolve the release position BEFORE tearing down the hover
         // state — it is what decides fill-a-node vs insert-a-node.
         let drop_point = self
@@ -248,6 +252,9 @@ impl DesktopApp {
         self.host.editor_state_mut().editor_ui.file_drop_active = false;
         self.host.mark_editor_state_dirty();
         self.request_redraw(true);
+        if self.host.settings_open() {
+            return;
+        }
         // A file dropped on the chat panel is a chat attachment (#398), not
         // a canvas import: images and text files are staged on the active
         // chat (anything else is refused there with a toast), read on a

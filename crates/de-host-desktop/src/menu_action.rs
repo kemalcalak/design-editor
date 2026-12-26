@@ -110,6 +110,9 @@ impl DesktopApp {
     /// repaint is owed.
     pub(crate) fn apply_menu_action(&mut self, action: menu::MenuAction) -> bool {
         use menu::MenuAction as A;
+        if self.settings_blocks_menu(action) {
+            return false;
+        }
         match action {
             A::Home => {
                 let outcome = persistence::run_action(
