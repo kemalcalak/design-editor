@@ -92,6 +92,8 @@ pub struct ChromeMetrics {
     pub field_label_height: f32,
     pub field_height: f32,
     pub field_row_gap: f32,
+    /// The label column before a line end, the miter and the width profile.
+    pub end_label_width: f32,
     /// From an input's edge to its label, and from the label to the value.
     pub input_pad: f32,
     pub input_label_gap: f32,
@@ -241,6 +243,7 @@ impl ChromeMetrics {
         field_label_height: 0.0,
         field_height: 26.0,
         field_row_gap: 6.0,
+        end_label_width: 52.0,
         input_pad: 8.0,
         input_label_gap: 6.0,
         input_prefix_size: 11.0,
@@ -336,6 +339,7 @@ impl ChromeMetrics {
         field_label_height: 20.0,
         field_height: 32.0,
         field_row_gap: 8.0,
+        end_label_width: 56.0,
         input_pad: 10.0,
         input_label_gap: 8.0,
         input_prefix_size: 12.0,

@@ -4,6 +4,7 @@
 //! when they paint (no estimate).
 
 use crate::backend::{NativeBackend, NativeFrameBackend};
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::editor_ui_state::EditorUiState;
 use de_editor_core::Locale;
 use de_editor_ui::widgets::property_panel_sections::PropertyLabels;
@@ -21,8 +22,10 @@ fn every_end_label_fits_in_every_locale_on_real_metrics() {
             ..Default::default()
         };
         let labels = PropertyLabels::for_editor_ui(&ui);
-        for label in cut_end_labels(&mut frame, &labels) {
-            cut.push(format!("{locale:?}: {label:?}"));
+        for density in ChromeDensity::ALL {
+            for label in cut_end_labels(&mut frame, &labels, density) {
+                cut.push(format!("{locale:?} {}: {label:?}", density.id()));
+            }
         }
     }
     assert!(cut.is_empty(), "cut on screen:\n{}", cut.join("\n"));

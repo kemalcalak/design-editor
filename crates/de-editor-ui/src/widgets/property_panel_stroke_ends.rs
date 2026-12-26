@@ -10,6 +10,7 @@
 
 use crate::theme::Theme;
 use crate::util::format_panel_number;
+use crate::widgets::chrome_density::metrics;
 use crate::widgets::icons::{draw_icon_data, IconPathData};
 use crate::widgets::property_panel::NodeSnapshot;
 use crate::widgets::property_panel_action::PropertyPanelAction;
@@ -19,13 +20,16 @@ use crate::widgets::property_panel_inputs::{
 use crate::widgets::property_panel_sections::{EditContext, PropertyLabels};
 use crate::widgets::PaintCx;
 use crate::{Point2D, Rect};
+use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::fills::{StrokeStyleEdit, WidthProfileChoice};
 use de_editor_core::interaction_edit::InteractionMenuTarget;
 use de_editor_core::PropertyFocus;
 use jian_ops_schema::style::StrokeEndCap;
 
 /// Width of the Start / End / Miter label column.
-pub(crate) const LABEL_W: f32 = 56.0;
+fn label_w() -> f32 {
+    metrics().end_label_width
+}
 /// The swap button on the Start row, and its gap to the dropdown.
 const SWAP_W: f32 = 24.0;
 const SWAP_GAP: f32 = 4.0;
@@ -130,7 +134,7 @@ pub(crate) fn paint_profile_row(
         theme,
         labels.stroke_profile,
         row,
-        LABEL_W,
+        label_w(),
     );
     crate::widgets::property_panel_compositing::paint_trigger(
         cx,
@@ -143,9 +147,9 @@ pub(crate) fn paint_profile_row(
 /// The control part of a labelled row (right of its label).
 fn control(row: Rect) -> Rect {
     Rect::xywh(
-        row.origin.x + LABEL_W,
+        row.origin.x + label_w(),
         row.origin.y,
-        (row.size.x - LABEL_W).max(0.0),
+        (row.size.x - label_w()).max(0.0),
         row.size.y,
     )
 }
@@ -227,7 +231,7 @@ pub(crate) fn paint_end_rows(
         (start_row, labels.stroke_start, style.start),
         (end_row, labels.stroke_end, style.end),
     ] {
-        super::property_panel_stroke_style::paint_row_label(cx, theme, label, row, LABEL_W);
+        super::property_panel_stroke_style::paint_row_label(cx, theme, label, row, label_w());
         crate::widgets::property_panel_compositing::paint_trigger(
             cx,
             theme,
@@ -265,27 +269,29 @@ pub(crate) fn paint_end_rows(
 pub fn cut_end_labels(
     backend: &mut dyn crate::RenderBackend,
     labels: &PropertyLabels,
+    density: ChromeDensity,
 ) -> Vec<&'static str> {
+    let _scope = crate::widgets::chrome_density::enter(density);
     use crate::widgets::text_metrics::{fit_chrome, fit_select_trigger_label};
     let pad = crate::widgets::property_panel_inputs::pad_x();
     let row = Rect::xywh(
         pad,
         0.0,
-        crate::widgets::property_panel::PROPERTY_PANEL_WIDTH - pad * 2.0,
+        metrics().inspector_width - pad * 2.0,
         input_height(),
     );
     let label_size = crate::widgets::property_panel_stroke_style::LABEL_FONT_SIZE;
     let name_size = crate::widgets::property_panel_compositing::TRIGGER_FONT_SIZE;
     let gap = super::property_panel_stroke_style::ROW_LABEL_GAP;
     let mut cut = Vec::new();
-    // `paint_row_label` fits a label into what the gap leaves of `LABEL_W`.
+    // `paint_row_label` fits a label into what the gap leaves of its column.
     for label in [
         labels.stroke_start,
         labels.stroke_end,
         labels.stroke_miter,
         labels.stroke_profile,
     ] {
-        if fit_chrome(backend, label, LABEL_W - gap, label_size) != label {
+        if fit_chrome(backend, label, label_w() - gap, label_size) != label {
             cut.push(label);
         }
     }
@@ -325,7 +331,7 @@ pub(crate) fn paint_miter_row(
         theme,
         labels.stroke_miter,
         row,
-        LABEL_W,
+        label_w(),
     );
     let focus = PropertyFocus::StrokeMiterLimit;
     let value = format_panel_number(style.miter_limit);

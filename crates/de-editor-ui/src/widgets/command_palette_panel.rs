@@ -636,33 +636,32 @@ impl CommandPalettePanel<'_> {
             size: Point2D::new(panel.size.x, FOOTER_HEIGHT),
         };
         divider(cx, footer.origin.y);
+        // The count is the answer; the key hint takes what is left.
+        let mut taken = 0.0;
+        let summary = self.palette.summary.as_str();
+        if !summary.is_empty() {
+            let budget = footer.size.x - 2.0 * PAD;
+            let summary = text_metrics::fit_chrome(cx.backend, summary, budget, SMALL_FONT);
+            taken = text_metrics::measure_chrome(cx.backend, &summary, SMALL_FONT) + 16.0;
+            let at = Point2D::new(
+                footer.origin.x + PAD,
+                centered_text_baseline_y(footer, SMALL_FONT),
+            );
+            paint_text(cx, &summary, at, SMALL_FONT, 400, theme.muted_foreground);
+        }
         let hint = translate(self.ui, "palette.findHint");
-        let hint_width = text_metrics::measure_chrome(cx.backend, hint, SMALL_FONT);
+        let budget = (footer.size.x - 2.0 * PAD - taken).max(0.0);
+        let hint = text_metrics::fit_chrome(cx.backend, hint, budget, SMALL_FONT);
+        let hint_width = text_metrics::measure_chrome(cx.backend, &hint, SMALL_FONT);
         let hint_x = footer.origin.x + footer.size.x - PAD - hint_width;
         paint_text(
             cx,
-            hint,
+            &hint,
             Point2D::new(hint_x, centered_text_baseline_y(footer, SMALL_FONT)),
             SMALL_FONT,
             400,
             theme.muted_foreground,
         );
-        if !self.palette.summary.is_empty() {
-            let area = Rect {
-                origin: Point2D::new(footer.origin.x + PAD, footer.origin.y),
-                size: Point2D::new(
-                    (hint_x - 16.0 - footer.origin.x - PAD).max(0.0),
-                    FOOTER_HEIGHT,
-                ),
-            };
-            paint_clipped(
-                cx,
-                area,
-                &self.palette.summary,
-                SMALL_FONT,
-                theme.muted_foreground,
-            );
-        }
     }
 }
 

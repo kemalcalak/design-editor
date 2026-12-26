@@ -590,7 +590,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "stroke.profileUniform" => "Seragam",
         "stroke.profileTaperStart" => "Runcing di awal",
         "stroke.profileTaperEnd" => "Runcing di akhir",
-        "stroke.profileTaperBoth" => "Runcing kedua ujung",
+        "stroke.profileTaperBoth" => "Runcing dua sisi",
         "stroke.profileCustom" => "Kustom",
         "chat.mention.insert" => "Sebut layer atau komponen",
         "chat.mention.page" => "Halaman",
