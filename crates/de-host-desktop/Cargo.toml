@@ -129,6 +129,8 @@ tracing-subscriber = { workspace = true }
 de-ai = { path = "../de-ai" }
 # Shared subprocess IO primitives for chat CLI bridges.
 de-process-io = { path = "../de-process-io" }
+# `_exit`, which ends the process without static destructors (#538).
+libc = "0.2"
 # AI skill engine — the BuiltIn agent provider resolves
 # generation-phase prompt skills through it (`chat_runtime.rs`).
 de-ai-skills = { path = "../de-ai-skills" }

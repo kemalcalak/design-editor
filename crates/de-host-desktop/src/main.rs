@@ -78,6 +78,7 @@ mod keyboard_shader_editor;
 mod kit_io;
 mod kit_persistence;
 mod kit_persistence_error;
+mod leave_process;
 mod library_io;
 mod macos_app;
 mod mcp_config_error;
@@ -729,14 +730,8 @@ fn main() {
     primary.spawn_listener(event_loop.create_proxy(), forwarded_files.clone());
     app.forwarded_files = forwarded_files;
     app.force_live_mcp_port = live_mcp_port_from_argv();
-    if let Err(err) = event_loop.run_app(&mut app) {
-        eprintln!("design-editor: run_app exited with error: {err}");
-        std::process::exit(1);
-    }
-    if let Some(err) = app.error {
-        eprintln!("design-editor: fatal error during run: {err}");
-        std::process::exit(1);
-    }
+    let ran = event_loop.run_app(&mut app);
+    leave_process::after_run(app, ran)
 }
 
 // chat_intent moved to de_host_services::chat_intent (its headless tests
