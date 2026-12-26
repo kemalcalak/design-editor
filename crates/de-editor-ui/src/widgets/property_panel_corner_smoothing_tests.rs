@@ -214,10 +214,15 @@ fn the_typed_percentage_commits_and_clamps() {
 /// same 12 px estimate the stroke-end rows are swept with.
 #[test]
 fn the_label_fits_in_every_locale() {
+    // In Compact a cut label shows whole on hover, on real metrics:
+    // the native host's `inspector_values_tests`.
+    let _density = crate::widgets::chrome_density::enter(
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
+    );
     let rects = row_rects(
         0.0,
         0.0,
-        crate::widgets::property_panel::PROPERTY_PANEL_WIDTH,
+        crate::widgets::chrome_density::metrics().inspector_width,
     );
     let room = rects.label.size.x - 6.0;
     for locale in de_editor_core::Locale::ALL {

@@ -147,6 +147,10 @@ fn codegen_preview_drag_selects_code_text() {
     let viewport_h = 800.0;
     host.editor_state_mut()
         .set_single_selection(NodeId::new("n-code"));
+    // The offsets below are written out for the wider density.
+    host.editor_state_mut()
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
     host.editor_state_mut().editor_ui.property_tab = PropertyTab::Code;
     host.editor_state_mut().codegen.phase = CodegenPhase::Complete;
     host.editor_state_mut().codegen.code = "import React\nconst n = 1".into();

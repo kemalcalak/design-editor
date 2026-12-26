@@ -110,6 +110,9 @@ mod tests {
         .expect("fixture")
         .value;
         let mut state = EditorState::from_document(doc);
+        state
+            .editor_ui
+            .set_chrome_density(ChromeDensity::Comfortable);
         state.set_single_selection(NodeId::new("a"));
         state
     }

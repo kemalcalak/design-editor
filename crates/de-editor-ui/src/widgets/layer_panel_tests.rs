@@ -17,6 +17,7 @@ use de_editor_core::chrome_metrics::ChromeDensity;
 use de_editor_core::EditorState;
 use de_editor_core::NodeId;
 
+// The Comfortable rows, which `four_rects` and `sample` are laid out in.
 const SECTION_HEADER_HEIGHT: f32 = 28.0;
 const PAGE_ROW_HEIGHT: f32 = 32.0;
 const LAYER_ROW_HEIGHT: f32 = 28.0;
@@ -27,7 +28,18 @@ fn state_from(src: &str) -> EditorState {
     let doc = jian_ops_schema::load_str(src)
         .expect("layer-panel fixture parses")
         .value;
-    EditorState::from_document(doc)
+    comfortable(EditorState::from_document(doc))
+}
+
+fn comfortable(mut state: EditorState) -> EditorState {
+    state
+        .editor_ui
+        .set_chrome_density(ChromeDensity::Comfortable);
+    state
+}
+
+fn sample() -> EditorState {
+    comfortable(EditorState::sample())
 }
 
 /// Four sibling rectangles `n1..n4` in a single-page document.
@@ -45,7 +57,7 @@ fn four_rects() -> EditorState {
 #[test]
 fn owned_build_reuses_cache_on_unchanged_inputs() {
     let owner = LayerPanel::next_layer_panel_owner();
-    let state = EditorState::sample();
+    let state = sample();
     // Prime the slot for this owner, then a second identical resolve must
     // NOT recompute (the whole point of the row-model cache).
     let _ = LayerPanel::from_editor_owned(&state, owner);
@@ -59,7 +71,7 @@ fn owned_build_reuses_cache_on_unchanged_inputs() {
 #[test]
 fn owned_build_rebuilds_on_document_mutation() {
     let owner = LayerPanel::next_layer_panel_owner();
-    let mut state = EditorState::sample();
+    let mut state = sample();
     let _ = LayerPanel::from_editor_owned(&state, owner);
     let before = super::layer_panel_cache::layer_row_build_count();
     // Bumping the document revision is THE content-change signal the key
@@ -151,7 +163,7 @@ fn whole_document_replacement_needs_owner_rotation_to_avoid_stale_rows() {
 
 #[test]
 fn from_sample_doc_flattens_to_5_layer_rows() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     assert_eq!(panel.items.len(), 5);
     assert_eq!(panel.items[0].label, "Frame");
@@ -161,7 +173,7 @@ fn from_sample_doc_flattens_to_5_layer_rows() {
 
 #[test]
 fn from_sample_doc_has_one_active_page() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     assert_eq!(panel.pages.len(), 1);
     assert!(panel.pages[0].active);
@@ -170,7 +182,7 @@ fn from_sample_doc_has_one_active_page() {
 
 #[test]
 fn selection_flag_marks_only_selected_row() {
-    let state = EditorState::sample(); // selection anchors on n11
+    let state = sample(); // selection anchors on n11
     let panel = LayerPanel::from_editor(&state);
     let selected = panel
         .items
@@ -247,7 +259,7 @@ fn ghost_item_for_unnamed_node_falls_back_to_kind_label() {
 
 #[test]
 fn hit_test_resolves_first_layer_row() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),
@@ -463,7 +475,7 @@ fn a_hidden_layer_paints_its_closed_eye_in_its_slot() {
 
 #[test]
 fn hit_test_resolves_first_page_row() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),
@@ -476,7 +488,7 @@ fn hit_test_resolves_first_page_row() {
 
 #[test]
 fn access_node_advertises_tree_role_and_layers_label() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     let node = panel.access_node();
     assert_eq!(node.role(), accesskit::Role::Tree);
@@ -541,7 +553,7 @@ fn drop_indicator_matches_post_commit_layout_when_dragging_down() {
 
 #[test]
 fn drop_target_at_resolves_before_and_after_halves() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),
@@ -568,7 +580,7 @@ fn drop_target_at_resolves_before_and_after_halves() {
 
 #[test]
 fn drop_target_at_in_empty_area_below_rows_drops_at_end() {
-    let state = EditorState::sample();
+    let state = sample();
     let panel = LayerPanel::from_editor(&state);
     let rect = Rect {
         origin: Point2D::new(0.0, 0.0),

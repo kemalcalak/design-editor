@@ -175,6 +175,10 @@ fn fixture_state(hover_brand: bool) -> EditorState {
     let doc: de_editor_core::PenDocument =
         serde_json::from_str(FIXTURE).expect("layer-panel fixture parses");
     let mut state = EditorState::from_document(doc);
+    // The rects below are written out for the wider density.
+    state
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
     state.editor_ui.layer_layers_h_scroll.offset = 28.0;
     if hover_brand {
         state.editor_ui.hovered_layer_id = Some(NodeId::new("brand"));

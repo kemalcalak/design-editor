@@ -40,6 +40,9 @@ fn tabs_at(width: f32, active: LeftPanelTab, row: &SlidesTabRow<'static>) -> Sli
     SlidesPanelTabs::new(rail(width), active, row)
 }
 
+/// The rows above are laid out in Comfortable.
+const ROW_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.panel_tab_row_height;
+
 const PANEL: Rect = Rect {
     origin: Point2D { x: 0.0, y: 48.0 },
     size: Point2D {
@@ -71,7 +74,7 @@ fn layout_with(aspects: &[f32], offset: f32, actions: SlidesActionState) -> Slid
 #[test]
 fn the_tab_row_starts_at_its_inset_with_the_active_pill() {
     let tabs = SlidesPanelTabs::new(PANEL, LeftPanelTab::Slides, &EN_ROW);
-    assert_eq!(tabs.row.size.y, SLIDES_TAB_ROW_HEIGHT);
+    assert_eq!(tabs.row.size.y, ROW_HEIGHT);
     assert_eq!(
         tabs.rect_of(LeftPanelTab::Chat).origin.x,
         PANEL.origin.x + ChromeMetrics::COMFORTABLE.panel_tab_inset,
@@ -87,8 +90,8 @@ fn the_tab_row_starts_at_its_inset_with_the_active_pill() {
 fn the_layers_tree_gets_the_rail_below_the_tab_row() {
     let tabs = SlidesPanelTabs::new(PANEL, LeftPanelTab::Slides, &EN_ROW);
     let content = tabs.content_rect(PANEL);
-    assert_eq!(content.origin.y, PANEL.origin.y + SLIDES_TAB_ROW_HEIGHT);
-    assert_eq!(content.size.y, PANEL.size.y - SLIDES_TAB_ROW_HEIGHT);
+    assert_eq!(content.origin.y, PANEL.origin.y + ROW_HEIGHT);
+    assert_eq!(content.size.y, PANEL.size.y - ROW_HEIGHT);
     assert_eq!(content.size.x, PANEL.size.x);
 }
 
@@ -409,7 +412,7 @@ fn a_drag_only_counts_once_it_has_travelled() {
 fn a_rail_too_short_for_a_row_lays_nothing_out() {
     let squeezed = Rect {
         origin: Point2D::new(0.0, 48.0),
-        size: Point2D::new(240.0, SLIDES_TAB_ROW_HEIGHT + FOOTER_HEIGHT),
+        size: Point2D::new(240.0, ROW_HEIGHT + FOOTER_HEIGHT),
     };
     assert!(SlidesPanelLayout::new(
         squeezed,

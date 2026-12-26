@@ -49,7 +49,7 @@ pub use build::ColorVariableOption;
 
 /// The right rail's default width.
 pub const PROPERTY_PANEL_WIDTH: f32 =
-    de_editor_core::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width;
+    de_editor_core::chrome_metrics::ChromeMetrics::COMPACT.inspector_width;
 
 // `PropertyPanelAction` lives in `property_panel_action.rs` (split
 // out for the 800-line ceiling); re-exported so every existing

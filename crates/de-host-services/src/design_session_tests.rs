@@ -351,6 +351,10 @@ mod viewport_fit_tests {
 
         let mut state = state_with_root(844.0);
         state.editor_ui.sidebar_open = false;
+        // The tool rail's width below is that of the wider density.
+        state
+            .editor_ui
+            .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
         state.editor_ui.property_panel_width = PROPERTY_PANEL_WIDTH;
         state.editor_ui.property_tab = de_editor_core::PropertyTab::Design;
         state.clear_selection();

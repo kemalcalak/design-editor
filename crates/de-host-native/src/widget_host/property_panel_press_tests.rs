@@ -444,7 +444,8 @@ fn fill_menu_blend_trigger_opens_the_blend_picker_under_the_open_menu() {
             PropertyPanelAction::ToggleCompositingPicker(CompositingTarget::FillBlend(0))
         )
     });
-    assert!(host.apply_press(blend.x, blend.y, VIEWPORT_W, VIEWPORT_H));
+    // Off the panel's edge, which resizes it.
+    assert!(host.apply_press(blend.x + 12.0, blend.y, VIEWPORT_W, VIEWPORT_H));
     host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H);
     let ui = &host.editor_state().editor_ui;
     assert!(ui.compositing_picker.open, "the blend picker opens");

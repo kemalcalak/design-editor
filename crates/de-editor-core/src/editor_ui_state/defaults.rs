@@ -18,7 +18,7 @@ impl Default for EditorUiState {
             left_panel_preferred_open: false,
             panel_motion: None,
             layer_panel_width: crate::chrome_metrics::LEFT_PANEL_WIDTH,
-            property_panel_width: crate::chrome_metrics::ChromeMetrics::COMFORTABLE.inspector_width,
+            property_panel_width: crate::chrome_metrics::ChromeMetrics::COMPACT.inspector_width,
             host_owns_chat: false,
             theme_mode: ThemeMode::Dark,
             host_theme_override: None,

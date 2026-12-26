@@ -273,11 +273,21 @@ mod tests {
         );
         assert_eq!(old.snap_pixel_grid, None);
         let old = LoadedUiPrefs::from(old);
-        assert_eq!(old.chrome_density, None, "stays Comfortable");
+        assert_eq!(old.chrome_density, None, "never chosen");
         let mut state = EditorState::default();
         old.apply(&mut state);
+        assert_eq!(state.editor_ui.chrome_density, ChromeDensity::Compact);
         assert!(!state.editor_ui.sidebar_open, "no saved choice: shut");
         assert_eq!(state.editor_ui.layer_panel_width, 288.0);
+    }
+
+    #[test]
+    fn a_saved_comfortable_density_survives_the_compact_default() {
+        let read: UiPrefs = serde_json::from_str(r#"{"chrome_density":"comfortable"}"#).unwrap();
+        let mut state = EditorState::default();
+        LoadedUiPrefs::from(read).apply(&mut state);
+        assert_eq!(state.editor_ui.chrome_density, ChromeDensity::Comfortable);
+        assert_eq!(state.editor_ui.property_panel_width, 272.0);
     }
 
     #[test]

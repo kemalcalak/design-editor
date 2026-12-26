@@ -8,13 +8,13 @@ use super::super::*;
 /// Y-coordinate of the textarea's vertical center (no notice, chips or
 /// attachments).
 pub(in crate::widgets) fn textarea_center_y() -> f32 {
-    let pad = ChromeMetrics::COMFORTABLE.chat_dock_pad_top;
+    let pad = ChromeMetrics::COMPACT.chat_dock_pad_top;
     AI_CHAT_HEIGHT - INPUT_BASE_HEIGHT + pad + INPUT_AREA_HEIGHT / 2.0
 }
 
 /// Y-coordinate of the composer's bottom row (same assumptions).
 pub(in crate::widgets) fn toolbar_center_y() -> f32 {
-    let m = ChromeMetrics::COMFORTABLE;
+    let m = ChromeMetrics::COMPACT;
     AI_CHAT_HEIGHT - m.chat_dock_margin - m.chat_control_row / 2.0 - 2.0
 }
 

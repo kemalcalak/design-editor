@@ -45,7 +45,7 @@ use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout, Theme};
 
 /// Height of the tab row that heads the rail, in the default density.
-pub const SLIDES_TAB_ROW_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.panel_tab_row_height;
+pub const SLIDES_TAB_ROW_HEIGHT: f32 = ChromeMetrics::COMPACT.panel_tab_row_height;
 /// Height of the bar pinned to the rail's bottom edge.
 ///
 /// Kept as the module's own name because the list band is laid out at

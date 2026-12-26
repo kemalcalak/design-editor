@@ -28,14 +28,14 @@ pub const AI_CHAT_MAX_RATIO: f32 = 0.8;
 pub(crate) const PAD: f32 = 16.0;
 /// The default density's sizes, for the tests that press fixed points.
 #[cfg(test)]
-pub(crate) const HEADER_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.chat_header_height;
+pub(crate) const HEADER_HEIGHT: f32 = ChromeMetrics::COMPACT.chat_header_height;
 pub(crate) const RESIZE_GUTTER: f32 = 4.0;
 pub(crate) const RESIZE_CORNER: f32 = 12.0;
 #[cfg(test)]
-pub(crate) const INPUT_AREA_HEIGHT: f32 = ChromeMetrics::COMFORTABLE.chat_input_height;
+pub(crate) const INPUT_AREA_HEIGHT: f32 = ChromeMetrics::COMPACT.chat_input_height;
 #[cfg(test)]
 const INPUT_BASE_HEIGHT: f32 = {
-    let m = ChromeMetrics::COMFORTABLE;
+    let m = ChromeMetrics::COMPACT;
     m.chat_dock_pad_top + m.chat_input_height + m.chat_control_row + m.chat_dock_margin
 };
 

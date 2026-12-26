@@ -17,7 +17,7 @@ use de_editor_core::{EditorState, NodeId};
 
 /// The paint heuristic's average character, so "12 characters" means the
 /// same width here as in the indent cap.
-const CHAR_W: f32 = ChromeMetrics::COMFORTABLE.layer_text_size * TEXT_WIDTH_FACTOR;
+const CHAR_W: f32 = ChromeMetrics::COMPACT.layer_text_size * TEXT_WIDTH_FACTOR;
 const DEPTH: usize = 15;
 /// Row width inside the default left card.
 const ROW_W: f32 = LAYER_PANEL_WIDTH - 2.0 * ROW_INSET_X;

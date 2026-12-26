@@ -19,6 +19,10 @@ fn state(locale: Locale, dirty: bool) -> EditorState {
     state.editor_ui.locale = locale;
     state.editor_ui.file_name_display = Some("pricing page.de".to_string());
     state.editor_ui.document_dirty = dirty;
+    // The widths below are written out for the wider density.
+    state
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
     state
 }
 

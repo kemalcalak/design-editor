@@ -14,7 +14,7 @@ use std::marker::PhantomData;
 use de_editor_core::chrome_metrics::{ChromeDensity, ChromeMetrics};
 
 thread_local! {
-    static ACTIVE: Cell<ChromeDensity> = const { Cell::new(ChromeDensity::Comfortable) };
+    static ACTIVE: Cell<ChromeDensity> = const { Cell::new(ChromeDensity::Compact) };
 }
 
 /// The sizes of the density in effect.
@@ -50,16 +50,17 @@ mod tests {
 
     #[test]
     fn scopes_nest_and_end_at_the_default() {
-        assert_eq!(metrics(), &ChromeMetrics::COMFORTABLE);
+        let default = ChromeDensity::default().metrics();
+        assert_eq!(metrics(), default);
         {
-            let _outer = enter(ChromeDensity::Compact);
-            assert_eq!(metrics(), &ChromeMetrics::COMPACT);
+            let _outer = enter(ChromeDensity::Comfortable);
+            assert_eq!(metrics(), &ChromeMetrics::COMFORTABLE);
             {
-                let _inner = enter(ChromeDensity::Comfortable);
-                assert_eq!(metrics(), &ChromeMetrics::COMFORTABLE);
+                let _inner = enter(ChromeDensity::Compact);
+                assert_eq!(metrics(), &ChromeMetrics::COMPACT);
             }
-            assert_eq!(metrics(), &ChromeMetrics::COMPACT);
+            assert_eq!(metrics(), &ChromeMetrics::COMFORTABLE);
         }
-        assert_eq!(metrics(), &ChromeMetrics::COMFORTABLE);
+        assert_eq!(metrics(), default);
     }
 }

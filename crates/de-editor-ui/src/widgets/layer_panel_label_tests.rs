@@ -109,7 +109,12 @@ fn state_with_layer_name(name: &str) -> EditorState {
     let doc = jian_ops_schema::load_str(&source)
         .expect("layer-label fixture parses")
         .value;
-    EditorState::from_document(doc)
+    // The insets below are written out for the wider density.
+    let mut state = EditorState::from_document(doc);
+    state
+        .editor_ui
+        .set_chrome_density(de_editor_core::chrome_metrics::ChromeDensity::Comfortable);
+    state
 }
 
 fn renaming_state(hovered: bool) -> EditorState {

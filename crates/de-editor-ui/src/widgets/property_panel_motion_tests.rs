@@ -244,7 +244,12 @@ fn label_budgets(width: f32) -> (f32, f32, f32, f32) {
 /// locale at the panel's width — no "Yüklen…", "Deckkr…" or "Im Sic…".
 #[test]
 fn every_motion_label_fits_in_every_locale() {
-    let width = crate::widgets::property_panel::PROPERTY_PANEL_WIDTH;
+    // In Compact a cut label shows whole on hover, on real metrics:
+    // the native host's `inspector_values_tests`.
+    let _density = crate::widgets::chrome_density::enter(
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
+    );
+    let width = crate::widgets::chrome_density::metrics().inspector_width;
     let (property_room, trigger_room, label_room, easing_room) = label_budgets(width);
     // Prefixed inputs: 10 px before the prefix, 8 px gap, 8 px after the
     // value, and room for a four-digit value.

@@ -1,11 +1,9 @@
 //! Editor chrome sizes by density (#402): the one table the chrome reads
 //! its spacing, row heights, type sizes, radii and panel widths from.
 //!
-//! [`ChromeDensity`] is the user's choice (Settings > General); each surface
-//! moves onto [`ChromeMetrics`] in its own phase of the redesign: so far the
-//! property panel's rows, the left panel and the composer. A size only one
-//! density will ever have (a 16 px glyph, a popover's own width) stays with
-//! its widget.
+//! [`ChromeDensity`] is the user's choice (Settings > General), Compact until
+//! one is made. A size that is the same in both densities (a 16 px glyph, a
+//! popover's own width) stays with its widget.
 
 /// The left panel's default width. One value for both densities: the tabs,
 /// the page list and the conversation are laid out for it (#402).
@@ -18,11 +16,10 @@ pub const CHROME_PILL_HEIGHT: f32 = 36.0;
 /// How tightly the editor chrome is packed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChromeDensity {
-    /// The redesign's sizes.
-    Compact,
-    /// The sizes the editor had before the redesign. Still the default:
-    /// Compact is only partly applied until every surface has moved.
+    /// The redesign's sizes, for everyone who never chose a density.
     #[default]
+    Compact,
+    /// Close to the sizes the editor had before the redesign.
     Comfortable,
 }
 
@@ -200,9 +197,6 @@ pub struct ChromeMetrics {
     pub home_nav_row_gap: f32,
     pub home_text_size: f32,
     pub home_button_height: f32,
-
-    // The surfaces below still read the Comfortable value as a constant in
-    // both densities; each starts following the density when it is redesigned.
 
     // Settings.
     pub settings_width: f32,
@@ -427,9 +421,9 @@ mod tests {
     }
 
     #[test]
-    fn the_default_keeps_the_sizes_from_before_the_redesign() {
-        assert_eq!(ChromeDensity::default(), ChromeDensity::Comfortable);
-        let m = ChromeDensity::default().metrics();
+    fn compact_is_the_default_and_comfortable_keeps_the_sizes_from_before() {
+        assert_eq!(ChromeDensity::default(), ChromeDensity::Compact);
+        let m = ChromeDensity::Comfortable.metrics();
         assert_eq!((m.inspector_width, m.panel_pad_x), (272.0, 16.0));
         assert_eq!(
             (

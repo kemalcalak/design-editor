@@ -454,6 +454,7 @@ fn complete_actions_use_compact_toolbar_on_wide_panels() {
 
 #[test]
 fn complete_code_preview_hit_test_maps_points_to_code_offsets() {
+    let _density = comfortable();
     let state = CodegenState {
         phase: CodegenPhase::Complete,
         code: "import React\nconst n = 1".into(),
@@ -524,6 +525,7 @@ fn complete_code_preview_expands_to_panel_height() {
 
 #[test]
 fn complete_code_preview_hit_test_respects_vertical_scroll() {
+    let _density = comfortable();
     let code = (0..80)
         .map(|i| format!("line-{i:02}"))
         .collect::<Vec<_>>()
@@ -780,4 +782,11 @@ fn framework_chips_single_row_and_scroll() {
     for ((_, a), (_, b)) in chips.iter().zip(scrolled.iter()) {
         assert!((a.origin.x - b.origin.x - 40.0).abs() < 0.01);
     }
+}
+
+/// The points these tests press are written out for the wider density.
+fn comfortable() -> crate::widgets::chrome_density::DensityScope {
+    crate::widgets::chrome_density::enter(
+        de_editor_core::chrome_metrics::ChromeDensity::Comfortable,
+    )
 }
