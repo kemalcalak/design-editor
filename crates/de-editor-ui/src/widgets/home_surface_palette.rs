@@ -128,6 +128,16 @@ impl HomePalette {
         }
     }
 
+    /// The palette `theme` was made from, for a widget that carries only the
+    /// theme.
+    pub(crate) fn of_theme(theme: &Theme) -> Self {
+        if theme.background.r > 0.5 {
+            Self::light()
+        } else {
+            Self::dark()
+        }
+    }
+
     pub const fn for_mode(mode: ThemeMode) -> Self {
         match mode {
             ThemeMode::Light => Self::light(),

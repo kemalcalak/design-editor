@@ -84,6 +84,8 @@ pub struct PropertyLabels {
     pub layout: &'static str,
     pub appearance: &'static str,
     pub component: &'static str,
+    /// Names an instance whose component is not in the document.
+    pub missing_component: &'static str,
     pub properties: &'static str,
     pub slots: &'static str,
     /// What an instance calls itself in the header.
@@ -193,6 +195,7 @@ impl PropertyLabels {
             layout: pick("textLayout.title", "Layout"),
             appearance: pick("inspector.appearance", "Appearance"),
             component: pick("palette.kind.component", "Component"),
+            missing_component: pick("property.missingComponent", "Missing component"),
             properties: pick("inspector.properties", "Properties"),
             slots: pick("inspector.slots", "Slots"),
             instance: pick("inspector.instance", "Instance"),

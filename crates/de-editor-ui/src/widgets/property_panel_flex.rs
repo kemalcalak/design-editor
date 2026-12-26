@@ -65,6 +65,8 @@ const DOT_ACTIVE_W: f32 = 10.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LayoutShape {
     pub size: bool,
+    /// W and H are shown, not edited.
+    pub size_read_only: bool,
     pub growth: bool,
     pub flex: bool,
     pub mode: FlexLayout,
@@ -77,6 +79,7 @@ impl LayoutShape {
     pub(crate) fn of(visible: &VisibleSections) -> Self {
         Self {
             size: visible.size_options,
+            size_read_only: visible.size_read_only,
             growth: visible.text,
             flex: visible.flex_layout,
             mode: visible.flex_layout_mode,
@@ -220,7 +223,7 @@ pub(crate) fn push_input_rects(
         return;
     }
     let r = rects(shape, x, top, width);
-    if let Some([w, h]) = r.size {
+    if let Some([w, h]) = r.size.filter(|_| !shape.size_read_only) {
         out.push((PropertyFocus::SizeW, w));
         out.push((PropertyFocus::SizeH, h));
     }
@@ -388,6 +391,21 @@ pub(crate) fn paint(
             (PropertyFocus::SizeW, w, w_name, snapshot.width, w_mode),
             (PropertyFocus::SizeH, h, h_name, snapshot.height, h_mode),
         ] {
+            if shape.size_read_only {
+                let quiet = Theme {
+                    foreground: theme.muted_foreground,
+                    ..*theme
+                };
+                let field = Field {
+                    rect,
+                    lead: Lead::Above(label),
+                    value: &value.to_string(),
+                    unit: None,
+                    tail: 0.0,
+                };
+                field::paint_field(cx, &quiet, field, Default::default());
+                continue;
+            }
             let mode = modes.then(|| labels.sizing_mode(mode));
             paint_size_field(cx, theme, edit, focus, rect, label, value, mode);
         }

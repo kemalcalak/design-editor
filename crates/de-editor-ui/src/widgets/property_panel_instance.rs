@@ -8,13 +8,12 @@
 //! then Go to component and Detach (#402).
 
 use crate::theme::Theme;
+use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel_action::PropertyPanelAction;
 use crate::widgets::property_panel_component_props::prop_row_step;
 use crate::widgets::property_panel_field as field;
-use crate::widgets::property_panel_inputs::{
-    input_radius, pad_x, paint_icon_button, INSTANCE_ACCENT,
-};
+use crate::widgets::property_panel_inputs::{input_radius, pad_x, paint_icon_button};
 use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::property_panel_visibility::ComponentButtonState;
 use crate::widgets::PaintCx;
@@ -202,30 +201,9 @@ pub(crate) fn paint(
     }
 }
 
-/// The wash behind a component-coloured button.
-fn accent_fill(theme: &Theme) -> Color {
-    let alpha = if theme.background.r > 0.5 { 0.12 } else { 0.18 };
-    INSTANCE_ACCENT.with_alpha(alpha)
-}
-
-/// The component colour as text: darker on a light panel, where the accent
-/// alone is too pale to read.
+/// The component colour as text and small glyphs.
 pub(crate) fn accent_text(theme: &Theme) -> Color {
-    if theme.background.r > 0.5 {
-        Color {
-            r: 0x5B as f32 / 255.0,
-            g: 0x3F as f32 / 255.0,
-            b: 0xC4 as f32 / 255.0,
-            a: 1.0,
-        }
-    } else {
-        Color {
-            r: 0xB3 as f32 / 255.0,
-            g: 0xA2 as f32 / 255.0,
-            b: 1.0,
-            a: 1.0,
-        }
-    }
+    HomePalette::of_theme(theme).component
 }
 
 /// A full-width button of the component sections; `accent` in the component
@@ -240,8 +218,9 @@ pub(crate) fn paint_row(
     trailing: Option<Icon>,
 ) {
     let m = crate::widgets::chrome_density::metrics();
+    let p = HomePalette::of_theme(theme);
     let (fill, color, weight) = if accent {
-        (accent_fill(theme), accent_text(theme), 700)
+        (p.component_wash, p.component, 700)
     } else {
         (theme.muted, theme.foreground, 600)
     };

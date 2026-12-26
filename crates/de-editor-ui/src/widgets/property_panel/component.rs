@@ -92,10 +92,10 @@ impl PropertyPanel {
     }
 
     /// The name of the selected instance's component.
-    fn component_name(&self) -> &str {
+    pub(in crate::widgets) fn component_name(&self) -> &str {
         self.instance_component_name
             .as_deref()
-            .unwrap_or(self.labels.component)
+            .unwrap_or(self.labels.missing_component)
     }
 
     /// The cut label under `point` ([`property_panel_cut_labels`]).

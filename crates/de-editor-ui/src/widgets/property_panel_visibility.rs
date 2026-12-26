@@ -272,6 +272,8 @@ pub struct VisibleSections {
     pub size_options: bool,
     /// W and H name their sizing mode: one node, not a mixed selection.
     pub size_modes: bool,
+    /// W and H only say how large the layers of a group are together.
+    pub size_read_only: bool,
     pub clip_content: bool,
     pub text: bool,
     pub icon: bool,
@@ -397,6 +399,7 @@ impl VisibleSections {
         layout_justify: LayoutJustifyValue::Start,
         layout_align: LayoutAlignValue::Start,
         size_options: true,
+        size_read_only: false,
         size_modes: true,
         clip_content: true,
         text: false,

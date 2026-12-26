@@ -443,6 +443,7 @@ impl PropertyPanel {
             layout_align: self.snapshot.layout_align,
             size_options: caps.size_options,
             size_modes: self.snapshot.takes_sizing_modes,
+            size_read_only: self.snapshot.sized_by_layers,
             clip_content: self.snapshot.can_clip_content,
             text: caps.text && self.snapshot.text.is_some(),
             icon: self.snapshot.icon.is_some(),

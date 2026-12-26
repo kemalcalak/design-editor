@@ -9,6 +9,7 @@ use crate::widgets::agent_settings_rows::{
 };
 use crate::widgets::agent_settings_switch::{SETTINGS_SWITCH_H, SETTINGS_SWITCH_W};
 use crate::widgets::button::paint_button_feedback_wash;
+use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::label_widths::LabelWidths;
 use crate::widgets::PaintCx;
@@ -118,16 +119,7 @@ pub(super) fn paint_segments(
 
 /// The segment on show in its track.
 pub(super) fn segment_fill(theme: &Theme) -> Color {
-    if theme.card.r > 0.5 {
-        Color::WHITE
-    } else {
-        Color {
-            r: 0x33 as f32 / 255.0,
-            g: 0x35 as f32 / 255.0,
-            b: 0x3E as f32 / 255.0,
-            a: 1.0,
-        }
-    }
+    HomePalette::of_theme(theme).segment()
 }
 
 fn paint_centred(cx: &mut PaintCx<'_>, rect: Rect, label: &str, budget: f32, ink: Color) {

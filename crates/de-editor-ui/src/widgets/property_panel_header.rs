@@ -11,10 +11,9 @@ use de_editor_core::PropertyTab;
 
 use crate::theme::Theme;
 use crate::widgets::chrome_density::metrics;
+use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
-use crate::widgets::property_panel_inputs::{
-    pad_x, panel_header_height, COMPONENT_ACCENT, INSTANCE_ACCENT,
-};
+use crate::widgets::property_panel_inputs::{pad_x, panel_header_height};
 use crate::widgets::property_panel_sections::PropertyLabels;
 use crate::widgets::property_panel_snapshot::NodeSnapshot;
 use crate::widgets::text_metrics;
@@ -39,8 +38,8 @@ pub enum PanelHeader<'a> {
     },
 }
 
-/// The header for a selection: the layer rail's glyph, tinted purple /
-/// violet for components and instances (their diamond) and quiet
+/// The header for a selection: the layer rail's glyph, in the
+/// component colour for components and instances (their diamond) and quiet
 /// otherwise.
 pub fn node_header<'a>(
     theme: &Theme,
@@ -50,10 +49,11 @@ pub fn node_header<'a>(
 ) -> PanelHeader<'a> {
     // An instance's own type is its component's, which says less than what
     // it is.
+    let component = HomePalette::of_theme(theme).component;
     let (accent, kind) = if snapshot.is_reusable {
-        (COMPONENT_ACCENT, labels.component)
+        (component, labels.component)
     } else if snapshot.is_instance {
-        (INSTANCE_ACCENT, labels.instance)
+        (component, labels.instance)
     } else {
         (theme.muted_foreground, snapshot.kind.as_str())
     };

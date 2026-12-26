@@ -7,6 +7,7 @@
 
 use crate::theme::Theme;
 use crate::util::ellipsize_to_width;
+use crate::widgets::home_surface::HomePalette;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::property_panel::ColorVariableOption;
 use crate::widgets::property_panel_field as field;
@@ -55,7 +56,7 @@ pub fn paint_color_variable_button(cx: &mut PaintCx<'_>, theme: &Theme, rect: Re
 
 /// A bound variable in a colour field: braces, then its name.
 pub fn paint_token_name(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, name: &str) {
-    let color = token_color(theme);
+    let color = HomePalette::of_theme(theme).accent_ink();
     let at = Point2D::new(
         rect.origin.x,
         rect.origin.y + (rect.size.y - TOKEN_ICON) / 2.0,
@@ -76,22 +77,6 @@ pub fn paint_token_name(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, name: &
         field::VALUE_WEIGHT,
         color,
     );
-}
-
-/// The accent as text: the plain accent is too dark on a dark field and too
-/// light on a light one.
-fn token_color(theme: &Theme) -> Color {
-    let [r, g, b] = if theme.background.r > 0.5 {
-        [0x23, 0x48, 0xB8]
-    } else {
-        [0xA9, 0xBE, 0xFF]
-    };
-    Color {
-        r: r as f32 / 255.0,
-        g: g as f32 / 255.0,
-        b: b as f32 / 255.0,
-        a: 1.0,
-    }
 }
 
 /// A clickable row of the picker. `Variable(i)` indexes the

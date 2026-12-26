@@ -143,6 +143,7 @@ fn dangling_ref_can_be_repaired_from_the_swap_control() {
     assert!(panel.snapshot.is_instance);
     assert_eq!(panel.instance_component_options.len(), 1);
     assert!(panel.visible_sections().create_component);
+    assert_eq!(panel.component_name(), "Missing component");
 }
 
 #[test]

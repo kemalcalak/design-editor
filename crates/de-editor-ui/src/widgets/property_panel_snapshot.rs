@@ -254,6 +254,8 @@ pub struct NodeSnapshot {
     /// Fill and Hug mean something for this kind; a line or a note only has
     /// numbers.
     pub takes_sizing_modes: bool,
+    /// A group that only wraps its layers: W and H are theirs, not its own.
+    pub sized_by_layers: bool,
     pub size_clip_content: bool,
     pub can_clip_content: bool,
     pub has_corner_radius: bool,

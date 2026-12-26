@@ -163,21 +163,6 @@ pub fn create_component_btn_h() -> f32 {
     metrics().button_row_height
 }
 
-/// Component / instance accent colours — TS `text-purple-400`
-/// (#a855f7) for components, `#9281f7` for instances.
-pub const COMPONENT_ACCENT: Color = Color {
-    r: 0xA8 as f32 / 255.0,
-    g: 0x55 as f32 / 255.0,
-    b: 0xF7 as f32 / 255.0,
-    a: 1.0,
-};
-pub const INSTANCE_ACCENT: Color = Color {
-    r: 0x92 as f32 / 255.0,
-    g: 0x81 as f32 / 255.0,
-    b: 0xF7 as f32 / 255.0,
-    a: 1.0,
-};
-
 pub fn paint_section_label(
     cx: &mut PaintCx<'_>,
     theme: &Theme,

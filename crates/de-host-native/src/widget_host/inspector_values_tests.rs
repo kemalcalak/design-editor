@@ -226,15 +226,10 @@ fn a_plain_group_has_no_size_to_set() {
             {"type":"rectangle","id":"a","x":500,"y":900,"width":80,"height":40},
             {"type":"rectangle","id":"b","x":700,"y":900,"width":80,"height":40}]}]);
     with_nodes(nodes, |host| {
-        let before = node(host, "pair");
         assert!(!offers(host, |action| matches!(
             action,
             A::ToggleInteractionMenu(InteractionMenuTarget::Sizing { .. })
         )));
-        for focus in [PropertyFocus::SizeW, PropertyFocus::SizeH] {
-            type_into(host, focus, "300");
-        }
-        assert_eq!(node(host, "pair"), before);
         let snapshot = &panel(host).0.snapshot;
         assert_eq!(
             [snapshot.x, snapshot.y, snapshot.width, snapshot.height],
@@ -393,4 +388,38 @@ fn paint(host: &mut WidgetHostNative) {
         backend: &mut frame,
     };
     panel.paint(&mut cx, rect);
+}
+
+/// Cmd+G's group is as large as its layers: W and H are shown and take no
+/// caret. Its position is its own to change.
+#[test]
+fn a_group_sized_by_its_layers_shows_its_size_read_only() {
+    let inside = json!([{"type":"rectangle","id":"in","x":500,"y":10,"width":90,"height":20}]);
+    for kind in ["group", "boolean"] {
+        let mut one = json!([{"type":kind,"id":"wrap","children":inside}]);
+        if kind == "boolean" {
+            one[0]["operation"] = json!("union");
+        }
+        with_nodes(one, |host| {
+            let editable = |focus| {
+                find(host, |panel, rect, p| {
+                    panel.hit_test(rect, p) == Some(focus)
+                })
+                .is_some()
+            };
+            assert!(!editable(PropertyFocus::SizeW), "{kind}");
+            assert!(!editable(PropertyFocus::SizeH), "{kind}");
+            assert!(editable(PropertyFocus::PositionX), "{kind}");
+            assert!(!offers(host, |action| matches!(
+                action,
+                A::ToggleInteractionMenu(InteractionMenuTarget::Sizing { .. })
+            )));
+        });
+    }
+    let own = json!([{"type":"group","id":"own","x":500,"y":0,"width":90,"height":20,
+        "children":inside}]);
+    with_nodes(own, |host| {
+        type_into(host, PropertyFocus::SizeW, "300");
+        assert_eq!(node(host, "own")["width"], json!(300.0));
+    });
 }
